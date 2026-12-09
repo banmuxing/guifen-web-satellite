@@ -11,6 +11,9 @@ import {
 const DEVICE_ID = "guifen-web";
 const ROOM = "study";
 
+const TTS_URL = "/edge-tts/v1/audio/speech";
+const TTS_VOICE = "zh-CN-XiaoxiaoNeural";
+
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
 const inputText = ref("");
 const pairingCode = ref<string | null>(null);
@@ -20,17 +23,192 @@ const paired = ref(false);
 const connected = ref(false);
 const sending = ref(false);
 
+const voiceEnabled = ref(false);
+const voiceStatus = ref("语音尚未开启");
+const speaking = ref(false);
+
 let satellite: Satellite | null = null;
 let abortController: AbortController | null = null;
+
+let audioContext: AudioContext | null = null;
+let currentSource: AudioBufferSourceNode | null = null;
+
+const speechQueue: string[] = [];
+let processingSpeech = false;
 
 function addMessage(role: "桂芬儿" | "我", text: string) {
   messages.value.push({ role, text });
 }
 
+// 初始化浏览器音频环境
+async function enableVoice() {
+  try {
+    if (!audioContext) {
+      audioContext = new AudioContext();
+    }
+
+    await audioContext.resume();
+
+    if (audioContext.state !== "running") {
+      throw new Error("浏览器音频环境尚未启动");
+    }
+
+    voiceEnabled.value = true;
+    voiceStatus.value = "语音已开启，桂芬儿可以说话了";
+
+    // 如果开启语音前已有回复，补充播放
+    processSpeechQueue();
+  } catch (error) {
+    console.error("开启语音失败：", error);
+    voiceStatus.value = "无法开启语音，请检查浏览器权限";
+  }
+}
+
+// 关闭语音
+function disableVoice() {
+  voiceEnabled.value = false;
+  speechQueue.length = 0;
+
+  if (currentSource) {
+    try {
+      currentSource.stop();
+    } catch {
+      // 音频可能已经播放结束
+    }
+    currentSource = null;
+  }
+
+  speaking.value = false;
+  voiceStatus.value = "语音已关闭";
+}
+
+// 切换语音状态
+function toggleVoice() {
+  if (voiceEnabled.value) {
+    disableVoice();
+  } else {
+    void enableVoice();
+  }
+}
+
+// 将文字加入语音队列
+function speakText(text: string) {
+  if (!voiceEnabled.value || !text.trim()) {
+    return;
+  }
+
+  speechQueue.push(text.trim());
+  processSpeechQueue();
+}
+
+// 顺序处理语音队列
+async function processSpeechQueue() {
+  if (processingSpeech || !voiceEnabled.value || !audioContext) {
+    return;
+  }
+
+  processingSpeech = true;
+
+  try {
+    while (speechQueue.length > 0 && voiceEnabled.value) {
+      const text = speechQueue.shift();
+
+      if (!text) continue;
+
+      speaking.value = true;
+      voiceStatus.value = "桂芬儿正在说话……";
+
+      try {
+        const response = await fetch(TTS_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "tts-1",
+            input: text,
+            voice: TTS_VOICE,
+            response_format: "mp3",
+            speed: 1.0,
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error(`语音接口返回 HTTP ${response.status}`);
+        }
+
+        const audioData = await response.arrayBuffer();
+
+        if (!voiceEnabled.value || !audioContext) {
+          break;
+        }
+
+        if (audioContext.state !== "running") {
+          await audioContext.resume();
+        }
+
+        const audioBuffer = await audioContext.decodeAudioData(audioData);
+
+        if (!voiceEnabled.value || !audioContext) {
+          break;
+        }
+
+        await new Promise<void>((resolve, reject) => {
+          if (!audioContext) {
+            reject(new Error("音频环境不存在"));
+            return;
+          }
+
+          const source = audioContext.createBufferSource();
+          source.buffer = audioBuffer;
+          source.connect(audioContext.destination);
+
+          currentSource = source;
+
+          source.onended = () => {
+            if (currentSource === source) {
+              currentSource = null;
+            }
+            resolve();
+          };
+
+          try {
+            source.start(0);
+          } catch (error) {
+            reject(error);
+          }
+        });
+
+      } catch (error) {
+        console.error("语音播放失败：", error);
+        voiceStatus.value = "语音合成或播放失败，请检查 Edge-TTS";
+      }
+    }
+  } finally {
+    processingSpeech = false;
+    speaking.value = false;
+
+    if (voiceEnabled.value && speechQueue.length === 0) {
+      voiceStatus.value = "语音已开启，等待桂芬儿回复";
+    }
+
+    if (voiceEnabled.value && speechQueue.length > 0) {
+      void processSpeechQueue();
+    }
+  }
+}
+
+// 发送文字
 function sendMessage() {
   const text = inputText.value.trim();
 
-  if (!text || !satellite || !paired.value || !connected.value || sending.value) {
+  if (
+    !text ||
+    !satellite ||
+    !paired.value ||
+    !connected.value ||
+    sending.value
+  ) {
     return;
   }
 
@@ -59,18 +237,14 @@ onMounted(() => {
   try {
     const core = window.location.origin;
 
-    // 使用 SDK 自己的存储接口检查配对凭据。
-    // 不读取或显示 Token 的具体内容。
     const tokenStore = new LocalStorageTokenStore();
     const savedToken = tokenStore.load(core, DEVICE_ID);
 
     paired.value = savedToken !== null;
 
-    if (paired.value) {
-      statusText.value = "已恢复配对凭据，正在连接 Nestor……";
-    } else {
-      statusText.value = "正在等待配对……";
-    }
+    statusText.value = paired.value
+      ? "已恢复配对凭据，正在连接 Nestor……"
+      : "正在等待配对……";
 
     abortController = new AbortController();
 
@@ -93,9 +267,13 @@ onMounted(() => {
           if (final) {
             addMessage("桂芬儿", text);
             sending.value = false;
+
             statusText.value = connected.value
               ? "已收到桂芬儿的回复"
               : "回复已收到，连接正在恢复";
+
+            // 收到最终回复后，自动交给 Edge-TTS
+            speakText(text);
           }
         },
 
@@ -118,9 +296,6 @@ onMounted(() => {
       },
 
       body: {
-        // SDK 官方连接状态回调：
-        // true = Nestor 已欢迎设备，连接建立
-        // false = 当前连接已断开
         connected: (up) => {
           connected.value = up;
 
@@ -143,7 +318,6 @@ onMounted(() => {
       },
     });
 
-    // SDK 自己负责配对、连接和断线重连。
     void satellite.run(abortController.signal).catch((error: unknown) => {
       if (abortController?.signal.aborted) {
         return;
@@ -159,6 +333,7 @@ onMounted(() => {
           ? `卫星运行异常：${error.message}`
           : "卫星运行异常，请查看控制台";
     });
+
   } catch (error) {
     console.error("卫星初始化失败：", error);
     statusText.value = "初始化失败，请查看浏览器控制台";
@@ -166,9 +341,16 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  // 页面离开时主动结束旧连接，避免旧实例残留。
   abortController?.abort();
   abortController = null;
+
+  disableVoice();
+
+  if (audioContext) {
+    void audioContext.close();
+    audioContext = null;
+  }
+
   satellite = null;
 });
 </script>
@@ -206,6 +388,29 @@ onUnmounted(() => {
         <span>请在 Nestor 中输入配对码</span>
         <strong>{{ pairingCode }}</strong>
       </div>
+    </section>
+
+    <section class="voice-panel">
+      <div class="voice-info">
+        <strong>桂芬儿语音</strong>
+        <span>{{ voiceStatus }}</span>
+      </div>
+
+      <button
+        type="button"
+        class="voice-toggle"
+        @click="toggleVoice"
+      >
+        {{
+          voiceEnabled
+            ? "关闭语音"
+            : "开启语音"
+        }}
+      </button>
+
+      <span v-if="speaking" class="speaking-indicator">
+        正在播报
+      </span>
     </section>
 
     <section class="chat">
