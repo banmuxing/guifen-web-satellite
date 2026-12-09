@@ -44,7 +44,7 @@ function sendMessage() {
 onMounted(() => {
   try {
     satellite = new Satellite({
-      core: "http://192.168.0.2:8471",
+      core: window.location.origin,
       manifest: Manifest.of(
         {
           id: "guifen-web",
