@@ -1,4 +1,5 @@
 
+
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 import {
@@ -12,7 +13,7 @@ const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
 const inputText = ref("");
 const pairingCode = ref<string | null>(null);
 const statusText = ref("正在初始化……");
-const connected = ref(false);
+const paired = ref(false);
 const sending = ref(false);
 
 let satellite: Satellite | null = null;
@@ -24,19 +25,20 @@ function addMessage(role: "桂芬儿" | "我", text: string) {
 function sendMessage() {
   const text = inputText.value.trim();
 
-  if (!text || !satellite || !connected.value || sending.value) {
+  if (!text || !satellite || !paired.value || sending.value) {
     return;
   }
 
   addMessage("我", text);
   inputText.value = "";
   sending.value = true;
+  statusText.value = "文字已提交，等待桂芬儿回复……";
 
   try {
     satellite.sendText(text);
   } catch (error) {
     console.error("发送失败：", error);
-    statusText.value = "发送失败，请检查连接";
+    statusText.value = "发送失败，请检查卫星连接";
     sending.value = false;
   }
 }
@@ -45,6 +47,7 @@ onMounted(() => {
   try {
     satellite = new Satellite({
       core: window.location.origin,
+
       manifest: Manifest.of(
         {
           id: "guifen-web",
@@ -53,23 +56,35 @@ onMounted(() => {
         },
         IDENTIFY,
       ),
+
       tokens: new LocalStorageTokenStore(),
+
       text: {
         display: (text, final) => {
+          addMessage("桂芬儿", text);
+
           if (final) {
-            addMessage("桂芬儿", text);
             sending.value = false;
+            statusText.value = "已收到桂芬儿的回复";
           }
         },
         input: true,
       },
+
       pairing: {
         display: (code, text) => {
           pairingCode.value = code;
-          statusText.value = text;
-          connected.value = code === null && text.toLowerCase().includes("connected");
+
+          if (code === null) {
+            paired.value = true;
+            statusText.value = "已完成配对，等待文字通信";
+          } else {
+            paired.value = false;
+            statusText.value = text;
+          }
         },
       },
+
       body: {
         behavior: (behavior) => {
           console.log("桂芬儿状态：", behavior);
@@ -97,12 +112,14 @@ onUnmounted(() => {
   <main class="app">
     <header class="header">
       <div class="avatar">桂</div>
+
       <div>
         <h1>桂芬儿</h1>
         <p>Web Satellite · 网页卫星</p>
       </div>
-      <span class="status" :class="{ online: connected }">
-        {{ connected ? "已连接" : "未连接" }}
+
+      <span class="status" :class="{ online: paired }">
+        {{ paired ? "已配对" : "未配对" }}
       </span>
     </header>
 
@@ -120,7 +137,7 @@ onUnmounted(() => {
       <div v-if="messages.length === 0" class="welcome">
         <div class="welcome-icon">✦</div>
         <h2>你好，我是桂芬儿</h2>
-        <p>等我们连接成功，就可以开始聊天啦。</p>
+        <p>配对完成后，可以尝试发送第一条消息。</p>
       </div>
 
       <div
@@ -139,10 +156,14 @@ onUnmounted(() => {
         v-model="inputText"
         type="text"
         placeholder="和桂芬儿说点什么……"
-        :disabled="!connected"
+        :disabled="!paired"
       />
-      <button type="submit" :disabled="!connected || !inputText.trim()">
-        发送
+
+      <button
+        type="submit"
+        :disabled="!paired || !inputText.trim() || sending"
+      >
+        {{ sending ? "发送中" : "发送" }}
       </button>
     </form>
 
