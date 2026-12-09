@@ -8,8 +8,10 @@ import {
   Satellite,
 } from "@nestor-home/satellite";
 
-const DEVICE_ID = "guifen-web";
 const ROOM = "study";
+
+// 每个浏览器独立保存自己的设备身份
+const DEVICE_STORAGE_KEY = "guifen-web-satellite-device-id";
 
 const TTS_URL = "/edge-tts/v1/audio/speech";
 const TTS_VOICE = "zh-CN-XiaoxiaoNeural";
@@ -23,6 +25,9 @@ const paired = ref(false);
 const connected = ref(false);
 const sending = ref(false);
 
+// 显示当前浏览器的设备 ID
+const deviceId = ref("");
+
 const voiceEnabled = ref(false);
 const voiceStatus = ref("语音尚未开启");
 const speaking = ref(false);
@@ -35,6 +40,45 @@ let currentSource: AudioBufferSourceNode | null = null;
 
 const speechQueue: string[] = [];
 let processingSpeech = false;
+
+// 生成 UUID v4
+function generateUUID(): string {
+  const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+
+  // 设置 UUID 版本和变体
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+  const hex = Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20, 32),
+  ].join("-");
+}
+
+// 获取或创建当前浏览器的设备 ID
+function getOrCreateDeviceId(): string {
+  const savedId = window.localStorage.getItem(DEVICE_STORAGE_KEY);
+
+  if (
+    savedId &&
+    /^guifen-web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(savedId)
+  ) {
+    return savedId;
+  }
+
+  const newId = `guifen-web-${generateUUID()}`;
+
+  window.localStorage.setItem(DEVICE_STORAGE_KEY, newId);
+
+  return newId;
+}
 
 function addMessage(role: "桂芬儿" | "我", text: string) {
   messages.value.push({ role, text });
@@ -56,7 +100,6 @@ async function enableVoice() {
     voiceEnabled.value = true;
     voiceStatus.value = "语音已开启，桂芬儿可以说话了";
 
-    // 如果开启语音前已有回复，补充播放
     processSpeechQueue();
   } catch (error) {
     console.error("开启语音失败：", error);
@@ -75,6 +118,7 @@ function disableVoice() {
     } catch {
       // 音频可能已经播放结束
     }
+
     currentSource = null;
   }
 
@@ -169,6 +213,7 @@ async function processSpeechQueue() {
             if (currentSource === source) {
               currentSource = null;
             }
+
             resolve();
           };
 
@@ -237,8 +282,16 @@ onMounted(() => {
   try {
     const core = window.location.origin;
 
+    // 获取当前浏览器独立的设备身份
+    const currentDeviceId = getOrCreateDeviceId();
+    deviceId.value = currentDeviceId;
+
+    console.log("桂芬儿终端 ID：", currentDeviceId);
+
     const tokenStore = new LocalStorageTokenStore();
-    const savedToken = tokenStore.load(core, DEVICE_ID);
+
+    // 使用当前设备自己的配对凭据
+    const savedToken = tokenStore.load(core, currentDeviceId);
 
     paired.value = savedToken !== null;
 
@@ -253,7 +306,7 @@ onMounted(() => {
 
       manifest: Manifest.of(
         {
-          id: DEVICE_ID,
+          id: currentDeviceId,
           model: "browser",
           room: ROOM,
         },
@@ -336,7 +389,11 @@ onMounted(() => {
 
   } catch (error) {
     console.error("卫星初始化失败：", error);
-    statusText.value = "初始化失败，请查看浏览器控制台";
+
+    statusText.value =
+      error instanceof Error
+        ? `初始化失败：${error.message}`
+        : "初始化失败，请查看浏览器控制台";
   }
 });
 
@@ -383,6 +440,11 @@ onUnmounted(() => {
       <div class="connection-title">卫星连接状态</div>
 
       <p>{{ statusText }}</p>
+
+      <div v-if="deviceId" class="device-id">
+        <span>当前终端 ID：</span>
+        <code>{{ deviceId }}</code>
+      </div>
 
       <div v-if="pairingCode" class="pairing">
         <span>请在 Nestor 中输入配对码</span>
