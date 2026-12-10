@@ -213,11 +213,13 @@ function sendMessage() {
   }
 
   try {
+    speechInteraction.setState("sending");
     const accepted = backend.sendText(text);
 
     if (!accepted) {
       connected.value = false;
       sending.value = false;
+      speechInteraction.setState("error");
       statusText.value = "连接暂时中断，正在自动重连……";
       return;
     }
@@ -230,6 +232,7 @@ function sendMessage() {
   } catch (error) {
     console.error("发送失败：", error);
     sending.value = false;
+    speechInteraction.setState("error");
     statusText.value = "发送失败，请检查连接";
   }
 }
