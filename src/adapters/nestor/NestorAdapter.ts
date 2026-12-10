@@ -96,7 +96,7 @@ export class NestorAdapter implements BackendAdapter {
         callbacks.onError(error);
       });
     } catch (error) {
-      callbacks.onError(error);
+      this.options.callbacks.onError(error);
     }
   }
 
