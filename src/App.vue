@@ -6,9 +6,18 @@ import { getOrCreateDeviceId } from "./utils/deviceIdentity";
 import type { TerminalCapabilities } from "./core/TerminalCapabilities";
 import { createBrowserTerminalCapabilities } from "./terminal/browser/createBrowserTerminalCapabilities";
 import { createASRManager } from "./services/asr/createASRManager";
+import { SpeechInteraction } from "./interaction/SpeechInteraction";
 
 const ROOM = "study";
 const asrManager = createASRManager();
+const speechInteraction = new SpeechInteraction(asrManager, {
+  onProcessingChange: (value) => {
+    asrProcessing.value = value;
+  },
+  onStatus: (message) => {
+    microphoneStatus.value = message;
+  },
+});
 
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
 const inputText = ref("");
@@ -94,38 +103,32 @@ async function toggleMicrophone() {
 }
 
 async function transcribeAudio(audio: Blob) {
-  if (!audio.size) {
-    microphoneStatus.value = "录音为空，无法识别";
+  let result;
+
+  try {
+    result = await speechInteraction.recognize(audio);
+  } catch (error) {
+    console.error("语音识别失败：", error);
     return;
   }
 
-  asrProcessing.value = true;
-  microphoneStatus.value = "正在识别语音……";
+  if (!result) return;
+
+  const recognizedText = result.text;
+
+  if (!backend || !paired.value || !connected.value) {
+    inputText.value = recognizedText;
+    microphoneStatus.value = "语音识别完成，但后台尚未连接；识别文字已放入输入框";
+    return;
+  }
+
+  if (sending.value) {
+    inputText.value = recognizedText;
+    microphoneStatus.value = "语音识别完成；上一条消息仍在等待回复，识别文字已放入输入框";
+    return;
+  }
 
   try {
-    const result = await asrManager.transcribe({
-      audio,
-      language: "zh",
-    });
-    const recognizedText = result.text;
-
-    if (!recognizedText) {
-      microphoneStatus.value = "没有识别到清晰的语音，请再试一次";
-      return;
-    }
-
-    if (!backend || !paired.value || !connected.value) {
-      inputText.value = recognizedText;
-      microphoneStatus.value = "语音识别完成，但后台尚未连接；识别文字已放入输入框";
-      return;
-    }
-
-    if (sending.value) {
-      inputText.value = recognizedText;
-      microphoneStatus.value = "语音识别完成；上一条消息仍在等待回复，识别文字已放入输入框";
-      return;
-    }
-
     const accepted = backend.sendText(recognizedText);
 
     if (!accepted) {
@@ -142,12 +145,9 @@ async function transcribeAudio(audio: Blob) {
     statusText.value = "语音消息已发送，等待桂芬儿回复……";
     microphoneStatus.value = "语音识别完成，已发送给桂芬儿";
   } catch (error) {
-    console.error("语音识别失败：", error);
-    microphoneStatus.value = error instanceof Error
-      ? `语音识别失败：${error.message}`
-      : "语音识别失败，请检查 ASR 服务";
-  } finally {
-    asrProcessing.value = false;
+    console.error("语音消息发送失败：", error);
+    inputText.value = recognizedText;
+    microphoneStatus.value = "识别完成，但发送失败；文字已放入输入框";
   }
 }
 
