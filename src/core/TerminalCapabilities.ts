@@ -1,8 +1,6 @@
 /**
  * 桂芬儿终端的本地能力契约。
- *
- * 这里描述的是终端自身能做什么，不包含 Nestor 或其他中枢的通信协议。
- * 后续接入麦克风、摄像头和传感器时，再分别扩展对应能力接口。
+ * 这里只描述终端自身能做什么，不包含 Nestor 或其他中枢的通信协议。
  */
 export interface TerminalSpeechCallbacks {
   onStatus(message: string): void;
@@ -17,10 +15,21 @@ export interface SpeechOutputCapability {
   speak(text: string): void;
 }
 
-export interface TerminalCapabilities {
-  /** 终端的语音输出能力。 */
-  readonly speech: SpeechOutputCapability;
+export interface TerminalListeningCallbacks {
+  onStatus(message: string): void;
+  onRecording(recording: boolean): void;
+  onAudioCaptured(audio: Blob): void;
+  onError(error: unknown): void;
+}
 
-  /** 释放终端能力占用的浏览器资源。 */
+export interface ListeningCapability {
+  startRecording(): Promise<void>;
+  stopRecording(): Promise<Blob | null>;
+  readonly isRecording: boolean;
+}
+
+export interface TerminalCapabilities {
+  readonly speech: SpeechOutputCapability;
+  readonly listening: ListeningCapability;
   dispose(): Promise<void>;
 }

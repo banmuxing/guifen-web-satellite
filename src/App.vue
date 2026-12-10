@@ -21,21 +21,38 @@ const deviceId = ref("");
 const voiceEnabled = ref(false);
 const voiceStatus = ref("语音尚未开启");
 const speaking = ref(false);
+const microphoneRecording = ref(false);
+const microphoneStatus = ref("麦克风尚未开启");
+const lastRecordingBytes = ref(0);
 
 let backend: BackendAdapter | null = null;
 let abortController: AbortController | null = null;
 
 const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
   speechCallbacks: {
-  onStatus: (message) => {
-    voiceStatus.value = message;
+    onStatus: (message) => {
+      voiceStatus.value = message;
+    },
+    onEnabled: (value) => {
+      voiceEnabled.value = value;
+    },
+    onSpeaking: (value) => {
+      speaking.value = value;
+    },
   },
-  onEnabled: (value) => {
-    voiceEnabled.value = value;
-  },
-  onSpeaking: (value) => {
-    speaking.value = value;
-  },
+  listeningCallbacks: {
+    onStatus: (message) => {
+      microphoneStatus.value = message;
+    },
+    onRecording: (value) => {
+      microphoneRecording.value = value;
+    },
+    onAudioCaptured: (audio) => {
+      lastRecordingBytes.value = audio.size;
+    },
+    onError: (error) => {
+      console.error("麦克风采集失败：", error);
+    },
   },
 });
 
@@ -45,6 +62,19 @@ function addMessage(role: "桂芬儿" | "我", text: string) {
 
 function toggleVoice() {
   terminal.speech.toggle();
+}
+
+async function toggleMicrophone() {
+  try {
+    if (microphoneRecording.value) {
+      await terminal.listening.stopRecording();
+    } else {
+      lastRecordingBytes.value = 0;
+      await terminal.listening.startRecording();
+    }
+  } catch (error) {
+    microphoneStatus.value = error instanceof Error ? error.message : "麦克风启动失败";
+  }
 }
 
 function sendMessage() {
@@ -191,6 +221,22 @@ onUnmounted(() => {
       </button>
 
       <span v-if="speaking" class="speaking-indicator">正在播报</span>
+    </section>
+
+    <section class="microphone-panel">
+      <div class="microphone-info">
+        <strong>桂芬儿听觉</strong>
+        <span>{{ microphoneStatus }}</span>
+        <small v-if="lastRecordingBytes > 0">最近一次录音：{{ (lastRecordingBytes / 1024).toFixed(1) }} KB（尚未接入 ASR）</small>
+      </div>
+      <button
+        type="button"
+        class="microphone-toggle"
+        :class="{ recording: microphoneRecording }"
+        @click="toggleMicrophone"
+      >
+        {{ microphoneRecording ? "停止录音" : "开始录音" }}
+      </button>
     </section>
 
     <section class="chat">
