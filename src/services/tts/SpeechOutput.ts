@@ -149,7 +149,7 @@ export class SpeechOutput {
           });
         } catch (error) {
           console.error("语音播放失败：", error);
-          this.callbacks.onStatus("语音合成或播放失败，请检查 Edge-TTS");
+          this.callbacks.onStatus("语音合成或播放失败，请检查当前 TTS 服务");
         }
       }
     } finally {
