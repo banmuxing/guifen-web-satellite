@@ -131,8 +131,6 @@ async function transcribeAudio(audio: Blob) {
       return;
     }
 
-    addMessage("我", recognizedText);
-
     if (!backend || !paired.value || !connected.value) {
       inputText.value = recognizedText;
       microphoneStatus.value = "语音识别完成，但后台尚未连接；识别文字已放入输入框";
@@ -156,6 +154,7 @@ async function transcribeAudio(audio: Blob) {
       return;
     }
 
+    addMessage("我", recognizedText);
     sending.value = true;
     statusText.value = "语音消息已发送，等待桂芬儿回复……";
     microphoneStatus.value = "语音识别完成，已发送给桂芬儿";
