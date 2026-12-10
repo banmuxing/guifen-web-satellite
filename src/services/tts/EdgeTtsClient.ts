@@ -1,8 +1,12 @@
+import type { TTSProvider } from "./TTSProvider";
+
 const TTS_URL = "/edge-tts/v1/audio/speech";
 const TTS_VOICE = "zh-CN-XiaoxiaoNeural";
 
 /** Edge-TTS HTTP 客户端；不负责音频设备和播放状态。 */
-export class EdgeTtsClient {
+export class EdgeTtsClient implements TTSProvider {
+  readonly id = "edge-tts";
+  readonly name = "Microsoft Edge-TTS";
   async synthesize(text: string): Promise<ArrayBuffer> {
     const response = await fetch(TTS_URL, {
       method: "POST",
