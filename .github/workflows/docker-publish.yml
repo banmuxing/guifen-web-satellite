@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - architecture/refactor
     tags:
       - "v*"
   workflow_dispatch:
@@ -38,6 +39,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=architecture-refactor,enable=${{ github.ref == 'refs/heads/architecture/refactor' }}
             type=ref,event=tag
             type=sha
 
