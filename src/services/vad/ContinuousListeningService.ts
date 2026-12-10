@@ -9,6 +9,7 @@ export type ContinuousListeningState =
   | "stopped"
   | "requesting-permission"
   | "calibrating"
+  | "paused"
   | "listening"
   | "speech";
 
@@ -38,6 +39,7 @@ export class ContinuousListeningService {
   private stream: MediaStream | null = null;
   private monitor: BrowserVoiceActivityMonitor | null = null;
   private active = false;
+  private suspended = false;
   private state: ContinuousListeningState = "stopped";
   private readonly preRoll: Float32Array[] = [];
   private segmentFrames: Float32Array[] | null = null;
@@ -96,20 +98,8 @@ export class ContinuousListeningService {
         },
       });
 
-      this.clearBuffers();
       this.active = true;
-      this.monitor = new BrowserVoiceActivityMonitor({
-        onAudioFrame: (samples, result) => this.handleAudioFrame(samples, result),
-        onError: (error) => {
-          monitorReportedError = true;
-          this.callbacks.onError?.(error);
-          void this.stop();
-        },
-      }, this.options.monitor);
-
-      await this.monitor.start(this.stream);
-      this.sampleRate = this.monitor.sampleRate ?? 48000;
-      this.setState("calibrating");
+      await this.startMonitor();
       this.callbacks.onStatus?.("麦克风已开启，正在校准环境噪声……");
     } catch (error) {
       await this.cleanup();
@@ -124,8 +114,58 @@ export class ContinuousListeningService {
     this.callbacks.onStatus?.("自主监听已关闭，麦克风已释放");
   }
 
+  /** TTS 播报期间暂停音频分析，但保留同一条麦克风音轨。 */
+  async suspend(): Promise<void> {
+    if (!this.active || this.suspended) return;
+    this.suspended = true;
+
+    if (this.monitor) {
+      const monitor = this.monitor;
+      this.monitor = null;
+      await monitor.stop();
+    }
+
+    this.clearBuffers();
+    this.setState("paused");
+    this.callbacks.onStatus?.("桂芬儿正在播报，暂时暂停监听以避免收录自己的声音");
+  }
+
+  /** TTS 播报结束后恢复同一条麦克风音轨，并重新校准环境噪声。 */
+  async resume(): Promise<void> {
+    if (!this.active || !this.suspended || !this.stream) return;
+
+    try {
+      this.suspended = false;
+      await this.startMonitor();
+      this.callbacks.onStatus?.("播报结束，正在重新校准环境噪声……");
+    } catch (error) {
+      await this.cleanup();
+      this.setState("stopped");
+      this.callbacks.onError?.(error);
+      throw error;
+    }
+  }
+
   async dispose(): Promise<void> {
     await this.stop();
+  }
+
+  private async startMonitor(): Promise<void> {
+    if (!this.stream) throw new Error("麦克风音轨尚未准备好");
+
+    this.clearBuffers();
+    const monitor = new BrowserVoiceActivityMonitor({
+      onAudioFrame: (samples, result) => this.handleAudioFrame(samples, result),
+      onError: (error) => {
+        this.callbacks.onError?.(error);
+        void this.stop();
+      },
+    }, this.options.monitor);
+
+    this.monitor = monitor;
+    await monitor.start(this.stream);
+    this.sampleRate = monitor.sampleRate ?? 48000;
+    this.setState("calibrating");
   }
 
   private handleAudioFrame(samples: Float32Array, result: VoiceActivityFrameResult): void {
@@ -191,6 +231,7 @@ export class ContinuousListeningService {
 
   private async cleanup(): Promise<void> {
     this.active = false;
+    this.suspended = false;
 
     if (this.monitor) {
       const monitor = this.monitor;
