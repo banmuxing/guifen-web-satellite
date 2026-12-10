@@ -43,13 +43,23 @@ export class SpeechInteraction {
     this.callbacks.onStateChange(state);
   }
 
-  async recognize(audio: Blob): Promise<ASRResult | null> {
+  async recognize(audio: Blob, durationMs?: number): Promise<ASRResult | null> {
     if (this.processing) {
       throw new Error("上一段语音仍在识别，请稍候");
     }
 
     if (!audio.size) {
+      this.setState("idle");
       this.callbacks.onStatus("录音为空，无法识别");
+      return null;
+    }
+
+    // 仅过滤几乎没有音频数据的误触录音，避免误伤正常的短词和语气词。
+    const nearlyEmpty = audio.size < 256;
+    const tooBriefAndTiny = durationMs !== undefined && durationMs < 150 && audio.size < 384;
+    if (nearlyEmpty || tooBriefAndTiny) {
+      this.setState("idle");
+      this.callbacks.onStatus("录音时间过短或音频数据不足，请再说一次");
       return null;
     }
 
