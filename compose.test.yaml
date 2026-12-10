@@ -1,0 +1,7 @@
+services:
+  guifen-web-satellite-test:
+    image: ghcr.io/banmuxing/guifen-web-satellite:architecture-refactor
+    container_name: guifen-web-satellite-test
+    ports:
+      - "8078:8080"
+    restart: unless-stopped
