@@ -7,6 +7,7 @@ import type { TerminalCapabilities } from "./core/TerminalCapabilities";
 import { createBrowserTerminalCapabilities } from "./terminal/browser/createBrowserTerminalCapabilities";
 import { createASRManager } from "./services/asr/createASRManager";
 import { SpeechInteraction, type SpeechInteractionState } from "./interaction/SpeechInteraction";
+import { ContinuousListeningService, type ContinuousListeningState } from "./services/vad/ContinuousListeningService";
 
 const ROOM = "study";
 const asrManager = createASRManager();
@@ -52,9 +53,44 @@ const lastRecordingDurationMs = ref(0);
 const lastRecordingAudio = ref<Blob | null>(null);
 const lastRecordingMimeType = ref("");
 const recordingPlaying = ref(false);
+const continuousListeningEnabled = ref(false);
+const continuousListeningState = ref<ContinuousListeningState>("stopped");
+const continuousListeningStatus = ref("自主监听尚未开启");
+const continuousListeningStateLabel = computed(() => {
+  const labels: Record<ContinuousListeningState, string> = {
+    stopped: "已关闭",
+    "requesting-permission": "正在请求麦克风权限",
+    calibrating: "正在校准环境噪声",
+    paused: "播报期间暂停",
+    listening: "正在监听",
+    speech: "检测到语音",
+  };
+  return labels[continuousListeningState.value];
+});
+const continuousSegmentQueue: Array<{ audio: Blob; durationMs: number }> = [];
+let processingContinuousSegments = false;
 
 let backend: BackendAdapter | null = null;
 let abortController: AbortController | null = null;
+
+const continuousListening = new ContinuousListeningService({
+  onStateChange: (state) => {
+    continuousListeningState.value = state;
+    continuousListeningEnabled.value = state !== "stopped";
+  },
+  onStatus: (message) => {
+    continuousListeningStatus.value = message;
+  },
+  onSegment: (audio, durationMs) => {
+    queueContinuousSegment(audio, durationMs);
+  },
+  onError: (error) => {
+    continuousListeningStatus.value = error instanceof Error
+      ? error.message
+      : "自主监听发生错误";
+    console.error("自主监听失败：", error);
+  },
+});
 
 const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
   speechCallbacks: {
@@ -66,6 +102,15 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
     },
     onSpeaking: (value) => {
       speaking.value = value;
+      if (value) {
+        void continuousListening.suspend().catch((error) => {
+          console.error("播报期间暂停监听失败：", error);
+        });
+      } else {
+        void continuousListening.resume().catch((error) => {
+          console.error("播报结束后恢复监听失败：", error);
+        });
+      }
     },
   },
   listeningCallbacks: {
@@ -127,6 +172,10 @@ async function transcribeAudio(audio: Blob, durationMs?: number) {
   } catch (error) {
     console.error("语音识别失败：", error);
     return;
+  } finally {
+    if (continuousSegmentQueue.length > 0 && !processingContinuousSegments) {
+      void drainContinuousSegments();
+    }
   }
 
   if (!result) return;
@@ -171,6 +220,53 @@ async function transcribeAudio(audio: Blob, durationMs?: number) {
     speechInteraction.setState("error");
     inputText.value = recognizedText;
     microphoneStatus.value = "识别完成，但发送失败；文字已放入输入框";
+  }
+}
+
+function queueContinuousSegment(audio: Blob, durationMs: number) {
+  if (continuousSegmentQueue.length >= 3) {
+    continuousSegmentQueue.shift();
+    continuousListeningStatus.value = "识别繁忙，已丢弃最早的一段待处理语音";
+  }
+
+  continuousSegmentQueue.push({ audio, durationMs });
+  void drainContinuousSegments();
+}
+
+async function drainContinuousSegments() {
+  if (processingContinuousSegments || speechInteraction.isProcessing) return;
+
+  processingContinuousSegments = true;
+  try {
+    while (continuousSegmentQueue.length > 0 && !speechInteraction.isProcessing) {
+      const segment = continuousSegmentQueue.shift();
+      if (!segment) continue;
+      await transcribeAudio(segment.audio, segment.durationMs);
+    }
+  } finally {
+    processingContinuousSegments = false;
+    if (continuousSegmentQueue.length > 0 && !speechInteraction.isProcessing) {
+      void drainContinuousSegments();
+    }
+  }
+}
+
+async function toggleContinuousListening() {
+  try {
+    if (continuousListening.isActive) {
+      await continuousListening.stop();
+      continuousSegmentQueue.length = 0;
+    } else {
+      if (microphoneRecording.value) {
+        continuousListeningStatus.value = "请先停止手动录音，再开启自主监听";
+        return;
+      }
+      await continuousListening.start();
+    }
+  } catch (error) {
+    continuousListeningStatus.value = error instanceof Error
+      ? error.message
+      : "无法切换自主监听";
   }
 }
 
@@ -311,6 +407,7 @@ onUnmounted(() => {
   abortController = null;
   backend = null;
   void terminal.dispose();
+  void continuousListening.dispose();
 });
 </script>
 
@@ -357,6 +454,25 @@ onUnmounted(() => {
       <span v-if="speaking" class="speaking-indicator">正在播报</span>
     </section>
 
+    <section class="continuous-panel">
+      <div class="continuous-info">
+        <strong>桂芬儿自主监听</strong>
+        <span>{{ continuousListeningStatus }}</span>
+        <small>监听状态：{{ continuousListeningStateLabel }}</small>
+        <small>语音片段在本地生成 WAV，再交给当前 ASR 服务识别</small>
+        <small v-if="continuousListeningState === 'paused'">桂芬儿播报期间会暂时暂停监听，避免把自己的声音识别进去</small>
+      </div>
+      <button
+        type="button"
+        class="continuous-toggle"
+        :class="{ active: continuousListeningEnabled }"
+        :disabled="microphoneRecording"
+        @click="toggleContinuousListening"
+      >
+        {{ continuousListeningEnabled ? "关闭自主监听" : "开启自主监听" }}
+      </button>
+    </section>
+
     <section class="microphone-panel">
       <div class="microphone-info">
         <strong>桂芬儿听觉</strong>
@@ -388,7 +504,7 @@ onUnmounted(() => {
           type="button"
           class="microphone-toggle"
           :class="{ recording: microphoneRecording }"
-          :disabled="asrProcessing"
+          :disabled="asrProcessing || continuousListeningEnabled"
           @click="toggleMicrophone"
         >
           {{ asrProcessing ? "正在识别" : microphoneRecording ? "停止录音" : "开始录音" }}
