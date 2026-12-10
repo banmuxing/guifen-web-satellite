@@ -1,7 +1,17 @@
 import type { ASRManager } from "../services/asr/ASRManager";
 import type { ASRResult } from "../services/asr/ASRProvider";
 
+export type SpeechInteractionState =
+  | "idle"
+  | "recording"
+  | "transcribing"
+  | "recognized"
+  | "sending"
+  | "waiting-reply"
+  | "error";
+
 export interface SpeechInteractionCallbacks {
+  onStateChange(state: SpeechInteractionState): void;
   onProcessingChange(processing: boolean): void;
   onStatus(message: string): void;
 }
@@ -12,6 +22,7 @@ export interface SpeechInteractionCallbacks {
  */
 export class SpeechInteraction {
   private processing = false;
+  private state: SpeechInteractionState = "idle";
 
   constructor(
     private readonly asrManager: ASRManager,
@@ -21,6 +32,15 @@ export class SpeechInteraction {
 
   get isProcessing(): boolean {
     return this.processing;
+  }
+
+  get currentState(): SpeechInteractionState {
+    return this.state;
+  }
+
+  setState(state: SpeechInteractionState): void {
+    this.state = state;
+    this.callbacks.onStateChange(state);
   }
 
   async recognize(audio: Blob): Promise<ASRResult | null> {
@@ -35,6 +55,7 @@ export class SpeechInteraction {
 
     this.processing = true;
     this.callbacks.onProcessingChange(true);
+    this.setState("transcribing");
     this.callbacks.onStatus("正在识别语音……");
 
     try {
@@ -44,14 +65,17 @@ export class SpeechInteraction {
       });
 
       if (!result.text) {
+        this.setState("idle");
         this.callbacks.onStatus("没有识别到清晰的语音，请再试一次");
         return null;
       }
 
+      this.setState("recognized");
       this.callbacks.onStatus(`语音识别完成（${result.provider}）`);
       return result;
     } catch (error) {
       const message = error instanceof Error ? error.message : "请检查 ASR 服务";
+      this.setState("error");
       this.callbacks.onStatus(`语音识别失败：${message}`);
       throw error;
     } finally {
