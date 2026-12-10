@@ -23,6 +23,7 @@ const voiceStatus = ref("语音尚未开启");
 const speaking = ref(false);
 const microphoneRecording = ref(false);
 const microphoneStatus = ref("麦克风尚未开启");
+const asrProcessing = ref(false);
 const lastRecordingBytes = ref(0);
 const lastRecordingAudio = ref<Blob | null>(null);
 const lastRecordingMimeType = ref("");
@@ -75,7 +76,10 @@ function toggleVoice() {
 async function toggleMicrophone() {
   try {
     if (microphoneRecording.value) {
-      await terminal.listening.stopRecording();
+      const audio = await terminal.listening.stopRecording();
+      if (audio) {
+        await transcribeAudio(audio);
+      }
     } else {
       lastRecordingBytes.value = 0;
       lastRecordingAudio.value = null;
@@ -84,6 +88,84 @@ async function toggleMicrophone() {
     }
   } catch (error) {
     microphoneStatus.value = error instanceof Error ? error.message : "麦克风启动失败";
+  }
+}
+
+async function transcribeAudio(audio: Blob) {
+  if (!audio.size) {
+    microphoneStatus.value = "录音为空，无法识别";
+    return;
+  }
+
+  asrProcessing.value = true;
+  microphoneStatus.value = "正在使用本地 Whisper 识别语音……";
+
+  try {
+    const extension = audio.type.includes("mp4") ? "m4a" : "webm";
+    const formData = new FormData();
+    formData.append("file", audio, `guifen-recording.${extension}`);
+    formData.append("language", "zh");
+    formData.append("response_format", "json");
+
+    const response = await fetch("/asr/v1/audio/transcriptions", {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!response.ok) {
+      let detail = `ASR 请求失败（HTTP ${response.status}）`;
+      try {
+        const errorBody = await response.json();
+        if (typeof errorBody.detail === "string") detail = errorBody.detail;
+      } catch {
+        // 保留 HTTP 状态提示
+      }
+      throw new Error(detail);
+    }
+
+    const result = await response.json() as { text?: string };
+    const recognizedText = result.text?.trim();
+
+    if (!recognizedText) {
+      microphoneStatus.value = "没有识别到清晰的语音，请再试一次";
+      return;
+    }
+
+    addMessage("我", recognizedText);
+
+    if (!backend || !paired.value || !connected.value) {
+      inputText.value = recognizedText;
+      microphoneStatus.value = "语音识别完成，但后台尚未连接；识别文字已放入输入框";
+      return;
+    }
+
+    if (sending.value) {
+      inputText.value = recognizedText;
+      microphoneStatus.value = "语音识别完成；上一条消息仍在等待回复，识别文字已放入输入框";
+      return;
+    }
+
+    const accepted = backend.sendText(recognizedText);
+
+    if (!accepted) {
+      connected.value = false;
+      sending.value = false;
+      inputText.value = recognizedText;
+      statusText.value = "连接暂时中断，正在自动重连……";
+      microphoneStatus.value = "识别完成，但消息未能发送；文字已放入输入框";
+      return;
+    }
+
+    sending.value = true;
+    statusText.value = "语音消息已发送，等待桂芬儿回复……";
+    microphoneStatus.value = "语音识别完成，已发送给桂芬儿";
+  } catch (error) {
+    console.error("语音识别失败：", error);
+    microphoneStatus.value = error instanceof Error
+      ? `语音识别失败：${error.message}`
+      : "语音识别失败，请检查 ASR 服务";
+  } finally {
+    asrProcessing.value = false;
   }
 }
 
@@ -270,7 +352,7 @@ onUnmounted(() => {
         <span>{{ microphoneStatus }}</span>
         <small v-if="lastRecordingBytes > 0">最近一次录音：{{ (lastRecordingBytes / 1024).toFixed(1) }} KB</small>
         <small v-if="lastRecordingMimeType">音频格式：{{ lastRecordingMimeType }}</small>
-        <small v-if="lastRecordingBytes > 0">录音仅保存在当前页面，尚未接入 ASR</small>
+        <small v-if="lastRecordingBytes > 0">录音已采集，可由本地 Whisper 进行语音识别</small>
       </div>
       <div class="microphone-actions">
         <button
@@ -293,9 +375,10 @@ onUnmounted(() => {
           type="button"
           class="microphone-toggle"
           :class="{ recording: microphoneRecording }"
+          :disabled="asrProcessing"
           @click="toggleMicrophone"
         >
-          {{ microphoneRecording ? "停止录音" : "开始录音" }}
+          {{ asrProcessing ? "正在识别" : microphoneRecording ? "停止录音" : "开始录音" }}
         </button>
       </div>
     </section>
