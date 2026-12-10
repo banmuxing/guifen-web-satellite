@@ -13,21 +13,26 @@ export interface BrowserVoiceActivityMonitorCallbacks {
 
 export interface BrowserVoiceActivityMonitorOptions {
   detector?: VoiceActivityDetectorOptions;
+  /** 每个送入 VAD 的 PCM 帧样本数，默认 2048。 */
   fftSize?: number;
 }
 
 /**
  * 浏览器 VAD 采样器。
  *
- * 使用传入的 MediaStream，不申请第二路麦克风权限，也不负责停止 stream。
- * 当前版本通过 AnalyserNode 在本地读取 PCM；后续可在不改变检测器契约的
- * 前提下替换为 AudioWorklet，以降低后台标签页节流带来的影响。
+ * 优先使用 AudioWorklet 在音频渲染线程中持续采样，不依赖页面动画帧，
+ * 因此不会因后台标签页的 requestAnimationFrame 节流而停止检测。
+ * 不支持 AudioWorklet 的环境回退到 AnalyserNode + requestAnimationFrame。
+ *
+ * 使用调用方传入的 MediaStream，不申请第二路麦克风，也不负责停止音轨。
  */
 export class BrowserVoiceActivityMonitor {
   private audioContext: AudioContext | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
   private frameBuffer: Float32Array<ArrayBuffer> | null = null;
+  private workletNode: AudioWorkletNode | null = null;
+  private silentGain: GainNode | null = null;
   private animationFrameId: number | null = null;
   private detector: VoiceActivityDetector;
   private running = false;
@@ -39,8 +44,8 @@ export class BrowserVoiceActivityMonitor {
     this.detector = new VoiceActivityDetector(options.detector);
     const fftSize = options.fftSize ?? 2048;
 
-    if (fftSize < 32 || fftSize > 32768 || (fftSize & (fftSize - 1)) !== 0) {
-      throw new Error("VAD fftSize 必须是 32 到 32768 之间的 2 次幂");
+    if (fftSize < 128 || fftSize > 32768 || (fftSize & (fftSize - 1)) !== 0) {
+      throw new Error("VAD fftSize 必须是 128 到 32768 之间的 2 次幂");
     }
 
     this.fftSize = fftSize;
@@ -67,16 +72,16 @@ export class BrowserVoiceActivityMonitor {
     try {
       this.audioContext = new AudioContextConstructor();
       await this.audioContext.resume();
-
       this.source = this.audioContext.createMediaStreamSource(stream);
-      this.analyser = this.audioContext.createAnalyser();
-      this.analyser.fftSize = this.fftSize;
-      this.analyser.smoothingTimeConstant = 0;
-      this.source.connect(this.analyser);
-      this.frameBuffer = new Float32Array(this.analyser.fftSize);
       this.detector.reset();
+
+      if (this.audioContext.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+        await this.startWorklet();
+      } else {
+        this.startAnalyserFallback();
+      }
+
       this.running = true;
-      this.sampleFrame();
     } catch (error) {
       await this.stop();
       this.callbacks.onError?.(error);
@@ -92,6 +97,16 @@ export class BrowserVoiceActivityMonitor {
       this.animationFrameId = null;
     }
 
+    if (this.workletNode) {
+      this.workletNode.port.onmessage = null;
+      this.workletNode.onprocessorerror = null;
+      this.workletNode.port.close();
+      this.workletNode.disconnect();
+      this.workletNode = null;
+    }
+
+    this.silentGain?.disconnect();
+    this.silentGain = null;
     this.source?.disconnect();
     this.analyser?.disconnect();
     this.source = null;
@@ -109,11 +124,60 @@ export class BrowserVoiceActivityMonitor {
     this.detector.reset();
   }
 
-  private sampleFrame = (): void => {
-    if (!this.running || !this.analyser || !this.frameBuffer) return;
+  private async startWorklet(): Promise<void> {
+    if (!this.audioContext || !this.source) {
+      throw new Error("VAD 音频上下文尚未初始化");
+    }
 
-    this.analyser.getFloatTimeDomainData(this.frameBuffer);
-    const result = this.detector.processFrame(this.frameBuffer, performance.now());
+    const processorUrl = new URL("./vad-audio-processor.js", import.meta.url);
+    await this.audioContext.audioWorklet.addModule(processorUrl);
+
+    const node = new AudioWorkletNode(this.audioContext, "guifen-vad-processor", {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+      channelCount: 1,
+      channelCountMode: "explicit",
+      processorOptions: { frameSize: this.fftSize },
+    });
+
+    node.port.onmessage = (event: MessageEvent<{ type?: string; samples?: Float32Array }>) => {
+      if (!this.running && !this.audioContext) return;
+      if (event.data?.type !== "audio-frame" || !event.data.samples) return;
+      this.processSamples(event.data.samples);
+    };
+
+    node.onprocessorerror = () => {
+      const error = new Error("VAD AudioWorklet 处理器发生错误");
+      this.callbacks.onError?.(error);
+      void this.stop();
+    };
+
+    const silentGain = this.audioContext.createGain();
+    silentGain.gain.value = 0;
+
+    this.source.connect(node);
+    node.connect(silentGain);
+    silentGain.connect(this.audioContext.destination);
+
+    this.workletNode = node;
+    this.silentGain = silentGain;
+  }
+
+  private startAnalyserFallback(): void {
+    if (!this.audioContext || !this.source) {
+      throw new Error("VAD 音频上下文尚未初始化");
+    }
+
+    this.analyser = this.audioContext.createAnalyser();
+    this.analyser.fftSize = this.fftSize;
+    this.analyser.smoothingTimeConstant = 0;
+    this.source.connect(this.analyser);
+    this.frameBuffer = new Float32Array(this.analyser.fftSize);
+  }
+
+  private processSamples(samples: Float32Array): void {
+    const result = this.detector.processFrame(samples, performance.now());
 
     if (result.speechStarted) {
       this.callbacks.onSpeechStart?.();
@@ -124,6 +188,13 @@ export class BrowserVoiceActivityMonitor {
     }
 
     this.callbacks.onFrame?.(result);
+  }
+
+  private sampleFrame = (): void => {
+    if (!this.running || !this.analyser || !this.frameBuffer) return;
+
+    this.analyser.getFloatTimeDomainData(this.frameBuffer);
+    this.processSamples(this.frameBuffer);
     this.animationFrameId = window.requestAnimationFrame(this.sampleFrame);
   };
 }
