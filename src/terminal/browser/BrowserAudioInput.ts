@@ -128,6 +128,7 @@ export class BrowserAudioInput implements ListeningCapability {
       } catch (error) {
         this.stopResolver = null;
         this.stopRejecter = null;
+        this.recordingStartedAt = null;
         this.releaseStream();
         this.recorder = null;
         this.callbacks.onRecording(false);
