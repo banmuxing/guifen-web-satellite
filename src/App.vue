@@ -3,8 +3,8 @@ import { onMounted, onUnmounted, ref } from "vue";
 import type { BackendAdapter } from "./core/BackendAdapter";
 import { NestorAdapter } from "./adapters/nestor/NestorAdapter";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
-import { EdgeTtsClient } from "./services/tts/EdgeTtsClient";
-import { SpeechOutput } from "./services/tts/SpeechOutput";
+import type { TerminalCapabilities } from "./core/TerminalCapabilities";
+import { createBrowserTerminalCapabilities } from "./terminal/browser/createBrowserTerminalCapabilities";
 
 const ROOM = "study";
 
@@ -25,7 +25,8 @@ const speaking = ref(false);
 let backend: BackendAdapter | null = null;
 let abortController: AbortController | null = null;
 
-const speechOutput = new SpeechOutput(new EdgeTtsClient(), {
+const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
+  speechCallbacks: {
   onStatus: (message) => {
     voiceStatus.value = message;
   },
@@ -35,6 +36,7 @@ const speechOutput = new SpeechOutput(new EdgeTtsClient(), {
   onSpeaking: (value) => {
     speaking.value = value;
   },
+  },
 });
 
 function addMessage(role: "桂芬儿" | "我", text: string) {
@@ -42,7 +44,7 @@ function addMessage(role: "桂芬儿" | "我", text: string) {
 }
 
 function toggleVoice() {
-  speechOutput.toggle();
+  terminal.speech.toggle();
 }
 
 function sendMessage() {
@@ -94,7 +96,7 @@ onMounted(() => {
           statusText.value = connected.value
             ? "已收到桂芬儿的回复"
             : "回复已收到，连接正在恢复";
-          speechOutput.speak(text);
+          terminal.speech.speak(text);
         },
         onPairingCode: (code, message) => {
           pairingCode.value = code;
@@ -144,7 +146,7 @@ onUnmounted(() => {
   abortController?.abort();
   abortController = null;
   backend = null;
-  void speechOutput.dispose();
+  void terminal.dispose();
 });
 </script>
 
