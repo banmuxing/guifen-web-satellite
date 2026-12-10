@@ -48,6 +48,7 @@ const speechStateLabel = computed(() => {
   return labels[speechState.value];
 });
 const lastRecordingBytes = ref(0);
+const lastRecordingDurationMs = ref(0);
 const lastRecordingAudio = ref<Blob | null>(null);
 const lastRecordingMimeType = ref("");
 const recordingPlaying = ref(false);
@@ -78,8 +79,9 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
     onPlayback: (value) => {
       recordingPlaying.value = value;
     },
-    onAudioCaptured: (audio) => {
+    onAudioCaptured: (audio, durationMs) => {
       lastRecordingAudio.value = audio;
+      lastRecordingDurationMs.value = durationMs;
       lastRecordingBytes.value = audio.size;
       lastRecordingMimeType.value = audio.type || "未知";
     },
@@ -103,10 +105,11 @@ async function toggleMicrophone() {
     if (microphoneRecording.value) {
       const audio = await terminal.listening.stopRecording();
       if (audio) {
-        await transcribeAudio(audio);
+        await transcribeAudio(audio, lastRecordingDurationMs.value);
       }
     } else {
       lastRecordingBytes.value = 0;
+      lastRecordingDurationMs.value = 0;
       lastRecordingAudio.value = null;
       lastRecordingMimeType.value = "";
       await terminal.listening.startRecording();
@@ -116,11 +119,11 @@ async function toggleMicrophone() {
   }
 }
 
-async function transcribeAudio(audio: Blob) {
+async function transcribeAudio(audio: Blob, durationMs?: number) {
   let result;
 
   try {
-    result = await speechInteraction.recognize(audio);
+    result = await speechInteraction.recognize(audio, durationMs);
   } catch (error) {
     console.error("语音识别失败：", error);
     return;
@@ -358,7 +361,8 @@ onUnmounted(() => {
         <small>交互状态：{{ speechStateLabel }}</small>
         <small v-if="lastRecordingBytes > 0">最近一次录音：{{ (lastRecordingBytes / 1024).toFixed(1) }} KB</small>
         <small v-if="lastRecordingMimeType">音频格式：{{ lastRecordingMimeType }}</small>
-        <small v-if="lastRecordingBytes > 0">录音已采集，可由本地 Whisper 进行语音识别</small>
+        <small v-if="lastRecordingDurationMs > 0">录音时长：{{ (lastRecordingDurationMs / 1000).toFixed(2) }} 秒</small>
+        <small v-if="lastRecordingBytes > 0">录音已采集，可提交给当前 ASR 服务识别</small>
       </div>
       <div class="microphone-actions">
         <button
