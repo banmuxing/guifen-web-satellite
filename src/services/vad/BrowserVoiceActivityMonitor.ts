@@ -5,6 +5,7 @@ import {
 } from "./VoiceActivityDetector";
 
 export interface BrowserVoiceActivityMonitorCallbacks {
+  onAudioFrame?(samples: Float32Array, result: VoiceActivityFrameResult): void;
   onFrame?(result: VoiceActivityFrameResult): void;
   onSpeechStart?(): void;
   onSpeechEnd?(result: VoiceActivityFrameResult): void;
@@ -55,6 +56,10 @@ export class BrowserVoiceActivityMonitor {
 
   get isRunning(): boolean {
     return this.running;
+  }
+
+  get sampleRate(): number | null {
+    return this.audioContext?.sampleRate ?? null;
   }
 
   async start(stream: MediaStream): Promise<void> {
@@ -178,6 +183,7 @@ export class BrowserVoiceActivityMonitor {
 
   private processSamples(samples: Float32Array): void {
     const result = this.detector.processFrame(samples, performance.now());
+    this.callbacks.onAudioFrame?.(samples, result);
 
     if (result.speechStarted) {
       this.callbacks.onSpeechStart?.();
