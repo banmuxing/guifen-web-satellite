@@ -4,6 +4,7 @@ import type {
   TerminalSpeechCallbacks,
 } from "../../core/TerminalCapabilities";
 import { EdgeTtsClient } from "../../services/tts/EdgeTtsClient";
+import { TTSManager } from "../../services/tts/TTSManager";
 import { SpeechOutput } from "../../services/tts/SpeechOutput";
 import { BrowserAudioInput } from "./BrowserAudioInput";
 
@@ -16,7 +17,9 @@ export interface BrowserTerminalOptions {
 export function createBrowserTerminalCapabilities(
   options: BrowserTerminalOptions,
 ): TerminalCapabilities {
-  const speech = new SpeechOutput(new EdgeTtsClient(), options.speechCallbacks);
+  const edgeTts = new EdgeTtsClient();
+  const ttsManager = new TTSManager([edgeTts], edgeTts.id);
+  const speech = new SpeechOutput(ttsManager, options.speechCallbacks);
   const listening = new BrowserAudioInput(options.listeningCallbacks);
 
   return {
