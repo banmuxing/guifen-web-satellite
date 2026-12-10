@@ -46,7 +46,7 @@ stream.getTracks().forEach((track) => track.stop());
 - 使用短暂 PCM 预缓存，减少语音起始部分被切掉的概率。
 - 检测到语音结束后，将整段单声道 PCM 编码为本地 16-bit WAV。
 - 默认限制单段语音缓存为 20 秒，过长片段会被丢弃，避免持续噪声导致无限缓存。
-- 通过 `onSegment(audio, durationMs)` 把音频交给上层 ASR；服务本身不绑定 ASR Provider 或 Nestor。
+- 通过 `onSegment(audio, durationMs)` 把本地 WAV 片段交给上层；服务本身不绑定 ASR Provider 或 Nestor。当前页面暂不把片段上传给 ASR，等待独立的本地唤醒词模块接入。
 - `suspend()` / `resume()` 可在 TTS 播报期间暂停音频分析、保留麦克风音轨，并在播报结束后重新校准。
 
 页面中的自主监听是用户主动开启的。自主监听开启时，手动录音按钮会暂时禁用，避免同时申请两条麦克风流。
