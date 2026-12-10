@@ -1,4 +1,4 @@
-import { EdgeTtsClient } from "./EdgeTtsClient";
+import type { TTSProvider } from "./TTSProvider";
 import type { TerminalSpeechCallbacks } from "../../core/TerminalCapabilities";
 
 export type SpeechOutputCallbacks = TerminalSpeechCallbacks;
@@ -12,7 +12,7 @@ export class SpeechOutput {
   private enabled = false;
 
   constructor(
-    private readonly client: EdgeTtsClient,
+    private readonly provider: TTSProvider,
     private readonly callbacks: SpeechOutputCallbacks,
   ) {}
 
@@ -104,7 +104,7 @@ export class SpeechOutput {
         this.callbacks.onStatus("桂芬儿正在说话……");
 
         try {
-          const audioData = await this.client.synthesize(text);
+          const audioData = await this.provider.synthesize(text);
 
           if (!this.enabled || !this.audioContext) {
             break;
