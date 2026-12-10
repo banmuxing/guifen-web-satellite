@@ -38,7 +38,7 @@ async function loadProcessor(frameSize = 256) {
 
 test("AudioWorklet batches PCM into the configured frame size", async () => {
   const { processor, messages } = await loadProcessor(256);
-  const output = [new Float32Array(128)];
+  const output = [[new Float32Array(128)]];
 
   processor.process([[new Float32Array(128).fill(0.25)]], output);
   assert.equal(messages.length, 0);
@@ -56,7 +56,7 @@ test("AudioWorklet downmixes stereo input to mono", async () => {
   const left = new Float32Array(128).fill(0.2);
   const right = new Float32Array(128).fill(0.4);
 
-  processor.process([[left, right]], [new Float32Array(128)]);
+  processor.process([[left, right]], [[new Float32Array(128)]]);
 
   assert.equal(messages.length, 1);
   assert.ok(Math.abs(messages[0].samples[0] - 0.3) < 0.00001);
