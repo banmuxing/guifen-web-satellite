@@ -104,6 +104,7 @@ export class ContinuousListeningService {
       this.callbacks.onStatus?.("麦克风已开启，正在校准环境噪声……");
     } catch (error) {
       await this.cleanup();
+      this.setState("stopped");
       if (this.lastMonitorError !== error) this.callbacks.onError?.(error);
       this.lastMonitorError = null;
       throw error;
