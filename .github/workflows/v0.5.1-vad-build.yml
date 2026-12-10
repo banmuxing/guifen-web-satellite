@@ -1,0 +1,34 @@
+name: v0.5.1 VAD build check
+
+on:
+  push:
+    branches:
+      - feature/v0.5.1-vad
+  pull_request:
+    branches:
+      - architecture/refactor
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run VAD unit tests
+        run: node --experimental-strip-types --test src/services/vad/*.test.mjs
+
+      - name: TypeScript and production build
+        run: npm run build

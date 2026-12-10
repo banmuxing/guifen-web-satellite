@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - architecture/refactor
+      - feature/v0.5.1-vad
     tags:
       - "v*"
   workflow_dispatch:
@@ -40,6 +41,7 @@ jobs:
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=architecture-refactor,enable=${{ github.ref == 'refs/heads/architecture/refactor' }}
+            type=raw,value=feature-v0.5.1-vad,enable=${{ github.ref == 'refs/heads/feature/v0.5.1-vad' }}
             type=ref,event=tag
             type=sha
 
