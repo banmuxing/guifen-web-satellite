@@ -1,0 +1,168 @@
+import { EdgeTtsClient } from "./EdgeTtsClient";
+
+export interface SpeechOutputCallbacks {
+  onStatus(message: string): void;
+  onSpeaking(speaking: boolean): void;
+}
+
+/** 浏览器音频输出与播报队列。TTS 服务可在未来独立替换。 */
+export class SpeechOutput {
+  private audioContext: AudioContext | null = null;
+  private currentSource: AudioBufferSourceNode | null = null;
+  private readonly queue: string[] = [];
+  private processing = false;
+  private enabled = false;
+
+  constructor(
+    private readonly client: EdgeTtsClient,
+    private readonly callbacks: SpeechOutputCallbacks,
+  ) {}
+
+  async enable(): Promise<void> {
+    try {
+      if (!this.audioContext) {
+        this.audioContext = new AudioContext();
+      }
+
+      await this.audioContext.resume();
+
+      if (this.audioContext.state !== "running") {
+        throw new Error("浏览器音频环境尚未启动");
+      }
+
+      this.enabled = true;
+      this.callbacks.onStatus("语音已开启，桂芬儿可以说话了");
+      void this.processQueue();
+    } catch (error) {
+      console.error("开启语音失败：", error);
+      this.callbacks.onStatus("无法开启语音，请检查浏览器权限");
+    }
+  }
+
+  disable(): void {
+    this.enabled = false;
+    this.queue.length = 0;
+
+    if (this.currentSource) {
+      try {
+        this.currentSource.stop();
+      } catch {
+        // 音频可能已经播放结束。
+      }
+
+      this.currentSource = null;
+    }
+
+    this.callbacks.onSpeaking(false);
+    this.callbacks.onStatus("语音已关闭");
+  }
+
+  toggle(): void {
+    if (this.enabled) {
+      this.disable();
+    } else {
+      void this.enable();
+    }
+  }
+
+  speak(text: string): void {
+    const normalized = text.trim();
+
+    if (!this.enabled || !normalized) {
+      return;
+    }
+
+    this.queue.push(normalized);
+    void this.processQueue();
+  }
+
+  async dispose(): Promise<void> {
+    this.disable();
+
+    if (this.audioContext) {
+      await this.audioContext.close();
+      this.audioContext = null;
+    }
+  }
+
+  private async processQueue(): Promise<void> {
+    if (this.processing || !this.enabled || !this.audioContext) {
+      return;
+    }
+
+    this.processing = true;
+
+    try {
+      while (this.queue.length > 0 && this.enabled) {
+        const text = this.queue.shift();
+
+        if (!text) {
+          continue;
+        }
+
+        this.callbacks.onSpeaking(true);
+        this.callbacks.onStatus("桂芬儿正在说话……");
+
+        try {
+          const audioData = await this.client.synthesize(text);
+
+          if (!this.enabled || !this.audioContext) {
+            break;
+          }
+
+          if (this.audioContext.state !== "running") {
+            await this.audioContext.resume();
+          }
+
+          const audioBuffer = await this.audioContext.decodeAudioData(audioData);
+
+          if (!this.enabled || !this.audioContext) {
+            break;
+          }
+
+          await new Promise<void>((resolve, reject) => {
+            const context = this.audioContext;
+
+            if (!context) {
+              reject(new Error("音频环境不存在"));
+              return;
+            }
+
+            const source = context.createBufferSource();
+            source.buffer = audioBuffer;
+            source.connect(context.destination);
+            this.currentSource = source;
+
+            source.onended = () => {
+              if (this.currentSource === source) {
+                this.currentSource = null;
+              }
+
+              resolve();
+            };
+
+            try {
+              source.start(0);
+            } catch (error) {
+              reject(error);
+            }
+          });
+        } catch (error) {
+          console.error("语音播放失败：", error);
+          this.callbacks.onStatus("语音合成或播放失败，请检查 Edge-TTS");
+        }
+      }
+    } finally {
+      this.processing = false;
+      this.callbacks.onSpeaking(false);
+
+      if (this.enabled && this.queue.length === 0) {
+        this.callbacks.onStatus("语音已开启，等待桂芬儿回复");
+      }
+
+      if (this.enabled && this.queue.length > 0) {
+        void this.processQueue();
+      }
+    }
+  }
+}
