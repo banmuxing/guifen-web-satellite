@@ -211,8 +211,8 @@ export class ContinuousListeningService {
     if (result.speechEnded) {
       if (this.segmentFrames && !this.discardCurrentSpeech && result.accepted) {
         const audio = encodeMonoPcm16Wav(this.segmentFrames, this.sampleRate);
+        this.callbacks.onStatus?.("检测到一段语音，已在本地生成 WAV 音频");
         this.callbacks.onSegment?.(audio, result.speechDurationMs);
-        this.callbacks.onStatus?.("检测到一段语音，已生成本地 WAV 音频");
       } else if (!this.discardCurrentSpeech) {
         this.callbacks.onStatus?.("检测到声音，但时长不足，已忽略");
       }
