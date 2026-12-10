@@ -19,7 +19,7 @@ export interface TerminalListeningCallbacks {
   onStatus(message: string): void;
   onRecording(recording: boolean): void;
   onPlayback(playing: boolean): void;
-  onAudioCaptured(audio: Blob): void;
+  onAudioCaptured(audio: Blob, durationMs: number): void;
   onError(error: unknown): void;
 }
 
