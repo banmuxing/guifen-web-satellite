@@ -174,7 +174,7 @@ async function transcribeAudio(audio: Blob, durationMs?: number) {
     return;
   } finally {
     if (continuousSegmentQueue.length > 0 && !processingContinuousSegments) {
-      void drainContinuousSegments();
+      queueMicrotask(() => void drainContinuousSegments());
     }
   }
 
@@ -262,6 +262,7 @@ async function toggleContinuousListening() {
         return;
       }
       await continuousListening.start();
+      if (speaking.value) await continuousListening.suspend();
     }
   } catch (error) {
     continuousListeningStatus.value = error instanceof Error
@@ -406,8 +407,8 @@ onUnmounted(() => {
   abortController?.abort();
   abortController = null;
   backend = null;
-  void terminal.dispose();
   void continuousListening.dispose();
+  void terminal.dispose();
 });
 </script>
 
