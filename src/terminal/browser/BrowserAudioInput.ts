@@ -10,6 +10,7 @@ export class BrowserAudioInput implements ListeningCapability {
   private chunks: BlobPart[] = [];
   private stopResolver: ((audio: Blob | null) => void) | null = null;
   private stopRejecter: ((error: unknown) => void) | null = null;
+  private recordingStartedAt: number | null = null;
   private playback: HTMLAudioElement | null = null;
   private playbackUrl: string | null = null;
 
@@ -59,11 +60,13 @@ export class BrowserAudioInput implements ListeningCapability {
       };
 
       this.recorder.onerror = () => {
+        this.recordingStartedAt = null;
         const error = new Error("浏览器录音过程中发生错误");
         this.callbacks.onError(error);
         this.stopRejecter?.(error);
         this.stopResolver = null;
         this.stopRejecter = null;
+        this.recordingStartedAt = null;
         this.releaseStream();
         this.recorder = null;
         this.callbacks.onRecording(false);
@@ -71,6 +74,10 @@ export class BrowserAudioInput implements ListeningCapability {
       };
 
       this.recorder.onstop = () => {
+        const durationMs = this.recordingStartedAt === null
+          ? 0
+          : Math.max(0, Math.round(performance.now() - this.recordingStartedAt));
+        this.recordingStartedAt = null;
         const type = this.recorder?.mimeType || "audio/webm";
         const audio = this.chunks.length
           ? new Blob(this.chunks, { type })
@@ -82,7 +89,7 @@ export class BrowserAudioInput implements ListeningCapability {
         this.callbacks.onRecording(false);
 
         if (audio) {
-          this.callbacks.onAudioCaptured(audio);
+          this.callbacks.onAudioCaptured(audio, durationMs);
           this.callbacks.onStatus("录音采集完成，音频保存在当前页面");
         } else {
           this.callbacks.onStatus("没有采集到有效音频");
@@ -93,10 +100,12 @@ export class BrowserAudioInput implements ListeningCapability {
         this.stopRejecter = null;
       };
 
+      this.recordingStartedAt = performance.now();
       this.recorder.start(250);
       this.callbacks.onRecording(true);
       this.callbacks.onStatus("正在聆听……");
     } catch (error) {
+      this.recordingStartedAt = null;
       this.releaseStream();
       this.recorder = null;
       this.callbacks.onRecording(false);
