@@ -40,6 +40,7 @@ export class ContinuousListeningService {
   private monitor: BrowserVoiceActivityMonitor | null = null;
   private active = false;
   private suspended = false;
+  private lastMonitorError: unknown = null;
   private state: ContinuousListeningState = "stopped";
   private readonly preRoll: Float32Array[] = [];
   private segmentFrames: Float32Array[] | null = null;
@@ -87,7 +88,7 @@ export class ContinuousListeningService {
     this.setState("requesting-permission");
     this.callbacks.onStatus?.("正在请求麦克风权限……");
 
-    let monitorReportedError = false;
+    this.lastMonitorError = null;
 
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
@@ -103,7 +104,8 @@ export class ContinuousListeningService {
       this.callbacks.onStatus?.("麦克风已开启，正在校准环境噪声……");
     } catch (error) {
       await this.cleanup();
-      if (!monitorReportedError) this.callbacks.onError?.(error);
+      if (this.lastMonitorError !== error) this.callbacks.onError?.(error);
+      this.lastMonitorError = null;
       throw error;
     }
   }
@@ -141,7 +143,8 @@ export class ContinuousListeningService {
     } catch (error) {
       await this.cleanup();
       this.setState("stopped");
-      this.callbacks.onError?.(error);
+      if (this.lastMonitorError !== error) this.callbacks.onError?.(error);
+      this.lastMonitorError = null;
       throw error;
     }
   }
@@ -157,6 +160,7 @@ export class ContinuousListeningService {
     const monitor = new BrowserVoiceActivityMonitor({
       onAudioFrame: (samples, result) => this.handleAudioFrame(samples, result),
       onError: (error) => {
+        this.lastMonitorError = error;
         this.callbacks.onError?.(error);
         void this.stop();
       },
