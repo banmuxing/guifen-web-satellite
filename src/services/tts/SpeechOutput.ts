@@ -1,10 +1,7 @@
 import { EdgeTtsClient } from "./EdgeTtsClient";
+import type { TerminalSpeechCallbacks } from "../../core/TerminalCapabilities";
 
-export interface SpeechOutputCallbacks {
-  onStatus(message: string): void;
-  onSpeaking(speaking: boolean): void;
-  onEnabled(enabled: boolean): void;
-}
+export type SpeechOutputCallbacks = TerminalSpeechCallbacks;
 
 /** 浏览器音频输出与播报队列。TTS 服务可在未来独立替换。 */
 export class SpeechOutput {
