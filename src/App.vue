@@ -28,7 +28,9 @@ let abortController: AbortController | null = null;
 const speechOutput = new SpeechOutput(new EdgeTtsClient(), {
   onStatus: (message) => {
     voiceStatus.value = message;
-    voiceEnabled.value = message !== "语音已关闭";
+  },
+  onEnabled: (value) => {
+    voiceEnabled.value = value;
   },
   onSpeaking: (value) => {
     speaking.value = value;

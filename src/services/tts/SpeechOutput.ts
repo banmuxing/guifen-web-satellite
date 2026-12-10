@@ -3,6 +3,7 @@ import { EdgeTtsClient } from "./EdgeTtsClient";
 export interface SpeechOutputCallbacks {
   onStatus(message: string): void;
   onSpeaking(speaking: boolean): void;
+  onEnabled(enabled: boolean): void;
 }
 
 /** 浏览器音频输出与播报队列。TTS 服务可在未来独立替换。 */
@@ -31,6 +32,7 @@ export class SpeechOutput {
       }
 
       this.enabled = true;
+      this.callbacks.onEnabled(true);
       this.callbacks.onStatus("语音已开启，桂芬儿可以说话了");
       void this.processQueue();
     } catch (error) {
@@ -41,6 +43,7 @@ export class SpeechOutput {
 
   disable(): void {
     this.enabled = false;
+    this.callbacks.onEnabled(false);
     this.queue.length = 0;
 
     if (this.currentSource) {
