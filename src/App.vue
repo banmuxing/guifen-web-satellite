@@ -102,6 +102,22 @@ async function toggleRecordingPlayback() {
   }
 }
 
+function downloadLastRecording() {
+  const audio = lastRecordingAudio.value;
+  if (!audio) return;
+
+  const extension = lastRecordingMimeType.value.includes("mp4") ? "m4a" : "webm";
+  const url = URL.createObjectURL(audio);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `guifen-recording-${new Date().toISOString().replace(/[:.]/g, "-")}.${extension}`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  microphoneStatus.value = "最近一次录音已开始下载";
+}
+
 function sendMessage() {
   const text = inputText.value.trim();
 
@@ -257,6 +273,14 @@ onUnmounted(() => {
         <small v-if="lastRecordingBytes > 0">录音仅保存在当前页面，尚未接入 ASR</small>
       </div>
       <div class="microphone-actions">
+        <button
+          v-if="lastRecordingAudio"
+          type="button"
+          class="recording-playback"
+          @click="downloadLastRecording"
+        >
+          下载最近录音
+        </button>
         <button
           v-if="lastRecordingAudio"
           type="button"
