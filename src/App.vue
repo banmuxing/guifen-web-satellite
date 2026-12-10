@@ -24,6 +24,9 @@ const speaking = ref(false);
 const microphoneRecording = ref(false);
 const microphoneStatus = ref("麦克风尚未开启");
 const lastRecordingBytes = ref(0);
+const lastRecordingAudio = ref<Blob | null>(null);
+const lastRecordingMimeType = ref("");
+const recordingPlaying = ref(false);
 
 let backend: BackendAdapter | null = null;
 let abortController: AbortController | null = null;
@@ -47,8 +50,13 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
     onRecording: (value) => {
       microphoneRecording.value = value;
     },
+    onPlayback: (value) => {
+      recordingPlaying.value = value;
+    },
     onAudioCaptured: (audio) => {
+      lastRecordingAudio.value = audio;
       lastRecordingBytes.value = audio.size;
+      lastRecordingMimeType.value = audio.type || "未知";
     },
     onError: (error) => {
       console.error("麦克风采集失败：", error);
@@ -70,10 +78,27 @@ async function toggleMicrophone() {
       await terminal.listening.stopRecording();
     } else {
       lastRecordingBytes.value = 0;
+      lastRecordingAudio.value = null;
+      lastRecordingMimeType.value = "";
       await terminal.listening.startRecording();
     }
   } catch (error) {
     microphoneStatus.value = error instanceof Error ? error.message : "麦克风启动失败";
+  }
+}
+
+async function toggleRecordingPlayback() {
+  if (!lastRecordingAudio.value) return;
+
+  try {
+    if (recordingPlaying.value) {
+      terminal.listening.stopPlayback();
+      microphoneStatus.value = "已停止录音回放";
+    } else {
+      await terminal.listening.playRecording(lastRecordingAudio.value);
+    }
+  } catch (error) {
+    microphoneStatus.value = error instanceof Error ? error.message : "录音回放失败";
   }
 }
 
@@ -227,16 +252,28 @@ onUnmounted(() => {
       <div class="microphone-info">
         <strong>桂芬儿听觉</strong>
         <span>{{ microphoneStatus }}</span>
-        <small v-if="lastRecordingBytes > 0">最近一次录音：{{ (lastRecordingBytes / 1024).toFixed(1) }} KB（尚未接入 ASR）</small>
+        <small v-if="lastRecordingBytes > 0">最近一次录音：{{ (lastRecordingBytes / 1024).toFixed(1) }} KB</small>
+        <small v-if="lastRecordingMimeType">音频格式：{{ lastRecordingMimeType }}</small>
+        <small v-if="lastRecordingBytes > 0">录音仅保存在当前页面，尚未接入 ASR</small>
       </div>
-      <button
-        type="button"
-        class="microphone-toggle"
-        :class="{ recording: microphoneRecording }"
-        @click="toggleMicrophone"
-      >
-        {{ microphoneRecording ? "停止录音" : "开始录音" }}
-      </button>
+      <div class="microphone-actions">
+        <button
+          v-if="lastRecordingAudio"
+          type="button"
+          class="recording-playback"
+          @click="toggleRecordingPlayback"
+        >
+          {{ recordingPlaying ? "停止回放" : "播放刚才的录音" }}
+        </button>
+        <button
+          type="button"
+          class="microphone-toggle"
+          :class="{ recording: microphoneRecording }"
+          @click="toggleMicrophone"
+        >
+          {{ microphoneRecording ? "停止录音" : "开始录音" }}
+        </button>
+      </div>
     </section>
 
     <section class="chat">

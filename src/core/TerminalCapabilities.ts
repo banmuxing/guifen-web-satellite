@@ -18,6 +18,7 @@ export interface SpeechOutputCapability {
 export interface TerminalListeningCallbacks {
   onStatus(message: string): void;
   onRecording(recording: boolean): void;
+  onPlayback(playing: boolean): void;
   onAudioCaptured(audio: Blob): void;
   onError(error: unknown): void;
 }
@@ -25,7 +26,10 @@ export interface TerminalListeningCallbacks {
 export interface ListeningCapability {
   startRecording(): Promise<void>;
   stopRecording(): Promise<Blob | null>;
+  playRecording(audio: Blob): Promise<void>;
+  stopPlayback(): void;
   readonly isRecording: boolean;
+  readonly isPlaying: boolean;
 }
 
 export interface TerminalCapabilities {

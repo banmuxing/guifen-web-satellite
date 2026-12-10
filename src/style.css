@@ -305,3 +305,39 @@ footer {
 .microphone-toggle.recording {
   background: #b94c62;
 }
+
+
+.microphone-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recording-playback {
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border: 1px solid #7774c8;
+  border-radius: 10px;
+  background: #302d50;
+  color: #d8d1ff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.recording-playback:hover {
+  background: #403b68;
+}
+
+@media (max-width: 480px) {
+  .microphone-panel {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .microphone-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
