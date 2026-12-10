@@ -39,6 +39,20 @@ await monitor.stop();
 stream.getTracks().forEach((track) => track.stop());
 ```
 
+## 自主监听服务
+
+`ContinuousListeningService` 在用户主动开启后申请一条麦克风音轨，并把同一条音轨交给 VAD：
+
+- 使用短暂 PCM 预缓存，减少语音起始部分被切掉的概率。
+- 检测到语音结束后，将整段单声道 PCM 编码为本地 16-bit WAV。
+- 默认限制单段语音缓存为 20 秒，过长片段会被丢弃，避免持续噪声导致无限缓存。
+- 通过 `onSegment(audio, durationMs)` 把音频交给上层 ASR；服务本身不绑定 ASR Provider 或 Nestor。
+- `suspend()` / `resume()` 可在 TTS 播报期间暂停音频分析、保留麦克风音轨，并在播报结束后重新校准。
+
+页面中的自主监听是用户主动开启的。自主监听开启时，手动录音按钮会暂时禁用，避免同时申请两条麦克风流。
+
+当前版本为了防止桂芬儿把自己的 TTS 播报再次识别，会在播报期间暂停监听。这意味着播报期间暂时不能通过麦克风打断桂芬儿；真正的语音打断需要后续加入回声处理与独立唤醒检测。
+
 ## 浏览器采样方式
 
 优先使用 `AudioWorklet`：
