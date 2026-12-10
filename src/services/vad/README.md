@@ -86,3 +86,12 @@ stream.getTracks().forEach((track) => track.stop());
 - 停止监视器只关闭它创建的 Web Audio 节点和 AudioContext，不会停止调用方的麦克风音轨。
 - 本阶段尚未接入页面按钮、自动录音分段或唤醒词；现有手动录音流程保持不变。
 - VAD 只判断声音活动，不理解“桂芬儿”等关键词；唤醒词检测属于后续独立能力。
+
+
+## Docker 测试镜像
+
+`feature/v0.5.1-vad` 分支由 Docker Publish 工作流单独发布为：
+
+`ghcr.io/banmuxing/guifen-web-satellite:feature-v0.5.1-vad`
+
+该标签仅用于隔离测试容器，不覆盖 `latest` 或 `architecture-refactor`。
