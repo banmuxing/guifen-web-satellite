@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import type { BackendAdapter } from "./core/BackendAdapter";
 import { NestorAdapter } from "./adapters/nestor/NestorAdapter";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
 import type { TerminalCapabilities } from "./core/TerminalCapabilities";
 import { createBrowserTerminalCapabilities } from "./terminal/browser/createBrowserTerminalCapabilities";
 import { createASRManager } from "./services/asr/createASRManager";
-import { SpeechInteraction } from "./interaction/SpeechInteraction";
+import { SpeechInteraction, type SpeechInteractionState } from "./interaction/SpeechInteraction";
 
 const ROOM = "study";
 const asrManager = createASRManager();
 const speechInteraction = new SpeechInteraction(asrManager, {
+  onStateChange: (state) => {
+    speechState.value = state;
+  },
   onProcessingChange: (value) => {
     asrProcessing.value = value;
   },
@@ -35,6 +38,15 @@ const speaking = ref(false);
 const microphoneRecording = ref(false);
 const microphoneStatus = ref("麦克风尚未开启");
 const asrProcessing = ref(false);
+const speechState = ref<SpeechInteractionState>("idle");
+const speechStateLabel = computed(() => {
+  const labels: Record<SpeechInteractionState, string> = {
+    idle: "待命", recording: "正在录音", transcribing: "正在识别",
+    recognized: "识别完成，待发送", sending: "正在发送",
+    "waiting-reply": "等待桂芬儿回复", error: "发生错误",
+  };
+  return labels[speechState.value];
+});
 const lastRecordingBytes = ref(0);
 const lastRecordingAudio = ref<Blob | null>(null);
 const lastRecordingMimeType = ref("");
@@ -61,6 +73,7 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
     },
     onRecording: (value) => {
       microphoneRecording.value = value;
+      speechInteraction.setState(value ? "recording" : "idle");
     },
     onPlayback: (value) => {
       recordingPlaying.value = value;
@@ -71,6 +84,7 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
       lastRecordingMimeType.value = audio.type || "未知";
     },
     onError: (error) => {
+      speechInteraction.setState("error");
       console.error("麦克风采集失败：", error);
     },
   },
@@ -118,22 +132,26 @@ async function transcribeAudio(audio: Blob) {
 
   if (!backend || !paired.value || !connected.value) {
     inputText.value = recognizedText;
+    speechInteraction.setState("recognized");
     microphoneStatus.value = "语音识别完成，但后台尚未连接；识别文字已放入输入框";
     return;
   }
 
   if (sending.value) {
     inputText.value = recognizedText;
+    speechInteraction.setState("recognized");
     microphoneStatus.value = "语音识别完成；上一条消息仍在等待回复，识别文字已放入输入框";
     return;
   }
 
   try {
+    speechInteraction.setState("sending");
     const accepted = backend.sendText(recognizedText);
 
     if (!accepted) {
       connected.value = false;
       sending.value = false;
+      speechInteraction.setState("error");
       inputText.value = recognizedText;
       statusText.value = "连接暂时中断，正在自动重连……";
       microphoneStatus.value = "识别完成，但消息未能发送；文字已放入输入框";
@@ -142,10 +160,12 @@ async function transcribeAudio(audio: Blob) {
 
     addMessage("我", recognizedText);
     sending.value = true;
+    speechInteraction.setState("waiting-reply");
     statusText.value = "语音消息已发送，等待桂芬儿回复……";
     microphoneStatus.value = "语音识别完成，已发送给桂芬儿";
   } catch (error) {
     console.error("语音消息发送失败：", error);
+    speechInteraction.setState("error");
     inputText.value = recognizedText;
     microphoneStatus.value = "识别完成，但发送失败；文字已放入输入框";
   }
@@ -202,6 +222,7 @@ function sendMessage() {
     addMessage("我", text);
     inputText.value = "";
     sending.value = true;
+    speechInteraction.setState("waiting-reply");
     statusText.value = "消息已发送，等待桂芬儿回复……";
   } catch (error) {
     console.error("发送失败：", error);
@@ -228,6 +249,7 @@ onMounted(() => {
         onMessage: (text) => {
           addMessage("桂芬儿", text);
           sending.value = false;
+          speechInteraction.setState("idle");
           statusText.value = connected.value
             ? "已收到桂芬儿的回复"
             : "回复已收到，连接正在恢复";
@@ -248,6 +270,7 @@ onMounted(() => {
             statusText.value = "已连接 Nestor，可以开始交流";
           } else if (paired.value) {
             sending.value = false;
+            speechInteraction.setState("idle");
             statusText.value = "连接中断，Nestor 正在自动重连……";
           }
         },
@@ -332,6 +355,7 @@ onUnmounted(() => {
       <div class="microphone-info">
         <strong>桂芬儿听觉</strong>
         <span>{{ microphoneStatus }}</span>
+        <small>交互状态：{{ speechStateLabel }}</small>
         <small v-if="lastRecordingBytes > 0">最近一次录音：{{ (lastRecordingBytes / 1024).toFixed(1) }} KB</small>
         <small v-if="lastRecordingMimeType">音频格式：{{ lastRecordingMimeType }}</small>
         <small v-if="lastRecordingBytes > 0">录音已采集，可由本地 Whisper 进行语音识别</small>
