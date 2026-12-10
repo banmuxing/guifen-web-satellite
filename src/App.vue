@@ -5,8 +5,10 @@ import { NestorAdapter } from "./adapters/nestor/NestorAdapter";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
 import type { TerminalCapabilities } from "./core/TerminalCapabilities";
 import { createBrowserTerminalCapabilities } from "./terminal/browser/createBrowserTerminalCapabilities";
+import { createASRManager } from "./services/asr/createASRManager";
 
 const ROOM = "study";
+const asrManager = createASRManager();
 
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
 const inputText = ref("");
@@ -98,33 +100,14 @@ async function transcribeAudio(audio: Blob) {
   }
 
   asrProcessing.value = true;
-  microphoneStatus.value = "正在使用本地 Whisper 识别语音……";
+  microphoneStatus.value = "正在识别语音……";
 
   try {
-    const extension = audio.type.includes("mp4") ? "m4a" : "webm";
-    const formData = new FormData();
-    formData.append("file", audio, `guifen-recording.${extension}`);
-    formData.append("language", "zh");
-    formData.append("response_format", "json");
-
-    const response = await fetch("/asr/v1/audio/transcriptions", {
-      method: "POST",
-      body: formData,
+    const result = await asrManager.transcribe({
+      audio,
+      language: "zh",
     });
-
-    if (!response.ok) {
-      let detail = `ASR 请求失败（HTTP ${response.status}）`;
-      try {
-        const errorBody = await response.json();
-        if (typeof errorBody.detail === "string") detail = errorBody.detail;
-      } catch {
-        // 保留 HTTP 状态提示
-      }
-      throw new Error(detail);
-    }
-
-    const result = await response.json() as { text?: string };
-    const recognizedText = result.text?.trim();
+    const recognizedText = result.text;
 
     if (!recognizedText) {
       microphoneStatus.value = "没有识别到清晰的语音，请再试一次";
