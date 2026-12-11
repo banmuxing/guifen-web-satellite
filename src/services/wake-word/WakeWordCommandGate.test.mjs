@@ -60,3 +60,15 @@ test("唤醒词在同一段长语音中途被检测到时允许整段进入 ASR"
   gate.markWake(6000);
   assert.equal(gate.resolveTranscript("桂芬儿帮我分析一下", 18000, 2000), "帮我分析一下");
 });
+
+test("同一语音段内检测到唤醒词时提供本地语音证据", () => {
+  const gate = new WakeWordCommandGate(10000);
+  gate.markWake(6000);
+  assert.equal(gate.wasWakeDetectedDuringUtterance(2000, 8000), true);
+});
+
+test("先唤醒后开始的新语音段不属于同段唤醒证据", () => {
+  const gate = new WakeWordCommandGate(10000);
+  gate.markWake(1000);
+  assert.equal(gate.wasWakeDetectedDuringUtterance(2000, 3000), false);
+});
