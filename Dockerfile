@@ -1,4 +1,3 @@
-
 # 第一阶段：构建 Vue 网页
 FROM node:22-alpine AS builder
 
@@ -9,6 +8,11 @@ COPY package*.json ./
 RUN npm install
 
 COPY . .
+
+# 将官方 Silero VAD 模型随站点镜像一起发布，避免浏览器跨域下载 GitHub Release 资源。
+RUN mkdir -p public/models \
+    && wget -q -O public/models/silero_vad_v5.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx \
+    && test -s public/models/silero_vad_v5.onnx
 
 RUN npm run build
 
