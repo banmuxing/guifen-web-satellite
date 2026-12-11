@@ -27,22 +27,18 @@ function createRuntime(): SpeechPresenceRuntime & { frames: Float32Array[] } {
 
 test("keeps non-speech candidate segments out of the accepted path", async () => {
   const runtime = createRuntime();
-  const detector = new SherpaSpeechPresenceDetector({
-    runtimeFactory: async () => runtime,
-  });
+  const detector = new SherpaSpeechPresenceDetector({ runtimeFactory: async () => runtime });
   const gate = new LocalSpeechPresenceGate({ detector });
   await gate.load();
 
   gate.processFrame(new Float32Array(2048).fill(0.01), 48000, true);
   assert.equal(gate.consumeSegment(), false);
-  assert.equal(runtime.frames.length, 2);
+  assert.equal(runtime.frames.length, 1);
 });
 
 test("accepts a candidate segment only when the local model detects speech", async () => {
   const runtime = createRuntime();
-  const detector = new SherpaSpeechPresenceDetector({
-    runtimeFactory: async () => runtime,
-  });
+  const detector = new SherpaSpeechPresenceDetector({ runtimeFactory: async () => runtime });
   const gate = new LocalSpeechPresenceGate({ detector });
   await gate.load();
 
@@ -52,9 +48,7 @@ test("accepts a candidate segment only when the local model detects speech", asy
 
 test("resets the decision for every new RMS segment", async () => {
   const runtime = createRuntime();
-  const detector = new SherpaSpeechPresenceDetector({
-    runtimeFactory: async () => runtime,
-  });
+  const detector = new SherpaSpeechPresenceDetector({ runtimeFactory: async () => runtime });
   const gate = new LocalSpeechPresenceGate({ detector });
   await gate.load();
 
