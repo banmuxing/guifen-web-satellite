@@ -18,7 +18,7 @@ export type ContinuousListeningState =
 export interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
   onStatus?(message: string): void;
-  onSegment?(audio: Blob, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean): void;
+  onSegment?(audio: Blob, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean, segmentAudioStartSample: number): void;
   onAudioFrame?(samples: Float32Array, sampleRate: number): void;
   onError?(error: unknown): void;
 }
@@ -48,6 +48,8 @@ export class ContinuousListeningService {
   private segmentFrames: Float32Array[] | null = null;
   private segmentSampleCount = 0;
   private segmentStartedAt = 0;
+  private segmentAudioStartSample = 0;
+  private totalInputSamples = 0;
   private discardCurrentSpeech = false;
   private sampleRate = 48000;
   private readonly preRollFrames: number;
@@ -166,6 +168,7 @@ export class ContinuousListeningService {
     if (!this.active) return;
 
     const sampleRate = this.monitor?.sampleRate ?? this.sampleRate;
+    const frameStartSample = Math.round(this.totalInputSamples * 16000 / sampleRate);
     // KWS receives the original frame first and is never gated by Sherpa.
     this.callbacks.onAudioFrame?.(samples, sampleRate);
     if (this.suspended) return;
@@ -187,6 +190,8 @@ export class ContinuousListeningService {
     }
 
     if (result.speechStarted) {
+      const preRollSampleCount = this.preRoll.reduce((total, frame) => total + frame.length, 0);
+      this.segmentAudioStartSample = Math.max(0, frameStartSample - Math.round(preRollSampleCount * 16000 / sampleRate));
       this.segmentFrames = [
         ...this.preRoll.map((frame) => frame.slice()),
         samples.slice(),
@@ -211,6 +216,8 @@ export class ContinuousListeningService {
       }
     }
 
+    this.totalInputSamples += samples.length;
+
     if (result.speechEnded) {
       const localSpeechConfirmed = this.speechPresenceGate.consumeSegment();
       if (this.segmentFrames && !this.discardCurrentSpeech && result.accepted) {
@@ -226,6 +233,7 @@ export class ContinuousListeningService {
           result.speechDurationMs,
           this.segmentStartedAt,
           localSpeechConfirmed,
+          this.segmentAudioStartSample,
         );
       } else if (!this.discardCurrentSpeech) {
         this.callbacks.onStatus?.("检测到声音，但时长不足，已忽略");
@@ -270,6 +278,8 @@ export class ContinuousListeningService {
     this.segmentFrames = null;
     this.segmentSampleCount = 0;
     this.segmentStartedAt = 0;
+    this.segmentAudioStartSample = 0;
+    this.totalInputSamples = 0;
     this.discardCurrentSpeech = false;
   }
 
