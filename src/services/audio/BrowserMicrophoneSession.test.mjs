@@ -88,10 +88,10 @@ test("reports browser-applied microphone processing settings without exposing de
 
 test("updates processing constraints only after all microphone leases are released", async () => {
   const requested = [];
-  const fixture = createStream();
+  const fixtures = [createStream(), createStream()];
   const session = new BrowserMicrophoneSession(async (constraints) => {
     requested.push(constraints);
-    return fixture.stream;
+    return fixtures[requested.length - 1].stream;
   });
 
   await session.acquire();
