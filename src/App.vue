@@ -87,6 +87,7 @@ const wakeWord = new WakeWordService({
   },
   onWake: () => {
     wakeWordDetected.value = true;
+    if (speaking.value) terminal.speech.interrupt();
     wakeWordCommandGate.markWake();
     continuousListeningStatus.value = "已在本地识别到“桂芬儿”，请说出指令（等待 10 秒）";
   },
