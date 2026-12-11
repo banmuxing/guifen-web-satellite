@@ -38,6 +38,11 @@ export class WakeWordCommandGate {
     return this.armedUntil > 0 && (startedInsideWindow || wakeDetectedDuringUtterance);
   }
 
+  wasWakeDetectedDuringUtterance(startedAt: number, endedAt = Date.now()): boolean {
+    if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt) || this.armedAt <= 0) return false;
+    return startedAt <= this.armedAt && this.armedAt <= endedAt;
+  }
+
   /**
    * Remove a leading wake phrase from ASR output.
    * Empty output means the user only said the wake word; keep the gate open
