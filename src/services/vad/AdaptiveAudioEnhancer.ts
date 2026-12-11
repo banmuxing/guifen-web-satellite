@@ -57,9 +57,12 @@ export class AdaptiveAudioEnhancer {
       ? Math.max(0.08, inputRms / Math.max(gateThreshold, 0.0001))
       : 1;
 
-    const desiredGain = inputRms > 0.0005
-      ? Math.min(this.maxGain, Math.max(this.minGain, this.targetRms / inputRms))
-      : 1;
+    const belowNoiseGate = this.noiseGate && inputRms < gateThreshold;
+    const desiredGain = belowNoiseGate
+      ? 1
+      : inputRms > 0.0005
+        ? Math.min(this.maxGain, Math.max(this.minGain, this.targetRms / inputRms))
+        : 1;
     // Smooth gain changes to avoid pumping and audible discontinuities.
     const smoothing = desiredGain < this.currentGain ? 0.35 : 0.12;
     this.currentGain += (desiredGain - this.currentGain) * smoothing;
