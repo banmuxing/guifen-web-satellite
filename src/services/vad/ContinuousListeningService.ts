@@ -18,6 +18,7 @@ export interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
   onStatus?(message: string): void;
   onSegment?(audio: Blob, durationMs: number): void;
+  onAudioFrame?(samples: Float32Array, sampleRate: number): void;
   onError?(error: unknown): void;
 }
 
@@ -116,37 +117,22 @@ export class ContinuousListeningService {
     this.callbacks.onStatus?.("自主监听已关闭，麦克风已释放");
   }
 
-  /** TTS 播报期间暂停音频分析，但保留同一条麦克风音轨。 */
+  /** TTS 播报期间暂停 VAD 分析，但继续向本地唤醒词引擎提供同一条 PCM 流。 */
   async suspend(): Promise<void> {
     if (!this.active || this.suspended) return;
     this.suspended = true;
-
-    if (this.monitor) {
-      const monitor = this.monitor;
-      this.monitor = null;
-      await monitor.stop();
-    }
-
     this.clearBuffers();
     this.setState("paused");
-    this.callbacks.onStatus?.("桂芬儿正在播报，暂时暂停监听以避免收录自己的声音");
+    this.callbacks.onStatus?.("桂芬儿正在播报：VAD 暂停，本地唤醒词仍在运行");
   }
 
-  /** TTS 播报结束后恢复同一条麦克风音轨，并重新校准环境噪声。 */
+  /** TTS 播报结束后重置 VAD 校准，不重启麦克风或音频采集链路。 */
   async resume(): Promise<void> {
     if (!this.active || !this.suspended || !this.stream) return;
-
-    try {
-      this.suspended = false;
-      await this.startMonitor();
-      this.callbacks.onStatus?.("播报结束，正在重新校准环境噪声……");
-    } catch (error) {
-      await this.cleanup();
-      this.setState("stopped");
-      if (this.lastMonitorError !== error) this.callbacks.onError?.(error);
-      this.lastMonitorError = null;
-      throw error;
-    }
+    this.suspended = false;
+    this.monitor?.reset();
+    this.setState("calibrating");
+    this.callbacks.onStatus?.("播报结束，正在重新校准环境噪声……");
   }
 
   async dispose(): Promise<void> {
@@ -174,6 +160,8 @@ export class ContinuousListeningService {
 
   private handleAudioFrame(samples: Float32Array, result: VoiceActivityFrameResult): void {
     if (!this.active) return;
+    this.callbacks.onAudioFrame?.(samples, this.sampleRate);
+    if (this.suspended) return;
 
     if (result.phase === "calibrating") {
       this.setState("calibrating");
