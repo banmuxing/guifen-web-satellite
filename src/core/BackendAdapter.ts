@@ -15,4 +15,6 @@ export interface BackendAdapterCallbacks {
 export interface BackendAdapter {
   connect(signal: AbortSignal): void;
   sendText(text: string): boolean;
+  /** Notify the hub that the wake word was heard without a following command. */
+  notifyWakeWithoutCommand(): boolean;
 }
