@@ -4,7 +4,10 @@
  */
 export interface TerminalSpeechCallbacks {
   onStatus(message: string): void;
+  /** 整个语音输出任务（包括网络合成等待和实际播放）是否繁忙。 */
   onSpeaking(speaking: boolean): void;
+  /** 音频是否正在扬声器实际播放；用于协调麦克风回声保护。 */
+  onPlayback?(playing: boolean): void;
   onEnabled(enabled: boolean): void;
 }
 
