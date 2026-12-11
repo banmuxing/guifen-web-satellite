@@ -9,6 +9,7 @@ on:
       - feature/v0.5.2-wake-word
       - feature/v0.5.3-sherpa-vad-spike
       - feature/v0.5.3-audio-enhancement-lab
+      - feature/v0.5.3-vad-sensitivity
     tags:
       - "v*"
   workflow_dispatch:
@@ -47,6 +48,7 @@ jobs:
             type=raw,value=feature-v0.5.2-wake-word,enable=${{ github.ref == 'refs/heads/feature/v0.5.2-wake-word' }}
             type=raw,value=feature-v0.5.3-sherpa-vad-spike,enable=${{ github.ref == 'refs/heads/feature/v0.5.3-sherpa-vad-spike' }}
             type=raw,value=feature-v0.5.3-audio-enhancement-lab,enable=${{ github.ref == 'refs/heads/feature/v0.5.3-audio-enhancement-lab' }}
+            type=raw,value=feature-v0.5.3-vad-sensitivity,enable=${{ github.ref == 'refs/heads/feature/v0.5.3-vad-sensitivity' }}
             type=ref,event=tag
             type=sha
 
