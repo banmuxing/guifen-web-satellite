@@ -114,19 +114,30 @@ const continuousListening = new ContinuousListeningService({
     wakeWord.feedAudio(samples, sampleRate);
     speechPresenceLab.value?.feedAudio(samples, sampleRate);
   },
-  onSegment: async (audio, durationMs, segmentStartedAt) => {
+  onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed) => {
     continuousLastSegmentDurationMs.value = durationMs;
 
     // 该帧先进入 KWS 队列，再触发 VAD speechEnded；等待 KWS 处理完，
     // 避免同一句“桂芬儿，帮我……”因为异步调度而错过唤醒结果。
     await wakeWord.flush();
 
-    if (!wakeWordCommandGate.isArmedForUtterance(segmentStartedAt, Date.now())) {
-      continuousListeningStatus.value = `本地检测到一段语音（${(durationMs / 1000).toFixed(1)} 秒）；未检测到唤醒词，音频未上传`;
+    const endedAt = Date.now();
+    const wakeAuthorized = wakeWordCommandGate.isArmedForUtterance(segmentStartedAt, endedAt);
+    const wakeInThisUtterance = wakeWordCommandGate.wasWakeDetectedDuringUtterance(segmentStartedAt, endedAt);
+
+    if (!wakeAuthorized) {
+      continuousListeningStatus.value = speechPresenceConfirmed
+        ? `本地检测到有效人声（${(durationMs / 1000).toFixed(1)} 秒）；尚未唤醒，音频留在本地`
+        : `本地检测到环境声音（${(durationMs / 1000).toFixed(1)} 秒）；未通过人声门控，音频未上传`;
       return;
     }
 
-    continuousListeningStatus.value = "唤醒成功，正在识别你的指令……";
+    if (!speechPresenceConfirmed && !wakeInThisUtterance) {
+      continuousListeningStatus.value = "唤醒后的候选声音未通过本地人声检测；音频留在本地，未上传 ASR";
+      return;
+    }
+
+    continuousListeningStatus.value = "唤醒成功且通过本地人声门控，正在识别你的指令……";
     try {
       const result = await speechInteraction.recognize(audio, durationMs);
       if (!result) return;
@@ -500,7 +511,7 @@ onUnmounted(() => {
         <small>监听状态：{{ continuousListeningStateLabel }}</small>
         <small>唤醒引擎：{{ wakeWordStateLabel }}</small>
         <small>唤醒词“桂芬儿”由本地 Sherpaw 模型识别；未唤醒前不上传环境音</small>
-        <small v-if="wakeWordDetected">已检测到唤醒词（唤醒后 10 秒内的语音会进入 ASR）</small>
+        <small v-if="wakeWordDetected">已检测到唤醒词（仅通过本地人声门控的指令才进入 ASR）</small>
         <small v-if="continuousLastSegmentDurationMs > 0">最近检测到语音：{{ (continuousLastSegmentDurationMs / 1000).toFixed(1) }} 秒</small>
         <small>自主监听与手动录音共用同一条麦克风音频流</small>
         <small v-if="continuousListeningState === 'paused'">桂芬儿播报期间 VAD 暂停，本地唤醒检测仍在运行</small>
