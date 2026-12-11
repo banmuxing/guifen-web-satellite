@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { StreamingPcmResampler, GUIFEN_KEYWORD } from "./WakeWordService.ts";
+import { StreamingPcmResampler, GUIFEN_KEYWORD, indexedDbWakeWordModelCache } from "./WakeWordService.ts";
 
 test("桂芬儿关键词使用明确的模型词表 token", () => {
   assert.equal(GUIFEN_KEYWORD.label, "桂芬儿");
@@ -35,4 +35,12 @@ test("任意分帧方式都保持 48kHz 到 16kHz 的采样连续性", () => {
   const first = chunkedResampler.process(input.slice(0, 2048), 48000);
   const second = chunkedResampler.process(input.slice(2048), 48000);
   assert.deepEqual([...first, ...second], [...whole]);
+});
+
+test("IndexedDB 不可用时安全退化为未缓存，不阻止模型加载", async () => {
+  assert.equal(await indexedDbWakeWordModelCache.get("test-model"), null);
+  await assert.doesNotReject(() => indexedDbWakeWordModelCache.set("test-model", {
+    data: new ArrayBuffer(8),
+    metadata: {},
+  }));
 });
