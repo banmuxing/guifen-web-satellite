@@ -12,6 +12,7 @@ export class SpeechOutput {
   private readonly queue: string[] = [];
   private processing = false;
   private enabled = false;
+  private playbackActive = false;
   private readonly provider: TTSProvider;
   private readonly callbacks: SpeechOutputCallbacks;
 
@@ -46,6 +47,7 @@ export class SpeechOutput {
     this.enabled = false;
     this.queue.length = 0;
     this.cancelCurrentSpeech();
+    this.setPlaybackActive(false);
     this.callbacks.onEnabled(false);
     this.callbacks.onSpeaking(false);
     this.callbacks.onStatus("语音已关闭");
@@ -74,6 +76,7 @@ export class SpeechOutput {
   interrupt(): void {
     this.queue.length = 0;
     this.cancelCurrentSpeech();
+    this.setPlaybackActive(false);
     this.callbacks.onSpeaking(false);
     this.callbacks.onStatus("检测到唤醒词，已停止桂芬儿播报，请说出指令");
   }
@@ -85,6 +88,12 @@ export class SpeechOutput {
       await this.audioContext.close();
       this.audioContext = null;
     }
+  }
+
+  private setPlaybackActive(active: boolean): void {
+    if (this.playbackActive === active) return;
+    this.playbackActive = active;
+    this.callbacks.onPlayback?.(active);
   }
 
   private cancelCurrentSpeech(): void {
@@ -119,7 +128,7 @@ export class SpeechOutput {
         const controller = new AbortController();
         this.synthesisController = controller;
         this.callbacks.onSpeaking(true);
-        this.callbacks.onStatus("桂芬儿正在说话……");
+        this.callbacks.onStatus("桂芬儿正在准备语音……");
 
         try {
           const audioData = await this.provider.synthesize(text, controller.signal);
@@ -158,12 +167,15 @@ export class SpeechOutput {
             source.onended = () => {
               if (this.currentSource === source) {
                 this.currentSource = null;
+                this.setPlaybackActive(false);
               }
               resolve();
             };
 
             try {
               source.start(0);
+              this.setPlaybackActive(true);
+              this.callbacks.onStatus("桂芬儿正在播报……");
             } catch (error) {
               if (this.currentSource === source) this.currentSource = null;
               reject(error);
@@ -183,6 +195,7 @@ export class SpeechOutput {
       }
     } finally {
       this.processing = false;
+      this.setPlaybackActive(false);
       this.callbacks.onSpeaking(false);
 
       if (this.enabled && this.queue.length === 0) {
