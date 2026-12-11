@@ -30,10 +30,6 @@ export class BrowserMicrophoneSession {
   }
 
   async acquire(): Promise<MediaStream> {
-    if (!navigator.mediaDevices?.getUserMedia && this.getUserMedia === undefined) {
-      throw new Error("当前浏览器不支持麦克风采集");
-    }
-
     if (this.stream && this.stream.getAudioTracks().some((track) => track.readyState !== "ended")) {
       this.leases += 1;
       return this.stream;
