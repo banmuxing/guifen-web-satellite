@@ -20,7 +20,7 @@ const MODEL_BASE_URL =
 
 export const GUIFEN_KEYWORD = {
   label: "桂芬儿",
-  // sherpa-onnx text2token / phone+ppinyin encoding for guì fēn ér.
+  // sherpa-onnx text2token / ppinyin encoding for guì fēn ér.
   // Every token is present in this model's tokens.txt.
   tokens: ["g", "uì", "f", "ēn", "ér"],
 } as const;
@@ -85,15 +85,17 @@ export class WakeWordService {
   private lastWakeAt = 0;
   private audioQueue: Promise<void> = Promise.resolve();
   private readonly resampler = new StreamingPcmResampler();
+  private readonly callbacks: WakeWordCallbacks;
   private readonly fetcher: typeof fetch;
   private readonly modelBaseUrl: string;
   private readonly cooldownMs: number;
   private readonly threshold: number;
 
   constructor(
-    private readonly callbacks: WakeWordCallbacks = {},
+    callbacks: WakeWordCallbacks = {},
     options: WakeWordOptions = {},
   ) {
+    this.callbacks = callbacks;
     this.fetcher = options.fetcher ?? fetch;
     this.modelBaseUrl = options.modelBaseUrl ?? MODEL_BASE_URL;
     this.cooldownMs = options.cooldownMs ?? 1800;
