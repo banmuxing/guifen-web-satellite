@@ -42,6 +42,7 @@ const deviceId = ref("");
 const voiceEnabled = ref(false);
 const voiceStatus = ref("语音尚未开启");
 const speaking = ref(false);
+const playbackActive = ref(false);
 const microphoneRecording = ref(false);
 const microphoneStatus = ref("麦克风尚未开启");
 const asrProcessing = ref(false);
@@ -235,14 +236,18 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
       voiceEnabled.value = value;
     },
     onSpeaking: (value) => {
+      // Covers both network synthesis and playback so assistant work never
+      // consumes the user's idle window. Microphone VAD is gated separately.
       speaking.value = value;
+      if (!value) wakeWordCommandGate.markAssistantActivity();
+    },
+    onPlayback: (value) => {
+      playbackActive.value = value;
       if (value) {
         void continuousListening.suspend().catch((error) => {
           console.error("播报期间暂停监听失败：", error);
         });
       } else {
-        // Start a fresh idle window only after the full response has finished.
-        wakeWordCommandGate.markAssistantActivity();
         void continuousListening.resume().catch((error) => {
           console.error("播报结束后恢复监听失败：", error);
         });
@@ -580,7 +585,7 @@ onUnmounted(() => {
         {{ voiceEnabled ? "关闭语音" : "开启语音" }}
       </button>
 
-      <span v-if="speaking" class="speaking-indicator">正在播报</span>
+      <span v-if="speaking" class="speaking-indicator">{{ playbackActive ? "正在播报" : "正在准备语音" }}</span>
     </section>
 
     <section class="continuous-panel">
@@ -593,7 +598,7 @@ onUnmounted(() => {
         <small v-if="wakeWordDetected">已检测到唤醒词（仅通过本地人声门控的指令才进入 ASR）</small>
         <small v-if="continuousLastSegmentDurationMs > 0">最近检测到语音：{{ (continuousLastSegmentDurationMs / 1000).toFixed(1) }} 秒</small>
         <small>自主监听与手动录音共用同一条麦克风音频流</small>
-        <small v-if="continuousListeningState === 'paused'">桂芬儿播报期间 VAD 暂停，本地唤醒检测仍在运行</small>
+        <small v-if="continuousListeningState === 'paused'">桂芬儿实际播放语音期间，人声门控暂时暂停；本地唤醒检测仍在运行</small>
       </div>
       <button
         type="button"
