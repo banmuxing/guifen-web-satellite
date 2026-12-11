@@ -146,6 +146,7 @@ export class ContinuousListeningService {
   private async startMonitor(): Promise<void> {
     if (!this.stream) throw new Error("麦克风音轨尚未准备好");
 
+    this.totalInputSamples = 0;
     this.clearBuffers();
     await this.speechPresenceGate.load();
 
@@ -280,7 +281,6 @@ export class ContinuousListeningService {
     this.segmentSampleCount = 0;
     this.segmentStartedAt = 0;
     this.segmentAudioStartSample = 0;
-    this.totalInputSamples = 0;
     this.discardCurrentSpeech = false;
   }
 
