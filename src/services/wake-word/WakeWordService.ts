@@ -123,6 +123,10 @@ export class WakeWordService {
     }
   }
 
+  async flush(): Promise<void> {
+    await this.audioQueue;
+  }
+
   stop(): void {
     this.enabled = false;
     this.resampler.reset();
