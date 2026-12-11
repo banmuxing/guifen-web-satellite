@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/v0.5.1-vad
+      - feature/v0.5-audio-session
   pull_request:
     branches:
       - architecture/refactor
