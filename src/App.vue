@@ -64,6 +64,12 @@ const continuousListeningEnabled = ref(false);
 const continuousListeningState = ref<ContinuousListeningState>("stopped");
 const continuousListeningStatus = ref("自主监听尚未开启");
 const microphoneProcessingStatus = ref("麦克风音频处理状态尚未读取");
+const microphoneInputLevelDbfs = ref<number | null>(null);
+const prePlaybackLevelDbfs = ref<number | null>(null);
+const playbackInputLevelDbfs = ref<number | null>(null);
+let baselinePower = 0;
+let playbackPowerSum = 0;
+let playbackSampleCount = 0;
 const continuousLastSegmentDurationMs = ref(0);
 const wakeWordState = ref<WakeWordState>("disabled");
 const wakeWordDetected = ref(false);
@@ -102,6 +108,14 @@ function scheduleWakeAcknowledgement(): void {
   }, WAKE_ACKNOWLEDGEMENT_DELAY_MS);
 }
 const wakeWordStateLabel = computed(() => ({ disabled: "未运行", loading: "正在加载本地模型", ready: "本地唤醒已就绪", error: "唤醒模型加载失败" })[wakeWordState.value]);
+function toDbfs(power: number): number {
+  return 10 * Math.log10(Math.max(power, 1e-10));
+}
+
+function formatDbfs(value: number | null): string {
+  return value === null ? "等待采集" : value.toFixed(1) + " dBFS";
+}
+
 function formatProcessingSetting(value: boolean | undefined): string {
   if (value === true) return "开启";
   if (value === false) return "关闭";
@@ -156,6 +170,17 @@ const continuousListening = new ContinuousListeningService({
   },
   onAudioFrame: (samples, sampleRate) => {
     wakeWord.feedAudio(samples, sampleRate);
+    // Browser-processed microphone PCM is measured locally only; it never enters ASR.
+    let framePower = 0;
+    for (let i = 0; i < samples.length; i += 1) framePower += samples[i] * samples[i];
+    framePower /= Math.max(1, samples.length);
+    microphoneInputLevelDbfs.value = toDbfs(framePower);
+    if (playbackActive.value) {
+      playbackPowerSum += framePower * samples.length;
+      playbackSampleCount += samples.length;
+    } else {
+      baselinePower = baselinePower === 0 ? framePower : baselinePower * 0.95 + framePower * 0.05;
+    }
   },
   onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample) => {
     continuousLastSegmentDurationMs.value = durationMs;
@@ -249,6 +274,13 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
       if (!value) wakeWordCommandGate.markAssistantActivity();
     },
     onPlayback: (value) => {
+      if (value && !playbackActive.value) {
+        prePlaybackLevelDbfs.value = baselinePower > 0 ? toDbfs(baselinePower) : null;
+        playbackPowerSum = 0;
+        playbackSampleCount = 0;
+      } else if (!value && playbackActive.value && playbackSampleCount > 0) {
+        playbackInputLevelDbfs.value = toDbfs(playbackPowerSum / playbackSampleCount);
+      }
       playbackActive.value = value;
       if (value) {
         void continuousListening.suspend().catch((error) => {
@@ -611,6 +643,8 @@ onUnmounted(() => {
         <small v-if="continuousLastSegmentDurationMs > 0">最近检测到语音：{{ (continuousLastSegmentDurationMs / 1000).toFixed(1) }} 秒</small>
         <small>自主监听与手动录音共用同一条麦克风音频流</small>
         <small>{{ microphoneProcessingStatus }}</small>
+        <small v-if="continuousListeningEnabled">本地回声诊断（浏览器处理后的麦克风输入）：实时 {{ formatDbfs(microphoneInputLevelDbfs) }}；播报前基线 {{ formatDbfs(prePlaybackLevelDbfs) }}；上次播报期间平均 {{ formatDbfs(playbackInputLevelDbfs) }}</small>
+        <small v-if="continuousListeningEnabled">诊断数据仅在浏览器本地计算，不录音、不上传 ASR；dBFS 受自动增益影响，不能单独视为 AEC 消除量</small>
         <small v-if="continuousListeningState === 'paused'">桂芬儿实际播放语音期间，人声门控暂时暂停；本地唤醒检测仍在运行</small>
       </div>
       <button
