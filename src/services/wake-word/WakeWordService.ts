@@ -96,7 +96,8 @@ export class WakeWordService {
     options: WakeWordOptions = {},
   ) {
     this.callbacks = callbacks;
-    this.fetcher = options.fetcher ?? fetch;
+    // Keep the browser Window context: native window.fetch throws Illegal invocation when detached.
+    this.fetcher = options.fetcher ?? ((input, init) => globalThis.fetch(input, init));
     this.modelBaseUrl = options.modelBaseUrl ?? MODEL_BASE_URL;
     this.cooldownMs = options.cooldownMs ?? 1800;
     this.threshold = options.threshold ?? 0.35;
