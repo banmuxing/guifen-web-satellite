@@ -1,30 +1,49 @@
 <script setup lang="ts">
 import { markRaw, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { SherpaSpeechPresenceDetector, type SpeechPresenceResult } from "../services/vad/SherpaSpeechPresenceDetector";
-import { AdaptiveAudioEnhancer } from "../services/vad/AdaptiveAudioEnhancer";
 import { StreamingPcmResampler } from "../services/wake-word/WakeWordService";
 
 const props = defineProps<{ listening: boolean }>();
 type Lane = {
-  id: "raw" | "agc" | "gate";
+  id: "baseline" | "relaxed" | "sensitive";
   title: string;
   description: string;
+  threshold: number;
   detector: SherpaSpeechPresenceDetector;
-  enhancer?: AdaptiveAudioEnhancer;
   decision: string;
   inferenceMs: number;
   peakMs: number;
   inputRms: number;
-  outputRms: number;
-  gain: number;
   frames: number;
 };
 
 const resampler = new StreamingPcmResampler();
+// All three lanes receive identical, unmodified PCM. Only the model threshold differs.
 const lanes = reactive<Lane[]>([
-  { id: "raw", title: "A · 原始音频", description: "不做增强，作为基准组", detector: markRaw(new SherpaSpeechPresenceDetector()), decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, outputRms: 0, gain: 1, frames: 0 },
-  { id: "agc", title: "B · 自适应增益（AGC）", description: "提升较弱音频，限制最大增益", detector: markRaw(new SherpaSpeechPresenceDetector()), enhancer: markRaw(new AdaptiveAudioEnhancer({ targetRms: 0.06, maxGain: 6 })), decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, outputRms: 0, gain: 1, frames: 0 },
-  { id: "gate", title: "C · 自适应噪声门 + AGC", description: "先衰减接近估计噪声底的音频块，再做增益；属于轻量实验，不是神经网络降噪", detector: markRaw(new SherpaSpeechPresenceDetector()), enhancer: markRaw(new AdaptiveAudioEnhancer({ targetRms: 0.06, maxGain: 6, noiseGate: true })), decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, outputRms: 0, gain: 1, frames: 0 },
+  {
+    id: "baseline",
+    title: "A · 标准灵敏度",
+    description: "当前基准参数；用于和此前实验结果对照",
+    threshold: 0.5,
+    detector: markRaw(new SherpaSpeechPresenceDetector({ threshold: 0.5 })),
+    decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, frames: 0,
+  },
+  {
+    id: "relaxed",
+    title: "B · 提高灵敏度",
+    description: "降低语音概率阈值；观察轻声漏检是否改善",
+    threshold: 0.4,
+    detector: markRaw(new SherpaSpeechPresenceDetector({ threshold: 0.4 })),
+    decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, frames: 0,
+  },
+  {
+    id: "sensitive",
+    title: "C · 高灵敏度",
+    description: "进一步降低语音概率阈值；重点观察敲击等非人声误报",
+    threshold: 0.3,
+    detector: markRaw(new SherpaSpeechPresenceDetector({ threshold: 0.3 })),
+    decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, frames: 0,
+  },
 ]);
 
 const loading = ref(false);
@@ -52,25 +71,18 @@ function feedAudio(samples: Float32Array, sampleRate: number) {
   try {
     const pcm16k = resampler.process(samples, sampleRate, 16000);
     if (pcm16k.length === 0) return;
+
+    let sum = 0;
+    for (let i = 0; i < pcm16k.length; i += 1) sum += pcm16k[i] * pcm16k[i];
+    const inputRms = Math.sqrt(sum / pcm16k.length);
+
     for (const lane of lanes) {
-      const enhanced = lane.enhancer?.process(pcm16k);
-      const input = enhanced?.samples ?? pcm16k;
-      const result: SpeechPresenceResult = lane.detector.processAudio(input);
+      const result: SpeechPresenceResult = lane.detector.processAudio(pcm16k);
       lane.inferenceMs = result.inferenceDurationMs;
       lane.peakMs = Math.max(lane.peakMs, result.inferenceDurationMs);
       lane.frames += result.processedFrames;
+      lane.inputRms = inputRms;
       lane.decision = result.speechDetected ? "检测到人声" : "暂未检测到人声";
-      if (enhanced) {
-        lane.inputRms = enhanced.metrics.inputRms;
-        lane.outputRms = enhanced.metrics.outputRms;
-        lane.gain = enhanced.metrics.appliedGain;
-      } else {
-        let sum = 0;
-        for (let i = 0; i < input.length; i += 1) sum += input[i] * input[i];
-        lane.inputRms = input.length ? Math.sqrt(sum / input.length) : 0;
-        lane.outputRms = lane.inputRms;
-        lane.gain = 1;
-      }
     }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : "本地人声检测发生错误";
@@ -81,13 +93,10 @@ function resetMeasurements() {
   resampler.reset();
   for (const lane of lanes) {
     lane.detector.reset();
-    lane.enhancer?.reset();
     lane.decision = ready.value ? "模型已就绪，等待音频" : "等待检测";
     lane.inferenceMs = 0;
     lane.peakMs = 0;
     lane.inputRms = 0;
-    lane.outputRms = 0;
-    lane.gain = 1;
     lane.frames = 0;
   }
 }
@@ -106,11 +115,12 @@ defineExpose({ feedAudio });
 
 <template>
   <details class="speech-presence-lab">
-    <summary>本地人声检测与音频增强实验（三路对照）</summary>
+    <summary>本地人声检测灵敏度实验（三路阈值对照）</summary>
     <div class="lab-content">
       <p class="lab-description">
-        同一条麦克风音频流在浏览器本地比较原始音频、AGC、自适应噪声门 + AGC。
-        三路使用独立 Sherpa VAD 实例；实验不拦截当前 RMS VAD / Sherpaw 唤醒，也不改变 ASR/Nestor 流程。
+        同一条麦克风音频流在浏览器本地比较三种 Sherpa Silero VAD 语音概率阈值。
+        三路使用独立模型实例，接收完全相同、未经增强的 16 kHz 音频；只改变阈值，不做 AGC 或噪声门。
+        实验不拦截 RMS VAD / Sherpaw 唤醒，也不改变 ASR/Nestor 流程。
       </p>
       <button type="button" :disabled="loading || ready" @click="loadModel">
         {{ loading ? "正在依次加载三组模型……" : ready ? "三组本地模型已加载" : "加载三组本地模型" }}
@@ -123,18 +133,19 @@ defineExpose({ feedAudio });
         </div>
         <small>{{ lane.description }}</small>
         <div v-if="ready" class="lane-metrics">
+          <span>阈值 {{ lane.threshold.toFixed(2) }}</span>
           <span>推理 {{ lane.inferenceMs.toFixed(2) }} ms</span>
           <span>峰值 {{ lane.peakMs.toFixed(2) }} ms</span>
           <span>输入 RMS {{ lane.inputRms.toFixed(4) }}</span>
-          <span>输出 RMS {{ lane.outputRms.toFixed(4) }}</span>
-          <span>增益 {{ lane.gain.toFixed(2) }}×</span>
           <span>累计帧 {{ lane.frames }}</span>
+          <span>最短语音 0.15 秒</span>
         </div>
       </section>
       <small v-if="!listening">请先开启上方自主监听，实验才会收到麦克风音频。</small>
       <small v-else-if="!ready">加载三组模型后即可观察对照结果。</small>
       <small v-else>本地推理；音频不会上传。关闭自主监听会重置实验计数。</small>
-      <small>三路会增加本地 CPU 与内存占用，仅用于实验；增强音频只送入对应实验 VAD，原始音频仍供唤醒引擎使用。</small>
+      <small>阈值越低越灵敏，但也可能增加键盘、碰撞等非人声误报。三路会增加本地 CPU 与内存占用，仅用于实验。</small>
+      <small>唤醒优先级：每个原始音频帧始终先送入 Sherpaw KWS；Sherpa VAD 的任何阴性结果都不能阻止唤醒词识别。</small>
     </div>
   </details>
 </template>

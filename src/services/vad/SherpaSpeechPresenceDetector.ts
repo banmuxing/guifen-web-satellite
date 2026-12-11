@@ -22,13 +22,22 @@ export interface SpeechPresenceResult {
 export interface SherpaSpeechPresenceOptions {
   modelUrl?: string;
   fetcher?: typeof fetch;
+  /** Silero speech probability threshold. Lower values are more sensitive and may increase false positives. */
+  threshold?: number;
+  minSilenceDuration?: number;
+  minSpeechDuration?: number;
   /** Test seam; production uses the official Sherpa-ONNX WASM runtime. */
   runtimeFactory?: () => Promise<SpeechPresenceRuntime>;
 }
 
+const DEFAULT_THRESHOLD = 0.5;
+const DEFAULT_MIN_SILENCE_DURATION = 0.3;
+const DEFAULT_MIN_SPEECH_DURATION = 0.15;
+
 async function createOfficialRuntime(
   modelUrl: string,
   fetcher: typeof fetch,
+  options: { threshold: number; minSilenceDuration: number; minSpeechDuration: number },
 ): Promise<SpeechPresenceRuntime> {
   const [module, response] = await Promise.all([
     initVADModule(),
@@ -50,9 +59,9 @@ async function createOfficialRuntime(
   const vad: VadInstance = createVad(module, {
     sileroVad: {
       model: `/${modelFilename}`,
-      threshold: 0.5,
-      minSilenceDuration: 0.3,
-      minSpeechDuration: 0.15,
+      threshold: options.threshold,
+      minSilenceDuration: options.minSilenceDuration,
+      minSpeechDuration: options.minSpeechDuration,
       maxSpeechDuration: 20,
       windowSize: SHERPA_VAD_WINDOW_SIZE,
     },
@@ -80,11 +89,27 @@ export class SherpaSpeechPresenceDetector {
   private readonly modelUrl: string;
   private readonly fetcher: typeof fetch;
   private readonly runtimeFactory?: () => Promise<SpeechPresenceRuntime>;
+  private readonly threshold: number;
+  private readonly minSilenceDuration: number;
+  private readonly minSpeechDuration: number;
 
   constructor(options: SherpaSpeechPresenceOptions = {}) {
     this.modelUrl = options.modelUrl ?? SHERPA_VAD_MODEL_URL;
     this.fetcher = options.fetcher ?? ((input, init) => globalThis.fetch(input, init));
     this.runtimeFactory = options.runtimeFactory;
+    this.threshold = options.threshold ?? DEFAULT_THRESHOLD;
+    this.minSilenceDuration = options.minSilenceDuration ?? DEFAULT_MIN_SILENCE_DURATION;
+    this.minSpeechDuration = options.minSpeechDuration ?? DEFAULT_MIN_SPEECH_DURATION;
+
+    if (!Number.isFinite(this.threshold) || this.threshold <= 0 || this.threshold >= 1) {
+      throw new RangeError("Sherpa VAD threshold 必须大于 0 且小于 1");
+    }
+    if (!Number.isFinite(this.minSilenceDuration) || this.minSilenceDuration <= 0) {
+      throw new RangeError("Sherpa VAD minSilenceDuration 必须大于 0");
+    }
+    if (!Number.isFinite(this.minSpeechDuration) || this.minSpeechDuration <= 0) {
+      throw new RangeError("Sherpa VAD minSpeechDuration 必须大于 0");
+    }
   }
 
   get isReady(): boolean {
@@ -98,7 +123,11 @@ export class SherpaSpeechPresenceDetector {
     this.loading = (async () => {
       this.runtime = this.runtimeFactory
         ? await this.runtimeFactory()
-        : await createOfficialRuntime(this.modelUrl, this.fetcher);
+        : await createOfficialRuntime(this.modelUrl, this.fetcher, {
+          threshold: this.threshold,
+          minSilenceDuration: this.minSilenceDuration,
+          minSpeechDuration: this.minSpeechDuration,
+        });
     })();
 
     try {

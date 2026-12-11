@@ -8,12 +8,14 @@ on:
       - feature/v0.5.2-wake-word
       - feature/v0.5.3-sherpa-vad-spike
       - feature/v0.5.3-audio-enhancement-lab
+      - feature/v0.5.3-vad-sensitivity
   pull_request:
     branches:
       - architecture/refactor
       - main
       - feature/v0.5-audio-session
       - feature/v0.5.3-sherpa-vad-spike
+      - feature/v0.5.3-audio-enhancement-lab
 
 permissions:
   contents: read
