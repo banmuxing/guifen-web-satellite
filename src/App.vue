@@ -134,6 +134,9 @@ const continuousListening = new ContinuousListeningService({
       }
 
       await sendRecognizedText(command);
+      continuousListeningStatus.value = connected.value
+        ? "指令已识别，已交给桂芬儿处理"
+        : "指令已识别；后台未连接，文字已放入输入框";
     } catch (error) {
       continuousListeningStatus.value = error instanceof Error
         ? `唤醒后的语音识别失败：${error.message}`
@@ -294,7 +297,7 @@ async function toggleContinuousListening() {
       if (speaking.value) await continuousListening.suspend();
     }
   } catch (error) {
-    if (!continuousListening.isActive) wakeWord.stop();
+    if (!continuousListening.isActive && wakeWord.currentState !== "error") wakeWord.stop();
     continuousListeningStatus.value = error instanceof Error
       ? error.message
       : "无法切换自主监听";
