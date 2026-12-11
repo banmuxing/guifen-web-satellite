@@ -44,7 +44,8 @@ async function createOfficialRuntime(
     throw new Error("本地人声模型文件为空");
   }
 
-  const modelFilename = `silero_vad_v5_${++runtimeModelSequence}.onnx`;\n  module.FS_createDataFile("/", modelFilename, modelBytes, true, true, true);
+  const modelFilename = `silero_vad_v5_${++runtimeModelSequence}.onnx`;
+  module.FS_createDataFile("/", modelFilename, modelBytes, true, true, true);
 
   const vad: VadInstance = createVad(module, {
     sileroVad: {
