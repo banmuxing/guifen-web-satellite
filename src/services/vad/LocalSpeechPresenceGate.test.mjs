@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { LocalSpeechPresenceGate } from "./LocalSpeechPresenceGate.ts";
-import { SherpaSpeechPresenceDetector, type SpeechPresenceRuntime } from "./SherpaSpeechPresenceDetector.ts";
+import { SherpaSpeechPresenceDetector } from "./SherpaSpeechPresenceDetector.ts";
 
-function createRuntime(): SpeechPresenceRuntime & { frames: Float32Array[] } {
+function createRuntime() {
   let detected = false;
   const frames: Float32Array[] = [];
   return {
