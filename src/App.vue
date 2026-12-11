@@ -91,7 +91,8 @@ const continuousListening = new ContinuousListeningService({
       ? error.message
       : "自主监听发生错误";
     console.error("自主监听失败：", error);
-  }, { microphoneSession });
+  },
+}, { microphoneSession });
 
 const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
   speechCallbacks: {
@@ -438,7 +439,7 @@ onUnmounted(() => {
         type="button"
         class="continuous-toggle"
         :class="{ active: continuousListeningEnabled }"
-         :disabled="false"
+        :disabled="false"
         @click="toggleContinuousListening"
       >
         {{ continuousListeningEnabled ? "关闭自主监听" : "开启自主监听" }}
