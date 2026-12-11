@@ -11,7 +11,6 @@ import { ContinuousListeningService, type ContinuousListeningState } from "./ser
 import { BrowserMicrophoneSession } from "./services/audio/BrowserMicrophoneSession";
 import { WakeWordService, type WakeWordState } from "./services/wake-word/WakeWordService";
 import { WakeWordCommandGate } from "./services/wake-word/WakeWordCommandGate";
-import SpeechPresenceLab from "./components/SpeechPresenceLab.vue";
 
 const ROOM = "study";
 const asrManager = createASRManager();
@@ -64,8 +63,8 @@ const continuousListeningStatus = ref("自主监听尚未开启");
 const continuousLastSegmentDurationMs = ref(0);
 const wakeWordState = ref<WakeWordState>("disabled");
 const wakeWordDetected = ref(false);
-const wakeWordCommandGate = new WakeWordCommandGate(10000);
-const speechPresenceLab = ref<{ feedAudio(samples: Float32Array, sampleRate: number): void } | null>(null);
+const wakeWordCommandGate = new WakeWordCommandGate(30000);
+let conversationIdleTimer: number | null = null;
 const wakeWordStateLabel = computed(() => ({ disabled: "未运行", loading: "正在加载本地模型", ready: "本地唤醒已就绪", error: "唤醒模型加载失败" })[wakeWordState.value]);
 const continuousListeningStateLabel = computed(() => {
   const labels: Record<ContinuousListeningState, string> = {
@@ -91,7 +90,7 @@ const wakeWord = new WakeWordService({
     wakeWordDetected.value = true;
     if (speaking.value) terminal.speech.interrupt();
     wakeWordCommandGate.markWake();
-    continuousListeningStatus.value = "已在本地识别到“桂芬儿”，请说出指令（等待 10 秒）";
+    continuousListeningStatus.value = "已唤醒桂芬儿，可以开始交流；30 秒没有有效人声将自动待机";
   },
   onError: (error) => {
     console.error("本地唤醒词识别失败：", error);
@@ -112,7 +111,6 @@ const continuousListening = new ContinuousListeningService({
   },
   onAudioFrame: (samples, sampleRate) => {
     wakeWord.feedAudio(samples, sampleRate);
-    speechPresenceLab.value?.feedAudio(samples, sampleRate);
   },
   onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed) => {
     continuousLastSegmentDurationMs.value = durationMs;
@@ -122,10 +120,10 @@ const continuousListening = new ContinuousListeningService({
     await wakeWord.flush();
 
     const endedAt = Date.now();
-    const wakeAuthorized = wakeWordCommandGate.isArmedForUtterance(segmentStartedAt, endedAt);
+    const wakeAuthorized = wakeWordCommandGate.isActiveAt(endedAt);
     const wakeInThisUtterance = wakeWordCommandGate.wasWakeDetectedDuringUtterance(segmentStartedAt, endedAt);
 
-    if (!wakeAuthorized) {
+    if (!wakeAuthorized && !wakeInThisUtterance) {
       continuousListeningStatus.value = speechPresenceConfirmed
         ? `本地检测到有效人声（${(durationMs / 1000).toFixed(1)} 秒）；尚未唤醒，音频留在本地`
         : `本地检测到环境声音（${(durationMs / 1000).toFixed(1)} 秒）；未通过人声门控，音频未上传`;
@@ -137,20 +135,21 @@ const continuousListening = new ContinuousListeningService({
       return;
     }
 
-    continuousListeningStatus.value = "唤醒成功且通过本地人声门控，正在识别你的指令……";
+    if (speechPresenceConfirmed || wakeInThisUtterance) wakeWordCommandGate.markValidSpeech(endedAt);
+    continuousListeningStatus.value = "本地人声已通过门控，正在识别……";
     try {
       const result = await speechInteraction.recognize(audio, durationMs);
       if (!result) return;
 
-      const command = wakeWordCommandGate.resolveTranscript(result.text, Date.now(), segmentStartedAt);
+      const command = wakeWordCommandGate.resolveTranscript(result.text, Date.now());
       if (!command) {
-        continuousListeningStatus.value = "听到“桂芬儿”了，请继续说出指令（等待 10 秒）";
+        continuousListeningStatus.value = "已唤醒，等待你的下一句话；30 秒无有效人声将自动待机";
         return;
       }
 
       await sendRecognizedText(command);
       continuousListeningStatus.value = connected.value
-        ? "指令已识别，已交给桂芬儿处理"
+        ? "这一轮已发送，桂芬儿继续聆听；30 秒无有效人声将自动待机"
         : "指令已识别；后台未连接，文字已放入输入框";
     } catch (error) {
       continuousListeningStatus.value = error instanceof Error
@@ -383,6 +382,14 @@ function sendMessage() {
 }
 
 onMounted(() => {
+  conversationIdleTimer = window.setInterval(() => {
+    if (wakeWordCommandGate.hasSession && !wakeWordCommandGate.isActiveAt(Date.now())) {
+      wakeWordCommandGate.reset();
+      wakeWordDetected.value = false;
+      continuousListeningStatus.value = "30 秒没有有效人声交流，已回到待机；再次说“桂芬儿”即可唤醒";
+    }
+  }, 500);
+
   try {
     const core = window.location.origin;
     const currentDeviceId = getOrCreateDeviceId();
@@ -452,6 +459,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  if (conversationIdleTimer !== null) window.clearInterval(conversationIdleTimer);
+  conversationIdleTimer = null;
   abortController?.abort();
   abortController = null;
   backend = null;
@@ -526,8 +535,6 @@ onUnmounted(() => {
         {{ continuousListeningEnabled ? "关闭自主监听" : "开启自主监听" }}
       </button>
     </section>
-
-    <SpeechPresenceLab ref="speechPresenceLab" :listening="continuousListeningEnabled && continuousListeningState !== 'paused'" />
 
     <section class="microphone-panel">
       <div class="microphone-info">
