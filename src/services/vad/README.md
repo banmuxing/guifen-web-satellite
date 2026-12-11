@@ -1,97 +1,167 @@
-# 本地 VAD
+# 本地语音活动检测、连续监听与唤醒门控
 
-v0.5.1 提供两层能力：
+本文描述当前 v0.5.6 开发分支中的真实语音处理链路。这里的“VAD”包含两个职责不同的本地检测模块：RMS 语音活动检测负责候选片段边界，Sherpa Silero 负责本地人声存在性确认；本地唤醒词识别由独立的 Sherpa KWS 完成。
 
-- `VoiceActivityDetector`：纯帧级检测核心，只接收 Float32 PCM 数据并计算 RMS。
-- `BrowserVoiceActivityMonitor`：浏览器采样适配器，从调用方传入的 `MediaStream` 读取音频帧，再交给检测核心。
+## 1. 模块职责
 
-## 基本用法
+| 模块 | 职责 | 不负责什么 |
+|---|---|---|
+| `BrowserMicrophoneSession` | 通过引用计数共享唯一 MediaStream | 不识别语音或关键词 |
+| `BrowserVoiceActivityMonitor` | 从共享音轨采集 PCM 帧并运行 RMS 检测 | 不申请第二条麦克风流，不判断关键词 |
+| `VoiceActivityDetector` | 根据 RMS、噪声底和静音时长划分候选片段 | 不判断片段是否一定是人声 |
+| `LocalSpeechPresenceGate` | 使用本地 Sherpa Silero 判断候选片段中是否出现人声 | 不负责唤醒词识别，不得前置拦截 KWS |
+| `ContinuousListeningService` | 协调采集、预缓存、候选片段、两类本地检测和 WAV 编码 | 不直接调用 ASR 或 Nestor |
+| `WakeWordService` | 使用 Sherpaw KWS 本地识别“桂芬儿” | 不上传麦克风音频 |
+| `WakeWordCommandGate` | 管理唤醒后的 30 秒连续交流会话 | 不判断用户身份或高风险操作权限 |
 
-```ts
-import { BrowserVoiceActivityMonitor } from "./BrowserVoiceActivityMonitor";
+## 2. 核心原则：KWS 与人声 VAD 并行，不做前置拦截
 
-const stream = await navigator.mediaDevices.getUserMedia({
-  audio: {
-    echoCancellation: true,
-    noiseSuppression: true,
-    autoGainControl: true,
-  },
-});
+当前处理顺序是：
 
-const monitor = new BrowserVoiceActivityMonitor({
-  onFrame(result) {
-    // result.phase: calibrating | silence | speech
-    // result.rms / result.noiseFloor / result.startThreshold 可用于调试
-  },
-  onSpeechStart() {
-    // 检测到用户开始说话
-  },
-  onSpeechEnd(result) {
-    // result.accepted 为 true 才达到最短语音时长
-  },
-});
-
-await monitor.start(stream);
-
-// 停止 VAD 时，monitor 只释放自己的 AudioContext。
-// MediaStream 由调用方持有，因此麦克风音轨需要由调用方停止。
-await monitor.stop();
-stream.getTracks().forEach((track) => track.stop());
+```text
+共享麦克风 MediaStream
+          |
+          v
+浏览器 PCM 帧采集
+          |
+          +------------------------------+
+          |                              |
+          v                              v
+本地 Sherpa KWS                    RMS VAD
+识别“桂芬儿”                       候选片段边界
+          |                              |
+          |                              v
+          |                       Sherpa Silero
+          |                       本地人声确认
+          |                              |
+          +---------------+--------------+
+                          |
+                          v
+                App 层综合唤醒状态、
+                片段时间与人声结果
+                          |
+             +------------+------------+
+             |                         |
+          未唤醒                    已唤醒 / 本段唤醒
+             |                         |
+       留在本地，不上传          唤醒词裁剪 / ASR
+                                       |
+                                       v
+                                  中枢 / TTS
 ```
 
-## 自主监听服务
+**不能把 Sherpa Silero VAD 放在 Sherpa KWS 前面。**
 
-`ContinuousListeningService` 在用户主动开启后申请一条麦克风音轨，并把同一条音轨交给 VAD：
+真实测试中，轻声说“桂芬儿”可能被 Sherpa Silero 漏检，但 Sherpaw KWS 能识别。若先用 Silero 过滤，再把音频交给 KWS，就可能把真正的唤醒词提前丢弃。因此：
 
-- 使用短暂 PCM 预缓存，减少语音起始部分被切掉的概率。
-- 检测到语音结束后，将整段单声道 PCM 编码为本地 16-bit WAV。
-- 默认限制单段语音缓存为 20 秒，过长片段会被丢弃，避免持续噪声导致无限缓存。
-- 通过 `onSegment(audio, durationMs)` 把本地 WAV 片段交给上层；服务本身不绑定 ASR Provider 或 Nestor。当前页面暂不把片段上传给 ASR，等待独立的本地唤醒词模块接入。
-- `suspend()` / `resume()` 可在 TTS 播报期间暂停音频分析、保留麦克风音轨，并在播报结束后重新校准。
+- KWS 始终独立接收共享麦克风的 PCM 帧。
+- RMS 只寻找候选片段边界。
+- Sherpa Silero 对候选片段进行人声存在性确认。
+- App 等待 KWS 的异步处理队列完成后，再综合判断是否允许进入 ASR。
 
-页面中的自主监听是用户主动开启的。自主监听开启时，手动录音按钮会暂时禁用，避免同时申请两条麦克风流。
+## 3. 音频采集与共享麦克风
 
-当前版本为了防止桂芬儿把自己的 TTS 播报再次识别，会在播报期间暂停监听。这意味着播报期间暂时不能通过麦克风打断桂芬儿；真正的语音打断需要后续加入回声处理与独立唤醒检测。
+`BrowserMicrophoneSession` 使用 acquire/release 引用计数管理 MediaStream：
 
-## 浏览器采样方式
+- 第一个消费者申请时调用 `getUserMedia`。
+- 后续消费者复用同一条活动音轨。
+- 消费者释放时只减少引用计数。
+- 最后一个消费者释放后，才停止物理音轨。
+- 页面销毁或权限撤销等终端级清理场景可以强制释放。
 
-优先使用 `AudioWorklet`：
+默认浏览器音频约束启用 echoCancellation、noiseSuppression 和 autoGainControl；这些浏览器处理选项不等于完整 AEC。
 
-- 在音频渲染线程中按固定帧长（默认 2048 个样本）采集 PCM。
-- 将单声道 PCM 帧传给主线程中的 VAD 检测核心。
-- 不依赖 `requestAnimationFrame`，避免后台标签页节流导致采样停顿。
-- Worklet 输出经过静音增益节点连接到音频目标，避免把麦克风监听回放到扬声器。
-- `vad-audio-processor.js` 由 Vite 作为模块资源打包，不需要单独部署静态文件。
+`BrowserVoiceActivityMonitor` 优先使用 AudioWorklet，在音频渲染线程采集固定大小 PCM 帧，不依赖页面动画帧；不支持 AudioWorklet 时回退到 AnalyserNode + requestAnimationFrame。Monitor 使用调用方传入的 MediaStream，不自行申请麦克风，也不负责停止音轨。
 
-当浏览器不支持 `AudioWorklet` 时，会回退到 `AnalyserNode + requestAnimationFrame`。该回退方式可能受后台标签页节流影响，不作为持续监听的首选方案。
+## 4. RMS 候选片段检测
 
-## 默认参数
+`VoiceActivityDetector` 是纯本地帧级检测核心，只计算 PCM 的 RMS 并估计环境噪声底。
+
+当前默认参数：
 
 | 参数 | 默认值 | 作用 |
-| --- | ---: | --- |
-| 环境噪声校准 | 700ms | 开始检测前估计环境底噪 |
+|---|---:|---|
+| 环境噪声校准 | 700ms | 估计环境底噪 |
 | 开始阈值下限 | RMS 0.012 | 避免极低幅度噪声触发 |
-| 噪声倍数 | 2.8 | 开始阈值相对底噪的倍数 |
-| 结束阈值比例 | 0.65 | 形成开始/结束双阈值，减少边缘抖动 |
-| 静音结束时间 | 650ms | 连续静音达到该时长后结束语音段 |
-| 最短有效语音 | 250ms | 过滤过短的碰撞声、点击声 |
+| 噪声倍数 | 2.8 | 开始阈值相对噪声底的倍数 |
+| 结束阈值比例 | 0.65 | 形成开始/结束双阈值 |
+| 静音结束时间 | 650ms | 连续静音达到该时长后结束候选片段 |
+| 最短有效语音时长 | 250ms | 过滤过短候选片段 |
 | 开始确认帧数 | 2 | 避免单帧尖峰触发 |
+| 噪声底平滑系数 | 0.04 | 更新环境噪声估计 |
 
-这些是首轮实验默认值，不是对所有麦克风和房间都适用的固定阈值。后续需要结合实际设备、扬声器回声和环境噪声调校。
+这些数值是当前默认配置，不是适用于所有设备和房间的固定标准。RMS 高只能说明声音幅度达到阈值，敲击、碰撞等声音也可能形成候选片段，所以后面仍需本地人声确认和唤醒状态判断。
 
-## 当前阶段边界
+`ContinuousListeningService` 默认保留 4 帧预缓存，尽量避免截掉语音开头；单段缓存超过默认 20 秒会丢弃，避免持续噪声形成无限增长的片段。
 
-- VAD 在浏览器本地运行，不调用 ASR，也不上传 PCM 音频。
-- 监视器复用传入的音轨，不会自行申请第二路麦克风。
-- 停止监视器只关闭它创建的 Web Audio 节点和 AudioContext，不会停止调用方的麦克风音轨。
-- 本阶段尚未接入页面按钮、自动录音分段或唤醒词；现有手动录音流程保持不变。
-- VAD 只判断声音活动，不理解“桂芬儿”等关键词；唤醒词检测属于后续独立能力。
+## 5. Sherpa Silero 本地人声门控
 
+`LocalSpeechPresenceGate` 将候选片段的 PCM 重采样到 16 kHz，再交给 `SherpaSpeechPresenceDetector`。当前默认参数为：
 
-## Docker 测试镜像
+- threshold：0.5
+- minSpeechDuration：0.15 秒
+- minSilenceDuration：0.3 秒
 
-`feature/v0.5.1-vad` 分支由 Docker Publish 工作流单独发布为：
+每个新候选片段开始时会重置重采样器和检测器，避免上一段检测结果泄漏到下一段。候选片段结束时，`consumeSegment()` 返回本段是否检测到人声，并清空本段判断结果。
 
-`ghcr.io/banmuxing/guifen-web-satellite:feature-v0.5.1-vad`
+它只输出本地人声存在性判断，不上传音频，也不替代 KWS。
 
-该标签仅用于隔离测试容器，不覆盖 `latest` 或 `architecture-refactor`。
+## 6. 唤醒后的上传门控与唤醒词裁剪
+
+App 层在候选片段结束时等待 `WakeWordService.flush()`，确保同一段音频对应的 KWS 处理已完成，再判断：
+
+1. **没有活动唤醒会话，且本段没有唤醒词：** 无论候选声音是否通过 Silero，都留在本地，不上传 ASR。
+2. **已有唤醒会话，但本段没有检测到唤醒词：** 必须通过 Sherpa Silero 人声门控，才允许进入 ASR；没有通过则留在本地。
+3. **本段检测到唤醒词：** 本地 KWS 检测结果作为唤醒证据。即使 Silero 漏掉轻声唤醒词，也不会让前置人声门控吞掉唤醒；若本段含有唤醒词后的指令，先在本地裁剪唤醒词，再把指令部分交给 ASR。
+
+唤醒词裁剪使用 Sherpaw 的 token 时间戳，将 16 kHz 采样时间线映射到候选片段起点，并保留少量指令起始余量。唤醒词本身不作为 ASR 指令内容发送。
+
+如果片段只有唤醒词，没有可用的后续指令音频，系统不上传 ASR，而是等待用户继续说话。若 ASR 文本仍以“桂芬儿”开头，`WakeWordCommandGate.resolveTranscript()` 会再移除文本前缀，作为第二道保护。
+
+## 7. 连续会话与 30 秒待机
+
+`WakeWordCommandGate` 默认空闲超时为 30,000ms：
+
+- 本地检测到唤醒词时建立会话。
+- 只有有效人声才刷新用户活动时间。
+- 背景噪声、敲击和未通过人声门控的片段不续期。
+- ASR 处理、中枢等待和助手 TTS 播报属于助手活动，不应让会话在助手回答过程中提前超时。
+- 播报结束后重新开始完整空闲窗口。
+- 30 秒内没有新的有效人声时，会话回到待机状态；监听开关本身仍由用户控制。
+
+这套机制区分“麦克风是否处于用户开启的监听状态”和“当前是否处于已唤醒的连续对话会话”。
+
+## 8. TTS 播报期间的处理策略
+
+当前折中策略：
+
+- TTS 开始时，暂停 RMS 候选片段分析和 Sherpa Silero 人声门控。
+- 麦克风采集不停止，KWS 仍从同一条 PCM 流接收音频。
+- 播报期间再次识别到“桂芬儿”，当前页面可以触发正在播放的语音中断。
+- TTS 结束后恢复本地人声门控，不重新申请麦克风。
+
+这可以避免把桂芬儿自己的播报作为普通用户语音片段处理，同时保留唤醒词打断入口。
+
+**当前尚未实现完整实时双工、完整 AEC 或任意自然语言插话的可靠识别。** 不应把“播报期间 KWS 仍运行”描述成完整语音打断能力。
+
+## 9. 隐私与资源生命周期
+
+- 自主监听必须由用户主动开启。
+- 未唤醒的环境声音只在本地处理，不上传 ASR。
+- KWS、RMS 和 Sherpa Silero 都在浏览器本地运行。
+- 停止自主监听时，服务释放自己的采集监视器和麦克风会话引用。
+- 页面卸载、模型加载失败、浏览器权限撤销等异常路径必须释放资源并给出明确状态。
+- 用户停止监听后，不得继续在后台采集或处理麦克风音频。
+
+## 10. 后续工作与验收边界
+
+当前 v0.5.6 已有本地 KWS、RMS 候选分段、Sherpa Silero 人声门控、唤醒词裁剪、30 秒会话管理和自然唤醒反馈。仍需持续验证：
+
+- 轻声、远距离、不同口音和噪声环境下的 KWS 召回率。
+- 敲击、键盘、风扇等非人声的误检情况。
+- 不同浏览器、采样率、后台标签页和设备休眠下的稳定性。
+- 播报期间唤醒检测与中断的误触发、漏检和体验。
+- 手动录音与自主监听不同启停顺序下的麦克风引用计数。
+- 完整 AEC、自然语言插话和实时双工。
+
+自动化测试通过、Release 发布和 Docker 镜像构建成功，都不能代替真实设备验收。每一项能力应分别记录代码状态、自动化检查结果、真实设备验收结果，以及是否已经进入 main。
