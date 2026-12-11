@@ -6,7 +6,7 @@ import { SherpaSpeechPresenceDetector } from "./SherpaSpeechPresenceDetector.ts"
 
 function createRuntime() {
   let detected = false;
-  const frames: Float32Array[] = [];
+  const frames = [];
   return {
     frames,
     acceptWaveform(samples) {
