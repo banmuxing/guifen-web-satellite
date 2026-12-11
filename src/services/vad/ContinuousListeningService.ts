@@ -5,6 +5,7 @@ import {
 } from "./BrowserVoiceActivityMonitor";
 import type { VoiceActivityFrameResult } from "./VoiceActivityDetector";
 import { encodeMonoPcm16Wav } from "./encodePcmWav";
+import { LocalSpeechPresenceGate } from "./LocalSpeechPresenceGate";
 
 export type ContinuousListeningState =
   | "stopped"
@@ -24,20 +25,17 @@ export interface ContinuousListeningCallbacks {
 
 export interface ContinuousListeningOptions {
   monitor?: BrowserVoiceActivityMonitorOptions;
-  /** 与手动录音共享的麦克风会话。 */
   microphoneSession?: BrowserMicrophoneSession;
-  /** 语音开始前保留的 PCM 帧数，默认约 170ms（2048/48kHz × 4）。 */
   preRollFrames?: number;
-  /** 单段语音的最大缓存时长，默认 20 秒。 */
   maxSpeechDurationMs?: number;
+  /** Injectable seam for tests; production uses the local Sherpa Silero VAD gate. */
+  speechPresenceGate?: LocalSpeechPresenceGate;
 }
 
 /**
- * 自主监听生命周期管理器。
- *
- * 它只申请一条麦克风流，并将同一条流交给 VAD。
- * VAD 检测到语音段后，使用本地 PCM 缓冲和 WAV 编码生成 Blob，
- * 再通过 onSegment 交给上层 ASR；本类不依赖页面、聊天中枢或 Nestor。
+ * Captures one shared microphone stream. RMS VAD finds candidate utterances;
+ * a separate local Sherpa speech-presence gate must also confirm speech before
+ * an audio Blob can leave this service through onSegment.
  */
 export class ContinuousListeningService {
   private stream: MediaStream | null = null;
@@ -55,6 +53,7 @@ export class ContinuousListeningService {
   private readonly preRollFrames: number;
   private readonly maxSpeechDurationMs: number;
   private readonly microphoneSession: BrowserMicrophoneSession;
+  private readonly speechPresenceGate: LocalSpeechPresenceGate;
 
   constructor(
     private readonly callbacks: ContinuousListeningCallbacks = {},
@@ -63,6 +62,7 @@ export class ContinuousListeningService {
     this.microphoneSession = options.microphoneSession ?? new BrowserMicrophoneSession();
     this.preRollFrames = Math.max(0, Math.floor(options.preRollFrames ?? 4));
     this.maxSpeechDurationMs = options.maxSpeechDurationMs ?? 20000;
+    this.speechPresenceGate = options.speechPresenceGate ?? new LocalSpeechPresenceGate();
 
     if (!Number.isFinite(this.maxSpeechDurationMs) || this.maxSpeechDurationMs <= 0) {
       throw new Error("最大语音时长必须是大于 0 的有限数值");
@@ -94,15 +94,13 @@ export class ContinuousListeningService {
 
     this.setState("requesting-permission");
     this.callbacks.onStatus?.("正在请求麦克风权限……");
-
     this.lastMonitorError = null;
 
     try {
       this.stream = await this.microphoneSession.acquire();
-
       this.active = true;
       await this.startMonitor();
-      this.callbacks.onStatus?.("麦克风已开启，正在校准环境噪声……");
+      this.callbacks.onStatus?.("麦克风已开启，本地人声过滤模型已就绪，正在校准环境噪声……");
     } catch (error) {
       await this.cleanup();
       this.setState("stopped");
@@ -123,27 +121,32 @@ export class ContinuousListeningService {
     if (!this.active || this.suspended) return;
     this.suspended = true;
     this.clearBuffers();
+    this.speechPresenceGate.reset();
     this.setState("paused");
-    this.callbacks.onStatus?.("桂芬儿正在播报：VAD 暂停，本地唤醒词仍在运行");
+    this.callbacks.onStatus?.("桂芬儿正在播报：指令人声过滤暂停，本地唤醒词仍在运行");
   }
 
-  /** TTS 播报结束后重置 VAD 校准，不重启麦克风或音频采集链路。 */
+  /** TTS 播报结束后恢复检测，不重启麦克风或音频采集链路。 */
   async resume(): Promise<void> {
     if (!this.active || !this.suspended || !this.stream) return;
     this.suspended = false;
+    this.speechPresenceGate.reset();
     this.monitor?.reset({ recalibrate: false });
     this.setState("listening");
-    this.callbacks.onStatus?.("播报结束，已恢复监听");
+    this.callbacks.onStatus?.("播报结束，已恢复本地人声过滤");
   }
 
   async dispose(): Promise<void> {
     await this.stop();
+    this.speechPresenceGate.dispose();
   }
 
   private async startMonitor(): Promise<void> {
     if (!this.stream) throw new Error("麦克风音轨尚未准备好");
 
     this.clearBuffers();
+    await this.speechPresenceGate.load();
+
     const monitor = new BrowserVoiceActivityMonitor({
       onAudioFrame: (samples, result) => this.handleAudioFrame(samples, result),
       onError: (error) => {
@@ -161,8 +164,19 @@ export class ContinuousListeningService {
 
   private handleAudioFrame(samples: Float32Array, result: VoiceActivityFrameResult): void {
     if (!this.active) return;
-    this.callbacks.onAudioFrame?.(samples, this.monitor?.sampleRate ?? this.sampleRate);
+
+    const sampleRate = this.monitor?.sampleRate ?? this.sampleRate;
+    // KWS receives the original frame first and is never gated by Sherpa.
+    this.callbacks.onAudioFrame?.(samples, sampleRate);
     if (this.suspended) return;
+
+    try {
+      this.speechPresenceGate.processFrame(samples, sampleRate, result.speechStarted);
+    } catch (error) {
+      this.callbacks.onError?.(error);
+      void this.stop();
+      return;
+    }
 
     if (result.phase === "calibrating") {
       this.setState("calibrating");
@@ -198,10 +212,13 @@ export class ContinuousListeningService {
     }
 
     if (result.speechEnded) {
-      if (this.segmentFrames && !this.discardCurrentSpeech && result.accepted) {
+      const localSpeechConfirmed = this.speechPresenceGate.consumeSegment();
+      if (this.segmentFrames && !this.discardCurrentSpeech && result.accepted && localSpeechConfirmed) {
         const audio = encodeMonoPcm16Wav(this.segmentFrames, this.sampleRate);
-        this.callbacks.onStatus?.("检测到一段语音，已在本地生成 WAV 音频");
+        this.callbacks.onStatus?.("本地人声检测通过，正在交给唤醒门控判断是否允许 ASR");
         this.callbacks.onSegment?.(audio, result.speechDurationMs, this.segmentStartedAt);
+      } else if (!this.discardCurrentSpeech && !localSpeechConfirmed) {
+        this.callbacks.onStatus?.("检测到声音，但本地未确认有效人声；音频留在本地，未上传 ASR");
       } else if (!this.discardCurrentSpeech) {
         this.callbacks.onStatus?.("检测到声音，但时长不足，已忽略");
       }
@@ -217,11 +234,8 @@ export class ContinuousListeningService {
 
   private rememberPreRoll(samples: Float32Array): void {
     if (this.preRollFrames === 0) return;
-
     this.preRoll.push(samples.slice());
-    while (this.preRoll.length > this.preRollFrames) {
-      this.preRoll.shift();
-    }
+    while (this.preRoll.length > this.preRollFrames) this.preRoll.shift();
   }
 
   private async cleanup(): Promise<void> {
@@ -238,6 +252,8 @@ export class ContinuousListeningService {
       this.stream = null;
       this.microphoneSession.release();
     }
+
+    this.speechPresenceGate.reset();
     this.clearBuffers();
   }
 
