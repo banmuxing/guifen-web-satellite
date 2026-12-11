@@ -203,6 +203,9 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
           console.error("播报期间暂停监听失败：", error);
         });
       } else {
+        // Assistant playback is activity too: start a fresh idle window only
+        // after the full response has finished speaking.
+        wakeWordCommandGate.markAssistantActivity();
         void continuousListening.resume().catch((error) => {
           console.error("播报结束后恢复监听失败：", error);
         });
@@ -405,6 +408,10 @@ function sendMessage() {
 
 onMounted(() => {
   conversationIdleTimer = window.setInterval(() => {
+    // Do not expire a conversation while a user utterance is being transcribed,
+    // a request is waiting for the assistant, or the assistant is speaking.
+    if (sending.value || speaking.value || asrProcessing.value) return;
+
     if (wakeWordCommandGate.hasSession && !wakeWordCommandGate.isActiveAt(Date.now())) {
       wakeWordCommandGate.reset();
       wakeWordDetected.value = false;
@@ -429,6 +436,7 @@ onMounted(() => {
         onMessage: (text) => {
           addMessage("桂芬儿", text);
           sending.value = false;
+          wakeWordCommandGate.markAssistantActivity();
           speechInteraction.setState("idle");
           statusText.value = connected.value
             ? "已收到桂芬儿的回复"
