@@ -4,7 +4,7 @@ export const SHERPA_VAD_SAMPLE_RATE = 16000;
 export const SHERPA_VAD_WINDOW_SIZE = 512;
 // Served by the same origin; the Docker image downloads this official model at build time.
 export const SHERPA_VAD_MODEL_URL = "/models/silero_vad_v5.onnx";
-const MODEL_FILENAME = "silero_vad_v5.onnx";
+let runtimeModelSequence = 0;
 
 export interface SpeechPresenceRuntime {
   acceptWaveform(samples: Float32Array): void;
