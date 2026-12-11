@@ -1,4 +1,3 @@
-
 name: Build and Publish Docker Image
 
 on:
@@ -7,6 +6,7 @@ on:
       - main
       - architecture/refactor
       - feature/v0.5.1-vad
+      - feature/v0.5.2-wake-word
     tags:
       - "v*"
   workflow_dispatch:
@@ -42,6 +42,7 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=architecture-refactor,enable=${{ github.ref == 'refs/heads/architecture/refactor' }}
             type=raw,value=feature-v0.5.1-vad,enable=${{ github.ref == 'refs/heads/feature/v0.5.1-vad' }}
+            type=raw,value=feature-v0.5.2-wake-word,enable=${{ github.ref == 'refs/heads/feature/v0.5.2-wake-word' }}
             type=ref,event=tag
             type=sha
 
