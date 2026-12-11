@@ -1,76 +1,65 @@
 /**
- * Wake-word command gate.
+ * Wake-word initiated conversation session.
  *
- * The command window is measured from the wake event. An utterance is accepted
- * when it starts inside that window, or when the wake word was detected during
- * that same utterance. This avoids discarding a long command merely because
- * the user finished speaking more than 10 seconds after saying the wake word.
+ * A local wake event opens a session. Valid local speech refreshes its idle
+ * deadline; background noise never does. Successful ASR turns do not close
+ * the session, allowing natural multi-turn conversation without re-waking.
  */
 export class WakeWordCommandGate {
-  private armedAt = 0;
-  private armedUntil = 0;
-  private readonly windowMs: number;
+  private sessionStartedAt = 0;
+  private lastActivityAt = 0;
+  private lastWakeAt = 0;
+  private readonly idleTimeoutMs: number;
 
-  constructor(windowMs = 10000) {
-    this.windowMs = windowMs;
-    if (!Number.isFinite(windowMs) || windowMs <= 0) {
-      throw new RangeError("唤醒后的指令等待时间必须大于 0");
+  constructor(idleTimeoutMs = 30000) {
+    this.idleTimeoutMs = idleTimeoutMs;
+    if (!Number.isFinite(idleTimeoutMs) || idleTimeoutMs <= 0) {
+      throw new RangeError("连续对话空闲超时时间必须大于 0");
     }
   }
 
   markWake(now = Date.now()): void {
-    this.armedAt = now;
-    this.armedUntil = now + this.windowMs;
+    this.sessionStartedAt = now;
+    this.lastWakeAt = now;
+    this.lastActivityAt = now;
   }
 
-  get isArmed(): boolean {
-    return this.isArmedAt(Date.now());
+  get hasSession(): boolean {
+    return this.sessionStartedAt > 0;
   }
 
-  isArmedAt(now: number): boolean {
-    return now < this.armedUntil;
+  isActiveAt(now = Date.now()): boolean {
+    return this.hasSession && now - this.lastActivityAt < this.idleTimeoutMs;
   }
 
-  isArmedForUtterance(startedAt: number, endedAt = Date.now()): boolean {
-    if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt)) return false;
-    const startedInsideWindow = startedAt >= this.armedAt && startedAt < this.armedUntil;
-    const wakeDetectedDuringUtterance = startedAt <= this.armedAt && this.armedAt <= endedAt;
-    return this.armedUntil > 0 && (startedInsideWindow || wakeDetectedDuringUtterance);
+  /** Only locally validated speech may refresh the session's idle deadline. */
+  markValidSpeech(now = Date.now()): void {
+    if (this.isActiveAt(now)) this.lastActivityAt = now;
   }
 
   wasWakeDetectedDuringUtterance(startedAt: number, endedAt = Date.now()): boolean {
-    if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt) || this.armedAt <= 0) return false;
-    return startedAt <= this.armedAt && this.armedAt <= endedAt;
+    if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt) || this.lastWakeAt <= 0) return false;
+    return startedAt <= this.lastWakeAt && this.lastWakeAt <= endedAt;
   }
 
   /**
-   * Remove a leading wake phrase from ASR output.
-   * Empty output means the user only said the wake word; keep the gate open
-   * for a follow-up command instead of sending the wake phrase to the LLM.
+   * Remove a leading wake phrase from ASR text without ending the session.
+   * A wake-only transcript returns null, leaving the session ready for a command.
    */
-  resolveTranscript(
-    transcript: string,
-    now = Date.now(),
-    utteranceStartedAt = now,
-  ): string | null {
-    if (!this.isArmedForUtterance(utteranceStartedAt, now)) return null;
+  resolveTranscript(transcript: string, now = Date.now()): string | null {
+    if (!this.isActiveAt(now)) return null;
 
     const command = transcript
       .trim()
       .replace(/^桂芬儿[，,。.!！?？、\s]*/u, "")
       .trim();
 
-    if (!command) {
-      this.markWake(now);
-      return null;
-    }
-
-    this.reset();
-    return command;
+    return command || null;
   }
 
   reset(): void {
-    this.armedAt = 0;
-    this.armedUntil = 0;
+    this.sessionStartedAt = 0;
+    this.lastActivityAt = 0;
+    this.lastWakeAt = 0;
   }
 }
