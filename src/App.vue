@@ -70,6 +70,7 @@ const prePlaybackLevelDbfs = ref<number | null>(null);
 const playbackInputLevelDbfs = ref<number | null>(null);
 const aecDiagnosticEnabled = ref(true);
 const aecDiagnosticBusy = ref(false);
+const aecDiagnosticSampleRate = ref<number | null>(null);
 const aecDiagnosticStatus = ref("AEC 对照：开启；降噪与自动增益保持开启");
 let baselinePower = 0;
 let playbackPowerSum = 0;
@@ -421,9 +422,12 @@ async function toggleContinuousListening() {
         ? `浏览器实际音频设置：AEC ${formatProcessingSetting(audioSettings.echoCancellation)}；降噪 ${formatProcessingSetting(audioSettings.noiseSuppression)}；自动增益 ${formatProcessingSetting(audioSettings.autoGainControl)}`
         : "浏览器未提供麦克风音频处理状态";
       aecDiagnosticEnabled.value = audioSettings?.echoCancellation ?? true;
+      aecDiagnosticSampleRate.value = audioSettings?.sampleRate ?? null;
       aecDiagnosticStatus.value = audioSettings?.echoCancellation === undefined
         ? "AEC 对照：浏览器未报告实际状态"
-        : `AEC 对照：${audioSettings.echoCancellation ? "开启" : "关闭"}；降噪与自动增益保持开启`;
+        : audioSettings.sampleRate === undefined
+          ? "AEC 对照：浏览器未报告采样率，无法确保时间线一致"
+          : `AEC 对照：${audioSettings.echoCancellation ? "开启" : "关闭"}；采样率 ${audioSettings.sampleRate} Hz`;
       if (speaking.value) await continuousListening.suspend();
     }
   } catch (error) {
@@ -450,17 +454,21 @@ async function toggleAecDiagnostic() {
       echoCancellation: requestedEchoCancellation,
       noiseSuppression: true,
       autoGainControl: true,
+      sampleRate: aecDiagnosticSampleRate.value ?? undefined,
     });
     const actual = microphoneSession.getAudioTrackDiagnostics();
     if (!actual) throw new Error("新麦克风音轨未能读取实际设置");
 
     microphoneProcessingStatus.value = `浏览器实际音频设置：AEC ${formatProcessingSetting(actual.echoCancellation)}；降噪 ${formatProcessingSetting(actual.noiseSuppression)}；自动增益 ${formatProcessingSetting(actual.autoGainControl)}`;
     if (actual.echoCancellation !== undefined) aecDiagnosticEnabled.value = actual.echoCancellation;
-    const processingStable = actual.noiseSuppression === true && actual.autoGainControl === true;
+    const processingStable = actual.noiseSuppression === true
+      && actual.autoGainControl === true
+      && aecDiagnosticSampleRate.value !== null
+      && actual.sampleRate === aecDiagnosticSampleRate.value;
     if (actual.echoCancellation === undefined) {
       aecDiagnosticStatus.value = "AEC 对照：浏览器未报告实际状态，本轮结果不能用于比较";
     } else if (actual.echoCancellation !== requestedEchoCancellation || !processingStable) {
-      aecDiagnosticStatus.value = "本次音轨设置与对照条件不一致（AEC 未按请求切换，或降噪/自动增益状态变化）；本轮不能作为有效对照";
+      aecDiagnosticStatus.value = "本次音轨设置与对照条件不一致（AEC 未按请求切换、降噪/自动增益变化或采样率变化）；本轮不能作为有效对照";
     } else {
       aecDiagnosticStatus.value = `AEC 已确认${actual.echoCancellation ? "开启" : "关闭"}；降噪与自动增益均确认开启`;
     }

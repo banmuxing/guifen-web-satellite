@@ -4,6 +4,7 @@ export interface MicrophoneAudioProcessingOptions {
   echoCancellation: boolean;
   noiseSuppression: boolean;
   autoGainControl: boolean;
+  sampleRate?: number;
 }
 
 export interface MicrophoneAudioProcessingDiagnostics {
@@ -80,6 +81,7 @@ export class BrowserMicrophoneSession {
         echoCancellation: options.echoCancellation,
         noiseSuppression: options.noiseSuppression,
         autoGainControl: options.autoGainControl,
+        ...(options.sampleRate ? { sampleRate: options.sampleRate } : {}),
       },
     };
   }

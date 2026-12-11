@@ -106,6 +106,7 @@ test("updates processing constraints only after all microphone leases are releas
     echoCancellation: false,
     noiseSuppression: true,
     autoGainControl: true,
+    sampleRate: 48000,
   });
   await session.acquire();
   assert.equal(requested.length, 2);
@@ -113,6 +114,7 @@ test("updates processing constraints only after all microphone leases are releas
     echoCancellation: false,
     noiseSuppression: true,
     autoGainControl: true,
+    sampleRate: 48000,
   });
   session.dispose();
 });

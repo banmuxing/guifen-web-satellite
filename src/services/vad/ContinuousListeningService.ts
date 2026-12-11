@@ -158,6 +158,7 @@ export class ContinuousListeningService {
           echoCancellation: previous.echoCancellation,
           noiseSuppression: previous.noiseSuppression,
           autoGainControl: previous.autoGainControl,
+          ...(previous.sampleRate ? { sampleRate: previous.sampleRate } : {}),
         });
         this.stream = await this.microphoneSession.acquire();
         await this.startMonitor(false);
