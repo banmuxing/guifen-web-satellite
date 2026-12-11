@@ -118,7 +118,7 @@ const continuousListening = new ContinuousListeningService({
     // 避免同一句“桂芬儿，帮我……”因为异步调度而错过唤醒结果。
     await wakeWord.flush();
 
-    if (!wakeWordCommandGate.isArmed) {
+    if (!wakeWordCommandGate.isArmedForUtterance(segmentStartedAt, Date.now())) {
       continuousListeningStatus.value = `本地检测到一段语音（${(durationMs / 1000).toFixed(1)} 秒）；未检测到唤醒词，音频未上传`;
       return;
     }
