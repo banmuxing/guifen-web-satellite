@@ -5,10 +5,12 @@ on:
     branches:
       - feature/v0.5.1-vad
       - feature/v0.5-audio-session
+      - feature/v0.5.2-wake-word
   pull_request:
     branches:
       - architecture/refactor
       - main
+      - feature/v0.5-audio-session
 
 permissions:
   contents: read
@@ -29,7 +31,7 @@ jobs:
         run: npm install
 
       - name: Run VAD unit tests
-        run: node --experimental-strip-types --test src/services/vad/*.test.mjs src/services/audio/*.test.mjs
+        run: node --experimental-strip-types --test src/services/vad/*.test.mjs src/services/audio/*.test.mjs src/services/wake-word/*.test.mjs
 
       - name: TypeScript and production build
         run: npm run build
