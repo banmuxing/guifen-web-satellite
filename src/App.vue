@@ -116,6 +116,7 @@ const wakeWord = new WakeWordService({
   onStateChange: (state) => {
     wakeWordState.value = state;
     if (state === "disabled") {
+      cancelPendingWakeAcknowledgement();
       wakeWordDetected.value = false;
       wakeWordCommandGate.reset();
     }
