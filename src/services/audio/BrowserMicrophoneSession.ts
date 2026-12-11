@@ -8,18 +8,22 @@ export class BrowserMicrophoneSession {
   private stream: MediaStream | null = null;
   private pending: Promise<MediaStream> | null = null;
   private leases = 0;
+  private readonly getUserMedia: (constraints: MicrophoneConstraints) => Promise<MediaStream>;
+  private readonly constraints: MicrophoneConstraints;
 
   constructor(
-    private readonly getUserMedia: (constraints: MicrophoneConstraints) => Promise<MediaStream> =
-      (constraints) => navigator.mediaDevices.getUserMedia(constraints),
-    private readonly constraints: MicrophoneConstraints = {
+    getUserMedia?: (constraints: MicrophoneConstraints) => Promise<MediaStream>,
+    constraints: MicrophoneConstraints = {
       audio: {
         echoCancellation: true,
         noiseSuppression: true,
         autoGainControl: true,
       },
     },
-  ) {}
+  ) {
+    this.getUserMedia = getUserMedia ?? ((requested) => navigator.mediaDevices.getUserMedia(requested));
+    this.constraints = constraints;
+  }
 
   get activeUsers(): number {
     return this.leases;
