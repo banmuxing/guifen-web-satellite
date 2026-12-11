@@ -111,7 +111,7 @@ const continuousListening = new ContinuousListeningService({
   onAudioFrame: (samples, sampleRate) => {
     wakeWord.feedAudio(samples, sampleRate);
   },
-  onSegment: async (audio, durationMs) => {
+  onSegment: async (audio, durationMs, segmentStartedAt) => {
     continuousLastSegmentDurationMs.value = durationMs;
 
     // 该帧先进入 KWS 队列，再触发 VAD speechEnded；等待 KWS 处理完，
@@ -128,7 +128,7 @@ const continuousListening = new ContinuousListeningService({
       const result = await speechInteraction.recognize(audio, durationMs);
       if (!result) return;
 
-      const command = wakeWordCommandGate.resolveTranscript(result.text);
+      const command = wakeWordCommandGate.resolveTranscript(result.text, Date.now(), segmentStartedAt);
       if (!command) {
         continuousListeningStatus.value = "听到“桂芬儿”了，请继续说出指令（等待 10 秒）";
         return;
