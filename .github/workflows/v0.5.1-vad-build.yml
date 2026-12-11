@@ -30,6 +30,41 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Set up Python for official Sherpa tokenization
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify Guifen wake-word tokens with official Sherpa CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-cache-dir sherpa-onnx
+          curl --fail --location --retry 3 \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2" \
+            --output /tmp/guifen-kws-model.tar.bz2
+          mkdir -p /tmp/guifen-kws-model
+          tar -xjf /tmp/guifen-kws-model.tar.bz2 -C /tmp/guifen-kws-model
+          model_dir="/tmp/guifen-kws-model/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+          printf '桂芬儿 @桂芬儿\n' > /tmp/guifen-keywords-raw.txt
+          sherpa-onnx-cli text2token \
+            --tokens "$model_dir/tokens.txt" \
+            --tokens-type phone+ppinyin \
+            --lexicon "$model_dir/en.phone" \
+            /tmp/guifen-keywords-raw.txt /tmp/guifen-keywords.txt
+          python - <<'PY'
+          from pathlib import Path
+          expected = ["g", "uì", "f", "ēn", "ér"]
+          line = Path("/tmp/guifen-keywords.txt").read_text(encoding="utf-8").strip().split()
+          actual = line[:len(expected)]
+          if actual != expected or "@桂芬儿" not in line:
+              raise SystemExit(
+                  "Wake-word token mismatch. "
+                  f"Expected {expected} @桂芬儿, got {line}"
+              )
+          print("Verified official Sherpa tokens:", " ".join(actual), "@桂芬儿")
+          PY
+
       - name: Run VAD unit tests
         run: node --experimental-strip-types --test src/services/vad/*.test.mjs src/services/audio/*.test.mjs src/services/wake-word/*.test.mjs src/services/tts/*.test.mjs
 
