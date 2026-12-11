@@ -18,7 +18,7 @@ export type ContinuousListeningState =
 export interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
   onStatus?(message: string): void;
-  onSegment?(audio: Blob, durationMs: number, segmentStartedAt: number): void;
+  onSegment?(audio: Blob, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean): void;
   onAudioFrame?(samples: Float32Array, sampleRate: number): void;
   onError?(error: unknown): void;
 }
@@ -213,12 +213,20 @@ export class ContinuousListeningService {
 
     if (result.speechEnded) {
       const localSpeechConfirmed = this.speechPresenceGate.consumeSegment();
-      if (this.segmentFrames && !this.discardCurrentSpeech && result.accepted && localSpeechConfirmed) {
+      if (this.segmentFrames && !this.discardCurrentSpeech && result.accepted) {
         const audio = encodeMonoPcm16Wav(this.segmentFrames, this.sampleRate);
-        this.callbacks.onStatus?.("本地人声检测通过，正在交给唤醒门控判断是否允许 ASR");
-        this.callbacks.onSegment?.(audio, result.speechDurationMs, this.segmentStartedAt);
-      } else if (!this.discardCurrentSpeech && !localSpeechConfirmed) {
-        this.callbacks.onStatus?.("检测到声音，但本地未确认有效人声；音频留在本地，未上传 ASR");
+        this.callbacks.onStatus?.(localSpeechConfirmed
+          ? "本地人声检测通过，等待唤醒门控确认"
+          : "候选声音已在本地缓存，等待唤醒词结果；尚未上传 ASR");
+        // The app waits for the asynchronous KWS queue before deciding. A wake
+        // phrase spoken in this same utterance is valid speech evidence even if
+        // Silero misses that quiet wake phrase.
+        this.callbacks.onSegment?.(
+          audio,
+          result.speechDurationMs,
+          this.segmentStartedAt,
+          localSpeechConfirmed,
+        );
       } else if (!this.discardCurrentSpeech) {
         this.callbacks.onStatus?.("检测到声音，但时长不足，已忽略");
       }
