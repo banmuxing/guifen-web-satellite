@@ -4,7 +4,7 @@ export const SHERPA_VAD_SAMPLE_RATE = 16000;
 export const SHERPA_VAD_WINDOW_SIZE = 512;
 // Served by the same origin; the Docker image downloads this official model at build time.
 export const SHERPA_VAD_MODEL_URL = "/models/silero_vad_v5.onnx";
-const MODEL_FILENAME = "silero_vad_v5.onnx";
+let runtimeModelSequence = 0;
 
 export interface SpeechPresenceRuntime {
   acceptWaveform(samples: Float32Array): void;
@@ -44,11 +44,12 @@ async function createOfficialRuntime(
     throw new Error("本地人声模型文件为空");
   }
 
-  module.FS_createDataFile("/", MODEL_FILENAME, modelBytes, true, true, true);
+  const modelFilename = `silero_vad_v5_${++runtimeModelSequence}.onnx`;
+  module.FS_createDataFile("/", modelFilename, modelBytes, true, true, true);
 
   const vad: VadInstance = createVad(module, {
     sileroVad: {
-      model: `/${MODEL_FILENAME}`,
+      model: `/${modelFilename}`,
       threshold: 0.5,
       minSilenceDuration: 0.3,
       minSpeechDuration: 0.15,
