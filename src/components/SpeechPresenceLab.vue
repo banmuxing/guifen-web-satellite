@@ -23,8 +23,8 @@ type Lane = {
 const resampler = new StreamingPcmResampler();
 const lanes = reactive<Lane[]>([
   { id: "raw", title: "A · 原始音频", description: "不做增强，作为基准组", detector: markRaw(new SherpaSpeechPresenceDetector()), decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, outputRms: 0, gain: 1, frames: 0 },
-  { id: "agc", title: "B · 自适应增益（AGC）", description: "提升较弱音频，限制最大增益", detector: new SherpaSpeechPresenceDetector(), enhancer: markRaw(new AdaptiveAudioEnhancer({ targetRms: 0.06, maxGain: 6 })), decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, outputRms: 0, gain: 1, frames: 0 },
-  { id: "gate", title: "C · 自适应噪声门 + AGC", description: "先衰减接近估计噪声底的音频块，再做增益；属于轻量实验，不是神经网络降噪", detector: new SherpaSpeechPresenceDetector(), enhancer: new AdaptiveAudioEnhancer({ targetRms: 0.06, maxGain: 6, noiseGate: true })), decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, outputRms: 0, gain: 1, frames: 0 },
+  { id: "agc", title: "B · 自适应增益（AGC）", description: "提升较弱音频，限制最大增益", detector: markRaw(new SherpaSpeechPresenceDetector()), enhancer: markRaw(new AdaptiveAudioEnhancer({ targetRms: 0.06, maxGain: 6 })), decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, outputRms: 0, gain: 1, frames: 0 },
+  { id: "gate", title: "C · 自适应噪声门 + AGC", description: "先衰减接近估计噪声底的音频块，再做增益；属于轻量实验，不是神经网络降噪", detector: markRaw(new SherpaSpeechPresenceDetector()), enhancer: markRaw(new AdaptiveAudioEnhancer({ targetRms: 0.06, maxGain: 6, noiseGate: true })), decision: "等待检测", inferenceMs: 0, peakMs: 0, inputRms: 0, outputRms: 0, gain: 1, frames: 0 },
 ]);
 
 const loading = ref(false);
