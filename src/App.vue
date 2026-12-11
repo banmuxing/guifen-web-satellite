@@ -144,7 +144,12 @@ const continuousListening = new ContinuousListeningService({
     // command payload and never reaches the ASR provider.
     if (wakeInThisUtterance) {
       const wakeEndSample = wakeWord.lastDetectionEndSample;
-      const wakeOffsetMs = Math.max(0, (wakeEndSample - segmentAudioStartSample) * 1000 / 16000 + 120);
+      const samplesAfterWake = wakeEndSample - segmentAudioStartSample;
+      if (!Number.isFinite(samplesAfterWake) || samplesAfterWake <= 0) {
+        continuousListeningStatus.value = "已唤醒桂芬儿，等待下一句话；唤醒词本身不会上传 ASR";
+        return;
+      }
+      const wakeOffsetMs = samplesAfterWake * 1000 / 16000 + 120;
       const commandAudio = await trimMonoPcm16Wav(audio, wakeOffsetMs, 300);
       if (!commandAudio) {
         continuousListeningStatus.value = "已唤醒桂芬儿，等待你的指令；唤醒词本身不会上传 ASR";
