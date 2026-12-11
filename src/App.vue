@@ -11,6 +11,7 @@ import { ContinuousListeningService, type ContinuousListeningState } from "./ser
 import { BrowserMicrophoneSession } from "./services/audio/BrowserMicrophoneSession";
 import { WakeWordService, type WakeWordState } from "./services/wake-word/WakeWordService";
 import { WakeWordCommandGate } from "./services/wake-word/WakeWordCommandGate";
+import SpeechPresenceLab from "./components/SpeechPresenceLab.vue";
 
 const ROOM = "study";
 const asrManager = createASRManager();
@@ -64,6 +65,7 @@ const continuousLastSegmentDurationMs = ref(0);
 const wakeWordState = ref<WakeWordState>("disabled");
 const wakeWordDetected = ref(false);
 const wakeWordCommandGate = new WakeWordCommandGate(10000);
+const speechPresenceLab = ref<{ feedAudio(samples: Float32Array, sampleRate: number): void } | null>(null);
 const wakeWordStateLabel = computed(() => ({ disabled: "未运行", loading: "正在加载本地模型", ready: "本地唤醒已就绪", error: "唤醒模型加载失败" })[wakeWordState.value]);
 const continuousListeningStateLabel = computed(() => {
   const labels: Record<ContinuousListeningState, string> = {
@@ -110,6 +112,7 @@ const continuousListening = new ContinuousListeningService({
   },
   onAudioFrame: (samples, sampleRate) => {
     wakeWord.feedAudio(samples, sampleRate);
+    speechPresenceLab.value?.feedAudio(samples, sampleRate);
   },
   onSegment: async (audio, durationMs, segmentStartedAt) => {
     continuousLastSegmentDurationMs.value = durationMs;
@@ -512,6 +515,8 @@ onUnmounted(() => {
         {{ continuousListeningEnabled ? "关闭自主监听" : "开启自主监听" }}
       </button>
     </section>
+
+    <SpeechPresenceLab ref="speechPresenceLab" :listening="continuousListeningEnabled" />
 
     <section class="microphone-panel">
       <div class="microphone-info">
