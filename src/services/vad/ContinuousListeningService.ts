@@ -130,9 +130,9 @@ export class ContinuousListeningService {
   async resume(): Promise<void> {
     if (!this.active || !this.suspended || !this.stream) return;
     this.suspended = false;
-    this.monitor?.reset();
-    this.setState("calibrating");
-    this.callbacks.onStatus?.("播报结束，正在重新校准环境噪声……");
+    this.monitor?.reset({ recalibrate: false });
+    this.setState("listening");
+    this.callbacks.onStatus?.("播报结束，已恢复监听");
   }
 
   async dispose(): Promise<void> {
