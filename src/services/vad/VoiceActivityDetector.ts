@@ -148,12 +148,17 @@ export class VoiceActivityDetector {
     return this.createResult(rms, false, false, false, this.getSpeechDuration(timestampMs));
   }
 
-  /** 重置检测器；下一帧开始重新进行环境噪声校准。 */
-  reset(): void {
-    this.phase = "calibrating";
+  /**
+   * 重置检测器。
+   * 默认重新校准；TTS 打断后可保留已有噪声底并立即进入静音检测，
+   * 避免用户刚唤醒桂芬儿就说指令时，被校准阶段吞掉开头。
+   */
+  reset(options: { recalibrate?: boolean } = {}): void {
+    const recalibrate = options.recalibrate ?? true;
+    this.phase = recalibrate ? "calibrating" : "silence";
     this.calibrationStartedAt = null;
     this.calibrationLevels.length = 0;
-    this.noiseFloor = 0.003;
+    if (recalibrate) this.noiseFloor = 0.003;
     this.consecutiveSpeechFrames = 0;
     this.speechStartedAt = null;
     this.silenceStartedAt = null;
