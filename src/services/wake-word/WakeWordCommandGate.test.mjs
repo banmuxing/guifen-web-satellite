@@ -36,3 +36,9 @@ test("重置会立即关闭指令窗口", () => {
   gate.reset();
   assert.equal(gate.isArmedAt(1001), false);
 });
+
+test("没有标点时也能去掉连续说出的唤醒词前缀", () => {
+  const gate = new WakeWordCommandGate(10000);
+  gate.markWake(1000);
+  assert.equal(gate.resolveTranscript("桂芬儿帮我打开书房灯", 1200), "帮我打开书房灯");
+});
