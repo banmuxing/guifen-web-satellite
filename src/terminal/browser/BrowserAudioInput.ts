@@ -1,3 +1,4 @@
+import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
 import type {
   ListeningCapability,
   TerminalListeningCallbacks,
@@ -14,7 +15,10 @@ export class BrowserAudioInput implements ListeningCapability {
   private playback: HTMLAudioElement | null = null;
   private playbackUrl: string | null = null;
 
-  constructor(private readonly callbacks: TerminalListeningCallbacks) {}
+  constructor(
+    private readonly callbacks: TerminalListeningCallbacks,
+    private readonly microphoneSession = new BrowserMicrophoneSession(),
+  ) {}
 
   get isRecording(): boolean {
     return this.recorder?.state === "recording";
@@ -41,13 +45,7 @@ export class BrowserAudioInput implements ListeningCapability {
 
     try {
       this.callbacks.onStatus("正在请求麦克风权限……");
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      this.stream = await this.microphoneSession.acquire();
 
       const mimeType = this.getSupportedMimeType();
       this.recorder = mimeType
@@ -212,7 +210,9 @@ export class BrowserAudioInput implements ListeningCapability {
   }
 
   private releaseStream(): void {
-    this.stream?.getTracks().forEach((track) => track.stop());
-    this.stream = null;
+    if (this.stream) {
+      this.stream = null;
+      this.microphoneSession.release();
+    }
   }
 }

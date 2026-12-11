@@ -8,9 +8,11 @@ import { createBrowserTerminalCapabilities } from "./terminal/browser/createBrow
 import { createASRManager } from "./services/asr/createASRManager";
 import { SpeechInteraction, type SpeechInteractionState } from "./interaction/SpeechInteraction";
 import { ContinuousListeningService, type ContinuousListeningState } from "./services/vad/ContinuousListeningService";
+import { BrowserMicrophoneSession } from "./services/audio/BrowserMicrophoneSession";
 
 const ROOM = "study";
 const asrManager = createASRManager();
+const microphoneSession = new BrowserMicrophoneSession();
 const speechInteraction = new SpeechInteraction(asrManager, {
   onStateChange: (state) => {
     speechState.value = state;
@@ -90,7 +92,7 @@ const continuousListening = new ContinuousListeningService({
       : "自主监听发生错误";
     console.error("自主监听失败：", error);
   },
-});
+}, { microphoneSession });
 
 const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
   speechCallbacks: {
@@ -113,6 +115,7 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
       }
     },
   },
+  microphoneSession,
   listeningCallbacks: {
     onStatus: (message) => {
       microphoneStatus.value = message;
@@ -429,13 +432,14 @@ onUnmounted(() => {
         <small>监听状态：{{ continuousListeningStateLabel }}</small>
         <small>当前只在本地检测和缓存语音；唤醒词“桂芬儿”接入前不会上传 ASR</small>
         <small v-if="continuousLastSegmentDurationMs > 0">最近检测到语音：{{ (continuousLastSegmentDurationMs / 1000).toFixed(1) }} 秒</small>
-        <small v-if="continuousListeningState === 'paused'">桂芬儿播报期间会暂时暂停监听，避免把自己的声音识别进去</small>
+        <small>自主监听与手动录音共用同一条麦克风音频流</small>
+        <small v-if="continuousListeningState === 'paused'">桂芬儿播报期间会暂时暂停 VAD 分析，麦克风会话仍由录音功能共享</small>
       </div>
       <button
         type="button"
         class="continuous-toggle"
         :class="{ active: continuousListeningEnabled }"
-        :disabled="microphoneRecording"
+        :disabled="false"
         @click="toggleContinuousListening"
       >
         {{ continuousListeningEnabled ? "关闭自主监听" : "开启自主监听" }}
@@ -473,7 +477,7 @@ onUnmounted(() => {
           type="button"
           class="microphone-toggle"
           :class="{ recording: microphoneRecording }"
-          :disabled="asrProcessing || continuousListeningEnabled"
+           :disabled="asrProcessing"
           @click="toggleMicrophone"
         >
           {{ asrProcessing ? "正在识别" : microphoneRecording ? "停止录音" : "开始录音" }}

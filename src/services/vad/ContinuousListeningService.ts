@@ -1,3 +1,4 @@
+import { BrowserMicrophoneSession } from "../audio/BrowserMicrophoneSession";
 import {
   BrowserVoiceActivityMonitor,
   type BrowserVoiceActivityMonitorOptions,
@@ -22,6 +23,8 @@ export interface ContinuousListeningCallbacks {
 
 export interface ContinuousListeningOptions {
   monitor?: BrowserVoiceActivityMonitorOptions;
+  /** 与手动录音共享的麦克风会话。 */
+  microphoneSession?: BrowserMicrophoneSession;
   /** 语音开始前保留的 PCM 帧数，默认约 170ms（2048/48kHz × 4）。 */
   preRollFrames?: number;
   /** 单段语音的最大缓存时长，默认 20 秒。 */
@@ -49,11 +52,13 @@ export class ContinuousListeningService {
   private sampleRate = 48000;
   private readonly preRollFrames: number;
   private readonly maxSpeechDurationMs: number;
+  private readonly microphoneSession: BrowserMicrophoneSession;
 
   constructor(
     private readonly callbacks: ContinuousListeningCallbacks = {},
     private readonly options: ContinuousListeningOptions = {},
   ) {
+    this.microphoneSession = options.microphoneSession ?? new BrowserMicrophoneSession();
     this.preRollFrames = Math.max(0, Math.floor(options.preRollFrames ?? 4));
     this.maxSpeechDurationMs = options.maxSpeechDurationMs ?? 20000;
 
@@ -91,13 +96,7 @@ export class ContinuousListeningService {
     this.lastMonitorError = null;
 
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      this.stream = await this.microphoneSession.acquire();
 
       this.active = true;
       await this.startMonitor();
@@ -244,8 +243,10 @@ export class ContinuousListeningService {
       await monitor.stop();
     }
 
-    this.stream?.getTracks().forEach((track) => track.stop());
-    this.stream = null;
+    if (this.stream) {
+      this.stream = null;
+      this.microphoneSession.release();
+    }
     this.clearBuffers();
   }
 

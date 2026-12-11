@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/v0.5.1-vad
+      - feature/v0.5-audio-session
   pull_request:
     branches:
       - architecture/refactor
@@ -28,7 +29,7 @@ jobs:
         run: npm install
 
       - name: Run VAD unit tests
-        run: node --experimental-strip-types --test src/services/vad/*.test.mjs
+        run: node --experimental-strip-types --test src/services/vad/*.test.mjs src/services/audio/*.test.mjs
 
       - name: TypeScript and production build
         run: npm run build
