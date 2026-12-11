@@ -12,11 +12,13 @@ export class SpeechOutput {
   private readonly queue: string[] = [];
   private processing = false;
   private enabled = false;
+  private readonly provider: TTSProvider;
+  private readonly callbacks: SpeechOutputCallbacks;
 
-  constructor(
-    private readonly provider: TTSProvider,
-    private readonly callbacks: SpeechOutputCallbacks,
-  ) {}
+  constructor(provider: TTSProvider, callbacks: SpeechOutputCallbacks) {
+    this.provider = provider;
+    this.callbacks = callbacks;
+  }
 
   async enable(): Promise<void> {
     try {
