@@ -1,5 +1,11 @@
 export type MicrophoneConstraints = MediaStreamConstraints;
 
+export interface MicrophoneAudioProcessingOptions {
+  echoCancellation: boolean;
+  noiseSuppression: boolean;
+  autoGainControl: boolean;
+}
+
 export interface MicrophoneAudioProcessingDiagnostics {
   readyState: MediaStreamTrackState;
   echoCancellation?: boolean;
@@ -18,7 +24,7 @@ export class BrowserMicrophoneSession {
   private pending: Promise<MediaStream> | null = null;
   private leases = 0;
   private readonly getUserMedia: (constraints: MicrophoneConstraints) => Promise<MediaStream>;
-  private readonly constraints: MicrophoneConstraints;
+  private constraints: MicrophoneConstraints;
 
   constructor(
     getUserMedia?: (constraints: MicrophoneConstraints) => Promise<MediaStream>,
@@ -55,6 +61,26 @@ export class BrowserMicrophoneSession {
       autoGainControl: settings.autoGainControl,
       sampleRate: settings.sampleRate,
       channelCount: settings.channelCount,
+    };
+  }
+
+  /** Change browser audio-processing constraints only while every lease is released. */
+  setAudioProcessingOptions(options: MicrophoneAudioProcessingOptions): void {
+    if (this.leases !== 0 || this.pending) {
+      throw new Error("切换麦克风音频处理前，必须先释放当前音频流");
+    }
+
+    const currentAudio = typeof this.constraints.audio === "object" && this.constraints.audio !== null
+      ? this.constraints.audio
+      : {};
+    this.constraints = {
+      ...this.constraints,
+      audio: {
+        ...currentAudio,
+        echoCancellation: options.echoCancellation,
+        noiseSuppression: options.noiseSuppression,
+        autoGainControl: options.autoGainControl,
+      },
     };
   }
 

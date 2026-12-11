@@ -68,6 +68,9 @@ const microphoneProcessingStatus = ref("麦克风音频处理状态尚未读取"
 const microphoneInputLevelDbfs = ref<number | null>(null);
 const prePlaybackLevelDbfs = ref<number | null>(null);
 const playbackInputLevelDbfs = ref<number | null>(null);
+const aecDiagnosticEnabled = ref(true);
+const aecDiagnosticBusy = ref(false);
+const aecDiagnosticStatus = ref("AEC 对照：开启；降噪与自动增益保持开启");
 let baselinePower = 0;
 let playbackPowerSum = 0;
 let playbackSampleCount = 0;
@@ -417,6 +420,10 @@ async function toggleContinuousListening() {
       microphoneProcessingStatus.value = audioSettings
         ? `浏览器实际音频设置：AEC ${formatProcessingSetting(audioSettings.echoCancellation)}；降噪 ${formatProcessingSetting(audioSettings.noiseSuppression)}；自动增益 ${formatProcessingSetting(audioSettings.autoGainControl)}`
         : "浏览器未提供麦克风音频处理状态";
+      aecDiagnosticEnabled.value = audioSettings?.echoCancellation ?? true;
+      aecDiagnosticStatus.value = audioSettings?.echoCancellation === undefined
+        ? "AEC 对照：浏览器未报告实际状态"
+        : `AEC 对照：${audioSettings.echoCancellation ? "开启" : "关闭"}；降噪与自动增益保持开启`;
       if (speaking.value) await continuousListening.suspend();
     }
   } catch (error) {
@@ -424,6 +431,46 @@ async function toggleContinuousListening() {
     continuousListeningStatus.value = error instanceof Error
       ? error.message
       : "无法切换自主监听";
+  }
+}
+
+async function toggleAecDiagnostic() {
+  if (!continuousListening.isActive || aecDiagnosticBusy.value) return;
+  if (speaking.value || playbackActive.value) {
+    aecDiagnosticStatus.value = "请等桂芬儿播报结束后再切换 AEC";
+    return;
+  }
+
+  const requestedEchoCancellation = !aecDiagnosticEnabled.value;
+  aecDiagnosticBusy.value = true;
+  aecDiagnosticStatus.value = "正在重新申请麦克风音轨……";
+  try {
+    await wakeWord.flush();
+    await continuousListening.reconfigureAudioProcessing({
+      echoCancellation: requestedEchoCancellation,
+      noiseSuppression: true,
+      autoGainControl: true,
+    });
+    const actual = microphoneSession.getAudioTrackDiagnostics();
+    if (!actual) throw new Error("新麦克风音轨未能读取实际设置");
+
+    microphoneProcessingStatus.value = `浏览器实际音频设置：AEC ${formatProcessingSetting(actual.echoCancellation)}；降噪 ${formatProcessingSetting(actual.noiseSuppression)}；自动增益 ${formatProcessingSetting(actual.autoGainControl)}`;
+    if (actual.echoCancellation !== undefined) aecDiagnosticEnabled.value = actual.echoCancellation;
+    const processingStable = actual.noiseSuppression === true && actual.autoGainControl === true;
+    if (actual.echoCancellation === undefined) {
+      aecDiagnosticStatus.value = "AEC 对照：浏览器未报告实际状态，本轮结果不能用于比较";
+    } else if (actual.echoCancellation !== requestedEchoCancellation || !processingStable) {
+      aecDiagnosticStatus.value = "本次音轨设置与对照条件不一致（AEC 未按请求切换，或降噪/自动增益状态变化）；本轮不能作为有效对照";
+    } else {
+      aecDiagnosticStatus.value = `AEC 已确认${actual.echoCancellation ? "开启" : "关闭"}；降噪与自动增益均确认开启`;
+    }
+    baselinePower = 0;
+    prePlaybackLevelDbfs.value = null;
+    playbackInputLevelDbfs.value = null;
+  } catch (error) {
+    aecDiagnosticStatus.value = error instanceof Error ? `AEC 切换失败：${error.message}` : "AEC 切换失败";
+  } finally {
+    aecDiagnosticBusy.value = false;
   }
 }
 
@@ -651,6 +698,16 @@ onUnmounted(() => {
         @click="toggleContinuousListening"
       >
         {{ continuousListeningEnabled ? "关闭自主监听" : "开启自主监听" }}
+      </button>
+      <small v-if="continuousListeningEnabled">{{ aecDiagnosticStatus }}</small>
+      <button
+        v-if="continuousListeningEnabled"
+        type="button"
+        class="continuous-toggle"
+        :disabled="aecDiagnosticBusy || speaking || continuousListeningState === 'paused'"
+        @click="toggleAecDiagnostic"
+      >
+        {{ aecDiagnosticBusy ? "正在切换音轨" : aecDiagnosticEnabled ? "切换为 AEC 关闭" : "切换为 AEC 开启" }}
       </button>
     </section>
 

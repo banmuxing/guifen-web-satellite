@@ -84,3 +84,35 @@ test("reports browser-applied microphone processing settings without exposing de
   session.dispose();
   assert.equal(session.getAudioTrackDiagnostics(), null);
 });
+
+
+test("updates processing constraints only after all microphone leases are released", async () => {
+  const requested = [];
+  const fixture = createStream();
+  const session = new BrowserMicrophoneSession(async (constraints) => {
+    requested.push(constraints);
+    return fixture.stream;
+  });
+
+  await session.acquire();
+  assert.throws(() => session.setAudioProcessingOptions({
+    echoCancellation: false,
+    noiseSuppression: true,
+    autoGainControl: true,
+  }), /释放当前音频流/);
+  session.release();
+
+  session.setAudioProcessingOptions({
+    echoCancellation: false,
+    noiseSuppression: true,
+    autoGainControl: true,
+  });
+  await session.acquire();
+  assert.equal(requested.length, 2);
+  assert.deepEqual(requested[1].audio, {
+    echoCancellation: false,
+    noiseSuppression: true,
+    autoGainControl: true,
+  });
+  session.dispose();
+});

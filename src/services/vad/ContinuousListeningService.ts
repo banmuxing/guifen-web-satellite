@@ -1,4 +1,4 @@
-import { BrowserMicrophoneSession } from "../audio/BrowserMicrophoneSession";
+import { BrowserMicrophoneSession, type MicrophoneAudioProcessingOptions } from "../audio/BrowserMicrophoneSession";
 import {
   BrowserVoiceActivityMonitor,
   type BrowserVoiceActivityMonitorOptions,
@@ -42,6 +42,7 @@ export class ContinuousListeningService {
   private monitor: BrowserVoiceActivityMonitor | null = null;
   private active = false;
   private suspended = false;
+  private reconfiguring = false;
   private lastMonitorError: unknown = null;
   private state: ContinuousListeningState = "stopped";
   private readonly preRoll: Float32Array[] = [];
@@ -112,6 +113,67 @@ export class ContinuousListeningService {
     }
   }
 
+  /** Re-open the shared microphone with new browser processing constraints. */
+  async reconfigureAudioProcessing(options: MicrophoneAudioProcessingOptions): Promise<void> {
+    if (!this.active || !this.stream) throw new Error("自主监听尚未启动，无法切换音频处理");
+    if (this.microphoneSession.activeUsers !== 1) throw new Error("当前麦克风还有其他使用者，暂时不能切换音频处理");
+
+    const previous = this.microphoneSession.getAudioTrackDiagnostics();
+    if (!previous || previous.echoCancellation === undefined || previous.noiseSuppression === undefined || previous.autoGainControl === undefined) {
+      throw new Error("浏览器未提供完整音频处理状态，无法进行可靠的 AEC 对照");
+    }
+
+    const wasSuspended = this.suspended;
+    this.reconfiguring = true;
+    this.suspended = true;
+    this.clearBuffers();
+    this.speechPresenceGate.reset();
+    if (this.monitor) {
+      const monitor = this.monitor;
+      this.monitor = null;
+      await monitor.stop();
+    }
+    this.stream = null;
+    this.microphoneSession.release();
+
+    try {
+      this.microphoneSession.setAudioProcessingOptions(options);
+      this.stream = await this.microphoneSession.acquire();
+      await this.startMonitor(false);
+      this.suspended = wasSuspended;
+      if (wasSuspended) this.setState("paused");
+      this.callbacks.onStatus?.("麦克风音轨已重新申请；请检查浏览器实际应用的音频设置");
+    } catch (error) {
+      try {
+        if (this.monitor) {
+          const monitor = this.monitor;
+          this.monitor = null;
+          await monitor.stop();
+        }
+        if (this.stream) {
+          this.stream = null;
+          this.microphoneSession.release();
+        }
+        this.microphoneSession.setAudioProcessingOptions({
+          echoCancellation: previous.echoCancellation,
+          noiseSuppression: previous.noiseSuppression,
+          autoGainControl: previous.autoGainControl,
+        });
+        this.stream = await this.microphoneSession.acquire();
+        await this.startMonitor(false);
+        this.suspended = wasSuspended;
+        if (wasSuspended) this.setState("paused");
+      } catch (restoreError) {
+        await this.cleanup();
+        this.setState("stopped");
+        throw new Error(`切换失败，且恢复原麦克风设置失败：${restoreError instanceof Error ? restoreError.message : String(restoreError)}`);
+      }
+      throw error;
+    } finally {
+      this.reconfiguring = false;
+    }
+  }
+
   async stop(): Promise<void> {
     await this.cleanup();
     this.setState("stopped");
@@ -143,10 +205,10 @@ export class ContinuousListeningService {
     this.speechPresenceGate.dispose();
   }
 
-  private async startMonitor(): Promise<void> {
+  private async startMonitor(resetSampleClock = true): Promise<void> {
     if (!this.stream) throw new Error("麦克风音轨尚未准备好");
 
-    this.totalInputSamples = 0;
+    if (resetSampleClock) this.totalInputSamples = 0;
     this.clearBuffers();
     await this.speechPresenceGate.load();
 
@@ -155,7 +217,7 @@ export class ContinuousListeningService {
       onError: (error) => {
         this.lastMonitorError = error;
         this.callbacks.onError?.(error);
-        void this.stop();
+        if (!this.reconfiguring) void this.stop();
       },
     }, this.options.monitor);
 
