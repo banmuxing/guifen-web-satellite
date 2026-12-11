@@ -50,7 +50,7 @@ export class ContinuousListeningService {
   private segmentSampleCount = 0;
   private segmentStartedAt = 0;
   private segmentAudioStartSample = 0;
-  private totalInputSamples16k = 0;
+  private totalInputSamples = 0;
   private discardCurrentSpeech = false;
   private sampleRate = 48000;
   private readonly preRollFrames: number;
@@ -208,7 +208,7 @@ export class ContinuousListeningService {
   private async startMonitor(resetSampleClock = true): Promise<void> {
     if (!this.stream) throw new Error("麦克风音轨尚未准备好");
 
-    if (resetSampleClock) this.totalInputSamples16k = 0;
+    if (resetSampleClock) this.totalInputSamples = 0;
     this.clearBuffers();
     await this.speechPresenceGate.load();
 
@@ -231,11 +231,11 @@ export class ContinuousListeningService {
     if (!this.active) return;
 
     const sampleRate = this.monitor?.sampleRate ?? this.sampleRate;
-    const frameStartSample = Math.round(this.totalInputSamples16k);
+    const frameStartSample = Math.round(this.totalInputSamples * 16000 / sampleRate);
     // KWS receives the original frame first and is never gated by Sherpa.
     this.callbacks.onAudioFrame?.(samples, sampleRate);
     // Keep the sample clock aligned with KWS even while VAD is suspended for TTS.
-    this.totalInputSamples16k += samples.length * 16000 / sampleRate;
+    this.totalInputSamples += samples.length;
     if (this.suspended) return;
 
     try {

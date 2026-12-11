@@ -201,7 +201,7 @@ v0.5.6 开发快照已包含本地 KWS、RMS 候选边界、Sherpa Silero 人声
 
 B 阶段第一步在 `BrowserMicrophoneSession` 增加 `getAudioTrackDiagnostics()`，读取浏览器当前麦克风音轨的实际 `MediaTrackSettings`，仅返回音轨状态、echoCancellation、noiseSuppression、autoGainControl、采样率和声道数，不暴露设备 ID。页面在自主监听开启后显示这些实际设置，便于确认浏览器是否应用了请求的音频处理选项。
 
-这项诊断不等于声学验收：`echoCancellation: true` 不能单独证明扬声器回声已被有效抑制。当前 A 阶段播报期间暂停普通人声门控的行为尚未改变，KWS 继续运行；B 后续需要增加仅本地、绝不进入 ASR 的播放期间诊断路径，并通过实际播报/用户说话对照测试评估浏览器 AEC 与人声检测效果。
+这项诊断不等于声学验收：`echoCancellation: true` 不能单独证明扬声器回声已被有效抑制。当前 A 阶段播报期间暂停普通人声门控的行为尚未改变，KWS 继续运行；B 已增加仅本地、绝不进入 ASR 的播放期间电平诊断，并继续通过实际播报对照测试评估浏览器 AEC。
 
 
 ### 10.1 v0.5.7-B 本地回声诊断旁路
