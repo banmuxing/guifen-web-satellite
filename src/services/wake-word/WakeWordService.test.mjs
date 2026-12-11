@@ -27,3 +27,12 @@ test("采样率变化时重置内部缓冲", () => {
   resampler.process(new Float32Array(480).fill(0.2), 48000);
   assert.doesNotThrow(() => resampler.process(new Float32Array(320).fill(0.2), 32000));
 });
+
+test("任意分帧方式都保持 48kHz 到 16kHz 的采样连续性", () => {
+  const input = Float32Array.from({ length: 4096 }, (_, i) => Math.sin(i / 17));
+  const whole = new StreamingPcmResampler().process(input, 48000);
+  const chunkedResampler = new StreamingPcmResampler();
+  const first = chunkedResampler.process(input.slice(0, 2048), 48000);
+  const second = chunkedResampler.process(input.slice(2048), 48000);
+  assert.deepEqual([...first, ...second], [...whole]);
+});
