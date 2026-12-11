@@ -9,6 +9,8 @@ import { createASRManager } from "./services/asr/createASRManager";
 import { SpeechInteraction, type SpeechInteractionState } from "./interaction/SpeechInteraction";
 import { ContinuousListeningService, type ContinuousListeningState } from "./services/vad/ContinuousListeningService";
 import { BrowserMicrophoneSession } from "./services/audio/BrowserMicrophoneSession";
+import { WakeWordService, type WakeWordState } from "./services/wake-word/WakeWordService";
+import { WakeWordCommandGate } from "./services/wake-word/WakeWordCommandGate";
 
 const ROOM = "study";
 const asrManager = createASRManager();
@@ -59,6 +61,10 @@ const continuousListeningEnabled = ref(false);
 const continuousListeningState = ref<ContinuousListeningState>("stopped");
 const continuousListeningStatus = ref("自主监听尚未开启");
 const continuousLastSegmentDurationMs = ref(0);
+const wakeWordState = ref<WakeWordState>("disabled");
+const wakeWordDetected = ref(false);
+const wakeWordCommandGate = new WakeWordCommandGate(10000);
+const wakeWordStateLabel = computed(() => ({ disabled: "未运行", loading: "正在加载本地模型", ready: "本地唤醒已就绪", error: "唤醒模型加载失败" })[wakeWordState.value]);
 const continuousListeningStateLabel = computed(() => {
   const labels: Record<ContinuousListeningState, string> = {
     stopped: "已关闭",
@@ -69,6 +75,26 @@ const continuousListeningStateLabel = computed(() => {
     speech: "检测到语音",
   };
   return labels[continuousListeningState.value];
+});
+
+const wakeWord = new WakeWordService({
+  onStateChange: (state) => {
+    wakeWordState.value = state;
+    if (state === "disabled") {
+      wakeWordDetected.value = false;
+      wakeWordCommandGate.reset();
+    }
+  },
+  onWake: () => {
+    wakeWordDetected.value = true;
+    if (speaking.value) terminal.speech.interrupt();
+    wakeWordCommandGate.markWake();
+    continuousListeningStatus.value = "已在本地识别到“桂芬儿”，请说出指令（等待 10 秒）";
+  },
+  onError: (error) => {
+    console.error("本地唤醒词识别失败：", error);
+    continuousListeningStatus.value = error instanceof Error ? error.message : "本地唤醒词识别失败";
+  },
 });
 
 let backend: BackendAdapter | null = null;
@@ -82,9 +108,42 @@ const continuousListening = new ContinuousListeningService({
   onStatus: (message) => {
     continuousListeningStatus.value = message;
   },
-  onSegment: (_audio, durationMs) => {
+  onAudioFrame: (samples, sampleRate) => {
+    wakeWord.feedAudio(samples, sampleRate);
+  },
+  onSegment: async (audio, durationMs, segmentStartedAt) => {
     continuousLastSegmentDurationMs.value = durationMs;
-    continuousListeningStatus.value = `本地检测到一段语音（${(durationMs / 1000).toFixed(1)} 秒）；唤醒词尚未接入，未上传 ASR`;
+
+    // 该帧先进入 KWS 队列，再触发 VAD speechEnded；等待 KWS 处理完，
+    // 避免同一句“桂芬儿，帮我……”因为异步调度而错过唤醒结果。
+    await wakeWord.flush();
+
+    if (!wakeWordCommandGate.isArmedForUtterance(segmentStartedAt, Date.now())) {
+      continuousListeningStatus.value = `本地检测到一段语音（${(durationMs / 1000).toFixed(1)} 秒）；未检测到唤醒词，音频未上传`;
+      return;
+    }
+
+    continuousListeningStatus.value = "唤醒成功，正在识别你的指令……";
+    try {
+      const result = await speechInteraction.recognize(audio, durationMs);
+      if (!result) return;
+
+      const command = wakeWordCommandGate.resolveTranscript(result.text, Date.now(), segmentStartedAt);
+      if (!command) {
+        continuousListeningStatus.value = "听到“桂芬儿”了，请继续说出指令（等待 10 秒）";
+        return;
+      }
+
+      await sendRecognizedText(command);
+      continuousListeningStatus.value = connected.value
+        ? "指令已识别，已交给桂芬儿处理"
+        : "指令已识别；后台未连接，文字已放入输入框";
+    } catch (error) {
+      continuousListeningStatus.value = error instanceof Error
+        ? `唤醒后的语音识别失败：${error.message}`
+        : "唤醒后的语音识别失败，请再说一次";
+      console.error("唤醒后的 ASR 处理失败：", error);
+    }
   },
   onError: (error) => {
     continuousListeningStatus.value = error instanceof Error
@@ -178,9 +237,10 @@ async function transcribeAudio(audio: Blob, durationMs?: number) {
   }
 
   if (!result) return;
+  await sendRecognizedText(result.text);
+}
 
-  const recognizedText = result.text;
-
+async function sendRecognizedText(recognizedText: string) {
   if (!backend || !paired.value || !connected.value) {
     inputText.value = recognizedText;
     speechInteraction.setState("recognized");
@@ -226,15 +286,19 @@ async function toggleContinuousListening() {
   try {
     if (continuousListening.isActive) {
       await continuousListening.stop();
+      wakeWord.stop();
+      wakeWordCommandGate.reset();
     } else {
       if (microphoneRecording.value) {
         continuousListeningStatus.value = "请先停止手动录音，再开启自主监听";
         return;
       }
+      await wakeWord.start();
       await continuousListening.start();
       if (speaking.value) await continuousListening.suspend();
     }
   } catch (error) {
+    if (!continuousListening.isActive && wakeWord.currentState !== "error") wakeWord.stop();
     continuousListeningStatus.value = error instanceof Error
       ? error.message
       : "无法切换自主监听";
@@ -378,6 +442,7 @@ onUnmounted(() => {
   abortController = null;
   backend = null;
   void continuousListening.dispose();
+  void wakeWord.dispose();
   void terminal.dispose();
 });
 </script>
@@ -430,10 +495,12 @@ onUnmounted(() => {
         <strong>桂芬儿自主监听</strong>
         <span>{{ continuousListeningStatus }}</span>
         <small>监听状态：{{ continuousListeningStateLabel }}</small>
-        <small>当前只在本地检测和缓存语音；唤醒词“桂芬儿”接入前不会上传 ASR</small>
+        <small>唤醒引擎：{{ wakeWordStateLabel }}</small>
+        <small>唤醒词“桂芬儿”由本地 Sherpaw 模型识别；未唤醒前不上传环境音</small>
+        <small v-if="wakeWordDetected">已检测到唤醒词（唤醒后 10 秒内的语音会进入 ASR）</small>
         <small v-if="continuousLastSegmentDurationMs > 0">最近检测到语音：{{ (continuousLastSegmentDurationMs / 1000).toFixed(1) }} 秒</small>
         <small>自主监听与手动录音共用同一条麦克风音频流</small>
-        <small v-if="continuousListeningState === 'paused'">桂芬儿播报期间会暂时暂停 VAD 分析，麦克风会话仍由录音功能共享</small>
+        <small v-if="continuousListeningState === 'paused'">桂芬儿播报期间 VAD 暂停，本地唤醒检测仍在运行</small>
       </div>
       <button
         type="button"

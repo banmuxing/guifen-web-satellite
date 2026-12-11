@@ -7,12 +7,13 @@ const TTS_VOICE = "zh-CN-XiaoxiaoNeural";
 export class EdgeTtsClient implements TTSProvider {
   readonly id = "edge-tts";
   readonly name = "Microsoft Edge-TTS";
-  async synthesize(text: string): Promise<ArrayBuffer> {
+  async synthesize(text: string, signal?: AbortSignal): Promise<ArrayBuffer> {
     const response = await fetch(TTS_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
+      signal,
       body: JSON.stringify({
         model: "tts-1",
         input: text,

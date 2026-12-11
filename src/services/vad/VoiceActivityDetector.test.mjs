@@ -117,3 +117,19 @@ test("rejects invalid detector options", () => {
     /endThresholdRatio/,
   );
 });
+
+test("resume reset preserves calibrated noise floor without another calibration delay", () => {
+  const detector = createDetector();
+  calibrate(detector);
+  const calibratedNoise = detector.currentNoiseFloor;
+
+  detector.reset({ recalibrate: false });
+
+  assert.equal(detector.currentPhase, "silence");
+  assert.equal(detector.currentNoiseFloor, calibratedNoise);
+  const result = detector.processFrame(frame(0.1), 1000);
+  assert.equal(result.phase, "silence");
+  assert.equal(result.speechStarted, false);
+  const started = detector.processFrame(frame(0.1), 1020);
+  assert.equal(started.speechStarted, true);
+});

@@ -3,18 +3,22 @@ import type { TerminalSpeechCallbacks } from "../../core/TerminalCapabilities";
 
 export type SpeechOutputCallbacks = TerminalSpeechCallbacks;
 
-/** 浏览器音频输出与播报队列。TTS 服务可在未来独立替换。 */
+/** 浏览器音频输出与播报队列。支持取消合成请求、停止当前播放和清空后续队列。 */
 export class SpeechOutput {
   private audioContext: AudioContext | null = null;
   private currentSource: AudioBufferSourceNode | null = null;
+  private synthesisController: AbortController | null = null;
+  private operationId = 0;
   private readonly queue: string[] = [];
   private processing = false;
   private enabled = false;
+  private readonly provider: TTSProvider;
+  private readonly callbacks: SpeechOutputCallbacks;
 
-  constructor(
-    private readonly provider: TTSProvider,
-    private readonly callbacks: SpeechOutputCallbacks,
-  ) {}
+  constructor(provider: TTSProvider, callbacks: SpeechOutputCallbacks) {
+    this.provider = provider;
+    this.callbacks = callbacks;
+  }
 
   async enable(): Promise<void> {
     try {
@@ -40,19 +44,9 @@ export class SpeechOutput {
 
   disable(): void {
     this.enabled = false;
-    this.callbacks.onEnabled(false);
     this.queue.length = 0;
-
-    if (this.currentSource) {
-      try {
-        this.currentSource.stop();
-      } catch {
-        // 音频可能已经播放结束。
-      }
-
-      this.currentSource = null;
-    }
-
+    this.cancelCurrentSpeech();
+    this.callbacks.onEnabled(false);
     this.callbacks.onSpeaking(false);
     this.callbacks.onStatus("语音已关闭");
   }
@@ -76,12 +70,36 @@ export class SpeechOutput {
     void this.processQueue();
   }
 
+  /** 用户唤醒桂芬儿时调用：取消网络合成、停止当前音频并丢弃待播队列。 */
+  interrupt(): void {
+    this.queue.length = 0;
+    this.cancelCurrentSpeech();
+    this.callbacks.onSpeaking(false);
+    this.callbacks.onStatus("检测到唤醒词，已停止桂芬儿播报，请说出指令");
+  }
+
   async dispose(): Promise<void> {
     this.disable();
 
     if (this.audioContext) {
       await this.audioContext.close();
       this.audioContext = null;
+    }
+  }
+
+  private cancelCurrentSpeech(): void {
+    this.operationId += 1;
+    this.synthesisController?.abort();
+    this.synthesisController = null;
+
+    const source = this.currentSource;
+    this.currentSource = null;
+    if (source) {
+      try {
+        source.stop();
+      } catch {
+        // 音频可能已经播放结束。
+      }
     }
   }
 
@@ -95,19 +113,24 @@ export class SpeechOutput {
     try {
       while (this.queue.length > 0 && this.enabled) {
         const text = this.queue.shift();
+        if (!text) continue;
 
-        if (!text) {
-          continue;
-        }
-
+        const operationId = this.operationId;
+        const controller = new AbortController();
+        this.synthesisController = controller;
         this.callbacks.onSpeaking(true);
         this.callbacks.onStatus("桂芬儿正在说话……");
 
         try {
-          const audioData = await this.provider.synthesize(text);
+          const audioData = await this.provider.synthesize(text, controller.signal);
 
-          if (!this.enabled || !this.audioContext) {
-            break;
+          if (
+            operationId !== this.operationId
+            || controller.signal.aborted
+            || !this.enabled
+            || !this.audioContext
+          ) {
+            continue;
           }
 
           if (this.audioContext.state !== "running") {
@@ -116,13 +139,12 @@ export class SpeechOutput {
 
           const audioBuffer = await this.audioContext.decodeAudioData(audioData);
 
-          if (!this.enabled || !this.audioContext) {
-            break;
+          if (operationId !== this.operationId || !this.enabled || !this.audioContext) {
+            continue;
           }
 
           await new Promise<void>((resolve, reject) => {
             const context = this.audioContext;
-
             if (!context) {
               reject(new Error("音频环境不存在"));
               return;
@@ -137,19 +159,26 @@ export class SpeechOutput {
               if (this.currentSource === source) {
                 this.currentSource = null;
               }
-
               resolve();
             };
 
             try {
               source.start(0);
             } catch (error) {
+              if (this.currentSource === source) this.currentSource = null;
               reject(error);
             }
           });
         } catch (error) {
-          console.error("语音播放失败：", error);
-          this.callbacks.onStatus("语音合成或播放失败，请检查当前 TTS 服务");
+          const wasCancelled = controller.signal.aborted || operationId !== this.operationId;
+          if (!wasCancelled) {
+            console.error("语音播放失败：", error);
+            this.callbacks.onStatus("语音合成或播放失败，请检查当前 TTS 服务");
+          }
+        } finally {
+          if (this.synthesisController === controller) {
+            this.synthesisController = null;
+          }
         }
       }
     } finally {

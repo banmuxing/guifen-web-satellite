@@ -41,9 +41,9 @@ export class TTSManager implements TTSProvider {
     return Array.from(this.providers.values(), ({ id, name }) => ({ id, name }));
   }
 
-  synthesize(text: string): Promise<ArrayBuffer> {
+  synthesize(text: string, signal?: AbortSignal): Promise<ArrayBuffer> {
     const provider = this.providers.get(this.defaultProviderId);
     if (!provider) throw new Error("默认 TTS 服务不可用");
-    return provider.synthesize(text);
+    return provider.synthesize(text, signal);
   }
 }

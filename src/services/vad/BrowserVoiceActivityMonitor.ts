@@ -58,6 +58,11 @@ export class BrowserVoiceActivityMonitor {
     return this.running;
   }
 
+  /** 重置 VAD 状态，但保持同一条麦克风流和 AudioWorklet。 */
+  reset(options: { recalibrate?: boolean } = {}): void {
+    this.detector.reset(options);
+  }
+
   get sampleRate(): number | null {
     return this.audioContext?.sampleRate ?? null;
   }
