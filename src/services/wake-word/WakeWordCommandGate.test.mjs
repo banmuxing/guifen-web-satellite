@@ -72,3 +72,23 @@ test("重置会立即关闭连续对话会话", () => {
   assert.equal(gate.hasSession, false);
   assert.equal(gate.isActiveAt(1001), false);
 });
+
+test("assistant response and long playback refresh the idle deadline", () => {
+  const gate = new WakeWordCommandGate(30000);
+  gate.markWake(1000);
+
+  gate.markAssistantActivity(45000);
+  assert.equal(gate.isActiveAt(74999), true);
+  assert.equal(gate.isActiveAt(75000), false);
+
+  gate.markAssistantActivity(90000);
+  assert.equal(gate.isActiveAt(119999), true);
+  assert.equal(gate.isActiveAt(120000), false);
+});
+
+test("assistant activity cannot create a session after reset", () => {
+  const gate = new WakeWordCommandGate(30000);
+  gate.markAssistantActivity(50000);
+  assert.equal(gate.hasSession, false);
+  assert.equal(gate.isActiveAt(50001), false);
+});
