@@ -32,6 +32,7 @@ export class StreamingPcmResampler {
   private inputRate: number | null = null;
 
   process(samples: Float32Array, inputRate: number, outputRate = 16000): Float32Array {
+    if (samples.length === 0) return new Float32Array(0);
     if (!Number.isFinite(inputRate) || inputRate < outputRate) {
       throw new RangeError("输入采样率必须不低于目标采样率");
     }
@@ -59,7 +60,7 @@ export class StreamingPcmResampler {
       this.position += step;
     }
 
-    const consumed = Math.floor(this.position);
+    const consumed = Math.min(Math.floor(this.position), joined.length - 1);
     this.buffer = joined.slice(consumed);
     this.position -= consumed;
     return Float32Array.from(output);
@@ -159,6 +160,7 @@ export class WakeWordService {
 
   async dispose(): Promise<void> {
     this.enabled = false;
+    await this.loading?.catch(() => {});
     await this.audioQueue.catch(() => {});
     this.spotter?.dispose();
     this.spotter = null;
