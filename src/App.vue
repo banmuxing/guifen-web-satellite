@@ -10,6 +10,7 @@ import { SpeechInteraction, type SpeechInteractionState } from "./interaction/Sp
 import { ContinuousListeningService, type ContinuousListeningState } from "./services/vad/ContinuousListeningService";
 import { trimMonoPcm16Wav } from "./services/vad/encodePcmWav";
 import { BrowserMicrophoneSession } from "./services/audio/BrowserMicrophoneSession";
+import { calculateRmsDbfs } from "./services/audio/AudioLevelDiagnostics";
 import { WakeWordService, type WakeWordState } from "./services/wake-word/WakeWordService";
 import { WakeWordCommandGate } from "./services/wake-word/WakeWordCommandGate";
 import { WAKE_ACKNOWLEDGEMENT_DELAY_MS, shouldRequestWakeAcknowledgement } from "./services/wake-word/WakeAcknowledgement";
@@ -108,10 +109,6 @@ function scheduleWakeAcknowledgement(): void {
   }, WAKE_ACKNOWLEDGEMENT_DELAY_MS);
 }
 const wakeWordStateLabel = computed(() => ({ disabled: "未运行", loading: "正在加载本地模型", ready: "本地唤醒已就绪", error: "唤醒模型加载失败" })[wakeWordState.value]);
-function toDbfs(power: number): number {
-  return 10 * Math.log10(Math.max(power, 1e-10));
-}
-
 function formatDbfs(value: number | null): string {
   return value === null ? "等待采集" : value.toFixed(1) + " dBFS";
 }
@@ -171,10 +168,9 @@ const continuousListening = new ContinuousListeningService({
   onAudioFrame: (samples, sampleRate) => {
     wakeWord.feedAudio(samples, sampleRate);
     // Browser-processed microphone PCM is measured locally only; it never enters ASR.
-    let framePower = 0;
-    for (let i = 0; i < samples.length; i += 1) framePower += samples[i] * samples[i];
-    framePower /= Math.max(1, samples.length);
-    microphoneInputLevelDbfs.value = toDbfs(framePower);
+    const frameDbfs = calculateRmsDbfs(samples);
+    const framePower = Math.pow(10, frameDbfs / 10);
+    microphoneInputLevelDbfs.value = frameDbfs;
     if (playbackActive.value) {
       playbackPowerSum += framePower * samples.length;
       playbackSampleCount += samples.length;
@@ -275,11 +271,11 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
     },
     onPlayback: (value) => {
       if (value && !playbackActive.value) {
-        prePlaybackLevelDbfs.value = baselinePower > 0 ? toDbfs(baselinePower) : null;
+        prePlaybackLevelDbfs.value = baselinePower > 0 ? 10 * Math.log10(Math.max(baselinePower, 1e-10)) : null;
         playbackPowerSum = 0;
         playbackSampleCount = 0;
       } else if (!value && playbackActive.value && playbackSampleCount > 0) {
-        playbackInputLevelDbfs.value = toDbfs(playbackPowerSum / playbackSampleCount);
+        playbackInputLevelDbfs.value = 10 * Math.log10(Math.max(playbackPowerSum / playbackSampleCount, 1e-10));
       }
       playbackActive.value = value;
       if (value) {
