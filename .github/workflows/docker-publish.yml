@@ -7,6 +7,7 @@ on:
       - architecture/refactor
       - feature/v0.5.1-vad
       - feature/v0.5.2-wake-word
+      - feature/v0.5.3-sherpa-vad-spike
     tags:
       - "v*"
   workflow_dispatch:
@@ -43,6 +44,7 @@ jobs:
             type=raw,value=architecture-refactor,enable=${{ github.ref == 'refs/heads/architecture/refactor' }}
             type=raw,value=feature-v0.5.1-vad,enable=${{ github.ref == 'refs/heads/feature/v0.5.1-vad' }}
             type=raw,value=feature-v0.5.2-wake-word,enable=${{ github.ref == 'refs/heads/feature/v0.5.2-wake-word' }}
+            type=raw,value=feature-v0.5.3-sherpa-vad-spike,enable=${{ github.ref == 'refs/heads/feature/v0.5.3-sherpa-vad-spike' }}
             type=ref,event=tag
             type=sha
 

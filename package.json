@@ -11,7 +11,8 @@
   "dependencies": {
     "@nestor-home/satellite": "0.7.0",
     "vue": "^3.5.13",
-    "@sherpaw/kws": "0.3.0"
+    "@sherpaw/kws": "0.3.0",
+    "@sherpaw/vad": "0.3.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.1",
