@@ -2,5 +2,5 @@
 export interface TTSProvider {
   readonly id: string;
   readonly name: string;
-  synthesize(text: string): Promise<ArrayBuffer>;
+  synthesize(text: string, signal?: AbortSignal): Promise<ArrayBuffer>;
 }
