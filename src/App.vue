@@ -138,7 +138,8 @@ const continuousListening = new ContinuousListeningService({
 
     if (speechPresenceConfirmed || wakeInThisUtterance) wakeWordCommandGate.markValidSpeech(endedAt);
 
-    // If the wake phrase and command share one utterance, crop the wake phrase
+    try {
+      // If the wake phrase and command share one utterance, crop the wake phrase
     // locally using Sherpaw token timestamps. A wake-only utterance then has no
     // command payload and never reaches the ASR provider.
     if (wakeInThisUtterance) {
@@ -153,8 +154,7 @@ const continuousListening = new ContinuousListeningService({
       durationMs = Math.max(0, durationMs - wakeOffsetMs);
     }
 
-    continuousListeningStatus.value = "本地人声已通过门控，正在识别……";
-    try {
+      continuousListeningStatus.value = "本地人声已通过门控，正在识别……";
       const result = await speechInteraction.recognize(audio, durationMs);
       if (!result) return;
 
