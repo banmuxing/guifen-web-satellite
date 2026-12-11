@@ -17,7 +17,7 @@ export type ContinuousListeningState =
 export interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
   onStatus?(message: string): void;
-  onSegment?(audio: Blob, durationMs: number): void;
+  onSegment?(audio: Blob, durationMs: number, segmentStartedAt: number): void;
   onAudioFrame?(samples: Float32Array, sampleRate: number): void;
   onError?(error: unknown): void;
 }
@@ -49,6 +49,7 @@ export class ContinuousListeningService {
   private readonly preRoll: Float32Array[] = [];
   private segmentFrames: Float32Array[] | null = null;
   private segmentSampleCount = 0;
+  private segmentStartedAt = 0;
   private discardCurrentSpeech = false;
   private sampleRate = 48000;
   private readonly preRollFrames: number;
@@ -176,6 +177,7 @@ export class ContinuousListeningService {
         ...this.preRoll.map((frame) => frame.slice()),
         samples.slice(),
       ];
+      this.segmentStartedAt = Date.now();
       this.segmentSampleCount = samples.length * (this.preRoll.length + 1);
       this.preRoll.length = 0;
     } else if (this.segmentFrames) {
@@ -199,13 +201,14 @@ export class ContinuousListeningService {
       if (this.segmentFrames && !this.discardCurrentSpeech && result.accepted) {
         const audio = encodeMonoPcm16Wav(this.segmentFrames, this.sampleRate);
         this.callbacks.onStatus?.("检测到一段语音，已在本地生成 WAV 音频");
-        this.callbacks.onSegment?.(audio, result.speechDurationMs);
+        this.callbacks.onSegment?.(audio, result.speechDurationMs, this.segmentStartedAt);
       } else if (!this.discardCurrentSpeech) {
         this.callbacks.onStatus?.("检测到声音，但时长不足，已忽略");
       }
 
       this.segmentFrames = null;
       this.segmentSampleCount = 0;
+      this.segmentStartedAt = 0;
       this.discardCurrentSpeech = false;
       this.preRoll.length = 0;
       this.setState("listening");
@@ -242,6 +245,7 @@ export class ContinuousListeningService {
     this.preRoll.length = 0;
     this.segmentFrames = null;
     this.segmentSampleCount = 0;
+    this.segmentStartedAt = 0;
     this.discardCurrentSpeech = false;
   }
 
