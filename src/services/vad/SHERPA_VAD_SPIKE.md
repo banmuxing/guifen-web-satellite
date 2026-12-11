@@ -20,14 +20,16 @@
 ## 模型与运行时
 
 - npm 包：`@sherpaw/vad@0.3.0`（Apache-2.0）
-- WASM 运行时：Sherpa-ONNX
-- 模型：Silero VAD v5（官方模型，约 2.22 MB，MIT）
+- WASM 运行时：Sherpa-ONNX；当前 `@sherpaw/vad` 与现有 `@sherpaw/kws` 是两份独立 WASM，不能直接复用同一模块。
+- 模型：Silero VAD v5（官方模型，约 2.22 MB，MIT）。
+- CI 构建产物中的 VAD WASM 约 12.30 MB（gzip 约 3.35 MB）；现有 KWS WASM 约 12.48 MB（gzip 约 3.41 MB）。实际传输大小取决于静态服务器压缩配置。
+- 当前 Sherpaw VAD API 在调用线程同步执行；本实验尚未将其迁移到独立 Worker，也尚未测量真实设备的持续 CPU / 内存占用。
 - 模型来源：`https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx`
 - 推理参数：16 kHz、512 samples/window、CPU、1 thread、threshold 0.5。
 
 ## 下一步验证
 
-1. CI 构建通过，确认 Vite 能正确打包 Sherpaw VAD WASM。
+1. CI 构建通过，确认 Vite 能正确打包 Sherpaw VAD WASM（约 12.30 MB，gzip 约 3.35 MB）。
 2. 增加独立的浏览器实验入口，验证模型下载、初始化、真实音频推理和资源释放。
 3. 使用敲桌面、敲键盘、正常说话、轻声说话、游戏/视频人声等样本，比较 RMS 与 Sherpa VAD 的误报和漏报。
 4. 测量模型初始化时间、每批推理耗时、持续运行 CPU 和内存。
