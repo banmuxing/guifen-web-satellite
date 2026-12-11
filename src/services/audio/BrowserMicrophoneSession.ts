@@ -1,5 +1,14 @@
 export type MicrophoneConstraints = MediaStreamConstraints;
 
+export interface MicrophoneAudioProcessingDiagnostics {
+  readyState: MediaStreamTrackState;
+  echoCancellation?: boolean;
+  noiseSuppression?: boolean;
+  autoGainControl?: boolean;
+  sampleRate?: number;
+  channelCount?: number;
+}
+
 /**
  * 浏览器麦克风会话：为终端内所有音频能力共享唯一 MediaStream。
  * acquire/release 使用引用计数；最后一个使用者释放时才停止物理音轨。
@@ -31,6 +40,22 @@ export class BrowserMicrophoneSession {
 
   get isActive(): boolean {
     return this.stream !== null && this.stream.getAudioTracks().some((track) => track.readyState !== "ended");
+  }
+
+  /** Read the browser-applied audio processing settings without exposing device identifiers. */
+  getAudioTrackDiagnostics(): MicrophoneAudioProcessingDiagnostics | null {
+    const track = this.stream?.getAudioTracks()[0];
+    if (!track) return null;
+
+    const settings = typeof track.getSettings === "function" ? track.getSettings() : {};
+    return {
+      readyState: track.readyState,
+      echoCancellation: settings.echoCancellation,
+      noiseSuppression: settings.noiseSuppression,
+      autoGainControl: settings.autoGainControl,
+      sampleRate: settings.sampleRate,
+      channelCount: settings.channelCount,
+    };
   }
 
   async acquire(): Promise<MediaStream> {
