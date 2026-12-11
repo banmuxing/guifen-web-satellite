@@ -1,6 +1,6 @@
 services:
   guifen-web-satellite-test:
-    image: ghcr.io/banmuxing/guifen-web-satellite:architecture-refactor
+    image: ghcr.io/banmuxing/guifen-web-satellite:feature-v0.5.2-wake-word
     container_name: guifen-web-satellite-test
     ports:
       - "8078:8080"
