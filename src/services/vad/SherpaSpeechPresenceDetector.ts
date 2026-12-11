@@ -76,7 +76,7 @@ async function createOfficialRuntime(
 }
 
 /**
- * Experimental local speech-presence classifier.
+ * Local speech-presence detector used by the production audio gate.
  *
  * Input must be mono Float32 PCM at 16 kHz. Audio is processed in Sherpa's
  * required 512-sample (32 ms) windows. This class does not access a microphone,
