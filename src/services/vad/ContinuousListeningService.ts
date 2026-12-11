@@ -128,11 +128,7 @@ export class ContinuousListeningService {
     this.suspended = true;
     this.clearBuffers();
     this.speechPresenceGate.reset();
-    if (this.monitor) {
-      const monitor = this.monitor;
-      this.monitor = null;
-      await monitor.stop();
-    }
+    await this.stopMonitor();
     this.stream = null;
     this.microphoneSession.release();
 
@@ -145,11 +141,7 @@ export class ContinuousListeningService {
       this.callbacks.onStatus?.("麦克风音轨已重新申请；请检查浏览器实际应用的音频设置");
     } catch (error) {
       try {
-        if (this.monitor) {
-          const monitor = this.monitor;
-          this.monitor = null;
-          await monitor.stop();
-        }
+        await this.stopMonitor();
         if (this.stream) {
           this.stream = null;
           this.microphoneSession.release();
@@ -317,6 +309,12 @@ export class ContinuousListeningService {
     if (this.preRollFrames === 0) return;
     this.preRoll.push(samples.slice());
     while (this.preRoll.length > this.preRollFrames) this.preRoll.shift();
+  }
+
+  private async stopMonitor(): Promise<void> {
+    const monitor = this.monitor;
+    this.monitor = null;
+    if (monitor) await monitor.stop();
   }
 
   private async cleanup(): Promise<void> {

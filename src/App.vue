@@ -456,6 +456,7 @@ async function toggleAecDiagnostic() {
       autoGainControl: true,
       sampleRate: aecDiagnosticSampleRate.value ?? undefined,
     });
+    await wakeWord.flush();
     const actual = microphoneSession.getAudioTrackDiagnostics();
     if (!actual) throw new Error("新麦克风音轨未能读取实际设置");
 
