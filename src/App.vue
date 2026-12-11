@@ -276,6 +276,8 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
     onPlayback: (value) => {
       if (value && !playbackActive.value) {
         prePlaybackLevelDbfs.value = baselinePower > 0 ? 10 * Math.log10(Math.max(baselinePower, 1e-10)) : null;
+        // Never leave the previous playback result visible during a new playback.
+        playbackInputLevelDbfs.value = null;
         playbackPowerSum = 0;
         playbackSampleCount = 0;
       } else if (!value && playbackActive.value && playbackSampleCount > 0) {
@@ -695,7 +697,7 @@ onUnmounted(() => {
         <small v-if="continuousLastSegmentDurationMs > 0">最近检测到语音：{{ (continuousLastSegmentDurationMs / 1000).toFixed(1) }} 秒</small>
         <small>自主监听与手动录音共用同一条麦克风音频流</small>
         <small>{{ microphoneProcessingStatus }}</small>
-        <small v-if="continuousListeningEnabled">本地回声诊断（浏览器处理后的麦克风输入）：实时 {{ formatDbfs(microphoneInputLevelDbfs) }}；播报前基线 {{ formatDbfs(prePlaybackLevelDbfs) }}；上次播报期间平均 {{ formatDbfs(playbackInputLevelDbfs) }}</small>
+        <small v-if="continuousListeningEnabled">本地回声诊断（浏览器处理后的麦克风输入）：实时 {{ formatDbfs(microphoneInputLevelDbfs) }}；本轮播报前基线 {{ formatDbfs(prePlaybackLevelDbfs) }}；本轮播报期间平均 {{ playbackActive ? "正在采集，播报结束后显示" : formatDbfs(playbackInputLevelDbfs) }}</small>
         <small v-if="continuousListeningEnabled">诊断数据仅在浏览器本地计算，不录音、不上传 ASR；dBFS 受自动增益影响，不能单独视为 AEC 消除量</small>
         <small v-if="continuousListeningState === 'paused'">桂芬儿实际播放语音期间，人声门控暂时暂停；本地唤醒检测仍在运行</small>
       </div>
