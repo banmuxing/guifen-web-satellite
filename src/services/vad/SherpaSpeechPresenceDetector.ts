@@ -2,8 +2,8 @@ import { createVad, initVADModule, type VadInstance } from "@sherpaw/vad";
 
 export const SHERPA_VAD_SAMPLE_RATE = 16000;
 export const SHERPA_VAD_WINDOW_SIZE = 512;
-export const SHERPA_VAD_MODEL_URL =
-  "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx";
+// Served by the same origin; the Docker image downloads this official model at build time.
+export const SHERPA_VAD_MODEL_URL = "/models/silero_vad_v5.onnx";
 const MODEL_FILENAME = "silero_vad_v5.onnx";
 
 export interface SpeechPresenceRuntime {
