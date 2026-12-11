@@ -16,7 +16,7 @@ export interface WakeWordOptions {
 }
 
 const MODEL_BASE_URL =
-  "https://huggingface.co/moeru-ai/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20/resolve/main/install/bin/wasm";
+  "https://huggingface.co/moeru-ai/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20/resolve/1770a4b22db32184c110ac43c601db17cc9c93f8/install/bin/wasm";
 
 export const GUIFEN_KEYWORD = {
   label: "桂芬儿",
