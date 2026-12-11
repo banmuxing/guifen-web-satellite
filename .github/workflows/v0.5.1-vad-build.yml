@@ -31,7 +31,7 @@ jobs:
         run: npm install
 
       - name: Run VAD unit tests
-        run: node --experimental-strip-types --test src/services/vad/*.test.mjs src/services/audio/*.test.mjs src/services/wake-word/*.test.mjs
+        run: node --experimental-strip-types --test src/services/vad/*.test.mjs src/services/audio/*.test.mjs src/services/wake-word/*.test.mjs src/services/tts/*.test.mjs
 
       - name: TypeScript and production build
         run: npm run build
