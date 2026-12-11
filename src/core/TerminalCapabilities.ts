@@ -13,6 +13,8 @@ export interface SpeechOutputCapability {
   disable(): void;
   toggle(): void;
   speak(text: string): void;
+  /** Stop current synthesis/playback and discard queued speech immediately. */
+  interrupt(): void;
 }
 
 export interface TerminalListeningCallbacks {
