@@ -2,73 +2,73 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { WakeWordCommandGate } from "./WakeWordCommandGate.ts";
 
-test("唤醒词与命令连续说出时去掉唤醒词前缀", () => {
-  const gate = new WakeWordCommandGate(10000);
+test("唤醒词与命令连续说出时去掉唤醒词前缀且保持会话", () => {
+  const gate = new WakeWordCommandGate(30000);
   gate.markWake(1000);
   assert.equal(gate.resolveTranscript("桂芬儿，帮我查一下天气", 1500), "帮我查一下天气");
-  assert.equal(gate.isArmedAt(1501), false);
+  assert.equal(gate.isActiveAt(1501), true);
 });
 
-test("只说唤醒词时不发送，并继续等待后续命令", () => {
-  const gate = new WakeWordCommandGate(10000);
+test("只说唤醒词时不发送，并保持会话等待指令", () => {
+  const gate = new WakeWordCommandGate(30000);
   gate.markWake(1000);
   assert.equal(gate.resolveTranscript("桂芬儿。", 1500), null);
-  assert.equal(gate.isArmedAt(11499), true);
-  assert.equal(gate.resolveTranscript("打开客厅灯", 2000), "打开客厅灯");
+  assert.equal(gate.isActiveAt(2000), true);
+  assert.equal(gate.resolveTranscript("打开客厅灯", 2500), "打开客厅灯");
 });
 
-test("未唤醒时不会放行语音段", () => {
-  const gate = new WakeWordCommandGate(10000);
+test("连续多轮有效语音无需再次唤醒", () => {
+  const gate = new WakeWordCommandGate(30000);
+  gate.markWake(1000);
+  assert.equal(gate.resolveTranscript("打开客厅灯", 2000), "打开客厅灯");
+  gate.markValidSpeech(12000);
+  assert.equal(gate.resolveTranscript("再把灯调暗一点", 13000), "再把灯调暗一点");
+  assert.equal(gate.isActiveAt(41999), true);
+});
+
+test("只有有效人声刷新 30 秒空闲计时", () => {
+  const gate = new WakeWordCommandGate(30000);
+  gate.markWake(1000);
+  assert.equal(gate.isActiveAt(30999), true);
+  assert.equal(gate.isActiveAt(31000), false);
+});
+
+test("背景噪声不调用有效人声刷新时，会话仍按原期限结束", () => {
+  const gate = new WakeWordCommandGate(30000);
+  gate.markWake(1000);
+  // Noise is rejected locally, so markValidSpeech is intentionally not called.
+  assert.equal(gate.isActiveAt(31000), false);
+});
+
+test("有效人声在空闲超时前出现时重新计时", () => {
+  const gate = new WakeWordCommandGate(30000);
+  gate.markWake(1000);
+  gate.markValidSpeech(25000);
+  assert.equal(gate.isActiveAt(54999), true);
+  assert.equal(gate.isActiveAt(55000), false);
+});
+
+test("未唤醒时不会放行 ASR 文本", () => {
+  const gate = new WakeWordCommandGate(30000);
   assert.equal(gate.resolveTranscript("帮我查天气", 1000), null);
 });
 
-test("指令等待窗口过期后关闭", () => {
-  const gate = new WakeWordCommandGate(10000);
-  gate.markWake(1000);
-  assert.equal(gate.isArmedAt(10999), true);
-  assert.equal(gate.isArmedAt(11000), false);
-  assert.equal(gate.resolveTranscript("打开灯", 11000), null);
-});
-
-test("重置会立即关闭指令窗口", () => {
-  const gate = new WakeWordCommandGate(10000);
-  gate.markWake(1000);
-  gate.reset();
-  assert.equal(gate.isArmedAt(1001), false);
-});
-
-test("没有标点时也能去掉连续说出的唤醒词前缀", () => {
-  const gate = new WakeWordCommandGate(10000);
-  gate.markWake(1000);
-  assert.equal(gate.resolveTranscript("桂芬儿帮我打开书房灯", 1200), "帮我打开书房灯");
-});
-
-test("超过 10 秒才结束的长指令仍可通过（讲话在唤醒窗口内开始）", () => {
-  const gate = new WakeWordCommandGate(10000);
-  gate.markWake(1000);
-  assert.equal(gate.resolveTranscript("帮我整理这份很长的任务", 12500, 5000), "帮我整理这份很长的任务");
-});
-
-test("指令在唤醒窗口过期后才开始时仍会被拦截", () => {
-  const gate = new WakeWordCommandGate(10000);
-  gate.markWake(1000);
-  assert.equal(gate.resolveTranscript("打开客厅灯", 13000, 11000), null);
-});
-
-test("唤醒词在同一段长语音中途被检测到时允许整段进入 ASR", () => {
-  const gate = new WakeWordCommandGate(10000);
-  gate.markWake(6000);
-  assert.equal(gate.resolveTranscript("桂芬儿帮我分析一下", 18000, 2000), "帮我分析一下");
-});
-
-test("同一语音段内检测到唤醒词时提供本地语音证据", () => {
-  const gate = new WakeWordCommandGate(10000);
+test("同一语音段中检测到唤醒词时提供唤醒证据", () => {
+  const gate = new WakeWordCommandGate(30000);
   gate.markWake(6000);
   assert.equal(gate.wasWakeDetectedDuringUtterance(2000, 8000), true);
 });
 
 test("先唤醒后开始的新语音段不属于同段唤醒证据", () => {
-  const gate = new WakeWordCommandGate(10000);
+  const gate = new WakeWordCommandGate(30000);
   gate.markWake(1000);
   assert.equal(gate.wasWakeDetectedDuringUtterance(2000, 3000), false);
+});
+
+test("重置会立即关闭连续对话会话", () => {
+  const gate = new WakeWordCommandGate(30000);
+  gate.markWake(1000);
+  gate.reset();
+  assert.equal(gate.hasSession, false);
+  assert.equal(gate.isActiveAt(1001), false);
 });
