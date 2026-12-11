@@ -63,6 +63,7 @@ const recordingPlaying = ref(false);
 const continuousListeningEnabled = ref(false);
 const continuousListeningState = ref<ContinuousListeningState>("stopped");
 const continuousListeningStatus = ref("自主监听尚未开启");
+const microphoneProcessingStatus = ref("麦克风音频处理状态尚未读取");
 const continuousLastSegmentDurationMs = ref(0);
 const wakeWordState = ref<WakeWordState>("disabled");
 const wakeWordDetected = ref(false);
@@ -101,6 +102,12 @@ function scheduleWakeAcknowledgement(): void {
   }, WAKE_ACKNOWLEDGEMENT_DELAY_MS);
 }
 const wakeWordStateLabel = computed(() => ({ disabled: "未运行", loading: "正在加载本地模型", ready: "本地唤醒已就绪", error: "唤醒模型加载失败" })[wakeWordState.value]);
+function formatProcessingSetting(value: boolean | undefined): string {
+  if (value === true) return "开启";
+  if (value === false) return "关闭";
+  return "浏览器未报告";
+}
+
 const continuousListeningStateLabel = computed(() => {
   const labels: Record<ContinuousListeningState, string> = {
     stopped: "已关闭",
@@ -368,6 +375,7 @@ async function toggleContinuousListening() {
     if (continuousListening.isActive) {
       cancelPendingWakeAcknowledgement();
       await continuousListening.stop();
+      microphoneProcessingStatus.value = "麦克风音频处理状态未读取（监听已关闭）";
       wakeWord.stop();
       wakeWordCommandGate.reset();
     } else {
@@ -377,6 +385,10 @@ async function toggleContinuousListening() {
       }
       await wakeWord.start();
       await continuousListening.start();
+      const audioSettings = microphoneSession.getAudioTrackDiagnostics();
+      microphoneProcessingStatus.value = audioSettings
+        ? `浏览器实际音频设置：AEC ${formatProcessingSetting(audioSettings.echoCancellation)}；降噪 ${formatProcessingSetting(audioSettings.noiseSuppression)}；自动增益 ${formatProcessingSetting(audioSettings.autoGainControl)}`
+        : "浏览器未提供麦克风音频处理状态";
       if (speaking.value) await continuousListening.suspend();
     }
   } catch (error) {
@@ -598,6 +610,7 @@ onUnmounted(() => {
         <small v-if="wakeWordDetected">已检测到唤醒词（仅通过本地人声门控的指令才进入 ASR）</small>
         <small v-if="continuousLastSegmentDurationMs > 0">最近检测到语音：{{ (continuousLastSegmentDurationMs / 1000).toFixed(1) }} 秒</small>
         <small>自主监听与手动录音共用同一条麦克风音频流</small>
+        <small>{{ microphoneProcessingStatus }}</small>
         <small v-if="continuousListeningState === 'paused'">桂芬儿实际播放语音期间，人声门控暂时暂停；本地唤醒检测仍在运行</small>
       </div>
       <button
