@@ -171,6 +171,8 @@ export class ContinuousListeningService {
     const frameStartSample = Math.round(this.totalInputSamples * 16000 / sampleRate);
     // KWS receives the original frame first and is never gated by Sherpa.
     this.callbacks.onAudioFrame?.(samples, sampleRate);
+    // Keep the sample clock aligned with KWS even while VAD is suspended for TTS.
+    this.totalInputSamples += samples.length;
     if (this.suspended) return;
 
     try {
@@ -216,8 +218,6 @@ export class ContinuousListeningService {
       }
     }
 
-    this.totalInputSamples += samples.length;
-
     if (result.speechEnded) {
       const localSpeechConfirmed = this.speechPresenceGate.consumeSegment();
       if (this.segmentFrames && !this.discardCurrentSpeech && result.accepted) {
@@ -242,6 +242,7 @@ export class ContinuousListeningService {
       this.segmentFrames = null;
       this.segmentSampleCount = 0;
       this.segmentStartedAt = 0;
+      this.segmentAudioStartSample = 0;
       this.discardCurrentSpeech = false;
       this.preRoll.length = 0;
       this.setState("listening");
