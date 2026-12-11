@@ -1,110 +1,142 @@
 # 桂芬儿 Web Satellite
 
-桂芬儿的独立交互终端项目。当前以 Vue 3 网页卫星作为第一个终端形态，逐步建设可复用的听觉、语音、视觉和设备能力。
+桂芬儿的独立多模态交互终端。当前以 Vue 3 网页卫星作为第一个终端形态，逐步建设可复用的听觉、语音、视觉和设备能力。
 
-**长期目标：同一套终端能力标准，适配电脑、手机、ESP32 和其他智能设备；中枢、ASR、TTS 均可替换。**
+**长期目标：让电脑、手机、ESP32 等设备成为桂芬儿可替换的终端；身份、记忆、推理与决策属于独立核心中枢，不绑定 Nestor、某个模型或某一种终端。**
 
 ## 项目原则
 
-- 桂芬儿终端负责采集、播放、感知和设备交互。
-- ASR、TTS 是可替换的服务，不绑定单一供应商。
-- Nestor 当前作为后台中枢适配器，不是终端核心依赖。
-- 终端能力接口与具体硬件、平台实现分离。
-- 每个阶段保持可运行、可验证、可回退。
+- 终端负责采集、播放、感知和设备交互；核心中枢负责理解、记忆、推理、规划与决策。
+- ASR、TTS、唤醒引擎、VAD 和后台中枢均通过边界清晰的接口隔离，避免绑定单一供应商。
+- 本地优先完成唤醒与环境声音筛选；未唤醒时不把持续环境音上传到 ASR。
+- 用户主动开启监听，并能明确看到状态、关闭监听和管理权限。
+- 每项能力都要区分代码实现、自动化检查、真实设备验收和进入稳定主线的状态。
+- Nestor 当前只是后台适配器，不是桂芬儿永久不可替换的核心。
 
-## 当前能力
+## 当前版本与状态
+
+当前文档描述的是 `feature/v0.5.4-speech-gate` 功能分支上的 v0.5.6 开发快照，不代表这些代码已经进入 `main`。
+
+- Release：[`v0.5.6`](https://github.com/banmuxing/guifen-web-satellite/releases/tag/v0.5.6)
+- Tag 对应提交：`6f6474decb1bf4c5e2533035efb37206a00c1a24`
+- 关联 Draft PR：[#7](https://github.com/banmuxing/guifen-web-satellite/pull/7)，尚未合并。
+- 开发镜像：`ghcr.io/banmuxing/guifen-web-satellite:v0.5.6`
+- Release、镜像发布、PR 合并和真实设备验收是不同状态，不能互相替代。
+
+## 当前能力（v0.5.6 开发分支）
+
+### 终端与连接
 
 - Vue 3 + TypeScript + Vite 网页终端。
-- 浏览器设备身份与 Nestor Satellite 配对、连接和重连。
-- 文字消息收发。
-- 浏览器麦克风录音、录音回放和下载。
-- ASR Provider / Manager 架构；当前默认接入本地 Faster-Whisper 兼容接口。
-- TTS Provider / Manager 架构；当前默认接入 Edge-TTS。
+- 浏览器设备身份、Nestor Satellite 配对、连接与重连。
+- 文字消息收发；后台消息协议通过 `BackendAdapter` 隔离。
+- `NestorAdapter` 将统一中枢通信契约适配到当前 Nestor SDK。
+
+### 音频采集与本地感知
+
+- 用户主动开启自主监听；通过共享的 `BrowserMicrophoneSession` 管理麦克风音轨。
+- `ContinuousListeningService` 复用该音轨进行本地 PCM 采样、候选语音分段与缓存。
+- RMS VAD 只负责发现声音候选片段和划分边界，不负责最终判断是否为人声。
+- 本地 Sherpa Silero VAD 对候选片段进行人声存在性确认。
+- 本地 Sherpa KWS 独立接收麦克风 PCM，识别唤醒词“桂芬儿”；KWS 不被 Sherpa Silero VAD 前置门控。
+- 未唤醒的环境声音只在本地处理，不上传 ASR。
+- 唤醒词与指令出现在同一片段时，使用 KWS 时间戳在本地裁剪唤醒词，再将指令音频交给 ASR。
+- 唤醒词本身不会作为指令上传 ASR；只有唤醒词时，延迟发送事件，由中枢决定是否自然回应。
+- 本地模型使用浏览器 IndexedDB 缓存；刷新页面后不必每次重新下载模型（缓存可用时）。
+
+### 连续对话与语音输出
+
+- 唤醒后建立 30 秒连续交流会话。
+- 只有本地确认的有效人声才刷新空闲计时；键盘、敲击等噪声不会续期。
+- ASR、等待中枢回复和 TTS 播报期间不会因为用户空闲计时而提前退出；播报结束后重新开始完整空闲窗口。
+- TTS 使用 Provider / Manager 架构；当前默认接入 Edge-TTS。
+- `SpeechOutput` 管理音频播放、队列和中断；检测到唤醒词时可触发当前播报中断。
+- 播报期间本地 KWS 仍继续运行；用于唤醒词检测的麦克风 PCM 不会因为 VAD 暂停而中断。
+
+### 手动语音交互
+
+- 浏览器手动录音、回放和下载。
+- ASR Provider / Manager 架构；当前默认接入 Faster-Whisper 兼容接口。
 - 识别成功后自动发送；后台不可用或上一条消息仍在等待回复时，识别文字保留在输入框。
 - 录音、识别、发送和等待回复状态展示。
-- Docker 部署与 GitHub Actions 自动构建。
 
-## 当前尚未实现
+## 当前明确未完成的能力
 
-- 持续监听、唤醒词、自动 VAD 结束录音和语音打断。
-- 其他云端 ASR / TTS Provider 的实际接入。
-- 摄像头、图片理解和屏幕感知。
-- 手机原生终端、ESP32 终端和跨终端设备管理。
-- 与 Nestor 之外的中枢适配器。
+以下事项不能因为已有基础实现而标记为完成：
+
+- 真正完整的实时双工语音交互。
+- TTS 播报期间对任意用户语音的可靠检测与无缝打断。
+- 完整 AEC（声学回声消除）和复杂扬声器/麦克风环境下的回声处理。
+- 面向桌面、手机、不同麦克风和不同声学环境的系统性真实设备验收。
+- 声纹识别、说话人身份授权。
+- 摄像头、图片理解、屏幕感知和传感器输入。
+- Windows 原生、Android、ESP32 等独立终端。
+- Nestor 之外的中枢适配器及完整中枢迁移验证。
+- 独立于当前中枢的长期记忆、身份档案和任务执行系统。
+
+**重要边界：** 播报期间暂停人声片段分析、同时让本地 KWS 继续工作，是当前的折中策略；它不等于已经实现完整双工或 AEC。当前可通过再次说出唤醒词触发播报中断，不能据此宣称任意插话都能被可靠识别。
 
 ## 架构
 
 ```text
-终端平台
-  浏览器 / Windows / Android / iOS / ESP32
-        |
-        v
-桂芬儿终端能力
-  音频输入 / ASR / TTS / 视觉 / 传感器 / 设备操作
-        |
-        v
-中枢适配层
-  Nestor Adapter / Future Backend Adapter
-        |
-        v
-AI 中枢
-  大模型 / 记忆 / 推理 / 规划 / 工具
+浏览器 / 未来 Windows、Android、ESP32 终端
+                 ⇅
+终端能力与平台适配
+                 ⇅
+音频采集 / 本地唤醒 / VAD / ASR / TTS / 视觉
+                 ⇅
+BackendAdapter（中枢通信契约）
+                 ⇅
+NestorAdapter（当前可替换实现）
+                 ⇅
+桂芬儿核心中枢：身份 / 记忆 / 推理 / 规划 / 权限
+                 ⇅
+任务执行：MCP / 工具 / 自动化 / 结果验证
 ```
 
-### ASR
+### 主要代码边界
 
-ASR 统一契约位于 `src/services/asr/ASRProvider.ts`，由 `ASRManager` 注册和选择 Provider。
+| 目录 | 职责 |
+|---|---|
+| `src/core/` | 定义中枢通信与终端能力契约 |
+| `src/terminal/browser/` | 浏览器终端能力实现 |
+| `src/services/audio/` | 麦克风共享会话与音频基础能力 |
+| `src/services/vad/` | RMS 候选分段、本地人声门控与连续监听 |
+| `src/services/wake-word/` | 本地唤醒词识别、唤醒会话门控和唤醒反馈判断 |
+| `src/services/asr/` | 可替换 ASR Provider 与 Manager |
+| `src/services/tts/` | 可替换 TTS Provider、播放与队列管理 |
+| `src/interaction/` | 语音识别交互流程 |
+| `src/adapters/nestor/` | Nestor SDK 与统一中枢契约之间的适配 |
 
-当前默认 Provider：
-
-- `FasterWhisperProvider`：通过 `/asr/v1/audio/transcriptions` 调用当前部署的本地 Faster-Whisper 服务。
-- `OpenAICompatibleASRProvider`：通用兼容接口实现，可作为后续兼容服务的基础。
-
-需要 API Key 的云端服务应通过安全的服务端代理接入，不要把密钥写进浏览器代码。
-
-### TTS
-
-TTS 统一契约位于 `src/services/tts/TTSProvider.ts`，由 `TTSManager` 管理 Provider。
-
-当前默认 Provider 是 `EdgeTtsClient`。浏览器音频播放和队列由 `SpeechOutput` 管理，不直接依赖 Edge-TTS 的实现。
-
-### 终端与中枢边界
-
-- `TerminalCapabilities` 描述终端本地能力。
-- `BrowserAudioInput` 实现浏览器麦克风采集和录音回放。
-- `SpeechInteraction` 管理语音识别流程和交互状态。
-- `BackendAdapter` 定义终端与中枢之间的通信契约。
-- `NestorAdapter` 负责将统一通信契约适配到 Nestor SDK。
-
-更多设计说明见 [docs/architecture.md](docs/architecture.md)。
+详细数据流与模块职责见 [docs/architecture.md](docs/architecture.md)，本地 VAD 与唤醒门控见 [src/services/vad/README.md](src/services/vad/README.md)。
 
 ## Docker 镜像
 
-正式主分支镜像：
+稳定主线镜像：
 
 ```text
 ghcr.io/banmuxing/guifen-web-satellite:latest
 ```
 
-开发分支验证镜像：
+v0.5.6 开发快照镜像：
 
 ```text
-ghcr.io/banmuxing/guifen-web-satellite:architecture-refactor
+ghcr.io/banmuxing/guifen-web-satellite:v0.5.6
 ```
 
-开发中的功能请先使用开发分支镜像验证，不要把开发镜像当作正式稳定版。
+功能分支镜像：
+
+```text
+ghcr.io/banmuxing/guifen-web-satellite:feature-v0.5.4-speech-gate
+```
+
+使用开发快照或功能分支镜像前，应确认其对应版本和部署配置。不要把开发镜像误当作 main 稳定主线镜像。
 
 ## Unraid 部署
 
-使用 Compose Manager 创建项目，粘贴仓库中的 `compose.yaml`。
+使用 Compose Manager 创建项目，使用仓库中的 `compose.yaml`，并按实际部署环境配置端口和服务地址。
 
-部署后访问：
-
-```text
-http://UNRAID-IP:8088
-```
-
-当前 Nginx 通过内部代理路径访问 ASR 和 TTS 服务。具体服务地址应按部署环境配置。
+当前 Nginx 通过同源代理路径访问 ASR 和 TTS 服务。不要把示例 IP、端口或某个中枢地址写成终端架构的固定依赖。
 
 ## 本地开发
 
@@ -120,23 +152,30 @@ npm install
 npm run dev
 ```
 
-执行 TypeScript 检查和生产构建：
+执行生产构建与 TypeScript 检查：
 
 ```bash
 npm run build
 ```
 
-GitHub Actions 会在推送到 `main` 或 `architecture/refactor` 时执行验证和 Docker 镜像构建。
+## 版本与分支策略
 
-## 版本路线
+- `main`：稳定主线。
+- 功能分支：开发和验证新能力；未经用户明确授权，不自动合并。
+- Draft PR：用于审查、讨论和记录，不代表合并。
+- Tag / Release：可以单独指向开发分支提交，用于阶段备份、复现和回滚；发布 Release 不代表 PR 合并。
+- Docker 镜像：按工作流生成对应分支或 Tag 的镜像；镜像构建成功不代表真实设备验收完成。
+- 文档必须明确标记当前描述的是哪个分支、哪个版本，以及是否进入 main。
 
-| 版本 | 阶段 | 目标 |
-|---|---|---|
-| v0.3.5 | 基础语音交互版 | 文字、手动录音、本地 ASR、Edge-TTS |
-| v0.4.0 | 听觉交互增强版 | ASR/TTS 可插拔、语音流程与状态管理、短语音优化 |
-| v0.5.0 | 自主交互版 | 持续监听、唤醒词、VAD、语音打断 |
-| v0.6.0 | 多模态感知版 | 摄像头、图片、屏幕与环境感知 |
-| v1.0.0 | 终端完全体 | 多平台、多服务、多中枢与统一终端能力体系 |
+## 后续路线
+
+| 阶段 | 重点 |
+|---|---|
+| v0.5.x | 完成本地唤醒、语音门控、连续会话、稳定语音交互；继续攻克双工、AEC 与打断 |
+| 后续架构整理 | 在语音链路稳定后，逐步明确 SatelliteController 和终端能力接口，不为抽象而抽象 |
+| v0.6.x | 视觉、图片、屏幕与其他环境感知 |
+| 后续核心中枢 | 独立身份、长期记忆、权限、规划与工具执行 |
+| 多端阶段 | Windows、Android、ESP32 等终端共享统一能力契约 |
 
 ## License
 
