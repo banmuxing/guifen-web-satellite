@@ -5,9 +5,11 @@ on:
     branches:
       - architecture/refactor
       - feature/v0.5-audio-session
+      - feature/v0.5.2-wake-word
   pull_request:
     branches:
       - main
+      - feature/v0.5-audio-session
 
 permissions:
   contents: read
