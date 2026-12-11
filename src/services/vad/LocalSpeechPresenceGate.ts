@@ -35,7 +35,13 @@ export class LocalSpeechPresenceGate {
     sampleRate: number,
     speechStarted: boolean,
   ): boolean {
-    if (speechStarted) this.speechSeenInCurrentSegment = false;
+    if (speechStarted) {
+      // Drop resampler tail and VAD state from the previous utterance so a
+      // prior positive frame cannot leak into the next candidate segment.
+      this.resampler.reset();
+      this.detector.reset();
+      this.speechSeenInCurrentSegment = false;
+    }
 
     const pcm16k = this.resampler.process(samples, sampleRate, 16000);
     if (pcm16k.length > 0) {
