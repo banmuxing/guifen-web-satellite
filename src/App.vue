@@ -516,7 +516,7 @@ onUnmounted(() => {
       </button>
     </section>
 
-    <SpeechPresenceLab ref="speechPresenceLab" :listening="continuousListeningEnabled" />
+    <SpeechPresenceLab ref="speechPresenceLab" :listening="continuousListeningEnabled && continuousListeningState !== 'paused'" />
 
     <section class="microphone-panel">
       <div class="microphone-info">
