@@ -6,10 +6,12 @@ on:
       - architecture/refactor
       - feature/v0.5-audio-session
       - feature/v0.5.2-wake-word
+      - feature/v0.5.3-sherpa-vad-spike
   pull_request:
     branches:
       - main
       - feature/v0.5-audio-session
+      - feature/v0.5.2-wake-word
 
 permissions:
   contents: read
