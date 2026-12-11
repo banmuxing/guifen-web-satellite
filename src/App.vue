@@ -8,6 +8,7 @@ import { createBrowserTerminalCapabilities } from "./terminal/browser/createBrow
 import { createASRManager } from "./services/asr/createASRManager";
 import { SpeechInteraction, type SpeechInteractionState } from "./interaction/SpeechInteraction";
 import { ContinuousListeningService, type ContinuousListeningState } from "./services/vad/ContinuousListeningService";
+import { trimMonoPcm16Wav } from "./services/vad/encodePcmWav";
 import { BrowserMicrophoneSession } from "./services/audio/BrowserMicrophoneSession";
 import { WakeWordService, type WakeWordState } from "./services/wake-word/WakeWordService";
 import { WakeWordCommandGate } from "./services/wake-word/WakeWordCommandGate";
@@ -112,7 +113,7 @@ const continuousListening = new ContinuousListeningService({
   onAudioFrame: (samples, sampleRate) => {
     wakeWord.feedAudio(samples, sampleRate);
   },
-  onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed) => {
+  onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample) => {
     continuousLastSegmentDurationMs.value = durationMs;
 
     // 该帧先进入 KWS 队列，再触发 VAD speechEnded；等待 KWS 处理完，
@@ -136,6 +137,22 @@ const continuousListening = new ContinuousListeningService({
     }
 
     if (speechPresenceConfirmed || wakeInThisUtterance) wakeWordCommandGate.markValidSpeech(endedAt);
+
+    // If the wake phrase and command share one utterance, crop the wake phrase
+    // locally using Sherpaw token timestamps. A wake-only utterance then has no
+    // command payload and never reaches the ASR provider.
+    if (wakeInThisUtterance) {
+      const wakeEndSample = wakeWord.lastDetectionEndSample;
+      const wakeOffsetMs = Math.max(0, (wakeEndSample - segmentAudioStartSample) * 1000 / 16000 + 120);
+      const commandAudio = await trimMonoPcm16Wav(audio, wakeOffsetMs, 300);
+      if (!commandAudio) {
+        continuousListeningStatus.value = "已唤醒桂芬儿，等待你的指令；唤醒词本身不会上传 ASR";
+        return;
+      }
+      audio = commandAudio;
+      durationMs = Math.max(0, durationMs - wakeOffsetMs);
+    }
+
     continuousListeningStatus.value = "本地人声已通过门控，正在识别……";
     try {
       const result = await speechInteraction.recognize(audio, durationMs);
