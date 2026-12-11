@@ -58,3 +58,29 @@ test("release without a matching lease is harmless", () => {
   assert.doesNotThrow(() => session.release());
   assert.equal(session.activeUsers, 0);
 });
+
+test("reports browser-applied microphone processing settings without exposing device identifiers", async () => {
+  const fixture = createStream();
+  fixture.tracks[0].getSettings = () => ({
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: false,
+    sampleRate: 48000,
+    channelCount: 1,
+    deviceId: "private-device-id",
+  });
+  const session = new BrowserMicrophoneSession(async () => fixture.stream);
+
+  assert.equal(session.getAudioTrackDiagnostics(), null);
+  await session.acquire();
+  assert.deepEqual(session.getAudioTrackDiagnostics(), {
+    readyState: "live",
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: false,
+    sampleRate: 48000,
+    channelCount: 1,
+  });
+  session.dispose();
+  assert.equal(session.getAudioTrackDiagnostics(), null);
+});
