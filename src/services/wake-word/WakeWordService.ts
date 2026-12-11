@@ -4,7 +4,7 @@ export type WakeWordState = "disabled" | "loading" | "ready" | "error";
 
 export interface WakeWordCallbacks {
   onStateChange?(state: WakeWordState): void;
-  onWake?(detection: Detection): void;
+  onWake?(detection: Detection, wakeEndSample: number): void;
   onError?(error: unknown): void;
 }
 
@@ -157,6 +157,9 @@ export class WakeWordService {
   private enabled = false;
   private state: WakeWordState = "disabled";
   private lastWakeAt = 0;
+  private totalSamplesFed = 0;
+  private streamBaseSample = 0;
+  private lastWakeEndSample = 0;
   private audioQueue: Promise<void> = Promise.resolve();
   private readonly resampler = new StreamingPcmResampler();
   private readonly callbacks: WakeWordCallbacks;
@@ -183,6 +186,11 @@ export class WakeWordService {
     return this.state;
   }
 
+  /** Absolute 16 kHz sample position at the end of the most recent wake phrase. */
+  get lastDetectionEndSample(): number {
+    return this.lastWakeEndSample;
+  }
+
   async start(): Promise<void> {
     if (this.enabled && this.spotter) return;
     this.enabled = true;
@@ -191,6 +199,9 @@ export class WakeWordService {
       if (!this.enabled) return;
       await this.spotter?.reset();
       this.resampler.reset();
+      this.totalSamplesFed = 0;
+      this.streamBaseSample = 0;
+      this.lastWakeEndSample = 0;
       this.setState("ready");
     } catch (error) {
       this.enabled = false;
@@ -207,6 +218,9 @@ export class WakeWordService {
   stop(): void {
     this.enabled = false;
     this.resampler.reset();
+    this.totalSamplesFed = 0;
+    this.streamBaseSample = 0;
+    this.lastWakeEndSample = 0;
     this.setState("disabled");
     void this.audioQueue.then(() => this.spotter?.reset()).catch((error) => {
       this.callbacks.onError?.(error);
@@ -229,13 +243,28 @@ export class WakeWordService {
     const snapshot = new Float32Array(pcm);
     this.audioQueue = this.audioQueue.then(async () => {
       if (!this.enabled || !this.spotter) return;
+      const streamBaseSample = this.streamBaseSample;
       const detections = await this.spotter.processAudio(snapshot, 16000);
+      this.totalSamplesFed += snapshot.length;
       const now = Date.now();
       for (const detection of detections) {
         if (detection.label !== GUIFEN_KEYWORD.label || now - this.lastWakeAt < this.cooldownMs) continue;
         this.lastWakeAt = now;
-        this.callbacks.onWake?.(detection);
+        // Sherpaw exposes segment start + token-relative timestamps. Convert the
+        // final token time to the absolute 16 kHz stream sample timeline.
+        const tokenEnd = detection.timestamps.length > 0
+          ? detection.timestamps[detection.timestamps.length - 1]
+          : 0;
+        const relativeEndSeconds = detection.startTime + tokenEnd;
+        const wakeEndSample = Number.isFinite(relativeEndSeconds) && relativeEndSeconds > 0
+          ? streamBaseSample + Math.round(relativeEndSeconds * 16000)
+          : this.totalSamplesFed;
+        this.lastWakeEndSample = Math.min(wakeEndSample, this.totalSamplesFed);
+        this.callbacks.onWake?.(detection, this.lastWakeEndSample);
       }
+      // Sherpaw resets its internal stream after a keyword hit. The next frame
+      // therefore starts a new timestamp epoch at the end of this processed chunk.
+      if (detections.length > 0) this.streamBaseSample = this.totalSamplesFed;
     }).catch((error) => {
       this.callbacks.onError?.(error);
     });
@@ -248,6 +277,9 @@ export class WakeWordService {
     this.spotter?.dispose();
     this.spotter = null;
     this.resampler.reset();
+    this.totalSamplesFed = 0;
+    this.streamBaseSample = 0;
+    this.lastWakeEndSample = 0;
     this.setState("disabled");
   }
 
