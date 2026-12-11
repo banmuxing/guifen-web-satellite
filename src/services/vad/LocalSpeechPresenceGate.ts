@@ -1,5 +1,5 @@
-import { SherpaSpeechPresenceDetector } from "./SherpaSpeechPresenceDetector";
-import { StreamingPcmResampler } from "../wake-word/WakeWordService";
+import { SherpaSpeechPresenceDetector } from "./SherpaSpeechPresenceDetector.ts";
+import { StreamingPcmResampler } from "../wake-word/WakeWordService.ts";
 
 export interface LocalSpeechPresenceGateOptions {
   detector?: SherpaSpeechPresenceDetector;
