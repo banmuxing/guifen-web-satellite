@@ -37,6 +37,11 @@ export class WakeWordCommandGate {
     if (this.isActiveAt(now)) this.lastActivityAt = now;
   }
 
+  /** Assistant activity extends an existing session but never creates one. */
+  markAssistantActivity(now = Date.now()): void {
+    if (this.hasSession) this.lastActivityAt = now;
+  }
+
   wasWakeDetectedDuringUtterance(startedAt: number, endedAt = Date.now()): boolean {
     if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt) || this.lastWakeAt <= 0) return false;
     return startedAt <= this.lastWakeAt && this.lastWakeAt <= endedAt;
