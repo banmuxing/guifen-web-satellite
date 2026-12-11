@@ -7,8 +7,10 @@
  */
 export class WakeWordCommandGate {
   private armedUntil = 0;
+  private readonly windowMs: number;
 
-  constructor(private readonly windowMs = 10000) {
+  constructor(windowMs = 10000) {
+    this.windowMs = windowMs;
     if (!Number.isFinite(windowMs) || windowMs <= 0) {
       throw new RangeError("唤醒后的指令等待时间必须大于 0");
     }
