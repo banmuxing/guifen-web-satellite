@@ -55,6 +55,29 @@ test("reports the runtime speech decision and inference duration", async () => {
   assert.ok(result.inferenceDurationMs >= 0);
 });
 
+test("supports lower sensitivity thresholds without changing the audio input", async () => {
+  const runtime = createFakeRuntime();
+  const detector = new SherpaSpeechPresenceDetector({
+    threshold: 0.3,
+    minSpeechDuration: 0.15,
+    minSilenceDuration: 0.3,
+    runtimeFactory: async () => runtime,
+  });
+  await detector.load();
+
+  const samples = new Float32Array(512).fill(0.1);
+  detector.processAudio(samples);
+  assert.equal(runtime.frames.length, 1);
+  assert.deepEqual(runtime.frames[0], samples);
+});
+
+test("rejects invalid sensitivity and duration settings", () => {
+  assert.throws(() => new SherpaSpeechPresenceDetector({ threshold: 0 }), /threshold/);
+  assert.throws(() => new SherpaSpeechPresenceDetector({ threshold: 1 }), /threshold/);
+  assert.throws(() => new SherpaSpeechPresenceDetector({ minSpeechDuration: 0 }), /minSpeechDuration/);
+  assert.throws(() => new SherpaSpeechPresenceDetector({ minSilenceDuration: -1 }), /minSilenceDuration/);
+});
+
 test("reset clears pending samples and resets the runtime", async () => {
   const runtime = createFakeRuntime();
   const detector = new SherpaSpeechPresenceDetector({
