@@ -160,7 +160,7 @@ export class ContinuousListeningService {
 
   private handleAudioFrame(samples: Float32Array, result: VoiceActivityFrameResult): void {
     if (!this.active) return;
-    this.callbacks.onAudioFrame?.(samples, this.sampleRate);
+    this.callbacks.onAudioFrame?.(samples, this.monitor?.sampleRate ?? this.sampleRate);
     if (this.suspended) return;
 
     if (result.phase === "calibrating") {
