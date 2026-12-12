@@ -45,6 +45,13 @@ function createHarness() {
       return { text: "你好", provider: "test" };
     },
   };
+  const audioProcessor = {
+    trimmed: [],
+    async trimLeadingWakePhrase(audio, offsetMs, minRemainingMs) {
+      this.trimmed.push({ audio, offsetMs, minRemainingMs });
+      return audio;
+    },
+  };
   const callbacks = {
     isBusy: () => false,
     isConnected: () => true,
@@ -58,8 +65,8 @@ function createHarness() {
     onSessionExpired: () => { calls.expired += 1; },
     onError: (error) => calls.errors.push(error),
   };
-  const coordinator = new WakeWordSessionCoordinator(wakeWord, listening, speech, callbacks, scheduler);
-  return { coordinator, calls, scheduled, cancelled, listening, callbacks, wakeWord, speech };
+  const coordinator = new WakeWordSessionCoordinator(wakeWord, listening, speech, callbacks, audioProcessor, scheduler);
+  return { coordinator, calls, scheduled, cancelled, listening, callbacks, wakeWord, speech, audioProcessor };
 }
 
 test("assistant activity extends an existing session but never creates one", () => {
@@ -167,5 +174,26 @@ test("dispose while ASR is pending prevents a late transcript from reaching the 
     assert.deepEqual(harness.calls.uploaded, []);
   } finally {
     Date.now = originalNow;
+  }
+});
+
+
+test("wake phrase trimming is delegated through the injected interaction port", async () => {
+  const harness = createHarness();
+  const originalNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    harness.coordinator.handleWake();
+    harness.wakeWord.lastDetectionEndSample = 8000;
+    now = 1001;
+    await harness.coordinator.handleSpeechSegment(new Blob(["audio"]), 1200, 999, true, 0);
+    assert.equal(harness.audioProcessor.trimmed.length, 1);
+    assert.equal(harness.audioProcessor.trimmed[0].offsetMs, 620);
+    assert.equal(harness.audioProcessor.trimmed[0].minRemainingMs, 300);
+    assert.deepEqual(harness.calls.uploaded, ["你好"]);
+  } finally {
+    Date.now = originalNow;
+    harness.coordinator.dispose();
   }
 });
