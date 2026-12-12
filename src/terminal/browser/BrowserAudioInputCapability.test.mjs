@@ -111,3 +111,35 @@ test("publishes platform-neutral device loss state and releases frame leases", a
   assert.equal(h.activeUsers, 0);
   assert.equal(h.stoppedFrames, 1);
 });
+
+
+test("waits for old frame leases to stop before reacquiring after device loss", async () => {
+  const h = createHarness();
+  const first = await h.capability.acquire();
+  h.emitMicrophoneEvent({ reason: "track-ended", message: "device disconnected" });
+
+  const secondPromise = h.capability.acquire();
+  await first.release();
+  const second = await secondPromise;
+
+  assert.equal(h.stoppedFrames, 1);
+  assert.equal(h.activeUsers, 1);
+  assert.equal(h.capability.getState().state, "live");
+  await second.release();
+  assert.equal(h.activeUsers, 0);
+});
+
+test("device change is reported without marking a live microphone as lost", async () => {
+  const h = createHarness();
+  const changes = [];
+  h.capability.subscribe((change) => changes.push(change));
+  const lease = await h.capability.acquire();
+
+  h.emitMicrophoneEvent({ reason: "device-change", message: "device list changed" });
+
+  assert.equal(h.capability.getState().state, "live");
+  assert.equal(h.capability.getState().reason, "device-change");
+  assert.equal(changes.at(-1).message, "device list changed");
+  assert.equal(h.activeUsers, 1);
+  await lease.release();
+});
