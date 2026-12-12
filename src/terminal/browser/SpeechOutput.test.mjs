@@ -247,3 +247,67 @@ test("dispose while AudioContext resume is pending cannot resurrect the output",
     }
   }
 });
+
+test("interrupt during audio decoding prevents the decoded stale buffer from playing", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  let releaseDecode;
+  let createdSources = 0;
+  let playbackStarted = false;
+
+  class DelayedDecodeAudioContext extends FakeAudioContext {
+    async decodeAudioData() {
+      await new Promise((resolve) => {
+        releaseDecode = resolve;
+      });
+      return {};
+    }
+
+    createBufferSource() {
+      createdSources += 1;
+      return super.createBufferSource();
+    }
+  }
+
+  globalThis.AudioContext = DelayedDecodeAudioContext;
+
+  try {
+    const output = new SpeechOutput(
+      { id: "test", name: "test", async synthesize() { return new ArrayBuffer(8); } },
+      {
+        onStatus() {},
+        onSpeaking() {},
+        onEnabled() {},
+        onPlayback(active) {
+          if (active) playbackStarted = true;
+        },
+      },
+    );
+
+    await output.enable();
+    output.speak("解码期间被打断");
+
+    for (let i = 0; i < 10 && !releaseDecode; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(typeof releaseDecode, "function");
+
+    output.interrupt();
+    releaseDecode();
+
+    for (let i = 0; i < 10 && output.isSpeaking; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    assert.equal(createdSources, 0);
+    assert.equal(playbackStarted, false);
+    assert.equal(output.isPlaybackActive, false);
+
+    await output.dispose();
+  } finally {
+    if (originalAudioContext === undefined) {
+      delete globalThis.AudioContext;
+    } else {
+      globalThis.AudioContext = originalAudioContext;
+    }
+  }
+});
