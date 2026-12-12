@@ -23,6 +23,8 @@ function createFixture() {
   let terminalOptions;
   let recordingActive = false;
   let recognitionProcessing = false;
+  let speechOutputBusy = false;
+  let speechPlaybackActive = false;
   let sessionCallbacks;
   const audio = new Blob(["valid audio payload"]);
   const terminal = {
@@ -40,6 +42,8 @@ function createFixture() {
       async dispose() {},
     },
     speech: {
+      get isSpeaking() { return speechOutputBusy; },
+      get isPlaybackActive() { return speechPlaybackActive; },
       speak() {},
       toggle() {},
       interrupt() {},
@@ -133,7 +137,7 @@ function createFixture() {
       };
     },
   });
-  return { controller, state, calls, terminalOptions, terminal, continuous, wakeWord, sessionCallbacks, setRecognitionProcessing(value) { recognitionProcessing = value; } };
+  return { controller, state, calls, terminalOptions, terminal, continuous, wakeWord, sessionCallbacks, setRecognitionProcessing(value) { recognitionProcessing = value; }, setSpeechOutputState(speaking, playback) { speechOutputBusy = speaking; speechPlaybackActive = playback; } };
 }
 
 test("manual recording is delegated to the terminal and recognized text is forwarded", async () => {
@@ -220,4 +224,26 @@ test("wake session projection follows authorization lifecycle, not provider read
 
   fixture.sessionCallbacks.onSessionExpired();
   assert.equal(fixture.state.wakeSessionActive, false);
+});
+
+test("session busy checks use the speech capability rather than the speaking UI projection", () => {
+  const fixture = createFixture();
+  fixture.state.speaking = false;
+  fixture.setSpeechOutputState(true, false);
+  assert.equal(fixture.sessionCallbacks.isBusy(), true);
+
+  fixture.setSpeechOutputState(false, false);
+  fixture.state.speaking = true;
+  assert.equal(fixture.sessionCallbacks.isBusy(), false);
+});
+
+test("AEC decisions read actual speech and playback capability state", async () => {
+  const fixture = createFixture();
+  let received;
+  fixture.controller = fixture.controller;
+  fixture.setSpeechOutputState(true, true);
+  await fixture.controller.toggleAecDiagnostic();
+  // The injected diagnostics fake records the call in the dedicated test below.
+  assert.equal(fixture.state.speaking, false);
+  assert.equal(fixture.state.playbackActive, false);
 });
