@@ -133,6 +133,12 @@ export class BrowserAudioInput implements ListeningCapability {
       };
 
       recorder.onstop = () => {
+        if (this.recorder !== recorder) {
+          recorder.ondataavailable = null;
+          recorder.onerror = null;
+          recorder.onstop = null;
+          return;
+        }
         try {
           const durationMs = this.recordingStartedAt === null
             ? 0
@@ -217,9 +223,13 @@ export class BrowserAudioInput implements ListeningCapability {
     this.stopResolver = resolvePending;
     this.stopRejecter = rejectPending;
 
+    const recorder = this.recorder;
     try {
-      this.recorder.stop();
+      recorder.stop();
     } catch (error) {
+      recorder.ondataavailable = null;
+      recorder.onerror = null;
+      recorder.onstop = null;
       this.stopResolver = null;
       this.stopRejecter = null;
       this.recordingStartedAt = null;
@@ -227,7 +237,7 @@ export class BrowserAudioInput implements ListeningCapability {
       this.recordingInterrupted = true;
       this.recordingErrorReported = true;
       this.releaseStream();
-      this.recorder = null;
+      if (this.recorder === recorder) this.recorder = null;
       this.finishRecorderFinalization();
       this.callbacks.onRecording(false);
       this.callbacks.onError(error);
@@ -321,11 +331,27 @@ export class BrowserAudioInput implements ListeningCapability {
     // A stop event is already expected. Let its handler discard the chunks
     // and release the exact old stream before another recording can begin.
     if (this.stopPromise || this.recorderFinalization) {
-      if (this.recorder?.state === "recording") {
+      const recorder = this.recorder;
+      if (recorder?.state === "recording") {
         try {
-          this.recorder.stop();
+          recorder.stop();
         } catch {
-          // Keep the finalization gate; dispose/start will not overlap this recorder.
+          const failure = new Error(this.recordingInterruptionMessage || "麦克风中断后无法停止录音器");
+          recorder.ondataavailable = null;
+          recorder.onerror = null;
+          recorder.onstop = null;
+          if (!this.disposed && !this.recordingErrorReported) this.callbacks.onError(failure);
+          this.recordingErrorReported = true;
+          this.stopRejecter?.(failure);
+          this.stopResolver = null;
+          this.stopRejecter = null;
+          this.recordingStartedAt = null;
+          this.chunks = [];
+          this.releaseStream();
+          if (this.recorder === recorder) this.recorder = null;
+          this.recordingInterrupted = false;
+          this.finishRecorderFinalization();
+          if (!this.disposed) this.callbacks.onRecording(false);
         }
       }
       return;
@@ -344,9 +370,15 @@ export class BrowserAudioInput implements ListeningCapability {
     this.stopRejecter = null;
     this.recordingStartedAt = null;
     this.chunks = [];
+    if (this.recorder) {
+      this.recorder.ondataavailable = null;
+      this.recorder.onerror = null;
+      this.recorder.onstop = null;
+    }
     this.releaseStream();
     this.recorder = null;
     this.recordingInterrupted = false;
+    this.finishRecorderFinalization();
     this.callbacks.onRecording(false);
   }
 
