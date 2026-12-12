@@ -243,7 +243,7 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 - AEC诊断：实际音轨处理状态从 `AudioInputCapability.getDiagnostics()` 读取；切换方向和采样率均基于实时诊断，不读取页面投影。AEC忙碌锁由 `BrowserAudioDiagnostics` 内部持有，页面 `aecDiagnosticBusy` 仅用于展示；浏览器未报告 AEC 状态时以 null 表示未知，并禁用切换。
 - `BrowserSatelliteAudioState` 是页面展示投影，不是资源或服务状态的所有者；业务决策应读取相应能力或服务的真实状态。
 
-阶段 6.2 本轮最终代码提交 `f7a0582`：主测试 120/120、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-f7a0582`，摘要 `sha256:5dc0efc9734363eea7682e437265cdc5cd33876efd571b4edd44463400deaf70`。本轮完成 ASR 忙碌、唤醒会话、TTS 输出/播放、AEC 诊断和状态提示通道的状态所有权审查；提示采用最近事件优先展示，不参与业务判断。本轮改动尚未进行真实设备回归。浏览器组合根仍属于浏览器平台，不是未来 Windows/Android/ESP32 共用的跨平台终端契约。
+阶段 6.2 最终代码提交 `f7a0582`：主测试 120/120、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-f7a0582`，摘要 `sha256:5dc0efc9734363eea7682e437265cdc5cd33876efd571b4edd44463400deaf70`。用户于 2026-12-12 确认该镜像当前设备真实回归通过，覆盖语音输出/打断、连续交流、AEC诊断切换、手动录音与回放；结论仅限本次实际测试设备和浏览器。阶段 6.2 的状态所有权、UI 投影、事件提示与 AEC 诊断边界已完成代码、自动化和当前设备验收并封存。浏览器组合根仍属于浏览器平台，不是未来 Windows/Android/ESP32 共用的跨平台终端契约。
 
 ### 8.2 终端能力契约不完整
 
