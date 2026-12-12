@@ -4,7 +4,7 @@ import { SpeechInteraction, type SpeechInteractionState } from "../../interactio
 import { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoordinator";
 import { ContinuousListeningService, type ContinuousListeningState } from "../../services/vad/ContinuousListeningService";
 import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
-import { calculateRmsDbfs } from "../../services/audio/AudioLevelDiagnostics";
+import { BrowserAudioDiagnostics } from "./BrowserAudioDiagnostics";
 import { WakeWordService, type WakeWordState } from "../../services/wake-word/WakeWordService";
 import { createBrowserTerminalCapabilities } from "./createBrowserTerminalCapabilities";
 
@@ -92,6 +92,7 @@ export function createBrowserSatelliteAudioState(): BrowserSatelliteAudioState {
  */
 export class BrowserSatelliteAudioController {
   private readonly microphoneSession: BrowserMicrophoneSession;
+  private readonly audioDiagnostics: BrowserAudioDiagnostics;
   private readonly speechInteraction: SpeechInteraction;
   private readonly wakeWord: WakeWordService;
   private readonly continuousListening: ContinuousListeningService;
@@ -163,17 +164,7 @@ export class BrowserSatelliteAudioController {
       },
       onAudioFrame: (samples, sampleRate) => {
         this.wakeWord.feedAudio(samples, sampleRate);
-        const frameDbfs = calculateRmsDbfs(samples);
-        const framePower = Math.pow(10, frameDbfs / 10);
-        this.state.microphoneInputLevelDbfs = frameDbfs;
-        if (this.state.playbackActive) {
-          this.playbackPowerSum += framePower * samples.length;
-          this.playbackSampleCount += samples.length;
-        } else {
-          this.baselinePower = this.baselinePower === 0
-            ? framePower
-            : this.baselinePower * 0.95 + framePower * 0.05;
-        }
+        this.audioDiagnostics.observeFrame(samples, this.state.playbackActive);
       },
       onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample) => {
         await this.sessionCoordinator.handleSpeechSegment(
@@ -189,6 +180,12 @@ export class BrowserSatelliteAudioController {
         console.error("自主监听失败：", error);
       },
     }, { microphoneSession: this.microphoneSession });
+
+    this.audioDiagnostics = new BrowserAudioDiagnostics(this.state, {
+      microphone: this.microphoneSession,
+      listening: this.continuousListening,
+      wakeWord: this.wakeWord,
+    });
 
     this.terminal = createBrowserTerminalCapabilities({
       speechCallbacks: {
@@ -299,17 +296,7 @@ export class BrowserSatelliteAudioController {
         }
         await this.wakeWord.start();
         await this.continuousListening.start();
-        const audioSettings = this.microphoneSession.getAudioTrackDiagnostics();
-        this.state.microphoneProcessingStatus = audioSettings
-          ? `浏览器实际音频设置：AEC ${this.formatProcessingSetting(audioSettings.echoCancellation)}；降噪 ${this.formatProcessingSetting(audioSettings.noiseSuppression)}；自动增益 ${this.formatProcessingSetting(audioSettings.autoGainControl)}`
-          : "浏览器未提供麦克风音频处理状态";
-        this.state.aecDiagnosticEnabled = audioSettings?.echoCancellation ?? true;
-        this.state.aecDiagnosticSampleRate = audioSettings?.sampleRate ?? null;
-        this.state.aecDiagnosticStatus = audioSettings?.echoCancellation === undefined
-          ? "AEC 对照：浏览器未报告实际状态"
-          : audioSettings.sampleRate === undefined
-            ? "AEC 对照：浏览器未报告采样率，无法确保时间线一致"
-            : `AEC 对照：${audioSettings.echoCancellation ? "开启" : "关闭"}；采样率 ${audioSettings.sampleRate} Hz`;
+        this.audioDiagnostics.refreshMicrophoneSettings();
         if (this.state.speaking) await this.continuousListening.suspend();
       }
     } catch (error) {
@@ -319,48 +306,7 @@ export class BrowserSatelliteAudioController {
   }
 
   async toggleAecDiagnostic(): Promise<void> {
-    if (!this.continuousListening.isActive || this.state.aecDiagnosticBusy) return;
-    if (this.state.speaking || this.state.playbackActive) {
-      this.state.aecDiagnosticStatus = "请等桂芬儿播报结束后再切换 AEC";
-      return;
-    }
-
-    const requestedEchoCancellation = !this.state.aecDiagnosticEnabled;
-    this.state.aecDiagnosticBusy = true;
-    this.state.aecDiagnosticStatus = "正在重新申请麦克风音轨……";
-    try {
-      await this.wakeWord.flush();
-      await this.continuousListening.reconfigureAudioProcessing({
-        echoCancellation: requestedEchoCancellation,
-        noiseSuppression: true,
-        autoGainControl: true,
-        sampleRate: this.state.aecDiagnosticSampleRate ?? undefined,
-      });
-      await this.wakeWord.flush();
-      const actual = this.microphoneSession.getAudioTrackDiagnostics();
-      if (!actual) throw new Error("新麦克风音轨未能读取实际设置");
-
-      this.state.microphoneProcessingStatus = `浏览器实际音频设置：AEC ${this.formatProcessingSetting(actual.echoCancellation)}；降噪 ${this.formatProcessingSetting(actual.noiseSuppression)}；自动增益 ${this.formatProcessingSetting(actual.autoGainControl)}`;
-      if (actual.echoCancellation !== undefined) this.state.aecDiagnosticEnabled = actual.echoCancellation;
-      const processingStable = actual.noiseSuppression === true
-        && actual.autoGainControl === true
-        && this.state.aecDiagnosticSampleRate !== null
-        && actual.sampleRate === this.state.aecDiagnosticSampleRate;
-      if (actual.echoCancellation === undefined) {
-        this.state.aecDiagnosticStatus = "AEC 对照：浏览器未报告实际状态，本轮结果不能用于比较";
-      } else if (actual.echoCancellation !== requestedEchoCancellation || !processingStable) {
-        this.state.aecDiagnosticStatus = "本次音轨设置与对照条件不一致（AEC 未按请求切换、降噪/自动增益变化或采样率变化）；本轮不能作为有效对照";
-      } else {
-        this.state.aecDiagnosticStatus = `AEC 已确认${actual.echoCancellation ? "开启" : "关闭"}；降噪与自动增益均确认开启`;
-      }
-      this.baselinePower = 0;
-      this.state.prePlaybackLevelDbfs = null;
-      this.state.playbackInputLevelDbfs = null;
-    } catch (error) {
-      this.state.aecDiagnosticStatus = error instanceof Error ? `AEC 切换失败：${error.message}` : "AEC 切换失败";
-    } finally {
-      this.state.aecDiagnosticBusy = false;
-    }
+    await this.audioDiagnostics.toggleAec(this.state.speaking, this.state.playbackActive);
   }
 
   async toggleRecordingPlayback(): Promise<void> {
@@ -410,16 +356,9 @@ export class BrowserSatelliteAudioController {
       this.state.playbackSpeechCandidateCount = 0;
       this.state.playbackSpeechConfirmedCount = 0;
       this.state.playbackSpeechPresenceStatus = "正在本地观察播报期间的人声活动";
-      this.state.prePlaybackLevelDbfs = this.baselinePower > 0
-        ? 10 * Math.log10(Math.max(this.baselinePower, 1e-10))
-        : null;
-      this.state.playbackInputLevelDbfs = null;
-      this.playbackPowerSum = 0;
-      this.playbackSampleCount = 0;
-    } else if (!value && this.state.playbackActive && this.playbackSampleCount > 0) {
-      this.state.playbackInputLevelDbfs = 10 * Math.log10(
-        Math.max(this.playbackPowerSum / this.playbackSampleCount, 1e-10),
-      );
+      this.audioDiagnostics.beginPlayback();
+    } else if (!value && this.state.playbackActive) {
+      this.audioDiagnostics.endPlayback();
     }
 
     this.state.playbackActive = value;
@@ -432,11 +371,5 @@ export class BrowserSatelliteAudioController {
         console.error("播报结束后恢复监听失败：", error);
       });
     }
-  }
-
-  private formatProcessingSetting(value: boolean | undefined): string {
-    if (value === true) return "开启";
-    if (value === false) return "关闭";
-    return "浏览器未报告";
   }
 }
