@@ -1,5 +1,4 @@
 import {
-  IDENTIFY,
   LocalStorageTokenStore,
   Manifest,
   Satellite,
@@ -64,7 +63,6 @@ export class NestorAdapter implements BackendAdapter {
             model: "browser",
             room,
           },
-          IDENTIFY,
         ),
         tokens: tokenStore,
         text: {
