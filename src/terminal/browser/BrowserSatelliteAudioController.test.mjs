@@ -274,3 +274,43 @@ test("recording playback is refused while manual microphone recording is active"
   assert.equal(fixture.calls.playRecording, 0);
   assert.match(fixture.state.microphoneStatus, /先停止手动录音/);
 });
+
+test("concurrent autonomous-listening toggles share one startup transition", async () => {
+  const fixture = createFixture();
+  let resolveWakeStart;
+  fixture.wakeWord.start = () => {
+    fixture.calls.wakeStart += 1;
+    return new Promise((resolve) => { resolveWakeStart = resolve; });
+  };
+
+  const first = fixture.controller.toggleContinuousListening();
+  const second = fixture.controller.toggleContinuousListening();
+  await Promise.resolve();
+
+  assert.equal(fixture.calls.wakeStart, 1);
+  assert.equal(fixture.calls.listeningStart, 0);
+
+  resolveWakeStart();
+  await Promise.all([first, second]);
+
+  assert.equal(fixture.calls.listeningStart, 1);
+});
+
+test("dispose waits for an in-flight wake startup and prevents microphone startup", async () => {
+  const fixture = createFixture();
+  let resolveWakeStart;
+  fixture.wakeWord.start = () => new Promise((resolve) => { resolveWakeStart = resolve; });
+
+  const startup = fixture.controller.toggleContinuousListening();
+  await Promise.resolve();
+  const disposal = fixture.controller.dispose();
+
+  assert.equal(fixture.calls.listeningDispose, 0);
+  resolveWakeStart();
+  await Promise.all([startup, disposal]);
+
+  assert.equal(fixture.calls.listeningStart, 0);
+  assert.equal(fixture.calls.listeningDispose, 1);
+  assert.equal(fixture.calls.wakeDispose, 1);
+  assert.equal(fixture.calls.terminalDispose, 1);
+});
