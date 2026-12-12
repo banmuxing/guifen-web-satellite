@@ -1,7 +1,7 @@
 # 桂芬儿 Web Satellite 架构说明
 本文记录当前功能分支的真实架构状态，当前文档基准为阶段 6.5 最终提交 `0bab08f0161a3949510d11091df58a12b17fdc3c`。历史稳定回滚锚点为 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`（`backup/v0.5.7-c-stable-2026-12-12`）。当前开发分支为 `feature/v0.5.4-speech-gate`；PR #7 仍为 Draft、未合并，main 未修改。
 
-**当前阶段结论：** 阶段 6.1–6.5 已完成代码、自动化检查和当前设备真实验收。最新已知结果为主测试 145/145、VAD 81/81，TypeScript、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查和 Docker 构建/推送通过。真实设备结论仅适用于本次实际测试设备与浏览器，不代表跨设备全面兼容。
+**当前阶段结论：** 阶段 6.1–6.5 已完成代码、自动化检查和当前设备真实验收；阶段 7.1–7.4 已完成代码与自动化验证。阶段 7.4 最新代码基准为 `72a1a9d`：主测试 161/161、VAD 42/42、架构检查、TypeScript、Vite 生产构建及 Docker 构建/推送通过；真实设备回归仍待验收。7.2 连续交流偶发未回应问题仍为待查项，不能据此认定 ASR 服务端拥堵。真实设备结论仅适用于本次实际测试设备与浏览器，不代表跨设备全面兼容。
 
 **文档状态规则：** 本文后续按章节保留实现细节和历史验证记录；若旧记录中的“进行中 / 待验收 / 未迁移”与本文当前状态摘要冲突，以当前摘要和各阶段最终封存结论为准。代码完成、自动化通过、当前设备验收、Release 发布和 PR 合并是不同状态，不得互相替代。Release 是否已发布，以 GitHub Releases 页面实际 Tag 与目标提交为准。
 
@@ -44,15 +44,16 @@ BackendAdapter（稳定的中枢通信契约）
 |---|---|---|
 | `src/core/AudioDetectionProviders.ts` | KWS、语音活动检测器和人声门控契约 | 不包含具体引擎或平台 SDK |
 | `src/core/AudioFrameSource.ts` | 平台无关的单声道 Float32 PCM 帧流契约 | 只描述帧数据、采样率、单调时间戳和生命周期，不暴露 MediaStream/AudioContext |
+| `src/core/AudioPayload.ts` | 跨终端音频载荷契约 | 使用 `ArrayBuffer`、MIME 类型及可选时长/采样率/声道元数据；不暴露 Blob/File/FormData |
 | `src/core/BackendAdapter.ts` | 后台中枢通信契约 | 已隔离 Nestor SDK；当前包含连接、文字发送和唤醒事件 |
 | `src/adapters/nestor/` | Nestor SDK 适配与工厂 | 当前唯一后台适配实现；SDK 依赖留在该目录 |
-| `src/core/TerminalCapabilities.ts` | 平台无关的基础终端能力契约 | 当前覆盖语音输出和手动录音；浏览器专属共享麦克风会话由 `BrowserTerminalCapabilities` 扩展提供，完整 PCM 帧输入契约仍待设计 |
+| `src/core/TerminalCapabilities.ts` | 平台无关的基础终端能力契约 | 录音采集、停止与回放统一使用 `AudioPayload`；浏览器专属共享麦克风会话由 `BrowserTerminalCapabilities` 扩展提供 |
 | `src/terminal/browser/` | 浏览器平台能力 | `BrowserAudioFrameSource` 将共享 MediaStream 转为 PCM 帧；终端工厂拥有共享麦克风会话；`BrowserSatelliteAudioController` 组合运行时；不负责后台中枢实现 |
 | `src/services/audio/` | 麦克风共享会话、音频诊断、流式 PCM 重采样 | 使用引用计数共享 MediaStream；重采样工具不归属于 KWS 或 VAD |
 | `src/terminal/browser/providers/` | 浏览器默认 KWS/VAD Provider 工厂 | 当前选择 Sherpaw KWS + Sherpa Silero；可由控制器注入替代工厂 |
 | `src/services/wake-word/` | KWS 引擎实现、唤醒会话门控、唤醒反馈 | `WakeWordService` 实现 `WakeWordProvider`；引擎由浏览器 Provider 工厂装配 |
 | `src/services/vad/` | PCM 帧消费、RMS 候选分段、语音活动检测、人声门控和插话缓存 | `VoiceActivityMonitor` 只消费 `AudioFrameSource`；`ContinuousListeningService` 接收帧源工厂与抽象 Gate，不创建 AudioContext |
-| `src/services/asr/` | ASR Provider / Manager | 已有 Provider 契约，但默认选择由工厂固定 |
+| `src/services/asr/` | ASR Provider / Manager | Provider 契约使用 `AudioPayload`；具体 multipart HTTP Provider 仅在传输边界转换为 Blob；默认选择仍由工厂固定 |
 | `src/services/tts/` | TTS Provider / Manager、播放队列 | 已有 Provider 契约，但默认选择由工厂固定 |
 | `src/interaction/` | ASR 识别状态、串行任务队列、`WakeWordSessionCoordinator`、`ConversationController` | 唤醒授权、语音交接、会话计时和后台连接生命周期已从 Vue 页面抽离 |
 | `src/App.vue` | 页面与用户交互 | 主要负责 UI 状态绑定、聊天展示和命令转发；不再装配音频服务或直接依赖 Nestor SDK |
@@ -181,6 +182,21 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 - 未通过唤醒授权的音频不会进入 ASR 队列。
 
 当前队列没有最大长度、优先级或背压策略。若采集速度长期超过 ASR 处理速度，等待队列可能增长；后续应增加排队深度、等待时间和超限策略，并保持片段顺序与隐私门控。
+
+### 6.1 平台无关音频载荷
+
+阶段 7.4 引入 `src/core/AudioPayload.ts`，统一终端、交互与服务契约之间的音频表示：
+
+- `bytes: ArrayBuffer`：承载已编码音频字节。
+- `mimeType: string`：描述编码格式。
+- `durationMs`、`sampleRate`、`channels`：可选元数据。
+- Core、Interaction、ASR 服务契约和 VAD 编码算法不再使用浏览器 `Blob`、`File` 或 `FormData`。
+- `BrowserAudioInput` 在浏览器录音边界把 MediaRecorder 的 Blob 转换为 AudioPayload；回放和下载仅在浏览器边界重建 Blob。
+- OpenAI-compatible ASR Provider 仅在 multipart HTTP 传输边界将 AudioPayload 转为 Blob；此处是具体 Provider 的实现细节，不向上泄漏。
+- TTS Provider 已使用 ArrayBuffer，无需额外迁移。
+- BackendAdapter 仍然是文本与唤醒事件通信契约；本阶段不向中枢发送原始音频。
+
+架构检查明确禁止 Core / Interaction 暴露 Blob、BlobPart、File、FormData，并禁止服务契约和算法使用这些浏览器二进制类型；仅允许具体 ASR HTTP Provider 在传输边界进行转换。
 
 ## 7. TTS 与后台适配
 
@@ -441,7 +457,17 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 **行为边界：** 本阶段不改变唤醒授权规则、音频裁剪算法、ASR Provider 选择、串行队列语义或会话计时策略。ASR 仍由当前浏览器组合根选择 Faster-Whisper；本阶段不宣称已完成第二 Provider 的替换验证。
 
-**未解决项：** 交互端口和服务请求目前仍使用浏览器 `Blob` 作为音频载荷。跨终端音频数据契约留待后续音频载荷审查；本阶段 CI 通过不等于真实设备回归已完成。
+**设备回归遗留观察（2026-12-12）：** 连续交流过程中曾偶发出现“上一段语音正在识别，当前语音已排队等待处理”，随后桂芬儿没有自动回应；最近录音曾显示 `audio/wav`、约 `0.38 秒`，用户随后复测恢复正常。原因尚未确认，暂不定性为 ASR 服务端拥堵，保留为待查项。
+
+### 阶段 7.4：平台无关音频载荷与中枢边界（代码与 CI 已完成，设备回归待验收）
+
+- 新增 `AudioPayload`，使用 `ArrayBuffer` + `mimeType` + 可选音频元数据。
+- TerminalCapabilities、Interaction 端口、ASR 契约、VAD 编码和唤醒片段交接均已迁移到 AudioPayload。
+- 浏览器 Blob 只保留在浏览器录音/回放/下载边界；ASR HTTP Provider 只在 multipart 传输边界转换 Blob。
+- TTS 继续使用 ArrayBuffer；BackendAdapter 继续只传文本与唤醒事件，未把原始音频发送给 Nestor。
+- 架构测试禁止 Core / Interaction 与服务契约/算法暴露浏览器二进制类型。
+- 主测试 161/161、VAD 42/42、架构检查、TypeScript、生产构建和 Docker 推送均通过。镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-72a1a9d`，digest：`sha256:eb9d6fa932c12981637baa1f41a437783262332c03259ae43c5e8440bb6a6bb4`。
+- 当前尚未进行真实设备回归；不得把自动化通过写成设备验收通过。
 
 ## 13. 分支与发布约定
 
