@@ -377,3 +377,57 @@ test("microphone loss during an asynchronous stop is finalized before a retry", 
     assert.deepEqual(released, streams);
   });
 });
+
+
+test("a late playback promise cannot restore playback after it was stopped", async () => {
+  await withBrowserGlobals(async () => {
+    const originalAudio = globalThis.Audio;
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    let resolvePlay;
+    let revoked = 0;
+    class FakeAudio {
+      paused = true;
+      currentTime = 0;
+      src = "";
+      onended = null;
+      onerror = null;
+      play() {
+        return new Promise(resolve => { resolvePlay = resolve; });
+      }
+      pause() { this.paused = true; }
+    }
+    globalThis.Audio = FakeAudio;
+    URL.createObjectURL = () => "blob:recording";
+    URL.revokeObjectURL = () => { revoked += 1; };
+    const playbackStates = [];
+    const input = new BrowserAudioInput({
+      onStatus() {},
+      onRecording() {},
+      onPlayback: value => playbackStates.push(value),
+      onAudioCaptured() {},
+      onError(error) { throw error; },
+    }, {
+      async acquire() { return {}; },
+      release() {},
+      subscribe() { return () => {}; },
+    });
+
+    try {
+      const playing = input.playRecording(new Blob(["recording"]));
+      input.stopPlayback();
+      resolvePlay();
+      await playing;
+
+      assert.equal(input.isPlaying, false);
+      assert.equal(playbackStates.includes(true), false);
+      assert.ok(revoked >= 1);
+      await input.dispose();
+    } finally {
+      if (originalAudio === undefined) delete globalThis.Audio;
+      else globalThis.Audio = originalAudio;
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    }
+  });
+});
