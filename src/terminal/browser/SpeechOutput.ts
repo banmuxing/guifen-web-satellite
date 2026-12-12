@@ -7,6 +7,7 @@ export type SpeechOutputCallbacks = TerminalSpeechCallbacks;
 export class SpeechOutput {
   private audioContext: AudioContext | null = null;
   private currentSource: AudioBufferSourceNode | null = null;
+  private finishCurrentPlayback: (() => void) | null = null;
   private synthesisController: AbortController | null = null;
   private operationId = 0;
   private enableOperationId = 0;
@@ -126,6 +127,9 @@ export class SpeechOutput {
     this.synthesisController?.abort();
     this.synthesisController = null;
 
+    const finishPlayback = this.finishCurrentPlayback;
+    this.finishCurrentPlayback = null;
+
     const source = this.currentSource;
     this.currentSource = null;
     if (source) {
@@ -135,6 +139,9 @@ export class SpeechOutput {
         // 音频可能已经播放结束。
       }
     }
+
+    // 不依赖浏览器是否及时派发 ended 事件；取消必须立即释放队列等待。
+    finishPlayback?.();
   }
 
   private async processQueue(): Promise<void> {
@@ -206,12 +213,24 @@ export class SpeechOutput {
             source.connect(context.destination);
             this.currentSource = source;
 
+            let settled = false;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              if (this.finishCurrentPlayback === finish) {
+                this.finishCurrentPlayback = null;
+              }
+              resolve();
+            };
+            this.finishCurrentPlayback = finish;
+
             source.onended = () => {
               if (this.currentSource === source) {
                 this.currentSource = null;
                 this.setPlaybackActive(false);
               }
-              resolve();
+              // 迟到的旧 ended 事件只能结束自己的等待，不能修改新音频状态。
+              finish();
             };
 
             try {
@@ -220,6 +239,9 @@ export class SpeechOutput {
               this.callbacks.onStatus("桂芬儿正在播报……");
             } catch (error) {
               if (this.currentSource === source) this.currentSource = null;
+              if (this.finishCurrentPlayback === finish) {
+                this.finishCurrentPlayback = null;
+              }
               reject(error);
             }
           });
