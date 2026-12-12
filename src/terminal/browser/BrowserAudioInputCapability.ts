@@ -85,7 +85,7 @@ export class BrowserAudioInputCapability implements AudioInputCapability {
     try {
       frames = this.createFrameSource(stream);
     } catch (error) {
-      this.microphone.release();
+      this.microphone.release(stream);
       this.publish({ state: "unavailable", reason: "unknown", recoverable: true, message: "无法初始化麦克风音频输入" });
       throw error;
     }
@@ -100,7 +100,7 @@ export class BrowserAudioInputCapability implements AudioInputCapability {
         try {
           await frames.stop();
         } finally {
-          this.microphone.release();
+          this.microphone.release(stream);
         }
       },
     };
