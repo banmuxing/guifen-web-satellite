@@ -59,7 +59,7 @@ function createHarness() {
     onError: (error) => calls.errors.push(error),
   };
   const coordinator = new WakeWordSessionCoordinator(wakeWord, listening, speech, callbacks, scheduler);
-  return { coordinator, calls, scheduled, cancelled, listening, callbacks };
+  return { coordinator, calls, scheduled, cancelled, listening, callbacks, wakeWord, speech };
 }
 
 test("assistant activity extends an existing session but never creates one", () => {
@@ -126,4 +126,38 @@ test("dispose clears timers and prevents a later wake from reopening the session
   assert.equal(cancelled.has(scheduled[0]), true);
   coordinator.handleWake();
   assert.equal(coordinator.hasSession, false);
+});
+
+
+test("dispose while waiting for KWS flush prevents later ASR submission", async () => {
+  const harness = createHarness();
+  let resolveFlush;
+  harness.wakeWord.flush = () => new Promise((resolve) => { resolveFlush = resolve; });
+  harness.coordinator.handleWake();
+  const pending = harness.coordinator.handleSpeechSegment(new Blob(["audio"]), 800, Date.now(), true, 0);
+
+  harness.coordinator.dispose();
+  resolveFlush();
+  await pending;
+
+  assert.equal(harness.calls.recognized.length, 0);
+  assert.equal(harness.calls.uploaded.length, 0);
+  assert.equal(harness.coordinator.pendingSpeechSegments, 0);
+});
+
+test("dispose while ASR is pending prevents a late transcript from reaching the backend", async () => {
+  const harness = createHarness();
+  let resolveRecognition;
+  harness.speech.recognize = async () => new Promise((resolve) => { resolveRecognition = resolve; });
+  harness.coordinator.handleWake();
+  const pending = harness.coordinator.handleSpeechSegment(new Blob(["audio"]), 800, Date.now(), true, 0);
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(typeof resolveRecognition, "function");
+  harness.coordinator.dispose();
+  resolveRecognition({ text: "迟到的指令", provider: "test" });
+  await pending;
+
+  assert.deepEqual(harness.calls.uploaded, []);
 });
