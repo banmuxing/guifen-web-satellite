@@ -31,21 +31,24 @@
 
 稳定备份之后，功能分支继续进行架构拆分，当前提交：
 
-`ce7064be44b125d209b98e68904c0eb5b56c8eff`
+`b743b14c0923d410089e5d9a178ff4b82d1d58e4`
 
 - `App.vue` 从 866 行缩减到约 450 行，页面不再装配音频服务、管理唤醒会话或直接实例化 Nestor。
-- `BrowserSatelliteAudioController`：浏览器音频运行时的组合根与协调入口，不再直接承担所有诊断和插话状态。
+- `BrowserSatelliteAudioController`：只负责协调浏览器音频交互，不再在内部固定创建具体终端、ASR、KWS/VAD、连续监听和会话协调实现。
 - `BrowserAudioDiagnostics`：独立负责本地输入电平统计、浏览器实际音轨设置读取和 AEC 对照切换；不保存或上传 PCM。
 - `BrowserPlaybackInterruptionCoordinator`：独立管理播报插话状态、TTS 中断触发和插话音频交接；不负责唤醒授权或 ASR 决策。
 - `AudioDetectionProviders.ts`：定义平台与算法无关的 KWS、语音活动检测器和人声门控契约。
 - `StreamingPcmResampler.ts`：共享音频工具，不再让 VAD 反向依赖 KWS 服务模块。
 - `terminal/browser/providers/`：当前浏览器默认 Sherpaw KWS 与 Sherpa Silero VAD 的装配工厂；控制器允许注入替代 Provider。
+- `createBrowserSatelliteAudioDependencies.ts`：浏览器组合根，集中装配真实终端、ASR、KWS/VAD、连续监听、会话、诊断和插话协调实现；`BrowserSatelliteAudioController` 只接收窄接口和工厂依赖。
+- `BrowserSatelliteAudioController.test.mjs`：不启动 Vue 或真实麦克风即可测试手动录音交接、连续监听启停、播报暂停/恢复和资源销毁。
 - `createBrowserTerminalCapabilities`：浏览器终端工厂统一创建并拥有唯一 `BrowserMicrophoneSession`；手动录音和连续监听必须使用该共享会话，禁止各自隐式创建第二条麦克风会话。终端销毁先停止监听消费者，再释放语音/手动录音能力，最后释放共享音轨。
 - `WakeWordSessionCoordinator`：平台无关的唤醒授权、片段交接与会话生命周期。
 - `ConversationController`：依赖 `BackendAdapter` 契约管理后台连接、消息发送和生命周期；Nestor SDK 通过独立工厂注入。
 - 上一轮 `8b11cac` 的自动化：主测试 80/80、VAD 检查 69/69；TypeScript 检查与生产构建成功。
 - 上一轮浏览器运行时拆分已通过主测试 91/91、VAD 检查 69/69、TypeScript 检查、Vite 生产构建和 Docker 镜像推送。本轮 KWS/VAD Provider 解耦代码提交 `92dae758` 已通过主测试 92/92、VAD 72/72、TypeScript、生产构建和 Docker 推送。共享麦克风资源所有权代码提交 `ce7064be` 通过主测试 92/92、VAD 72/72、TypeScript、生产构建、Docker 构建/推送以及 PR 事件检查。最新 PCM 帧源解耦代码提交 `d9152c7` 通过主测试 95/95、VAD 75/75、TypeScript、生产构建、Docker 推送和 PR 事件 Web/VAD 检查。
-- 这轮属于架构重构，不是新版本 Release；当前设备尚未对本轮 Provider 边界重构后的代码进行真实语音回归，不能直接把 CI 通过视为真实设备验收。
+- 阶段 6.1 已通过主测试 112/112、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送和 PR 事件 Web/VAD 检查；对应提交为 `b743b14`。
+- 这轮属于架构重构，不是新版本 Release；阶段 6.1 改变了浏览器服务装配入口，当前设备仍需进行语音回归，不能把 CI 通过视为真实设备验收。
 - 稳定回滚锚点仍是 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`，未被覆盖。
 
 **验收范围：** v0.5.7-C 的真实设备通过结论仅适用于用户实际测试的设备、浏览器、音量和环境，不代表跨设备全面兼容。AEC 是阶段性正向验证，不代表完整声学回声消除已经通过。
@@ -190,7 +193,7 @@ BackendAdapter（稳定的中枢通信契约）
 | 3 | 共享麦克风所有权与 AudioInputCapability | **代码已完成** |
 | 4 | 输入异常生命周期、设备变化与显式恢复 | **代码已完成** |
 | 5 | 手动录音中断安全收尾 | **代码、CI 与当前设备真实验收已完成** |
-| 6 | BrowserSatelliteAudioController 职责审查与继续拆分 | **待开展** |
+| 6 | BrowserSatelliteAudioController 职责审查与继续拆分 | **6.1 依赖注入与独立测试边界已完成；当前设备回归待验收** |
 | 7 | Core 纯净度与依赖方向审查 | **待开展** |
 | 8 | 音频输出、视觉及其他终端能力边界 | **待设计** |
 | 9 | BackendAdapter 与中枢替换验证 | **待验证** |
@@ -315,34 +318,35 @@ BackendAdapter（稳定的中枢通信契约）
 
 ### 阶段 6：BrowserSatelliteAudioController 职责审查与继续拆分
 
-**状态：待开展；这是下一项架构治理重点。**
+**状态：6.1 代码与自动化检查通过；当前设备回归待验收。**
 
-目标不是简单缩短文件，而是确认控制器只承担浏览器音频运行时的组合与协调，不吞并各个服务的业务职责。
+阶段 6.1 已完成：
 
-审查范围：
+- 将具体浏览器服务装配移至 `createBrowserSatelliteAudioDependencies.ts`，明确它是浏览器组合根。
+- `BrowserSatelliteAudioController` 改为接收终端、ASR交互、连续监听、会话协调、诊断、插话协调及 KWS/VAD Provider 的工厂依赖；控制器只依赖对应窄接口，不再直接导入并创建这些具体实现。
+- 控制器不再把组合根和交互协调逻辑混在同一模块；默认生产实现仍由浏览器组合根创建，Sherpaw/Sherpa、Faster-Whisper、Edge-TTS 的默认选择未改变。
+- 新增 `BrowserSatelliteAudioController.test.mjs`，覆盖手动录音交接与识别文本转发、连续监听启停、播报期间暂停/恢复、dispose 幂等和资源释放。
+- 为 Node 22 原生 TypeScript 测试运行器，将控制器构造器改为显式字段赋值；控制器测试不再加载浏览器具体服务实现。
+- 自动化：主测试 112/112、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查均通过；提交 `b743b14`。
 
-- 输入能力申请、释放与状态协调。
-- 自主监听启动/停止与唤醒引擎协调。
-- 手动录音生命周期。
-- ASR 任务提交与队列状态。
-- TTS 播放、队列、取消与打断。
-- AEC 诊断和处理设置。
-- 页面状态事件与错误呈现。
+当前边界：
 
-执行要求：
+- 这一步只建立依赖注入与测试边界，没有改变语音业务规则、音频阈值、唤醒时序、ASR队列或TTS策略。
+- 真实设备尚未回归本次组合根迁移；当前不能标记语音行为验收通过。
 
-1. 先绘制当前控制器依赖关系和职责清单，不先急着移动代码。
-2. 找出重复状态、重复生命周期、职责交叉和不必要的双向调用。
-3. 只有在存在独立职责、稳定接口和独立测试价值时才拆出模块。
-4. 控制器保留组合根/协调器职责，不演变成另一个数百行的业务单体。
-5. 每次只处理一个边界，避免大规模同时改动。
+后续四步：
+
+1. **6.2 状态所有权：** 明确服务状态的唯一来源，UI状态只做展示投影，重点审查录音、回放、自主监听和唤醒状态。
+2. **6.3 手动录音工作流：** 审查录音、ASR和回放的协调边界；保留 `SpeechInteraction` 串行识别队列及已验收的中断收尾。
+3. **6.4 自主监听与唤醒装配：** 整理 KWS、VAD、人声门控、会话协调的构造次序与回调方向，避免新的循环依赖。
+4. **6.5 控制器收敛：** 基于前面结果判断哪些职责确实需要独立模块，避免为了减行数制造抽象。
 
 通过标准：
 
 - 每个模块有明确的单一主要职责和生命周期所有者。
 - 不出现两个模块同时拥有同一资源或重复维护同一状态。
-- 业务模块可以在不启动 Vue 页面和真实浏览器 UI 的情况下进行单元测试。
-- 重构前后语音行为保持一致。
+- 关键协调逻辑可在不启动 Vue 页面和真实浏览器 UI 的情况下进行单元测试。
+- 重构前后语音行为保持一致，并由真实设备回归确认。
 
 ### 阶段 7：Core 纯净度与依赖方向审查
 
