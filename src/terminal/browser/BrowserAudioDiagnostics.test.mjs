@@ -16,7 +16,7 @@ function createFixture() {
     aecDiagnosticStatus: "",
   };
   let actual = {
-    readyState: "live",
+    state: "live",
     echoCancellation: true,
     noiseSuppression: true,
     autoGainControl: true,
@@ -25,7 +25,7 @@ function createFixture() {
   const requests = [];
   let flushes = 0;
   const diagnostics = new BrowserAudioDiagnostics(state, {
-    microphone: { getAudioTrackDiagnostics: () => actual },
+    audioInput: { getDiagnostics: () => actual },
     listening: {
       async reconfigureAudioProcessing(options) {
         requests.push(options);
@@ -83,9 +83,9 @@ test("reports a mismatch when the browser does not apply the requested AEC setti
   // A browser may accept constraints but report a different applied setting.
   const fixture = createFixture();
   const mismatch = new BrowserAudioDiagnostics(fixture.state, {
-    microphone: {
-      getAudioTrackDiagnostics: () => ({
-        readyState: "live",
+    audioInput: {
+      getDiagnostics: () => ({
+        state: "live",
         echoCancellation: true,
         noiseSuppression: true,
         autoGainControl: true,
