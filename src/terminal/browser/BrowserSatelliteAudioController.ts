@@ -4,13 +4,11 @@ import { createASRManager } from "../../services/asr/createASRManager";
 import { SpeechInteraction, type SpeechInteractionState } from "../../interaction/SpeechInteraction";
 import { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoordinator";
 import { ContinuousListeningService, type ContinuousListeningState } from "../../services/vad/ContinuousListeningService";
-import type { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
 import { BrowserAudioDiagnostics } from "./BrowserAudioDiagnostics";
 import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator";
 import { createBrowserWakeWordProvider } from "./providers/createBrowserWakeWordProvider";
 import { createBrowserSpeechPresenceGate } from "./providers/createBrowserSpeechPresenceGate";
 import { createBrowserTerminalCapabilities } from "./createBrowserTerminalCapabilities";
-import { BrowserAudioFrameSource } from "./BrowserAudioFrameSource";
 
 export interface BrowserSatelliteAudioState {
   voiceEnabled: boolean;
@@ -100,7 +98,6 @@ export function createBrowserSatelliteAudioState(): BrowserSatelliteAudioState {
  * Backend communication is injected and remains outside this controller.
  */
 export class BrowserSatelliteAudioController {
-  private readonly microphoneSession: BrowserMicrophoneSession;
   private readonly audioDiagnostics: BrowserAudioDiagnostics;
   private readonly playbackInterruption: BrowserPlaybackInterruptionCoordinator;
   private readonly speechInteraction: SpeechInteraction;
@@ -145,7 +142,6 @@ export class BrowserSatelliteAudioController {
         },
       },
     });
-    this.microphoneSession = this.terminal.microphoneSession;
 
     this.playbackInterruption = new BrowserPlaybackInterruptionCoordinator(
       this.state,
@@ -200,13 +196,12 @@ export class BrowserSatelliteAudioController {
         console.error("自主监听失败：", error);
       },
     }, {
-      microphoneSession: this.microphoneSession,
-      audioFrameSourceFactory: (stream) => new BrowserAudioFrameSource(stream),
+      audioInput: this.terminal.audioInput,
       speechPresenceGate: (dependencies.createSpeechPresenceGate ?? createBrowserSpeechPresenceGate)(),
     });
 
     this.audioDiagnostics = new BrowserAudioDiagnostics(this.state, {
-      microphone: this.microphoneSession,
+      audioInput: this.terminal.audioInput,
       listening: this.continuousListening,
       wakeWord: this.wakeWord,
     });
