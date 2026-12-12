@@ -295,7 +295,7 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 - `5d63704daaeff7ccd18b8fc89d0984e83a8a6c31`：麦克风输入断开或不可用时同步停止 KWS，避免唤醒引擎在没有有效输入源时继续显示 ready。
 - `aa2a5c7fab7e9aaeafa2fe76b5473c9ea0df23fc`：增加输入中断时停止 KWS 的控制器测试。
 
-**自动化验证：通过。** 最新 PR Web 检查主测试 **137/137**、TypeScript 与 Vite 生产构建成功；PR VAD 检查 **81/81**、官方唤醒词 token 校验、TypeScript 与生产构建成功。对应 Web 运行 `48974874550` / `48974870480`，VAD 运行 `48974874515` / `48974870545`。Docker 构建与推送 `48974870610` 正在进行，尚未发布可部署镜像；真实设备验收尚未进行。
+**自动化验证：通过。** 最新 PR Web 检查主测试 **137/137**、TypeScript 与 Vite 生产构建成功；PR VAD 检查 **81/81**、官方唤醒词 token 校验、TypeScript 与生产构建成功。对应 Web 运行 `48974874550` / `48974870480`，VAD 运行 `48974874515` / `48974870545`。Docker 构建与推送 `48974870610` 成功。固定镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-aa2a5c7`，摘要 `sha256:4ab3ef8858ffbfa5c266836c0eedefe269d4d94c0902dcd2cb58b9bc7c9dc14a`，对应代码提交 `aa2a5c7fab7e9aaeafa2fe76b5473c9ea0df23fc`；真实设备验收尚未进行。
 
 后续重点是 KWS 队列 stop/restart 的迟到事件、输入异常时 KWS 与授权会话的同步收尾，以及播报插话与端点模式切换。继续保持既有唤醒授权和本地隐私门控，不调整算法阈值或已验收业务行为。
 
