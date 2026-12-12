@@ -391,3 +391,77 @@ test("interrupt releases playback queue immediately and ignores a late ended eve
     }
   }
 });
+
+
+test("a playback start failure does not block the next queued speech", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  let startCalls = 0;
+  const statuses = [];
+
+  class StartFailureAudioContext extends FakeAudioContext {
+    sources = [];
+
+    createBufferSource() {
+      const source = {
+        buffer: null,
+        onended: null,
+        connect() {},
+        start() {
+          startCalls += 1;
+          if (startCalls === 1) throw new Error("simulated start failure");
+        },
+        stop() {},
+      };
+      this.sources.push(source);
+      return source;
+    }
+  }
+
+  globalThis.AudioContext = StartFailureAudioContext;
+
+  try {
+    const output = new SpeechOutput(
+      { id: "test", name: "test", async synthesize() { return new ArrayBuffer(8); } },
+      {
+        onStatus(status) { statuses.push(status); },
+        onSpeaking() {},
+        onEnabled() {},
+      },
+    );
+
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      await output.enable();
+      const context = output["audioContext"];
+      output.speak("第一段启动失败");
+      output.speak("第二段应继续");
+
+      for (let i = 0; i < 10 && startCalls < 2; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+
+      assert.equal(startCalls, 2);
+      assert.equal(context.sources.length, 2);
+      assert.equal(output.isPlaybackActive, true);
+      assert.ok(statuses.includes("语音合成或播放失败，请检查当前 TTS 服务"));
+
+      context.sources[1].onended?.();
+      for (let i = 0; i < 10 && output.isSpeaking; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+
+      assert.equal(output.isPlaybackActive, false);
+      assert.equal(output.isSpeaking, false);
+      await output.dispose();
+    } finally {
+      console.error = originalError;
+    }
+  } finally {
+    if (originalAudioContext === undefined) {
+      delete globalThis.AudioContext;
+    } else {
+      globalThis.AudioContext = originalAudioContext;
+    }
+  }
+});
