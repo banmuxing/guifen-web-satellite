@@ -9,6 +9,7 @@ import { SpeechOutput } from "../../services/tts/SpeechOutput";
 import { BrowserAudioInput } from "./BrowserAudioInput";
 import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
 import { BrowserAudioInputCapability } from "./BrowserAudioInputCapability";
+import { BrowserAudioFrameSource } from "./BrowserAudioFrameSource";
 
 export interface BrowserTerminalCapabilities extends TerminalCapabilities {
   /** Browser-owned shared microphone session used by every browser audio consumer. */
@@ -29,7 +30,10 @@ export function createBrowserTerminalCapabilities(
   const ttsManager = new TTSManager([edgeTts], edgeTts.id);
   const speech = new SpeechOutput(ttsManager, options.speechCallbacks);
   const listening = new BrowserAudioInput(options.listeningCallbacks, microphoneSession);
-  const audioInput = new BrowserAudioInputCapability(microphoneSession);
+  const audioInput = new BrowserAudioInputCapability(
+    microphoneSession,
+    (stream) => new BrowserAudioFrameSource(stream),
+  );
 
   return {
     microphoneSession,
