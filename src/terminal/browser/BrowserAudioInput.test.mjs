@@ -324,3 +324,56 @@ test("a new recording waits for the previous recorder stop event and stream clea
     assert.deepEqual(released[1], streams[1]);
   });
 });
+
+
+test("microphone loss during an asynchronous stop is finalized before a retry", async () => {
+  await withBrowserGlobals(async () => {
+    FakeMediaRecorder.deferStop = true;
+    const streams = [{ id: "interrupted-stream" }, { id: "replacement-stream" }];
+    const listeners = new Set();
+    let acquisitions = 0;
+    const released = [];
+    const captured = [];
+    const errors = [];
+    const session = {
+      async acquire() { return streams[acquisitions++]; },
+      release(stream) { released.push(stream); },
+      subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+      emit(event) { for (const listener of listeners) listener(event); },
+    };
+    const input = new BrowserAudioInput({
+      onStatus() {},
+      onRecording() {},
+      onPlayback() {},
+      onAudioCaptured: audio => captured.push(audio),
+      onError: error => errors.push(error),
+    }, session);
+
+    await input.startRecording();
+    const oldRecorder = input.recorder;
+    const stopping = input.stopRecording();
+    session.emit({ reason: "track-ended", message: "麦克风音轨已结束" });
+
+    let restarted = false;
+    const restarting = input.startRecording().then(() => { restarted = true; });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(restarted, false);
+    assert.equal(acquisitions, 1);
+    assert.equal(released.length, 0);
+
+    oldRecorder.finishStop();
+    await assert.rejects(stopping, /麦克风音轨已结束/);
+    await restarting;
+
+    assert.equal(acquisitions, 2);
+    assert.deepEqual(released, [streams[0]]);
+    assert.equal(captured.length, 0);
+    assert.equal(errors.length, 1);
+    assert.equal(input.isRecording, true);
+
+    FakeMediaRecorder.deferStop = false;
+    await input.dispose();
+    assert.deepEqual(released, streams);
+  });
+});
