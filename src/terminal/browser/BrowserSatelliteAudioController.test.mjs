@@ -159,6 +159,17 @@ test("continuous listening starts and stops through injected providers", async (
   assert.equal(fixture.state.continuousListeningState, "stopped");
 });
 
+test("active manual recording blocks autonomous listening based on terminal ownership", async () => {
+  const fixture = createFixture();
+  await fixture.controller.toggleMicrophone();
+
+  await fixture.controller.toggleContinuousListening();
+
+  assert.equal(fixture.calls.wakeStart, 0);
+  assert.equal(fixture.calls.listeningStart, 0);
+  assert.equal(fixture.state.continuousListeningState, "stopped");
+});
+
 test("playback callbacks suspend and resume continuous listening", async () => {
   const fixture = createFixture();
   fixture.terminalOptions.speechCallbacks.onPlayback(true);
