@@ -98,7 +98,7 @@ export class WakeWordSessionCoordinator {
   }
 
   handleWakeWordState(state: "disabled" | "loading" | "ready" | "error"): void {
-    if (state !== "disabled") return;
+    if (this.disposed || state !== "disabled") return;
     this.cancelPendingWakeAcknowledgement();
     this.commandGate.reset();
     this.continuousListening.setConversationSessionActive(false);
@@ -116,10 +116,12 @@ export class WakeWordSessionCoordinator {
   }
 
   handleSpeechStarted(): void {
+    if (this.disposed) return;
     this.cancelPendingWakeAcknowledgement();
   }
 
   markAssistantActivity(): void {
+    if (this.disposed) return;
     this.commandGate.markAssistantActivity();
   }
 
@@ -143,6 +145,7 @@ export class WakeWordSessionCoordinator {
       // The frame is queued into KWS before VAD reports speechEnded. Wait for
       // KWS so a same-utterance "桂芬儿 + command" cannot miss its wake result.
       await this.wakeWord.flush();
+      if (this.disposed) return;
 
       const endedAt = Date.now();
       const wakeInThisUtterance = this.commandGate.wasWakeDetectedDuringUtterance(segmentStartedAt, endedAt);
@@ -180,6 +183,7 @@ export class WakeWordSessionCoordinator {
 
         const wakeOffsetMs = samplesAfterWake * 1000 / 16000 + 120;
         const commandAudio = await trimMonoPcm16Wav(audio, wakeOffsetMs, 300);
+        if (this.disposed) return;
         if (!commandAudio) {
           if (shouldRequestWakeAcknowledgement(wakeInThisUtterance, false)) this.scheduleWakeAcknowledgement();
           this.callbacks.onContinuousStatus("已唤醒桂芬儿，等待你的指令；唤醒词本身不会上传 ASR");
@@ -192,7 +196,7 @@ export class WakeWordSessionCoordinator {
 
       this.callbacks.onContinuousStatus("本地人声已通过门控，正在识别……");
       const result = await this.speechInteraction.recognize(audio, durationMs);
-      if (!result) return;
+      if (this.disposed || !result) return;
 
       const command = this.commandGate.resolveTranscript(result.text, Date.now());
       if (!command) {
@@ -201,6 +205,7 @@ export class WakeWordSessionCoordinator {
       }
 
       await this.callbacks.sendRecognizedText(command);
+      if (this.disposed) return;
       this.callbacks.onContinuousStatus(this.callbacks.isConnected()
         ? "这一轮已发送，桂芬儿继续聆听；30 秒无有效人声将自动待机"
         : "指令已识别；后台未连接，文字已放入输入框");
