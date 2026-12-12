@@ -32,9 +32,12 @@ export class WakeWordCommandGate {
     return this.hasSession && now - this.lastActivityAt < this.idleTimeoutMs;
   }
 
-  /** Only locally validated speech may refresh the session's idle deadline. */
+  /** Only locally validated speech may refresh an existing session's idle deadline.
+   * The app protects an in-progress local speech segment from timeout until this
+   * callback arrives, so completion may legitimately land just after the old deadline.
+   */
   markValidSpeech(now = Date.now()): void {
-    if (this.isActiveAt(now)) this.lastActivityAt = now;
+    if (this.hasSession) this.lastActivityAt = now;
   }
 
   /** Assistant activity extends an existing session but never creates one. */
