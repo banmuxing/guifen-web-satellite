@@ -681,3 +681,11 @@ MIT
 - 代码验证提交 c58963cb4db4d4b19579827ca6d9cd61bfd74bad：主测试 145/145、VAD 测试 81/81、TypeScript 检查、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查和 Docker 构建/推送均成功。镜像标签 sha-c58963c 与 feature-v0.5.4-speech-gate；digest 为 sha256:8bba762a1a049411b2e1128bfa39273007a372553baeb9819e9fc081e7033a02。阶段 6.5.2 尚未封存，也尚未进行本轮设备回归。
 
 - 用户于 2026-12-12 完成 sha-c58963c 真实设备回归并确认全部通过：手动录音启动期间刷新网页后麦克风可恢复；AEC 切换期间刷新网页后可重新开启自主监听且无资源冲突；正常唤醒、提问、等待回答和播报期间唤醒打断均正常。阶段 6.5.2 当前设备验收通过。此结论限定本次实际设备和浏览器，不代表跨设备全面兼容。
+
+
+### 阶段 6.5：BrowserSatelliteAudioController 最终职责审查（2026-12-12）
+
+- 阶段 6.5.1 控制器销毁边界、阶段 6.5.2 初始化/迟到事件边界均已完成代码、自动化和当前设备验收。
+- 最终只读审查确认：`createBrowserSatelliteAudioDependencies.ts` 是浏览器组合根，负责选择具体实现与工厂；`BrowserSatelliteAudioController` 只协调注入的能力、处理用户动作并维护页面状态投影；麦克风/录音/语音输出资源由 TerminalCapabilities 持有；自主监听由 ContinuousListeningService 持有；KWS 引擎由 WakeWordProvider 持有；唤醒授权和会话计时由 WakeWordSessionCoordinator 持有；ASR 排队与处理状态由 SpeechInteraction 持有；AEC诊断与播报插话分别由专用协调器持有；后端连接与消息传输由 ConversationController 持有。
+- 未发现需要再拆出的第二个通用管理器或事件总线。控制器保留少量跨能力流程编排是其职责，不以行数为目标继续拆分；当前结构达到本阶段收敛目标。
+- 阶段 6.5 整体完成。未启动 0.5.8，未合并 PR，未修改 main，未发布新 Release。
