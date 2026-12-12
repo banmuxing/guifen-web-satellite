@@ -15,9 +15,9 @@
 
 ## 当前版本与状态（2026-12-12）
 
-**当前文档基准：阶段 6.5 已完成并封存；阶段 7.1、7.2 已完成代码与 CI 验证，阶段 7 正在推进。** 本分支当前已知代码基准为：
+**当前文档基准：阶段 6.5 已完成并封存；阶段 7.1–7.4 已完成代码与自动化验证，阶段 7.4 真实设备回归待验收。** 本分支当前已知代码基准为：
 
-`a763fc331ed4e26cc7621e3f4aa5c0df450b2b18`（阶段 7.3 代码验证基准；159/159 主测试、42/42 VAD、架构检查、TypeScript 与生产构建通过）
+`72a1a9db0121c8d08bc955768695d0a722b4310c`（阶段 7.4 音频载荷迁移代码基准；161/161 主测试、42/42 VAD、架构检查、TypeScript、生产构建及 Docker 推送通过）
 
 - 开发分支：`feature/v0.5.4-speech-gate`
 - Draft PR：[#7](https://github.com/banmuxing/guifen-web-satellite/pull/7)，open、Draft、未合并；base 为 `feature/v0.5.3-vad-sensitivity`。
@@ -27,7 +27,8 @@
 - 阶段 6.5 最终代码与文档基准已具备创建独立 Pre-release 快照的条件；Release 是否已由用户发布，以 GitHub Releases 页面实际状态为准，不在此预设。
 - 阶段 7.2 提交 `dc43624` 的主测试 158/158、VAD 测试 81/81、架构检查、TypeScript、Vite 生产构建及 Docker 构建推送均通过。阶段 7.3 在提交 `a763fc3` 修正测试导入路径后，主测试 159/159、VAD 测试 42/42、架构检查、TypeScript、Vite 生产构建及 Docker 构建/推送均通过。镜像标签：`ghcr.io/banmuxing/guifen-web-satellite:sha-a763fc3`；digest：`sha256:fb95d70f82df23dcdd265f4792cb0fbbd0181689e1e52cc01bf388f27926ebcf`。此前 151/152 的失败原因已排除。
 - 当前设备回归：手动录音、自主监听、单句唤醒+指令、播报打断等项目通过；连续交流曾出现一次偶发未自动发送/未回应现象，用户随后复测恢复正常。该问题暂列待查，不判定为 ASR 服务端拥堵，也不影响继续开展独立的架构审查。
-- 本次 README 更新记录已知异常与当前进度，不修改 `main`，不合并 PR，不发布 Release。
+- 阶段 7.4 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-72a1a9d`；digest：`sha256:eb9d6fa932c12981637baa1f41a437783262332c03259ae43c5e8440bb6a6bb4`。代码与 CI 已通过，真实设备回归尚未执行。
+- 连续交流偶发未回应问题继续保留为待查项；本轮不修改 `main`，不合并 PR，不发布 Release。
 
 ### 当前状态判定规则
 
@@ -457,7 +458,7 @@ BackendAdapter（稳定的中枢通信契约）
 - [x] 为当前已成立的关键依赖方向建立自动化约束与架构测试，防止后续回退。
 - [x] 阶段 7.2：移除 Interaction 对 Services 的直接依赖，以交互层端口注入 ASR 与唤醒音频处理能力。
 - [x] 阶段 7.3：将浏览器麦克风会话、Web Audio 播放、AudioWorklet 与 IndexedDB/Sherpaw KWS 实现归入 `terminal/browser/`，并增加 `services` 禁止直接依赖浏览器运行时 API 的架构检查。
-- [ ] 完成音频载荷和中枢协议边界审查。
+- [x] 阶段 7.4：完成音频载荷与中枢协议边界审查；真实设备回归待验收。
 
 通过标准：
 
@@ -494,6 +495,20 @@ BackendAdapter（稳定的中枢通信契约）
 - 架构检查新增规则：`services` 不得直接引用 MediaStream、AudioContext、AudioWorklet、MediaRecorder、IndexedDB、navigator、window 等浏览器专属运行时 API。
 
 本阶段只调整实现归属与依赖边界，不改变麦克风租约、录音中断、KWS 模型缓存、唤醒判定、VAD 端点、TTS 队列或播报打断行为。若 CI 暴露路径/构建问题，先修复后再进入 7.4。
+
+### 阶段 7.4：平台无关音频载荷与中枢协议边界
+
+**状态：代码与自动化验证已完成；真实设备回归待用户验收。**
+
+- 新增 `src/core/AudioPayload.ts`，以 `ArrayBuffer` 承载音频字节，以 `mimeType` 描述编码格式，并可携带 `durationMs`、`sampleRate`、`channels` 元数据。
+- `TerminalCapabilities`、`SpeechRecognitionPort`、`WakePhraseAudioProcessor`、`ASRProvider`、`SpeechInteraction`、`WakeWordSessionCoordinator` 和 VAD WAV 编码服务均使用 `AudioPayload`，不再把浏览器 `Blob` 当作跨层契约。
+- 浏览器 `MediaRecorder` 仍在 `BrowserAudioInput` 内部产生 `Blob`，并在终端边界转换为 `ArrayBuffer`；浏览器回放与下载在终端/UI 边界重新构造 `Blob`。
+- OpenAI-compatible ASR Provider 只在具体 multipart HTTP 传输边界把 `AudioPayload` 转成 `Blob`；文件扩展名按 MIME 类型识别。浏览器二进制类型不得回流到 Core、Interaction 或服务算法。
+- 架构检查新增约束：Core / Interaction 禁止 `Blob`、`BlobPart`、`File`、`FormData`；服务契约和算法也禁止这些类型，唯一允许的转换边界是具体 ASR HTTP Provider。
+- TTS 服务原本就使用 `ArrayBuffer`，保持不变。`BackendAdapter` 仍只传递文本与唤醒事件；本阶段没有将音频直接发送给 Nestor，也没有改变唤醒授权、ASR 串行队列和片段交接规则。
+- 自动化结果：主测试 **161/161**、VAD **42/42**、架构检查、TypeScript、Vite 生产构建、Docker 构建与推送全部通过。
+- 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-72a1a9d`；digest：`sha256:eb9d6fa932c12981637baa1f41a437783262332c03259ae43c5e8440bb6a6bb4`。
+- **尚待真实设备回归：** 手动录音/ASR/发送、录音回放与下载、自主监听唤醒、唤醒词加指令、播报期间插话和未授权音频不上传 ASR、麦克风中断后的资源收尾。CI 通过不代替设备验收。
 
 ### 阶段 8：音频输出、视觉与其他终端能力边界
 
@@ -565,7 +580,7 @@ BackendAdapter（稳定的中枢通信契约）
 7. **文档封存：** 更新本节状态、提交 SHA、测试结果、设备结果和未解决问题。
 8. **保留控制权：** 不未经用户确认合并 PR、修改 main 或发布 Release。
 
-**当前进度：阶段 0 文档基准收敛已完成；阶段 7.1、7.2 已完成代码和 CI 验证；阶段 7.3 浏览器专属实现归位的代码、主测试、VAD、架构检查、TypeScript、生产构建及 Docker 镜像推送均已通过。7.2 连续交流偶发异常继续保留为待查项，未定性、未关闭。阶段 6.5 已封存；暂不启动 0.5.8 功能开发。**
+**当前进度：阶段 0 文档基准收敛已完成；阶段 7.1–7.4 的代码与自动化验证已完成。阶段 7.4 真实设备回归待验收；阶段 7.2 连续交流偶发未回应问题仍保留为待查项，未定性、未关闭。阶段 6.5 已封存；阶段 7.5 BackendAdapter 通用性审查待开展。**
 
 ## Docker 镜像与部署
 
