@@ -6,7 +6,7 @@ import type {
   AudioInputProcessingOptions,
 } from "../../core/AudioInputCapability.ts";
 import type { AudioFrameSource } from "../../core/AudioFrameSource.ts";
-import type { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
+import type { BrowserMicrophoneSession } from "./BrowserMicrophoneSession.ts";
 
 /**
  * Browser adapter for the terminal-owned microphone session.

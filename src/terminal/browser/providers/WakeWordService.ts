@@ -1,7 +1,7 @@
 import { createKeywordSpotter, type Detection, type KeywordSpotter } from "@sherpaw/kws";
 import type { WakeWordProvider } from "../../../core/AudioDetectionProviders.ts";
 import { StreamingPcmResampler } from "../../../services/audio/StreamingPcmResampler.ts";
-export { StreamingPcmResampler } from "../audio/StreamingPcmResampler.ts";
+export { StreamingPcmResampler } from "../../../services/audio/StreamingPcmResampler.ts";
 
 export type WakeWordState = "disabled" | "loading" | "ready" | "error";
 
