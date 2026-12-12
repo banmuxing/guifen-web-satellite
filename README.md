@@ -184,17 +184,17 @@ BackendAdapter（稳定的中枢通信契约）
 
 | 阶段 | 工作内容 | 状态 |
 |---|---|---|
-| 0 | 稳定基线与历史进度封存 | <badge color="success">已完成</badge> |
-| 1 | 页面与业务协调职责拆分 | <badge color="success">代码已完成</badge> |
-| 2 | KWS / VAD Provider 边界 | <badge color="success">第一阶段已完成</badge> |
-| 3 | 共享麦克风所有权与 AudioInputCapability | <badge color="success">代码已完成</badge> |
-| 4 | 输入异常生命周期、设备变化与显式恢复 | <badge color="success">代码已完成</badge> |
-| 5 | 手动录音中断安全收尾 | <badge color="warning">代码与 CI 已完成，设备待验收</badge> |
-| 6 | BrowserSatelliteAudioController 职责审查与继续拆分 | <badge color="info">待开展</badge> |
-| 7 | Core 纯净度与依赖方向审查 | <badge color="info">待开展</badge> |
-| 8 | 音频输出、视觉及其他终端能力边界 | <badge color="info">待设计</badge> |
-| 9 | BackendAdapter 与中枢替换验证 | <badge color="info">待验证</badge> |
-| 10 | 全链路回归、文档收敛与阶段封存 | <badge color="info">待开展</badge> |
+| 0 | 稳定基线与历史进度封存 | **已完成** |
+| 1 | 页面与业务协调职责拆分 | **代码已完成** |
+| 2 | KWS / VAD Provider 边界 | **第一阶段已完成** |
+| 3 | 共享麦克风所有权与 AudioInputCapability | **代码已完成** |
+| 4 | 输入异常生命周期、设备变化与显式恢复 | **代码已完成** |
+| 5 | 手动录音中断安全收尾 | **代码与 CI 已完成，设备待验收** |
+| 6 | BrowserSatelliteAudioController 职责审查与继续拆分 | **待开展** |
+| 7 | Core 纯净度与依赖方向审查 | **待开展** |
+| 8 | 音频输出、视觉及其他终端能力边界 | **待设计** |
+| 9 | BackendAdapter 与中枢替换验证 | **待验证** |
+| 10 | 全链路回归、文档收敛与阶段封存 | **待开展** |
 
 ### 阶段 0：稳定基线与历史进度封存
 
