@@ -22,6 +22,8 @@ function createFixture() {
   };
   let terminalOptions;
   let recordingActive = false;
+  let recognitionProcessing = false;
+  let sessionCallbacks;
   const audio = new Blob(["valid audio payload"]);
   const terminal = {
     audioInput: {
@@ -93,6 +95,7 @@ function createFixture() {
     createTerminal(options) { terminalOptions = options; return terminal; },
     createSpeechInteraction() {
       return {
+        get isProcessing() { return recognitionProcessing; },
         setState(value) { state.speechState = value; },
         async recognize() { return { text: "测试指令", provider: "fake-asr" }; },
       };
@@ -109,7 +112,7 @@ function createFixture() {
         dispose() {},
       };
     },
-    createSessionCoordinator() { return session; },
+    createSessionCoordinator(...args) { sessionCallbacks = args[3]; return session; },
     createAudioDiagnostics() {
       return {
         observeFrame() {},
@@ -130,7 +133,7 @@ function createFixture() {
       };
     },
   });
-  return { controller, state, calls, terminalOptions, terminal, continuous, wakeWord };
+  return { controller, state, calls, terminalOptions, terminal, continuous, wakeWord, sessionCallbacks, setRecognitionProcessing(value) { recognitionProcessing = value; } };
 }
 
 test("manual recording is delegated to the terminal and recognized text is forwarded", async () => {
@@ -196,3 +199,5 @@ test("dispose is idempotent and releases every owned runtime component", async (
   fixture.controller.start();
   assert.equal(fixture.calls.sessionStart, 1);
 });
+
+test("session busy checks use SpeechInteraction processing ownership, not the UI projection", () => {\n  const fixture = createFixture();\n  fixture.state.asrProcessing = false;\n  fixture.setRecognitionProcessing(true);\n  assert.equal(fixture.sessionCallbacks.isBusy(), true);\n\n  fixture.setRecognitionProcessing(false);\n  fixture.state.asrProcessing = true;\n  assert.equal(fixture.sessionCallbacks.isBusy(), false);\n});\n
