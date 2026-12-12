@@ -20,13 +20,13 @@ const connectionState = reactive({ paired: false, connected: false, sending: fal
 const { paired, connected, sending } = toRefs(connectionState);
 const deviceId = ref("");
 
+let audioController!: BrowserSatelliteAudioController;
 const audioState = reactive(createBrowserSatelliteAudioState());
 const {
   voiceEnabled,
   voiceStatus,
   speaking,
   playbackActive,
-  microphoneRecording,
   microphoneStatus,
   asrProcessing,
   speechState,
@@ -36,7 +36,6 @@ const {
   lastRecordingMimeType,
   lastRecordingSource,
   recordingPlaying,
-  continuousListeningEnabled,
   continuousListeningState,
   continuousListeningStatus,
   microphoneProcessingStatus,
@@ -53,6 +52,12 @@ const {
   wakeWordState,
   wakeWordDetected,
 } = toRefs(audioState);
+
+// These are display projections, not separately maintained state.
+// SpeechInteraction owns manual recording state; ContinuousListeningService
+// owns the autonomous-listening lifecycle state.
+const microphoneRecording = computed(() => speechState.value === "recording");
+const continuousListeningEnabled = computed(() => continuousListeningState.value !== "stopped");
 
 const speechStateLabel = computed(() => {
   const labels: Record<SpeechInteractionState, string> = {
@@ -91,7 +96,6 @@ function formatDbfs(value: number | null): string {
 }
 
 let conversationController!: ConversationController;
-let audioController!: BrowserSatelliteAudioController;
 
 audioController = new BrowserSatelliteAudioController(audioState, {
   isBackendConnected: () => connected.value,
