@@ -170,3 +170,37 @@ test("a stale microphone request cannot clear or replace a newer request after d
   session.dispose();
   assert.equal(newFixture.tracks[0].stopCalls, 1);
 });
+
+
+test("publishes unexpected audio track end while the microphone lease is active", async () => {
+  const fixture = createStream();
+  const listeners = new Map();
+  fixture.tracks[0].addEventListener = (name, listener) => listeners.set(name, listener);
+  fixture.tracks[0].removeEventListener = (name) => listeners.delete(name);
+  const session = new BrowserMicrophoneSession(async () => fixture.stream);
+  const events = [];
+  session.subscribe((event) => events.push(event));
+  await session.acquire();
+
+  fixture.tracks[0].readyState = "ended";
+  listeners.get("ended")?.();
+
+  assert.equal(events.length, 1);
+  assert.equal(events[0].reason, "track-ended");
+  assert.match(events[0].message, /设备断开|权限/);
+  session.dispose();
+});
+
+test("publishes permission denial without exposing browser-specific error objects", async () => {
+  const session = new BrowserMicrophoneSession(async () => {
+    const error = new Error("permission denied");
+    error.name = "NotAllowedError";
+    throw error;
+  });
+  const events = [];
+  session.subscribe((event) => events.push(event));
+
+  await assert.rejects(() => session.acquire(), { name: "NotAllowedError" });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].reason, "permission-denied");
+});
