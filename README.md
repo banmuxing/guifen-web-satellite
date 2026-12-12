@@ -62,7 +62,9 @@
 ### 本地音频感知与隐私门控
 
 - 用户主动开启自主监听；`BrowserMicrophoneSession` 以引用计数共享麦克风音轨。
-- `ContinuousListeningService` 负责 PCM 采样、候选片段、预缓存、音频边界和插话捕获。
+- `BrowserAudioFrameSource` 只负责将共享麦克风流转换为连续单声道 PCM 帧；它不申请或释放麦克风音轨。
+- 平台无关的 `AudioFrameSource` 契约统一 PCM 帧、采样率和单调时间戳；`VoiceActivityMonitor` 只消费帧并运行 RMS 端点检测。
+- `ContinuousListeningService` 负责候选片段、预缓存、音频边界和插话捕获，不再直接创建 AudioContext 或读取 MediaStream 音频帧。
 - RMS VAD 只负责声音候选与片段边界；Sherpa Silero 负责本地人声活动确认。
 - Sherpaw KWS 独立接收麦克风 PCM，识别唤醒词“桂芬儿”，不受 Silero 前置门控。
 - 未唤醒的环境声音留在本地，不上传 ASR。
@@ -117,7 +119,7 @@ v0.5.7-C 三阶段在当前用户测试设备上的结果：
 - Windows 原生、Android、ESP32 等独立终端。
 - 第二套 KWS / VAD 引擎和运行时切换 UI；目前完成的是 Provider 契约与注入点，默认仍为 Sherpaw/Sherpa。
 - ASR / TTS 的运行时配置切换与健康检查；当前工厂仍选择固定默认 Provider。
-- 平台无关的终端音频帧输入契约尚未完成；当前浏览器共享麦克风会话仍是浏览器平台扩展，连续监听与唤醒服务仍由浏览器运行时组合。
+- 基础 `AudioFrameSource` 帧流契约与浏览器 `BrowserAudioFrameSource` 适配器已实现；更完整的 `AudioInputCapability` 设备授权、路由、设备状态和跨平台资源生命周期契约仍待设计。
 - `App.vue` 已退回页面展示与用户交互入口；浏览器音频服务装配由 `BrowserSatelliteAudioController` 协调，唤醒会话由 `WakeWordSessionCoordinator` 管理，后台连接由 `ConversationController` 管理。AEC 诊断与播报插话交接已进一步拆成独立模块；`BrowserMicrophoneSession` 也增加异步申请与 dispose 竞争保护，旧请求完成时会自行停止过期音轨，不能覆盖新请求。
 - 麦克风申请与销毁的 generation 保护及两项自动化竞态测试已实现；浏览器真实生命周期、音轨意外 ended 和 ASR 队列背压仍需专门验证。
 - Nestor 之外的中枢适配器和迁移验证。
@@ -167,10 +169,10 @@ BackendAdapter（稳定的中枢通信契约）
 1. 完成 v0.5.7-C 与当前稳定提交的文档封存。
 2. 已将浏览器音频服务装配、麦克风/VAD/KWS/ASR/TTS 协调和资源生命周期迁入 `BrowserSatelliteAudioController`；将唤醒授权、片段交接和会话计时迁入 `WakeWordSessionCoordinator`。
 3. KWS / VAD Provider 契约与浏览器工厂注入已完成第一阶段；当前 Sherpaw/Sherpa 仍是默认实现。
-4. 浏览器终端工厂现统一拥有共享麦克风会话，手动录音与自主监听必须注入同一会话；终端销毁按消费者停止、终端资源释放的顺序执行。
-5. 下一步把连续 PCM 帧采集与设备资源能力进一步收敛为平台无关的终端音频输入契约，再考虑摄像头与其他传感器。
-6. 为 ASR 队列增加可观测的排队状态与背压策略，并补齐资源压力和跨设备回归。
-6. 每次重构都执行测试、类型检查、生产构建和必要的真实设备回归。
+4. 浏览器终端工厂统一拥有共享麦克风会话，手动录音与自主监听必须注入同一会话；终端销毁按消费者停止、终端资源释放的顺序执行。
+5. `AudioFrameSource` 已建立平台无关 PCM 帧契约；浏览器采集与 VAD 消费已拆分。下一步补齐完整 `AudioInputCapability` 设备生命周期和授权语义。
+6. 为 ASR 队列增加可观测的排队状态与背压策略，并补齐音轨意外 ended、资源压力和跨设备回归。
+7. 每次重构都执行测试、类型检查、生产构建和必要的真实设备回归。
 
 不为了减少 `App.vue` 行数而把它拆成一堆仍互相依赖的文件。重构的验收标准是依赖方向清晰、业务逻辑可测试、平台可替换、行为不回退。
 
