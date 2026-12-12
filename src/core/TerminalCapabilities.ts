@@ -2,6 +2,8 @@
  * 桂芬儿终端的本地能力契约。
  * 这里只描述终端自身能做什么，不包含 Nestor 或其他中枢的通信协议。
  */
+import type { AudioInputCapability } from "./AudioInputCapability.ts";
+
 export interface TerminalSpeechCallbacks {
   onStatus(message: string): void;
   /** 整个语音输出任务（包括网络合成等待和实际播放）是否繁忙。 */
@@ -40,5 +42,6 @@ export interface ListeningCapability {
 export interface TerminalCapabilities {
   readonly speech: SpeechOutputCapability;
   readonly listening: ListeningCapability;
+  readonly audioInput: AudioInputCapability;
   dispose(): Promise<void>;
 }
