@@ -39,7 +39,7 @@ export interface BrowserSatelliteAudioState {
   wakeWordDetected: boolean;
 }
 
-export type BrowserSpeechInteractionPort = Pick<SpeechInteraction, "setState" | "recognize">;
+export type BrowserSpeechInteractionPort = Pick<SpeechInteraction, "setState" | "recognize" | "isProcessing">;
 export type BrowserContinuousListeningPort = Pick<ContinuousListeningService, "isActive" | "currentState" | "setConversationSessionActive" | "start" | "stop" | "suspend" | "resume" | "dispose" | "reconfigureAudioProcessing">;
 export type BrowserWakeWordSessionPort = Pick<WakeWordSessionCoordinator, "start" | "markAssistantActivity" | "handleWakeWordState" | "handleWake" | "handleSpeechStarted" | "handleSpeechSegment" | "cancelPendingWakeAcknowledgement" | "dispose">;
 export type BrowserAudioDiagnosticsPort = Pick<BrowserAudioDiagnostics, "observeFrame" | "beginPlayback" | "endPlayback" | "refreshMicrophoneSettings" | "toggleAec">;
@@ -225,7 +225,7 @@ export class BrowserSatelliteAudioController {
       {
         isBusy: () => this.callbacks.isMessageSending()
           || this.state.speaking
-          || this.state.asrProcessing
+          || this.speechInteraction.isProcessing
           || this.playbackInterruption.isInterrupting,
         isConnected: () => this.callbacks.isBackendConnected(),
         isSpeaking: () => this.state.speaking,
