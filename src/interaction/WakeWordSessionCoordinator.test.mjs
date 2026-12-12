@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { WakeWordSessionCoordinator } from "./WakeWordSessionCoordinator.ts";
+
+function createHarness() {
+  const scheduled = [];
+  const cancelled = new Set();
+  const calls = {
+    sessionActive: [],
+    wakeDetected: 0,
+    wakeDisabled: 0,
+    ackDue: 0,
+    expired: 0,
+    recognized: [],
+    uploaded: [],
+    statuses: [],
+    errors: [],
+    interrupts: 0,
+  };
+  const scheduler = {
+    setInterval(callback, delayMs) {
+      const handle = { callback, delayMs, kind: "interval" };
+      scheduled.push(handle);
+      return handle;
+    },
+    clearInterval(handle) { cancelled.add(handle); },
+    setTimeout(callback, delayMs) {
+      const handle = { callback, delayMs, kind: "timeout" };
+      scheduled.push(handle);
+      return handle;
+    },
+    clearTimeout(handle) { cancelled.add(handle); },
+  };
+  const wakeWord = {
+    async flush() {},
+    lastDetectionEndSample: 0,
+  };
+  const listening = {
+    currentState: "listening",
+    setConversationSessionActive(active) { calls.sessionActive.push(active); },
+  };
+  const speech = {
+    async recognize(audio, durationMs) {
+      calls.recognized.push({ audio, durationMs });
+      return { text: "你好", provider: "test" };
+    },
+  };
+  const callbacks = {
+    isBusy: () => false,
+    isConnected: () => true,
+    isSpeaking: () => false,
+    interruptPlayback: () => { calls.interrupts += 1; },
+    sendRecognizedText: async (text) => { calls.uploaded.push(text); },
+    onWakeDetected: () => { calls.wakeDetected += 1; },
+    onWakeWordDisabled: () => { calls.wakeDisabled += 1; },
+    onWakeAcknowledgementDue: () => { calls.ackDue += 1; },
+    onContinuousStatus: (message) => calls.statuses.push(message),
+    onSessionExpired: () => { calls.expired += 1; },
+    onError: (error) => calls.errors.push(error),
+  };
+  const coordinator = new WakeWordSessionCoordinator(wakeWord, listening, speech, callbacks, scheduler);
+  return { coordinator, calls, scheduled, cancelled, listening, callbacks };
+}
+
+test("assistant activity extends an existing session but never creates one", () => {
+  const { coordinator } = createHarness();
+  coordinator.markAssistantActivity();
+  assert.equal(coordinator.hasSession, false);
+  coordinator.handleWake();
+  assert.equal(coordinator.hasSession, true);
+  coordinator.dispose();
+  assert.equal(coordinator.hasSession, false);
+});
+
+test("wake opens a session and enables session-aware endpointing", () => {
+  const { coordinator, calls } = createHarness();
+  coordinator.handleWake();
+  assert.equal(coordinator.hasSession, true);
+  assert.deepEqual(calls.sessionActive, [true]);
+  assert.equal(calls.wakeDetected, 1);
+  coordinator.dispose();
+});
+
+test("unwoken speech stays local and never reaches ASR", async () => {
+  const { coordinator, calls } = createHarness();
+  await coordinator.handleSpeechSegment(new Blob(["audio"]), 800, Date.now(), true, 0);
+  assert.equal(calls.recognized.length, 0);
+  assert.equal(calls.uploaded.length, 0);
+  assert.equal(coordinator.pendingSpeechSegments, 0);
+  coordinator.dispose();
+});
+
+test("authorized speech is recognized and handed off in order", async () => {
+  const { coordinator, calls } = createHarness();
+  coordinator.handleWake();
+  await coordinator.handleSpeechSegment(new Blob(["audio"]), 800, Date.now(), true, 0);
+  assert.equal(calls.recognized.length, 1);
+  assert.deepEqual(calls.uploaded, ["你好"]);
+  assert.equal(coordinator.pendingSpeechSegments, 0);
+  coordinator.dispose();
+});
+
+test("disabled wake engine clears authorization and cancels session", () => {
+  const { coordinator, calls } = createHarness();
+  coordinator.handleWake();
+  coordinator.handleWakeWordState("disabled");
+  assert.equal(coordinator.hasSession, false);
+  assert.deepEqual(calls.sessionActive, [true, false]);
+  assert.equal(calls.wakeDisabled, 1);
+  coordinator.dispose();
+});
+
+test("dispose clears timers and prevents a later wake from reopening the session", () => {
+  const { coordinator, scheduled, cancelled } = createHarness();
+  coordinator.start();
+  assert.equal(scheduled.length, 1);
+  coordinator.dispose();
+  assert.equal(cancelled.has(scheduled[0]), true);
+  coordinator.handleWake();
+  assert.equal(coordinator.hasSession, false);
+});

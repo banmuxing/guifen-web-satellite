@@ -1,10 +1,43 @@
-import { SpeechInteraction } from "./SpeechInteraction";
-import type { SpeechInteractionState } from "./SpeechInteraction";
-import { ContinuousListeningService } from "../services/vad/ContinuousListeningService";
+import type { ASRResult } from "../services/asr/ASRProvider";
 import { trimMonoPcm16Wav } from "../services/vad/encodePcmWav";
-import { WakeWordService, type WakeWordState } from "../services/wake-word/WakeWordService";
 import { WakeWordCommandGate } from "../services/wake-word/WakeWordCommandGate";
 import { WAKE_ACKNOWLEDGEMENT_DELAY_MS, shouldRequestWakeAcknowledgement } from "../services/wake-word/WakeAcknowledgement";
+
+export interface WakeWordSessionPort {
+  flush(): Promise<void>;
+  readonly lastDetectionEndSample: number;
+}
+
+export type ListeningSessionState =
+  | "stopped"
+  | "requesting-permission"
+  | "calibrating"
+  | "paused"
+  | "listening"
+  | "speech";
+
+export interface ListeningSessionPort {
+  readonly currentState: ListeningSessionState;
+  setConversationSessionActive(active: boolean): void;
+}
+
+export interface SpeechRecognitionPort {
+  recognize(audio: Blob, durationMs?: number): Promise<ASRResult | null>;
+}
+
+export interface SessionTimerScheduler {
+  setInterval(callback: () => void, delayMs: number): unknown;
+  clearInterval(handle: unknown): void;
+  setTimeout(callback: () => void, delayMs: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
+
+const defaultScheduler: SessionTimerScheduler = {
+  setInterval: (callback, delayMs) => globalThis.setInterval(callback, delayMs),
+  clearInterval: (handle) => globalThis.clearInterval(handle as ReturnType<typeof globalThis.setInterval>),
+  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
+  clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+};
 
 export interface WakeWordSessionCoordinatorCallbacks {
   isBusy(): boolean;
@@ -22,32 +55,37 @@ export interface WakeWordSessionCoordinatorCallbacks {
 
 /**
  * Coordinates wake authorization, utterance handoff, and the 30-second
- * conversation lifecycle. No Vue, DOM, or concrete backend dependency.
+ * conversation lifecycle. It has no Vue, DOM, platform, or backend dependency.
  */
 export class WakeWordSessionCoordinator {
   private readonly commandGate = new WakeWordCommandGate(30000);
-  private idleTimer: number | null = null;
-  private acknowledgementTimer: number | null = null;
+  private idleTimer: unknown = null;
+  private acknowledgementTimer: unknown = null;
   private pendingSegments = 0;
   private disposed = false;
 
   constructor(
-    private readonly wakeWord: WakeWordService,
-    private readonly continuousListening: ContinuousListeningService,
-    private readonly speechInteraction: SpeechInteraction,
+    private readonly wakeWord: WakeWordSessionPort,
+    private readonly continuousListening: ListeningSessionPort,
+    private readonly speechInteraction: SpeechRecognitionPort,
     private readonly callbacks: WakeWordSessionCoordinatorCallbacks,
+    private readonly scheduler: SessionTimerScheduler = defaultScheduler,
   ) {}
 
   get pendingSpeechSegments(): number {
     return this.pendingSegments;
   }
 
-  start(): void {
-    if (this.disposed || this.idleTimer !== null) return;
-    this.idleTimer = window.setInterval(() => this.checkIdleTimeout(), 500);
+  get hasSession(): boolean {
+    return this.commandGate.hasSession;
   }
 
-  handleWakeWordState(state: WakeWordState): void {
+  start(): void {
+    if (this.disposed || this.idleTimer !== null) return;
+    this.idleTimer = this.scheduler.setInterval(() => this.checkIdleTimeout(), 500);
+  }
+
+  handleWakeWordState(state: "disabled" | "loading" | "ready" | "error"): void {
     if (state !== "disabled") return;
     this.cancelPendingWakeAcknowledgement();
     this.commandGate.reset();
@@ -56,6 +94,7 @@ export class WakeWordSessionCoordinator {
   }
 
   handleWake(): void {
+    if (this.disposed) return;
     this.cancelPendingWakeAcknowledgement();
     this.commandGate.markWake();
     this.continuousListening.setConversationSessionActive(true);
@@ -74,7 +113,7 @@ export class WakeWordSessionCoordinator {
 
   cancelPendingWakeAcknowledgement(): void {
     if (this.acknowledgementTimer === null) return;
-    window.clearTimeout(this.acknowledgementTimer);
+    this.scheduler.clearTimeout(this.acknowledgementTimer);
     this.acknowledgementTimer = null;
   }
 
@@ -164,8 +203,9 @@ export class WakeWordSessionCoordinator {
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
-    if (this.idleTimer !== null) window.clearInterval(this.idleTimer);
+    if (this.idleTimer !== null) this.scheduler.clearInterval(this.idleTimer);
     this.idleTimer = null;
     this.cancelPendingWakeAcknowledgement();
     this.pendingSegments = 0;
@@ -175,7 +215,7 @@ export class WakeWordSessionCoordinator {
 
   private scheduleWakeAcknowledgement(): void {
     this.cancelPendingWakeAcknowledgement();
-    this.acknowledgementTimer = window.setTimeout(() => {
+    this.acknowledgementTimer = this.scheduler.setTimeout(() => {
       this.acknowledgementTimer = null;
       if (!this.disposed && this.commandGate.isActiveAt(Date.now())) {
         this.callbacks.onWakeAcknowledgementDue();
