@@ -21,6 +21,7 @@ function createFixture() {
     recognized: [],
   };
   let terminalOptions;
+  let recordingActive = false;
   const audio = new Blob(["valid audio payload"]);
   const terminal = {
     audioInput: {
@@ -44,10 +45,10 @@ function createFixture() {
       disable() {},
     },
     listening: {
-      isRecording: false,
+      get isRecording() { return recordingActive; },
       isPlaying: false,
-      async startRecording() { calls.startRecording += 1; },
-      async stopRecording() { calls.stopRecording += 1; terminalOptions?.listeningCallbacks.onRecording(false); return audio; },
+      async startRecording() { calls.startRecording += 1; recordingActive = true; },
+      async stopRecording() { calls.stopRecording += 1; recordingActive = false; terminalOptions?.listeningCallbacks.onRecording(false); return audio; },
       async playRecording() {},
       stopPlayback() {},
     },
