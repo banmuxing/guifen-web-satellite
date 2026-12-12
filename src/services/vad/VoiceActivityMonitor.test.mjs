@@ -72,3 +72,37 @@ test("forwards PCM frames and applies Sherpa speech evidence to endpointing", as
   ]);
   await monitor.stop();
 });
+
+test("uses the PCM frame clock for Sherpa speech-evidence endpointing", async () => {
+  const source = new FakeAudioFrameSource();
+  const ended = [];
+  const monitor = new VoiceActivityMonitor(source, {
+    onAudioFrame: (samples) => samples[0] > 0.01,
+    onSpeechEnd: (result) => ended.push(result),
+  }, {
+    calibrationDurationMs: 10,
+    minimumSpeechRms: 0.01,
+    noiseMultiplier: 2,
+    minimumSpeechDurationMs: 20,
+    startConfirmationFrames: 1,
+    confirmedSpeechSilenceDurationMs: 50,
+    unconfirmedSpeechSilenceDurationMs: 50,
+  });
+
+  monitor.setSpeechEvidenceEndpointing(true);
+  await monitor.start();
+  source.push(frame(0.002), 0);
+  source.push(frame(0.002), 20);
+  source.push(frame(0.1), 40);
+  source.push(frame(0.1), 60);
+  source.push(frame(0.002), 80);
+  source.push(frame(0.002), 100);
+  source.push(frame(0.002), 120);
+
+  assert.equal(ended.length, 0);
+  source.push(frame(0.002), 140);
+  assert.equal(ended.length, 1);
+  assert.equal(ended[0].speechEnded, true);
+
+  await monitor.stop();
+});
