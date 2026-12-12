@@ -1,6 +1,5 @@
-import type { ASRManager } from "../services/asr/ASRManager";
 import { SerialTaskQueue } from "./SerialTaskQueue.ts";
-import type { ASRResult } from "../services/asr/ASRProvider";
+import type { ASRTranscriptionPort, SpeechRecognitionResult } from "./SpeechRecognitionPort.ts";
 
 export type SpeechInteractionState =
   | "idle"
@@ -28,7 +27,7 @@ export class SpeechInteraction {
   private state: SpeechInteractionState = "idle";
 
   constructor(
-    private readonly asrManager: ASRManager,
+    private readonly asr: ASRTranscriptionPort,
     private readonly callbacks: SpeechInteractionCallbacks,
     private readonly language = "zh",
   ) {}
@@ -46,7 +45,7 @@ export class SpeechInteraction {
     this.callbacks.onStateChange(state);
   }
 
-  async recognize(audio: Blob, durationMs?: number): Promise<ASRResult | null> {
+  async recognize(audio: Blob, durationMs?: number): Promise<SpeechRecognitionResult | null> {
     if (!audio.size) {
       if (!this.isProcessing) this.setState("idle");
       this.callbacks.onStatus("录音为空，无法识别");
@@ -76,7 +75,7 @@ export class SpeechInteraction {
       this.callbacks.onStatus("正在识别语音……");
 
       try {
-        const result = await this.asrManager.transcribe({
+        const result = await this.asr.transcribe({
           audio,
           language: this.language,
         });
