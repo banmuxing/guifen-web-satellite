@@ -7,8 +7,11 @@ function createHarness() {
   let disposed = false;
   let releases = 0;
   let stoppedFrames = 0;
+  const microphoneListeners = new Set();
   const stream = { marker: "private-media-stream" };
   const microphone = {
+    subscribe(listener) { microphoneListeners.add(listener); return () => microphoneListeners.delete(listener); },
+    emit(event) { for (const listener of microphoneListeners) listener(event); },
     async acquire() {
       if (disposed) throw new Error("disposed");
       activeUsers += 1;
@@ -45,6 +48,7 @@ function createHarness() {
     get releases() { return releases; },
     get stoppedFrames() { return stoppedFrames; },
     set disposed(value) { disposed = value; },
+    emitMicrophoneEvent(event) { for (const listener of microphoneListeners) listener(event); },
   };
 }
 
@@ -98,8 +102,12 @@ test("publishes platform-neutral device loss state and releases frame leases", a
   const changes = [];
   h.capability.subscribe((change) => changes.push(change));
   await h.capability.acquire();
-  // BrowserMicrophoneSession event subscription is part of the injected boundary.
-  h.capability.getState();
   assert.equal(changes[0].state, "requesting");
   assert.equal(changes.at(-1).state, "live");
+  h.emitMicrophoneEvent({ reason: "track-ended", message: "device disconnected" });
+  await Promise.resolve();
+  assert.equal(h.capability.getState().state, "device-lost");
+  assert.equal(changes.at(-1).reason, "track-ended");
+  assert.equal(h.activeUsers, 0);
+  assert.equal(h.stoppedFrames, 1);
 });
