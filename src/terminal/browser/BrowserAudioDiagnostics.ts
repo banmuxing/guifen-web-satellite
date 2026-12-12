@@ -2,7 +2,7 @@ import type {
   MicrophoneAudioProcessingDiagnostics,
   MicrophoneAudioProcessingOptions,
 } from "../../services/audio/BrowserMicrophoneSession";
-import { calculateRmsDbfs } from "../../services/audio/AudioLevelDiagnostics";
+import { calculateRmsDbfs } from "../../services/audio/AudioLevelDiagnostics.ts";
 
 export interface BrowserAudioDiagnosticsState {
   speaking: boolean;
