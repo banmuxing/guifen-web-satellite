@@ -7,7 +7,10 @@
 | 模块 | 职责 | 不负责什么 |
 |---|---|---|
 | `BrowserMicrophoneSession` | 通过引用计数共享唯一 MediaStream | 不识别语音或关键词 |
-| `BrowserVoiceActivityMonitor` | 从共享音轨采集 PCM 帧并运行 RMS 检测 | 不申请第二条麦克风流，不判断关键词 |
+| `AudioFrameSource` | 定义平台无关 PCM 帧、采样率、单调时间戳和生命周期契约 | 不暴露浏览器 API 或申请设备权限 |
+| `BrowserAudioFrameSource` | 将终端提供的 MediaStream 转为连续单声道 Float32 PCM 帧 | 不申请或停止麦克风音轨，不执行 VAD |
+| `VoiceActivityMonitor` | 消费注入的 PCM 帧并运行 RMS 端点检测 | 不创建 AudioContext，不接触 MediaStream |
+
 | `VoiceActivityDetector` | 根据 RMS、噪声底和端点规则划分候选片段 | 不判断片段是否一定是人声 |
 | `LocalSpeechPresenceGate` | 将抽象 `SpeechPresenceDetector` 组织为片段级人声确认 | 不绑定具体模型，不识别说话者，不负责 KWS |
 | `ContinuousListeningService` | 协调 PCM、候选片段、缓存、播报观察和插话捕获 | 不直接调用 ASR 或 Nestor |
@@ -60,7 +63,7 @@ Sherpaw KWS                 RMS VAD
 - 终端销毁可以强制释放。
 - 默认请求 AEC、降噪和自动增益；浏览器报告开启不等于声学效果验收通过。
 
-`BrowserVoiceActivityMonitor` 优先使用 AudioWorklet；不支持时回退到 AnalyserNode。Monitor 使用调用方传入的 MediaStream，不自行申请麦克风。
+浏览器采集由 `BrowserAudioFrameSource` 负责：优先使用 AudioWorklet，不支持时回退到 AnalyserNode。它接收终端提供的 MediaStream，不自行申请或停止麦克风轨道，并输出带采样率与单调时间戳的 PCM 帧。`VoiceActivityMonitor` 只依赖 `AudioFrameSource`，不接触浏览器对象；它将每帧交给 `VoiceActivityDetector`，再把同一帧送入连续监听回调供 KWS 与 Sherpa Gate 使用。
 
 ## 4. RMS 候选片段检测
 
@@ -175,7 +178,7 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 
 ## 11. 浏览器控制层职责边界
 
-`ContinuousListeningService` 仍负责音频帧、RMS/Sherpa 检测和有界插话 PCM 缓存；它通过回调报告播报期间人声观察、打断开始和捕获完成。浏览器终端侧的 `BrowserPlaybackInterruptionCoordinator` 接收这些事件并更新 UI 状态、触发 TTS 中断和保留录音元数据，但不决定 ASR 授权。
+`ContinuousListeningService` 通过注入的帧源工厂接收 PCM 帧，负责候选片段、RMS/Sherpa 检测协调和有界插话 PCM 缓存；它通过回调报告播报期间人声观察、打断开始和捕获完成。浏览器终端侧的 `BrowserPlaybackInterruptionCoordinator` 接收这些事件并更新 UI 状态、触发 TTS 中断和保留录音元数据，但不决定 ASR 授权。
 
 `BrowserAudioDiagnostics` 接收同一条麦克风 PCM 帧进行本地 dBFS 统计，并读取浏览器 `getSettings()` 返回的音轨处理参数。AEC 切换仍由 `ContinuousListeningService.reconfigureAudioProcessing()` 执行，以确保共享麦克风租约、Monitor 重建和 KWS flush 的既有顺序。
 
@@ -206,6 +209,8 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 | 第二套 KWS / VAD 引擎与运行时切换 | 未完成 | — | — |
 | 麦克风异步申请/销毁竞争 | generation 保护已实现 | 新增 2 项竞态测试 | 自动化通过，真实设备生命周期仍需回归 |
 | 共享麦克风会话所有权 | 终端工厂统一创建并拥有 | 主测试 92/92、VAD 72/72、TS/生产构建、Docker 推送和 PR 检查通过 | 重构后待真实设备回归 |
+| 平台无关 PCM 帧源契约 | 第一阶段已实现 | 新增帧源消费测试；最新 CI 待确认 | 浏览器真实采集回归待进行 |
+| 浏览器采集与 VAD 消费拆分 | 已实现 | 新增 VoiceActivityMonitor 单元测试 | 重构后待真实设备回归 |
 | ASR 队列背压 | 未实现 | — | — |
 
 稳定备份提交 `8342725` 的 CI：主测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 CI：主测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。新增浏览器音频诊断和播报插话协调模块及麦克风异步生命周期保护的提交 `12f13df`：主测试 91/91、VAD 测试 69/69、TypeScript/生产构建和 Docker 构建/推送全部成功。KWS/VAD Provider 第一阶段提交 `92dae758` 与浏览器共享麦克风所有权提交 `ce7064be` 均通过主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 构建/推送和 PR 事件 Web/VAD 检查。CI 通过不等于进入 main，也不替代真实设备验收；本轮重构后的真实设备回归仍待进行。
@@ -216,7 +221,8 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 2. 语音会话交接已迁入 `WakeWordSessionCoordinator`；浏览器音频服务装配已迁入 `BrowserSatelliteAudioController`，两者都不依赖 Vue 页面。
 3. 后台连接/消息控制、KWS/VAD Provider 契约与工厂注入已完成第一阶段。
 4. 浏览器终端工厂统一拥有共享麦克风会话，连续监听与手动录音共享同一资源，终端销毁按序释放。
-5. 下一步抽象平台无关 PCM 音频输入能力，并增加 ASR 队列背压、意外 ended 和资源压力测试。
+5. `AudioFrameSource` 与浏览器 PCM 帧采集/VAD 消费拆分已完成第一阶段；下一步补齐完整设备输入能力（权限、设备选择、意外 ended 恢复）。
+6. 增加 ASR 队列背压和资源压力测试。
 6. 保持现有本地隐私门控、唤醒体验和已验收插话行为不回退。
 
 重构不是简单搬文件；必须减少耦合、明确依赖方向，并可通过自动化测试验证。
