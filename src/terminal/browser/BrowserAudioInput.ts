@@ -20,6 +20,7 @@ export class BrowserAudioInput implements ListeningCapability {
   private readonly microphoneSession: BrowserMicrophoneSession;
   private playback: HTMLAudioElement | null = null;
   private playbackUrl: string | null = null;
+  private playbackGeneration = 0;
   private startPromise: Promise<void> | null = null;
   private stopPromise: Promise<Blob | null> | null = null;
   private disposed = false;
@@ -231,16 +232,19 @@ export class BrowserAudioInput implements ListeningCapability {
     }
 
     this.stopPlayback();
+    const generation = ++this.playbackGeneration;
     this.playbackUrl = URL.createObjectURL(audio);
     const player = new Audio(this.playbackUrl);
     this.playback = player;
 
     player.onended = () => {
-      this.cleanupPlayback();
+      if (this.playback !== player || this.playbackGeneration !== generation) return;
+      this.cleanupPlayback(player, generation);
       this.callbacks.onStatus("录音回放完成");
     };
     player.onerror = () => {
-      this.cleanupPlayback();
+      if (this.playback !== player || this.playbackGeneration !== generation) return;
+      this.cleanupPlayback(player, generation);
       const error = new Error("录音回放失败，浏览器无法解码该音频");
       this.callbacks.onError(error);
       this.callbacks.onStatus(error.message);
@@ -248,10 +252,14 @@ export class BrowserAudioInput implements ListeningCapability {
 
     try {
       await player.play();
+      // stopPlayback/dispose may run while the browser's play() promise is pending.
+      // A late resolution must never resurrect a playback that has already ended.
+      if (this.playback !== player || this.playbackGeneration !== generation || this.disposed) return;
       this.callbacks.onPlayback(true);
       this.callbacks.onStatus("正在回放刚才采集的声音……");
     } catch (error) {
-      this.cleanupPlayback();
+      if (this.playback !== player || this.playbackGeneration !== generation || this.disposed) return;
+      this.cleanupPlayback(player, generation);
       this.callbacks.onError(error);
       this.callbacks.onStatus(error instanceof Error ? error.message : "无法播放录音");
       throw error;
@@ -329,7 +337,9 @@ export class BrowserAudioInput implements ListeningCapability {
     ].find((type) => MediaRecorder.isTypeSupported(type));
   }
 
-  private cleanupPlayback(): void {
+  private cleanupPlayback(expectedPlayer?: HTMLAudioElement, expectedGeneration?: number): void {
+    if (expectedPlayer && (this.playback !== expectedPlayer || this.playbackGeneration !== expectedGeneration)) return;
+    this.playbackGeneration += 1;
     if (this.playback) {
       this.playback.onended = null;
       this.playback.onerror = null;
