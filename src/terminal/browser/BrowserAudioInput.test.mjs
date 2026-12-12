@@ -3,7 +3,9 @@ import test from "node:test";
 import { BrowserAudioInput } from "./BrowserAudioInput.ts";
 
 class FakeMediaRecorder {
+  static created = 0;
   static isTypeSupported() { return false; }
+  constructor() { FakeMediaRecorder.created += 1; }
   state = "inactive";
   mimeType = "audio/webm";
   ondataavailable = null;
@@ -87,5 +89,90 @@ test("unsubscribes from microphone lifecycle events on dispose", async () => {
     assert.equal(listeners.size, 1);
     await input.dispose();
     assert.equal(listeners.size, 0);
+  });
+});
+
+test("concurrent start requests share one pending microphone acquisition and recorder", async () => {
+  await withBrowserGlobals(async () => {
+    let resolveAcquire;
+    let acquisitions = 0;
+    const stream = { id: "shared-stream" };
+    const session = {
+      acquire() {
+        acquisitions += 1;
+        return new Promise(resolve => { resolveAcquire = resolve; });
+      },
+      release() {},
+      subscribe() { return () => {}; },
+    };
+    const input = new BrowserAudioInput({
+      onStatus() {}, onRecording() {}, onPlayback() {}, onAudioCaptured() {}, onError() {},
+    }, session);
+    const before = FakeMediaRecorder.created;
+
+    const first = input.startRecording();
+    const second = input.startRecording();
+    assert.equal(acquisitions, 1);
+
+    resolveAcquire(stream);
+    await Promise.all([first, second]);
+
+    assert.equal(FakeMediaRecorder.created - before, 1);
+    assert.equal(input.isRecording, true);
+    await input.dispose();
+  });
+});
+
+test("dispose during microphone permission request prevents a late recorder from starting", async () => {
+  await withBrowserGlobals(async () => {
+    let resolveAcquire;
+    let released = 0;
+    const stream = { id: "late-stream" };
+    const session = {
+      acquire() { return new Promise(resolve => { resolveAcquire = resolve; }); },
+      release(value) { assert.equal(value, stream); released += 1; },
+      subscribe() { return () => {}; },
+    };
+    const input = new BrowserAudioInput({
+      onStatus() {}, onRecording() {}, onPlayback() {}, onAudioCaptured() {}, onError() {},
+    }, session);
+    const before = FakeMediaRecorder.created;
+
+    const starting = input.startRecording();
+    const disposing = input.dispose();
+    resolveAcquire(stream);
+
+    await assert.rejects(starting, /终端已释放/);
+    await disposing;
+    assert.equal(FakeMediaRecorder.created - before, 0);
+    assert.equal(released, 1);
+    assert.equal(input.isRecording, false);
+  });
+});
+
+test("dispose cancels an active manual recording instead of saving its partial audio", async () => {
+  await withBrowserGlobals(async () => {
+    const stream = { id: "active-stream" };
+    let released = 0;
+    const events = { captured: [], errors: [] };
+    const session = {
+      async acquire() { return stream; },
+      release(value) { assert.equal(value, stream); released += 1; },
+      subscribe() { return () => {}; },
+    };
+    const input = new BrowserAudioInput({
+      onStatus() {}, onRecording() {}, onPlayback() {},
+      onAudioCaptured: audio => events.captured.push(audio),
+      onError: error => events.errors.push(error),
+    }, session);
+
+    await input.startRecording();
+    await input.dispose();
+
+    assert.equal(events.captured.length, 0);
+    assert.equal(events.errors.length, 0);
+    assert.equal(released, 1);
+    assert.equal(input.isRecording, false);
+    await input.dispose();
   });
 });
