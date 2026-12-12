@@ -493,3 +493,22 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 代码验证提交 c58963cb4db4d4b19579827ca6d9cd61bfd74bad：主测试 145/145、VAD 测试 81/81、TypeScript 检查、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查和 Docker 构建/推送均成功。镜像标签 sha-c58963c 与 feature-v0.5.4-speech-gate；digest 为 sha256:8bba762a1a049411b2e1128bfa39273007a372553baeb9819e9fc081e7033a02。本阶段仍未封存，真实设备回归尚待安排。
 
 真实设备验收：用户于 2026-12-12 使用 sha-c58963c 完成回归并确认全部通过。覆盖手动录音启动期间刷新与麦克风恢复、AEC 切换期间刷新后重新开启自主监听、正常唤醒/提问/等待回答，以及播报期间唤醒打断。阶段 6.5.2 当前设备验收通过；仅适用于本次实际设备和浏览器，不作为跨设备兼容性结论。
+
+
+## 阶段 6.5 最终职责审查与封存（2026-12-12）
+
+阶段 6.5.1（销毁边界）和 6.5.2（初始化与异步事件边界）均已完成代码、自动化和当前设备真实验收。最终只读审查确认当前职责边界：
+
+- `createBrowserSatelliteAudioDependencies.ts`：浏览器组合根，负责选择具体浏览器实现和工厂。
+- `BrowserSatelliteAudioController`：协调注入的能力、处理页面用户动作、维护 Vue 展示投影；不负责创建具体服务，也不持有底层设备资源。
+- `TerminalCapabilities`：麦克风输入、手动录音/回放、语音输出资源与生命周期。
+- `ContinuousListeningService`：自主监听与 PCM/VAD 采集生命周期。
+- `WakeWordProvider`：具体 KWS 引擎能力与生命周期。
+- `WakeWordSessionCoordinator`：唤醒授权、语音片段交接和会话超时。
+- `SpeechInteraction`：ASR识别、串行处理和识别状态。
+- `BrowserAudioDiagnostics` / `BrowserPlaybackInterruptionCoordinator`：分别负责音频诊断/AEC重配置与播报期间插话捕获协调。
+- `ConversationController`：后端连接、消息传输与后端事件生命周期。
+
+未发现需要新增通用事件总线或第二个总管家的理由。控制器保留跨能力动作编排属于其明确职责；不再为了减少行数继续拆分。阶段 6.5 整体封存完成。
+
+本阶段不代表跨设备全面兼容，也不启动 0.5.8；PR 仍保持 Draft、未合并，main 未修改，未发布新 Release。
