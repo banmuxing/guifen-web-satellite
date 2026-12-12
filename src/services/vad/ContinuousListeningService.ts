@@ -38,7 +38,7 @@ export interface ContinuousListeningOptions {
   microphoneSession?: BrowserMicrophoneSession;
   preRollFrames?: number;
   maxSpeechDurationMs?: number;
-  /** Injectable seam for tests; production uses the local Sherpa Silero VAD gate. */
+  /** Required local speech gate; the browser composition factory supplies the current Sherpa implementation. */
   speechPresenceGate?: SpeechPresenceGate;
 }
 
