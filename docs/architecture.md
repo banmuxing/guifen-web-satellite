@@ -1,7 +1,7 @@
 # 桂芬儿 Web Satellite 架构说明
 本文记录当前功能分支的真实架构状态，当前文档基准为阶段 6.5 最终提交 `0bab08f0161a3949510d11091df58a12b17fdc3c`。历史稳定回滚锚点为 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`（`backup/v0.5.7-c-stable-2026-12-12`）。当前开发分支为 `feature/v0.5.4-speech-gate`；PR #7 仍为 Draft、未合并，main 未修改。
 
-**当前阶段结论：** 阶段 6.1–6.5 已完成代码、自动化检查和当前设备真实验收；阶段 7.1–7.4 已完成代码与自动化验证。阶段 7.4 最新代码基准为 `72a1a9d`：主测试 161/161、VAD 42/42、架构检查、TypeScript、Vite 生产构建及 Docker 构建/推送通过；真实设备回归仍待验收。7.2 连续交流偶发未回应问题仍为待查项，不能据此认定 ASR 服务端拥堵。真实设备结论仅适用于本次实际测试设备与浏览器，不代表跨设备全面兼容。
+**当前阶段结论：** 阶段 6.1–6.5 已完成代码、自动化检查和当前设备真实验收；阶段 7.1–7.5 已完成代码与自动化验证。阶段 7.5 最新代码基准为 `4b66ae4`：主测试 163/163、VAD 42/42、架构检查、TypeScript、Vite 生产构建及 Docker 构建/推送通过；阶段 7.4 音频链路和阶段 7.5 Nestor 连接真实设备回归仍待验收。7.2 连续交流偶发未回应问题仍为待查项，不能据此认定 ASR 服务端拥堵。真实设备结论仅适用于本次实际测试设备与浏览器，不代表跨设备全面兼容。
 
 **文档状态规则：** 本文后续按章节保留实现细节和历史验证记录；若旧记录中的“进行中 / 待验收 / 未迁移”与本文当前状态摘要冲突，以当前摘要和各阶段最终封存结论为准。代码完成、自动化通过、当前设备验收、Release 发布和 PR 合并是不同状态，不得互相替代。Release 是否已发布，以 GitHub Releases 页面实际 Tag 与目标提交为准。
 
@@ -45,7 +45,7 @@ BackendAdapter（稳定的中枢通信契约）
 | `src/core/AudioDetectionProviders.ts` | KWS、语音活动检测器和人声门控契约 | 不包含具体引擎或平台 SDK |
 | `src/core/AudioFrameSource.ts` | 平台无关的单声道 Float32 PCM 帧流契约 | 只描述帧数据、采样率、单调时间戳和生命周期，不暴露 MediaStream/AudioContext |
 | `src/core/AudioPayload.ts` | 跨终端音频载荷契约 | 使用 `ArrayBuffer`、MIME 类型及可选时长/采样率/声道元数据；不暴露 Blob/File/FormData |
-| `src/core/BackendAdapter.ts` | 后台中枢通信契约 | 已隔离 Nestor SDK；当前包含连接、文字发送和唤醒事件 |
+| `src/core/BackendAdapter.ts` | 后台中枢通信契约 | 已隔离 Nestor SDK 与 Nestor 专属诊断回调；只描述事件驱动连接、文本发送接受和唤醒事件 |
 | `src/adapters/nestor/` | Nestor SDK 适配与工厂 | 当前唯一后台适配实现；SDK 依赖留在该目录 |
 | `src/core/TerminalCapabilities.ts` | 平台无关的基础终端能力契约 | 录音采集、停止与回放统一使用 `AudioPayload`；浏览器专属共享麦克风会话由 `BrowserTerminalCapabilities` 扩展提供 |
 | `src/terminal/browser/` | 浏览器平台能力 | `BrowserAudioFrameSource` 将共享 MediaStream 转为 PCM 帧；终端工厂拥有共享麦克风会话；`BrowserSatelliteAudioController` 组合运行时；不负责后台中枢实现 |
@@ -468,6 +468,17 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 - 架构测试禁止 Core / Interaction 与服务契约/算法暴露浏览器二进制类型。
 - 主测试 161/161、VAD 42/42、架构检查、TypeScript、生产构建和 Docker 推送均通过。镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-72a1a9d`，digest：`sha256:eb9d6fa932c12981637baa1f41a437783262332c03259ae43c5e8440bb6a6bb4`。
 - 当前尚未进行真实设备回归；不得把自动化通过写成设备验收通过。
+
+### 阶段 7.5：BackendAdapter 通用性审查（代码与 CI 已完成，设备回归待验收）
+
+- `ConversationController.connect()` 只接收通用 `deviceId`；其 BackendAdapter 工厂参数不再包含 Nestor 专属 `core` 与 `room`。
+- `App.vue` 作为组合根闭包注入 Nestor 的服务地址和房间配置；`NestorAdapter` 仍是唯一理解这些参数的实现。
+- `BackendAdapterCallbacks` 不再暴露 Nestor 专属的 `onBehavior` 与 `onIdentify`；Nestor SDK 的专属诊断事件不再进入通用业务接口。
+- Nestor 唤醒词事件的文本协议继续封装在 `NestorAdapter` 内部。
+- `sendText()` / `notifyWakeWithoutCommand()` 返回 `true` 表示适配器本地接受，不等于远端已确认送达；`connect(signal)` 使用 AbortSignal 管理事件驱动连接生命周期。
+- 当前没有第二种中枢实现，因此本阶段只证明 Nestor 依赖边界收敛，不宣称完成跨中枢替换验证；异步发送等未来需求留待真实第二适配器出现时再设计。
+- 主测试 163/163、VAD 42/42、架构检查、TypeScript、生产构建和 Docker 推送通过。镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-4b66ae4`，digest：`sha256:19b0311feec6d41fa98c9a817f80aa4349494090bf500e7ef6c17e1f81bf887b`。
+- 真实设备连接回归尚未执行。
 
 ## 13. 分支与发布约定
 
