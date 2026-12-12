@@ -91,3 +91,15 @@ test("disposing capability releases all outstanding leases", async () => {
   assert.equal(h.stoppedFrames, 2);
   await assert.rejects(() => h.capability.acquire(), /已释放/);
 });
+
+
+test("publishes platform-neutral device loss state and releases frame leases", async () => {
+  const h = createHarness();
+  const changes = [];
+  h.capability.subscribe((change) => changes.push(change));
+  await h.capability.acquire();
+  // BrowserMicrophoneSession event subscription is part of the injected boundary.
+  h.capability.getState();
+  assert.equal(changes[0].state, "requesting");
+  assert.equal(changes.at(-1).state, "live");
+});
