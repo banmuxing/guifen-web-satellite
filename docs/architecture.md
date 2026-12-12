@@ -39,11 +39,13 @@ BackendAdapter（稳定的中枢通信契约）
 
 | 路径 | 当前职责 | 现状与边界 |
 |---|---|---|
+| `src/core/AudioDetectionProviders.ts` | KWS、语音活动检测器和人声门控契约 | 不包含具体引擎或平台 SDK |
 | `src/core/BackendAdapter.ts` | 后台中枢通信契约 | 已隔离 Nestor SDK；当前包含连接、文字发送和唤醒事件 |
 | `src/adapters/nestor/` | Nestor SDK 适配与工厂 | 当前唯一后台适配实现；SDK 依赖留在该目录 |
 | `src/core/TerminalCapabilities.ts` | 终端能力契约 | 目前覆盖语音输出和手动录音，尚未覆盖自主监听、KWS、VAD、插话与视觉 |
 | `src/terminal/browser/` | 浏览器平台能力 | `BrowserSatelliteAudioController` 作为组合根；`BrowserAudioDiagnostics` 管理本地电平/AEC诊断；`BrowserPlaybackInterruptionCoordinator` 管理播报插话交接；不负责后台中枢实现 |
-| `src/services/audio/` | 麦克风共享会话、音频诊断 | 使用引用计数共享 MediaStream |
+| `src/services/audio/` | 麦克风共享会话、音频诊断、流式 PCM 重采样 | 使用引用计数共享 MediaStream；重采样工具不归属于 KWS 或 VAD |
+| `src/terminal/browser/providers/` | 浏览器默认 KWS/VAD Provider 工厂 | 当前选择 Sherpaw KWS + Sherpa Silero；可由控制器注入替代工厂 |
 | `src/services/wake-word/` | KWS 引擎实现、唤醒会话门控、唤醒反馈 | `WakeWordService` 实现 `WakeWordProvider`；引擎由浏览器 Provider 工厂装配 |
 | `src/services/vad/` | RMS 候选分段、语音活动检测实现、人声门控、插话缓存 | `LocalSpeechPresenceGate` 依赖抽象检测器；`ContinuousListeningService` 接收抽象 Gate |
 | `src/services/asr/` | ASR Provider / Manager | 已有 Provider 契约，但默认选择由工厂固定 |
