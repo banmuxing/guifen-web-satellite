@@ -44,7 +44,7 @@
 - `WakeWordSessionCoordinator`：平台无关的唤醒授权、片段交接与会话生命周期。
 - `ConversationController`：依赖 `BackendAdapter` 契约管理后台连接、消息发送和生命周期；Nestor SDK 通过独立工厂注入。
 - 上一轮 `8b11cac` 的自动化：主测试 80/80、VAD 检查 69/69；TypeScript 检查与生产构建成功。
-- 上一轮浏览器运行时拆分已通过主测试 91/91、VAD 检查 69/69、TypeScript 检查、Vite 生产构建和 Docker 镜像推送。本轮 KWS/VAD Provider 解耦代码提交 `92dae758` 已通过主测试 92/92、VAD 72/72、TypeScript、生产构建和 Docker 推送。最新共享麦克风资源所有权代码提交 `ce7064be` 同样通过主测试 92/92、VAD 72/72、TypeScript、生产构建、Docker 构建/推送以及 PR 事件检查。
+- 上一轮浏览器运行时拆分已通过主测试 91/91、VAD 检查 69/69、TypeScript 检查、Vite 生产构建和 Docker 镜像推送。本轮 KWS/VAD Provider 解耦代码提交 `92dae758` 已通过主测试 92/92、VAD 72/72、TypeScript、生产构建和 Docker 推送。共享麦克风资源所有权代码提交 `ce7064be` 通过主测试 92/92、VAD 72/72、TypeScript、生产构建、Docker 构建/推送以及 PR 事件检查。最新 PCM 帧源解耦代码提交 `d9152c7` 通过主测试 95/95、VAD 75/75、TypeScript、生产构建、Docker 推送和 PR 事件 Web/VAD 检查。
 - 这轮属于架构重构，不是新版本 Release；当前设备尚未对本轮 Provider 边界重构后的代码进行真实语音回归，不能直接把 CI 通过视为真实设备验收。
 - 稳定回滚锚点仍是 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`，未被覆盖。
 
