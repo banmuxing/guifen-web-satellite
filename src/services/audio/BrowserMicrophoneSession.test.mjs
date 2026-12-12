@@ -118,3 +118,55 @@ test("updates processing constraints only after all microphone leases are releas
   });
   session.dispose();
 });
+
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+test("dispose cancels a microphone request that has not resolved yet", async () => {
+  const pending = createDeferred();
+  const fixture = createStream();
+  const session = new BrowserMicrophoneSession(() => pending.promise);
+  const acquisition = session.acquire();
+
+  session.dispose();
+  pending.resolve(fixture.stream);
+
+  await assert.rejects(acquisition, /麦克风申请已取消/);
+  assert.equal(fixture.tracks[0].stopCalls, 1);
+  assert.equal(session.activeUsers, 0);
+  assert.equal(session.isActive, false);
+});
+
+test("a stale microphone request cannot clear or replace a newer request after dispose", async () => {
+  const oldPending = createDeferred();
+  const oldFixture = createStream();
+  const newFixture = createStream();
+  let requests = 0;
+  const session = new BrowserMicrophoneSession(() => {
+    requests += 1;
+    return requests === 1 ? oldPending.promise : Promise.resolve(newFixture.stream);
+  });
+
+  const oldAcquisition = session.acquire();
+  session.dispose();
+  const newAcquisition = session.acquire();
+  const activeStream = await newAcquisition;
+
+  oldPending.resolve(oldFixture.stream);
+  await assert.rejects(oldAcquisition, /麦克风申请已取消/);
+
+  assert.equal(activeStream, newFixture.stream);
+  assert.equal(session.isActive, true);
+  assert.equal(session.activeUsers, 1);
+  assert.equal(oldFixture.tracks[0].stopCalls, 1);
+
+  session.dispose();
+  assert.equal(newFixture.tracks[0].stopCalls, 1);
+});
