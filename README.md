@@ -31,7 +31,7 @@
 
 稳定备份之后，功能分支继续进行架构拆分，当前提交：
 
-`4a104bf754bb2cb45e57cfd161a38ce37486cffb`
+`ce7064be44b125d209b98e68904c0eb5b56c8eff`
 
 - `App.vue` 从 866 行缩减到约 450 行，页面不再装配音频服务、管理唤醒会话或直接实例化 Nestor。
 - `BrowserSatelliteAudioController`：浏览器音频运行时的组合根与协调入口，不再直接承担所有诊断和插话状态。
@@ -40,11 +40,11 @@
 - `AudioDetectionProviders.ts`：定义平台与算法无关的 KWS、语音活动检测器和人声门控契约。
 - `StreamingPcmResampler.ts`：共享音频工具，不再让 VAD 反向依赖 KWS 服务模块。
 - `terminal/browser/providers/`：当前浏览器默认 Sherpaw KWS 与 Sherpa Silero VAD 的装配工厂；控制器允许注入替代 Provider。
-- `createBrowserTerminalCapabilities`：浏览器终端工厂统一创建并拥有唯一 `BrowserMicrophoneSession`；手动录音和连续监听必须使用该共享会话，禁止各自隐式创建第二条麦克风会话。
+- `createBrowserTerminalCapabilities`：浏览器终端工厂统一创建并拥有唯一 `BrowserMicrophoneSession`；手动录音和连续监听必须使用该共享会话，禁止各自隐式创建第二条麦克风会话。终端销毁先停止监听消费者，再释放语音/手动录音能力，最后释放共享音轨。
 - `WakeWordSessionCoordinator`：平台无关的唤醒授权、片段交接与会话生命周期。
 - `ConversationController`：依赖 `BackendAdapter` 契约管理后台连接、消息发送和生命周期；Nestor SDK 通过独立工厂注入。
 - 上一轮 `8b11cac` 的自动化：主测试 80/80、VAD 检查 69/69；TypeScript 检查与生产构建成功。
-- 上一轮浏览器运行时拆分已通过主测试 91/91、VAD 检查 69/69、TypeScript 检查、Vite 生产构建和 Docker 镜像推送。本轮 KWS/VAD Provider 解耦正在进行；当前 KWS/VAD Provider 解耦代码提交 `92dae758` 的自动化检查通过：主测试 92/92、VAD 72/72、TypeScript、生产构建和 Docker 推送均成功。
+- 上一轮浏览器运行时拆分已通过主测试 91/91、VAD 检查 69/69、TypeScript 检查、Vite 生产构建和 Docker 镜像推送。本轮 KWS/VAD Provider 解耦代码提交 `92dae758` 已通过主测试 92/92、VAD 72/72、TypeScript、生产构建和 Docker 推送。最新共享麦克风资源所有权代码提交 `ce7064be` 同样通过主测试 92/92、VAD 72/72、TypeScript、生产构建、Docker 构建/推送以及 PR 事件检查。
 - 这轮属于架构重构，不是新版本 Release；当前设备尚未对本轮 Provider 边界重构后的代码进行真实语音回归，不能直接把 CI 通过视为真实设备验收。
 - 稳定回滚锚点仍是 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`，未被覆盖。
 
@@ -119,7 +119,7 @@ v0.5.7-C 三阶段在当前用户测试设备上的结果：
 - ASR / TTS 的运行时配置切换与健康检查；当前工厂仍选择固定默认 Provider。
 - 平台无关的终端音频帧输入契约尚未完成；当前浏览器共享麦克风会话仍是浏览器平台扩展，连续监听与唤醒服务仍由浏览器运行时组合。
 - `App.vue` 已退回页面展示与用户交互入口；浏览器音频服务装配由 `BrowserSatelliteAudioController` 协调，唤醒会话由 `WakeWordSessionCoordinator` 管理，后台连接由 `ConversationController` 管理。AEC 诊断与播报插话交接已进一步拆成独立模块；`BrowserMicrophoneSession` 也增加异步申请与 dispose 竞争保护，旧请求完成时会自行停止过期音轨，不能覆盖新请求。
-- 麦克风权限申请与销毁并发、ASR 队列背压等资源与压力边界仍需专门验证。
+- 麦克风申请与销毁的 generation 保护及两项自动化竞态测试已实现；浏览器真实生命周期、音轨意外 ended 和 ASR 队列背压仍需专门验证。
 - Nestor 之外的中枢适配器和迁移验证。
 - 独立身份、长期记忆、规划、权限策略和工具执行系统。
 
