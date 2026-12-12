@@ -5,7 +5,8 @@ import {
 } from "./VoiceActivityDetector";
 
 export interface BrowserVoiceActivityMonitorCallbacks {
-  onAudioFrame?(samples: Float32Array, result: VoiceActivityFrameResult): void;
+  /** Return current Sherpa speech activity to drive conversation endpointing. */
+  onAudioFrame?(samples: Float32Array, result: VoiceActivityFrameResult): boolean | void;
   onFrame?(result: VoiceActivityFrameResult): void;
   onSpeechStart?(): void;
   onSpeechEnd?(result: VoiceActivityFrameResult): void;
@@ -61,6 +62,10 @@ export class BrowserVoiceActivityMonitor {
   /** 重置 VAD 状态，但保持同一条麦克风流和 AudioWorklet。 */
   reset(options: { recalibrate?: boolean } = {}): void {
     this.detector.reset(options);
+  }
+
+  setSpeechEvidenceEndpointing(enabled: boolean): void {
+    this.detector.setSpeechEvidenceEndpointing(enabled);
   }
 
   get sampleRate(): number | null {
@@ -187,8 +192,12 @@ export class BrowserVoiceActivityMonitor {
   }
 
   private processSamples(samples: Float32Array): void {
-    const result = this.detector.processFrame(samples, performance.now());
-    this.callbacks.onAudioFrame?.(samples, result);
+    const timestampMs = performance.now();
+    const result = this.detector.processFrame(samples, timestampMs);
+    const speechEvidenceActive = this.callbacks.onAudioFrame?.(samples, result);
+    if (typeof speechEvidenceActive === "boolean") {
+      this.detector.updateSpeechEvidence(speechEvidenceActive, performance.now());
+    }
 
     if (result.speechStarted) {
       this.callbacks.onSpeechStart?.();
