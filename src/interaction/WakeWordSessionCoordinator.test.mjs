@@ -92,12 +92,20 @@ test("unwoken speech stays local and never reaches ASR", async () => {
 
 test("authorized speech is recognized and handed off in order", async () => {
   const { coordinator, calls } = createHarness();
-  coordinator.handleWake();
-  await coordinator.handleSpeechSegment(new Blob(["audio"]), 800, Date.now(), true, 0);
-  assert.equal(calls.recognized.length, 1);
-  assert.deepEqual(calls.uploaded, ["你好"]);
-  assert.equal(coordinator.pendingSpeechSegments, 0);
-  coordinator.dispose();
+  const originalNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    coordinator.handleWake();
+    now = 1001;
+    await coordinator.handleSpeechSegment(new Blob(["audio"]), 800, now, true, 0);
+    assert.equal(calls.recognized.length, 1);
+    assert.deepEqual(calls.uploaded, ["你好"]);
+    assert.equal(coordinator.pendingSpeechSegments, 0);
+  } finally {
+    Date.now = originalNow;
+    coordinator.dispose();
+  }
 });
 
 test("disabled wake engine clears authorization and cancels session", () => {
