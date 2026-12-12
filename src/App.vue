@@ -297,6 +297,7 @@ const continuousListening = new ContinuousListeningService({
         ? `唤醒后的语音识别失败：${error.message}`
         : "唤醒后的语音识别失败，请再说一次";
       console.error("唤醒后的 ASR 处理失败：", error);
+    }
     } finally {
       pendingSpeechSegments = Math.max(0, pendingSpeechSegments - 1);
     }
