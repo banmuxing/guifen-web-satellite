@@ -226,3 +226,12 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 6. 保持现有本地隐私门控、唤醒体验和已验收插话行为不回退。
 
 重构不是简单搬文件；必须减少耦合、明确依赖方向，并可通过自动化测试验证。
+
+
+## AudioInputCapability 迁移记录
+
+连续监听已通过核心层 `AudioInputCapability` 获取 `AudioInputLease`，并把租约提供的 `AudioFrameSource` 交给 `VoiceActivityMonitor`。本目录的连续监听与VAD处理不再导入浏览器麦克风会话、不接触 `MediaStream`，也不创建浏览器音频帧源。
+
+停止监听和AEC重新配置时，先停止 `VoiceActivityMonitor`，再释放输入租约。KWS帧回调仍在VAD处理前接收原始PCM帧；Sherpa人声门控、唤醒授权、播报插话缓存和ASR端点行为保持原有流程。
+
+浏览器输入能力由终端组合根提供。权限查询、设备枚举/选择、意外断开恢复和其他平台适配尚未实现。
