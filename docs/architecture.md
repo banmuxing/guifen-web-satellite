@@ -229,9 +229,16 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 `App.vue` 已从 866 行缩减到约 450 行（含模板），不再直接创建音频服务、持有 WakeWordCommandGate、处理音频片段状态机或实例化 Nestor SDK。
 
-**阶段 6.1 自动化结果：** 提交 `b743b14` 的主测试 112/112、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。当前用户设备尚未回归本次组合根迁移，自动化通过不能替代真实语音验收。
+**阶段 6.1 自动化与设备验收：** 提交 `b743b14` 的主测试 112/112、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。用户随后在当前设备完成 1–5 项回归：语音输出、手动录音/ASR、自主监听唤醒与回答、播报期间唤醒打断及恢复、关闭/刷新/重新开启后的麦克风资源状态均正常。该验收只覆盖本次实际测试设备和浏览器。
 
-**仍未完成的架构工作：** 控制器内部仍管理多组页面展示状态，并有若干服务状态的镜像字段；阶段 6.2 将明确唯一状态所有者。之后再分别审查手动录音工作流、自主监听/唤醒装配和控制器最终收敛。浏览器组合根仍属于浏览器平台，不是未来 Windows/Android/ESP32 共用的跨平台终端契约。
+**阶段 6.2 状态所有权治理（进行中）：**
+
+- 手动录音：`BrowserAudioInput` / `ListeningCapability.isRecording` 是实际录音资源状态来源；`SpeechInteraction` 的 `recording` / `idle` 是交互层状态。页面不再维护独立 `microphoneRecording` 布尔值，而由 `speechState === "recording"` 派生展示；控制器的录音启停判断直接读取 `terminal.listening.isRecording`。
+- 自主监听：`ContinuousListeningService` 的生命周期状态是唯一业务来源。页面不再维护独立 `continuousListeningEnabled` 布尔值，而由 `continuousListeningState !== "stopped"` 派生开关展示；控制器启停判断使用 `continuousListening.isActive`。
+- 录音回放：`ListeningCapability.isPlaying` 是实际播放状态来源；控制器停止/播放判断直接读取该能力。`recordingPlaying` 目前仅作为 Vue 响应式展示投影，由终端播放回调更新，不参与业务决策。
+- `BrowserSatelliteAudioState` 是页面展示投影，不是资源或服务状态的所有者。语音输出、ASR、KWS、AEC诊断、播放插话等字段仍需逐项审查其唯一来源和多来源提示语义。
+
+阶段 6.2 当前代码提交 `34f4f07`：主测试 113/113、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查成功。镜像摘要为 `sha256:3ad8f82c8a9009e0a04c4b34feb8259d0551f8fe85e968914e458a3643aa3e57`。之后继续审查 ASR忙碌状态、唤醒状态和多来源提示字段，再分别治理手动录音工作流、自主监听/唤醒装配和控制器最终收敛。浏览器组合根仍属于浏览器平台，不是未来 Windows/Android/ESP32 共用的跨平台终端契约。
 
 ### 8.2 终端能力契约不完整
 
