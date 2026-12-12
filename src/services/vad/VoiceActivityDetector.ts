@@ -150,6 +150,33 @@ export class VoiceActivityDetector {
       return this.createResult(rms, false, false, false, 0);
     }
 
+    if (this.speechEvidenceEndpointing) {
+      const endpointSilenceMs = this.speechEvidenceSeen
+        ? this.options.confirmedSpeechSilenceDurationMs
+        : this.options.unconfirmedSpeechSilenceDurationMs;
+
+      if (
+        this.silenceStartedAt !== null
+        && timestampMs - this.silenceStartedAt >= endpointSilenceMs
+      ) {
+        const durationMs = this.speechStartedAt === null
+          ? 0
+          : Math.max(0, timestampMs - this.speechStartedAt);
+        const accepted = durationMs >= this.options.minimumSpeechDurationMs;
+
+        this.phase = "silence";
+        this.speechStartedAt = null;
+        this.silenceStartedAt = null;
+        this.consecutiveSpeechFrames = 0;
+        this.speechEvidenceSeen = false;
+        this.adaptNoiseFloor(rms);
+
+        return this.createResult(rms, false, true, accepted, durationMs);
+      }
+
+      return this.createResult(rms, false, false, false, this.getSpeechDuration(timestampMs));
+    }
+
     if (rms < endThreshold) {
       if (this.silenceStartedAt === null) {
         this.silenceStartedAt = timestampMs;
