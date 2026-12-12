@@ -67,7 +67,8 @@ test("discards partial manual recording and releases its stream when the microph
     assert.equal(events.captured.length, 0);
     assert.equal(released, 1);
     assert.equal(events.recording.at(-1), false);
-    assert.ok(events.errors.some((error) => /中断/.test(error.message)));
+    assert.equal(events.errors.length, 1);
+    assert.match(events.statuses.join(" "), /中断/);
     await input.dispose();
   });
 });
