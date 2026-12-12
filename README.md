@@ -394,8 +394,10 @@ BackendAdapter（稳定的中枢通信契约）
 
 - `3ff12399e7d1dcf0ced08cf3add584c89badcb2e`：串行化自主监听生命周期转换。
 - `623c2b7a98ae6e7bc926b16ab7fc46965255b68f`：新增并发启动与 dispose 竞态测试。
+- `835e21654cd241b640f30a6a65d3df5b9f52c584`：为 KWS 增加运行代次隔离；stop/restart/dispose 会使旧推理结果失效，并将 KWS reset 与音频推理统一串行化。
+- `5a1a5eee0a69d7909d14ed6fe370e960cd55b62c`：新增 stop/restart 和 dispose 期间迟到 KWS 结果的测试。
 
-**自动化验证：通过。** 对应 PR 检查运行 `48974485156`（主测试 **134/134**、TypeScript、Vite 生产构建成功）与 `48974485166`（VAD 测试 **79/79**、官方唤醒词 token 校验、TypeScript、生产构建成功）均通过。当前没有对应 Docker 构建运行或新镜像，因此不能据此部署；真实设备回归尚未进行。
+**自动化验证：通过。** 对应 PR Web 检查主测试 **136/136**、TypeScript、Vite 生产构建成功；PR VAD 检查 **81/81**、官方唤醒词 token 校验、TypeScript、生产构建成功。对应运行：Web `48974730133` / push `48974728247`；VAD `48974730142` / push `48974728240`。Docker 构建与推送 `48974728288` 仍在进行；完成前没有可供部署的新镜像。真实设备回归尚未进行。
 
 **接下来继续审查：**
 
