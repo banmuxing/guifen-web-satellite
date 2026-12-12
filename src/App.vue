@@ -230,9 +230,19 @@ const continuousListening = new ContinuousListeningService({
     await wakeWord.flush();
 
     const endedAt = Date.now();
-    const wakeAuthorized = wakeWordCommandGate.isActiveAt(endedAt);
     const wakeInThisUtterance = wakeWordCommandGate.wasWakeDetectedDuringUtterance(segmentStartedAt, endedAt);
+    const speechStartedInActiveSession = wakeWordCommandGate.isActiveAt(segmentStartedAt);
 
+    // A locally confirmed utterance that began before the idle deadline may
+    // finish after it. Refresh before checking the end timestamp, but never
+    // revive a session with speech that started after the deadline.
+    if (speechPresenceConfirmed && speechStartedInActiveSession) {
+      wakeWordCommandGate.markValidSpeech(endedAt);
+    } else if (wakeInThisUtterance) {
+      wakeWordCommandGate.markValidSpeech(endedAt);
+    }
+
+    const wakeAuthorized = wakeWordCommandGate.isActiveAt(endedAt);
     if (!wakeAuthorized && !wakeInThisUtterance) {
       continuousListeningStatus.value = speechPresenceConfirmed
         ? `本地检测到有效人声（${(durationMs / 1000).toFixed(1)} 秒）；尚未唤醒，音频留在本地`
@@ -244,8 +254,6 @@ const continuousListening = new ContinuousListeningService({
       continuousListeningStatus.value = "唤醒后的候选声音未通过本地人声检测；音频留在本地，未上传 ASR";
       return;
     }
-
-    if (speechPresenceConfirmed || wakeInThisUtterance) wakeWordCommandGate.markValidSpeech(endedAt);
 
     try {
       // If the wake phrase and command share one utterance, crop the wake phrase
