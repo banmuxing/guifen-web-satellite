@@ -47,7 +47,7 @@ function createFixture() {
       isRecording: false,
       isPlaying: false,
       async startRecording() { calls.startRecording += 1; },
-      async stopRecording() { calls.stopRecording += 1; return audio; },
+      async stopRecording() { calls.stopRecording += 1; terminalOptions?.listeningCallbacks.onRecording(false); return audio; },
       async playRecording() {},
       stopPlayback() {},
     },
