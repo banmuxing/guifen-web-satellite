@@ -21,6 +21,7 @@ export class BrowserAudioInput implements ListeningCapability {
   private playback: HTMLAudioElement | null = null;
   private playbackUrl: string | null = null;
   private startPromise: Promise<void> | null = null;
+  private stopPromise: Promise<Blob | null> | null = null;
   private disposed = false;
 
   constructor(
@@ -172,29 +173,42 @@ export class BrowserAudioInput implements ListeningCapability {
   }
 
   stopRecording(): Promise<Blob | null> {
+    if (this.stopPromise) return this.stopPromise;
     if (!this.recorder || this.recorder.state !== "recording") {
       return Promise.resolve(null);
     }
 
-    return new Promise<Blob | null>((resolve, reject) => {
-      this.stopResolver = resolve;
-      this.stopRejecter = reject;
-      try {
-        this.recorder?.stop();
-      } catch (error) {
-        this.stopResolver = null;
-        this.stopRejecter = null;
-        this.recordingStartedAt = null;
-        this.chunks = [];
-        this.recordingInterrupted = true;
-        this.recordingErrorReported = true;
-        this.releaseStream();
-        this.recorder = null;
-        this.callbacks.onRecording(false);
-        this.callbacks.onError(error);
-        reject(error);
-      }
+    let resolvePending!: (audio: Blob | null) => void;
+    let rejectPending!: (error: unknown) => void;
+    const pending = new Promise<Blob | null>((resolve, reject) => {
+      resolvePending = resolve;
+      rejectPending = reject;
     });
+    let tracked!: Promise<Blob | null>;
+    tracked = pending.finally(() => {
+      if (this.stopPromise === tracked) this.stopPromise = null;
+    });
+    this.stopPromise = tracked;
+    this.stopResolver = resolvePending;
+    this.stopRejecter = rejectPending;
+
+    try {
+      this.recorder.stop();
+    } catch (error) {
+      this.stopResolver = null;
+      this.stopRejecter = null;
+      this.recordingStartedAt = null;
+      this.chunks = [];
+      this.recordingInterrupted = true;
+      this.recordingErrorReported = true;
+      this.releaseStream();
+      this.recorder = null;
+      this.callbacks.onRecording(false);
+      this.callbacks.onError(error);
+      rejectPending(error);
+    }
+
+    return tracked;
   }
 
   async playRecording(audio: Blob): Promise<void> {
