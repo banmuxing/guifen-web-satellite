@@ -61,11 +61,12 @@ test("refreshes browser-applied processing settings without exposing device iden
 });
 
 test("toggles AEC only after flushing wake-word audio and verifies applied settings", async () => {
-  const { state, diagnostics, requests, get flushes } = createFixture();
+  const fixture = createFixture();
+  const { state, diagnostics, requests } = fixture;
   await diagnostics.toggleAec(false, false);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].echoCancellation, false);
-  assert.equal(flushes, 2);
+  assert.equal(fixture.flushes, 2);
   assert.equal(state.aecDiagnosticEnabled, false);
   assert.match(state.aecDiagnosticStatus, /AEC 已确认关闭/);
   assert.equal(state.aecDiagnosticBusy, false);
@@ -79,9 +80,6 @@ test("does not reconfigure the microphone during speech playback", async () => {
 });
 
 test("reports a mismatch when the browser does not apply the requested AEC setting", async () => {
-  const { state, diagnostics } = createFixture();
-  const original = diagnostics;
-  void original;
   // A browser may accept constraints but report a different applied setting.
   const fixture = createFixture();
   const mismatch = new BrowserAudioDiagnostics(fixture.state, {
