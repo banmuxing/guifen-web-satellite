@@ -19,6 +19,7 @@ function createFixture() {
     sessionStart: 0,
     sessionDispose: 0,
     recognized: [],
+    aecArgs: null,
   };
   let terminalOptions;
   let recordingActive = false;
@@ -123,7 +124,7 @@ function createFixture() {
         beginPlayback() {},
         endPlayback() {},
         refreshMicrophoneSettings() {},
-        async toggleAec() {},
+        async toggleAec(speaking, playback) { calls.aecArgs = [speaking, playback]; },
       };
     },
     createPlaybackInterruption() {
@@ -239,11 +240,7 @@ test("session busy checks use the speech capability rather than the speaking UI 
 
 test("AEC decisions read actual speech and playback capability state", async () => {
   const fixture = createFixture();
-  let received;
-  fixture.controller = fixture.controller;
   fixture.setSpeechOutputState(true, true);
   await fixture.controller.toggleAecDiagnostic();
-  // The injected diagnostics fake records the call in the dedicated test below.
-  assert.equal(fixture.state.speaking, false);
-  assert.equal(fixture.state.playbackActive, false);
+  assert.deepEqual(fixture.calls.aecArgs, [true, true]);
 });
