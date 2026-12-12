@@ -10,6 +10,7 @@ import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterru
 import { createBrowserWakeWordProvider } from "./providers/createBrowserWakeWordProvider";
 import { createBrowserSpeechPresenceGate } from "./providers/createBrowserSpeechPresenceGate";
 import { createBrowserTerminalCapabilities } from "./createBrowserTerminalCapabilities";
+import { BrowserAudioFrameSource } from "./BrowserAudioFrameSource";
 
 export interface BrowserSatelliteAudioState {
   voiceEnabled: boolean;
@@ -200,6 +201,7 @@ export class BrowserSatelliteAudioController {
       },
     }, {
       microphoneSession: this.microphoneSession,
+      audioFrameSourceFactory: (stream) => new BrowserAudioFrameSource(stream),
       speechPresenceGate: (dependencies.createSpeechPresenceGate ?? createBrowserSpeechPresenceGate)(),
     });
 
