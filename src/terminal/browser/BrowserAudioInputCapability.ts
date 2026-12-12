@@ -16,14 +16,17 @@ export class BrowserAudioInputCapability implements AudioInputCapability {
   private readonly leases = new Set<AudioInputLease>();
   private disposed = false;
 
-  constructor(private readonly microphone: BrowserMicrophoneSession) {}
+  constructor(
+    private readonly microphone: BrowserMicrophoneSession,
+    private readonly createFrameSource: (stream: MediaStream) => AudioFrameSource = (stream) => new BrowserAudioFrameSource(stream),
+  ) {}
 
   async acquire(): Promise<AudioInputLease> {
     if (this.disposed) throw new Error("音频输入能力已释放");
     const stream = await this.microphone.acquire();
     let frames: AudioFrameSource;
     try {
-      frames = new BrowserAudioFrameSource(stream);
+      frames = this.createFrameSource(stream);
     } catch (error) {
       this.microphone.release();
       throw error;
