@@ -33,7 +33,7 @@ function createRuntime() {
 test("keeps non-speech candidate segments out of the accepted path", async () => {
   const runtime = createRuntime();
   const detector = new SherpaSpeechPresenceDetector({ runtimeFactory: async () => runtime });
-  const gate = new LocalSpeechPresenceGate({ detector });
+  const gate = new LocalSpeechPresenceGate(detector);
   await gate.load();
 
   gate.processFrame(new Float32Array(2048).fill(0.01), 48000, true);
@@ -44,7 +44,7 @@ test("keeps non-speech candidate segments out of the accepted path", async () =>
 test("accepts a candidate segment only when the local model detects speech", async () => {
   const runtime = createRuntime();
   const detector = new SherpaSpeechPresenceDetector({ runtimeFactory: async () => runtime });
-  const gate = new LocalSpeechPresenceGate({ detector });
+  const gate = new LocalSpeechPresenceGate(detector);
   await gate.load();
 
   gate.processFrame(new Float32Array(2048).fill(0.1), 48000, true);
@@ -54,7 +54,7 @@ test("accepts a candidate segment only when the local model detects speech", asy
 test("resets the decision for every new RMS segment", async () => {
   const runtime = createRuntime();
   const detector = new SherpaSpeechPresenceDetector({ runtimeFactory: async () => runtime });
-  const gate = new LocalSpeechPresenceGate({ detector });
+  const gate = new LocalSpeechPresenceGate(detector);
   await gate.load();
 
   gate.processFrame(new Float32Array(2048).fill(0.1), 48000, true);
@@ -178,4 +178,25 @@ test("playback interruption requires Sherpa confirmation and a sustained active 
   assert.equal(shouldInterruptPlaybackSpeech(true, "silence", 900), false);
   assert.equal(shouldInterruptPlaybackSpeech(true, "speech", 349), false);
   assert.equal(shouldInterruptPlaybackSpeech(true, "speech", 350), true);
+});
+
+test("accepts any speech-presence detector implementing the provider contract", async () => {
+  let calls = 0;
+  let detected = false;
+  const detector = {
+    async load() {},
+    processAudio(samples) {
+      calls += 1;
+      detected = samples.some((sample) => sample > 0.05);
+      return { speechDetected: detected, processedFrames: 1, inferenceDurationMs: 0 };
+    },
+    reset() { detected = false; },
+    dispose() {},
+  };
+  const gate = new LocalSpeechPresenceGate(detector);
+  await gate.load();
+  gate.processFrame(new Float32Array(2048).fill(0.1), 48000, true);
+  assert.equal(gate.consumeSegment(), true);
+  assert.equal(calls, 1);
+  gate.dispose();
 });
