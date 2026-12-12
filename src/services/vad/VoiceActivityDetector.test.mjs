@@ -133,3 +133,77 @@ test("resume reset preserves calibrated noise floor without another calibration 
   const started = detector.processFrame(frame(0.1), 1020);
   assert.equal(started.speechStarted, true);
 });
+
+
+test("keeps a confirmed utterance open across a 1–2 second thinking pause", () => {
+  const detector = createDetector();
+  calibrate(detector);
+  detector.setSpeechEvidenceEndpointing(true);
+
+  detector.processFrame(frame(0.1), 120);
+  const started = detector.processFrame(frame(0.1), 140);
+  assert.equal(started.speechStarted, true);
+  detector.updateSpeechEvidence(true, 140);
+
+  for (let timestamp = 160; timestamp <= 400; timestamp += 20) {
+    detector.processFrame(frame(0.1), timestamp);
+    detector.updateSpeechEvidence(true, timestamp);
+  }
+
+  detector.processFrame(frame(0.002), 420);
+  detector.updateSpeechEvidence(false, 420);
+
+  let ended = false;
+  for (let timestamp = 440; timestamp <= 2500; timestamp += 20) {
+    const result = detector.processFrame(frame(0.002), timestamp);
+    detector.updateSpeechEvidence(false, timestamp);
+    if (result.speechEnded) ended = true;
+  }
+
+  assert.equal(ended, false, "the utterance must survive a pause shorter than 2.2 seconds");
+  const final = detector.processFrame(frame(0.002), 2640);
+  assert.equal(final.speechEnded, true);
+  assert.equal(final.accepted, true);
+});
+
+test("keyboard-like RMS bursts cannot extend a confirmed speech endpoint", () => {
+  const detector = createDetector();
+  calibrate(detector);
+  detector.setSpeechEvidenceEndpointing(true);
+
+  detector.processFrame(frame(0.1), 120);
+  detector.processFrame(frame(0.1), 140);
+  detector.updateSpeechEvidence(true, 140);
+  detector.processFrame(frame(0.1), 160);
+  detector.updateSpeechEvidence(true, 160);
+
+  detector.processFrame(frame(0.002), 180);
+  detector.updateSpeechEvidence(false, 180);
+
+  let final = null;
+  for (let timestamp = 200; timestamp < 2380; timestamp += 100) {
+    final = detector.processFrame(frame(0.08), timestamp);
+    detector.updateSpeechEvidence(false, timestamp);
+    assert.equal(final.speechEnded, false);
+  }
+
+  final = detector.processFrame(frame(0.08), 2400);
+  assert.equal(final.speechEnded, true);
+});
+
+test("unconfirmed noise candidates use the short endpoint and are not prolonged by RMS noise", () => {
+  const detector = createDetector();
+  calibrate(detector);
+  detector.setSpeechEvidenceEndpointing(true);
+
+  detector.processFrame(frame(0.1), 120);
+  const started = detector.processFrame(frame(0.1), 140);
+  assert.equal(started.speechStarted, true);
+  detector.updateSpeechEvidence(false, 140);
+
+  detector.processFrame(frame(0.08), 400);
+  detector.updateSpeechEvidence(false, 400);
+  const ended = detector.processFrame(frame(0.08), 800);
+
+  assert.equal(ended.speechEnded, true);
+});
