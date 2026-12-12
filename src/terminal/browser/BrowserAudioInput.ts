@@ -19,6 +19,8 @@ export class BrowserAudioInput implements ListeningCapability {
   private readonly microphoneSession: BrowserMicrophoneSession;
   private playback: HTMLAudioElement | null = null;
   private playbackUrl: string | null = null;
+  private startPromise: Promise<void> | null = null;
+  private disposed = false;
 
   constructor(
     callbacks: TerminalListeningCallbacks,
@@ -44,8 +46,20 @@ export class BrowserAudioInput implements ListeningCapability {
   }
 
   async startRecording(): Promise<void> {
+    if (this.disposed) throw new Error("录音能力已释放");
     if (this.isRecording) return;
+    if (this.startPromise) return this.startPromise;
 
+    const pending = this.startRecordingInternal();
+    this.startPromise = pending;
+    try {
+      await pending;
+    } finally {
+      if (this.startPromise === pending) this.startPromise = null;
+    }
+  }
+
+  private async startRecordingInternal(): Promise<void> {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       const error = new Error("当前浏览器不支持麦克风录音");
       this.callbacks.onError(error);
@@ -60,7 +74,12 @@ export class BrowserAudioInput implements ListeningCapability {
 
     try {
       this.callbacks.onStatus("正在请求麦克风权限……");
-      this.stream = await this.microphoneSession.acquire();
+      const stream = await this.microphoneSession.acquire();
+      if (this.disposed) {
+        this.microphoneSession.release(stream);
+        throw new Error("录音启动期间终端已释放");
+      }
+      this.stream = stream;
 
       const mimeType = this.getSupportedMimeType();
       this.recorder = mimeType
@@ -94,7 +113,7 @@ export class BrowserAudioInput implements ListeningCapability {
           : Math.max(0, Math.round(performance.now() - this.recordingStartedAt));
         this.recordingStartedAt = null;
         const type = this.recorder?.mimeType || "audio/webm";
-        const audio = !this.recordingInterrupted && this.chunks.length
+        const audio = !this.disposed && !this.recordingInterrupted && this.chunks.length
           ? new Blob(this.chunks, { type })
           : null;
         const interrupted = this.recordingInterrupted;
@@ -103,13 +122,15 @@ export class BrowserAudioInput implements ListeningCapability {
         this.chunks = [];
         this.releaseStream();
         this.recorder = null;
-        this.callbacks.onRecording(false);
+        if (!this.disposed) this.callbacks.onRecording(false);
 
         if (interrupted) {
           const error = new Error(this.recordingInterruptionMessage || "麦克风输入中断，当前手动录音已丢弃；请检查设备或权限后重新录音");
           this.recordingInterruptionMessage = "";
-          this.callbacks.onError(error);
-          this.callbacks.onStatus(error.message);
+          if (!this.disposed) {
+            this.callbacks.onError(error);
+            this.callbacks.onStatus(error.message);
+          }
           this.stopRejecter?.(error);
         } else if (audio) {
           this.callbacks.onAudioCaptured(audio, durationMs);
@@ -125,15 +146,19 @@ export class BrowserAudioInput implements ListeningCapability {
 
       this.recordingStartedAt = performance.now();
       this.recorder.start(250);
-      this.callbacks.onRecording(true);
-      this.callbacks.onStatus("正在聆听……");
+      if (!this.disposed) {
+        this.callbacks.onRecording(true);
+        this.callbacks.onStatus("正在聆听……");
+      }
     } catch (error) {
       this.recordingStartedAt = null;
       this.releaseStream();
       this.recorder = null;
-      this.callbacks.onRecording(false);
-      this.callbacks.onError(error);
-      this.callbacks.onStatus(error instanceof Error ? error.message : "无法启动麦克风");
+      if (!this.disposed) {
+        this.callbacks.onRecording(false);
+        this.callbacks.onError(error);
+        this.callbacks.onStatus(error instanceof Error ? error.message : "无法启动麦克风");
+      }
       throw error;
     }
   }
@@ -203,10 +228,28 @@ export class BrowserAudioInput implements ListeningCapability {
   }
 
   async dispose(): Promise<void> {
+    if (this.disposed) return;
+    this.disposed = true;
     this.unsubscribeMicrophone();
     this.stopPlayback();
+
+    if (this.startPromise) {
+      try {
+        await this.startPromise;
+      } catch {
+        // A pending permission request is allowed to settle and release its lease.
+      }
+    }
+
     if (this.isRecording) {
-      await this.stopRecording();
+      this.recordingInterrupted = true;
+      this.recordingInterruptionMessage = "页面已关闭，当前录音已取消";
+      this.chunks = [];
+      try {
+        await this.stopRecording();
+      } catch {
+        // Disposal intentionally discards the recording.
+      }
     } else {
       this.releaseStream();
     }
