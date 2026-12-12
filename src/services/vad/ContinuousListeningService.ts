@@ -7,7 +7,9 @@ import type { VoiceActivityFrameResult } from "./VoiceActivityDetector";
 import { encodeMonoPcm16Wav } from "./encodePcmWav";
 import { LocalSpeechPresenceGate } from "./LocalSpeechPresenceGate";
 import {
+  PlaybackSpeechBuffer,
   resolvePlaybackSpeechPresence,
+  shouldInterruptPlaybackSpeech,
   type PlaybackSpeechPresenceObservation,
 } from "./PlaybackSpeechPresence.ts";
 
@@ -24,7 +26,10 @@ export interface ContinuousListeningCallbacks {
   onStatus?(message: string): void;
   onSegment?(audio: Blob, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean, segmentAudioStartSample: number): void;
   onPlaybackSpeechPresence?(observation: PlaybackSpeechPresenceObservation): void;
-  onAudioFrame?(samples: Float32Array, sampleRate: number): void;
+  onPlaybackSpeechStart?(): void;
+  onPlaybackSpeechSegment?(audio: Blob, durationMs: number, segmentStartedAt: number, segmentAudioStartSample: number): void;
+  onPlaybackSpeechCaptureFinished?(captured: boolean): void;
+  onAudioFrame(samples: Float32Array, sampleRate: number): void;
   onError?(error: unknown): void;
 }
 
@@ -62,6 +67,8 @@ export class ContinuousListeningService {
   private readonly maxSpeechDurationMs: number;
   private readonly microphoneSession: BrowserMicrophoneSession;
   private readonly speechPresenceGate: LocalSpeechPresenceGate;
+  private readonly playbackSpeechBuffer: PlaybackSpeechBuffer;
+  private playbackInterruptionSignaled = false;
 
   constructor(
     private readonly callbacks: ContinuousListeningCallbacks = {},
@@ -71,6 +78,7 @@ export class ContinuousListeningService {
     this.preRollFrames = Math.max(0, Math.floor(options.preRollFrames ?? 4));
     this.maxSpeechDurationMs = options.maxSpeechDurationMs ?? 20000;
     this.speechPresenceGate = options.speechPresenceGate ?? new LocalSpeechPresenceGate();
+    this.playbackSpeechBuffer = new PlaybackSpeechBuffer(this.preRollFrames, this.maxSpeechDurationMs);
 
     if (!Number.isFinite(this.maxSpeechDurationMs) || this.maxSpeechDurationMs <= 0) {
       throw new Error("最大语音时长必须是大于 0 的有限数值");
@@ -188,6 +196,8 @@ export class ContinuousListeningService {
     this.suspended = true;
     this.clearBuffers();
     this.speechPresenceGate.reset();
+    this.playbackSpeechBuffer.reset();
+    this.playbackInterruptionSignaled = false;
     this.monitor?.reset({ recalibrate: false });
     this.setState("paused");
     this.callbacks.onStatus?.("桂芬儿正在播报：本地唤醒与人声检测均在运行；播报音频不会提交 ASR");
@@ -198,6 +208,8 @@ export class ContinuousListeningService {
     if (!this.active || !this.suspended || !this.stream) return;
     this.suspended = false;
     this.speechPresenceGate.reset();
+    this.playbackSpeechBuffer.reset();
+    this.playbackInterruptionSignaled = false;
     this.monitor?.reset({ recalibrate: false });
     this.setState("listening");
     this.callbacks.onStatus?.("播报结束，已恢复本地人声过滤");
@@ -240,8 +252,9 @@ export class ContinuousListeningService {
     // Keep the sample clock aligned with KWS even while observing speech during TTS.
     this.totalInputSamples16k += samples.length * 16000 / sampleRate;
 
+    let speechSeen = false;
     try {
-      this.speechPresenceGate.processFrame(samples, sampleRate, result.speechStarted);
+      speechSeen = this.speechPresenceGate.processFrame(samples, sampleRate, result.speechStarted);
     } catch (error) {
       this.callbacks.onError?.(error);
       void this.stop();
@@ -249,10 +262,68 @@ export class ContinuousListeningService {
     }
 
     if (this.suspended) {
-      // During playback, consume only the local decision at the end of each
-      // candidate. No PCM buffer, WAV, ASR request, or backend message is created.
+      // Keep only a bounded in-memory candidate buffer while playback is active.
+      // It is never encoded or exposed unless Sherpa confirms the candidate.
+      const capture = this.playbackSpeechBuffer.pushFrame(
+        samples,
+        result,
+        sampleRate,
+        frameStartSample,
+      );
+
+      if (capture.tooLong) {
+        this.callbacks.onStatus?.("播报期间插话超过时长限制，本段音频已丢弃");
+      }
+
+      if (
+        capture.capturing
+        && !this.playbackInterruptionSignaled
+        && shouldInterruptPlaybackSpeech(speechSeen, result.phase, result.speechDurationMs)
+      ) {
+        this.playbackInterruptionSignaled = true;
+        this.callbacks.onPlaybackSpeechStart?.();
+      }
+
       const observation = resolvePlaybackSpeechPresence(result, this.speechPresenceGate);
       if (observation) this.callbacks.onPlaybackSpeechPresence?.(observation);
+
+      if (result.speechEnded && this.playbackInterruptionSignaled) {
+        let captured = false;
+        const segment = capture.segment;
+        if (segment && observation?.candidateAccepted && observation.speechDetected) {
+          const audio = encodeMonoPcm16Wav(segment.frames, sampleRate);
+          captured = true;
+          this.callbacks.onPlaybackSpeechSegment?.(
+            audio,
+            segment.durationMs,
+            segment.segmentStartedAt,
+            segment.segmentAudioStartSample,
+          );
+          // Reuse the existing wake-word authorization and ASR gate. Without a
+          // wake phrase, App keeps this Blob locally and does not upload it.
+          this.callbacks.onSegment?.(
+            audio,
+            segment.durationMs,
+            segment.segmentStartedAt,
+            true,
+            segment.segmentAudioStartSample,
+          );
+        }
+
+        this.playbackInterruptionSignaled = false;
+        this.suspended = false;
+        this.speechPresenceGate.reset();
+        this.playbackSpeechBuffer.reset();
+        this.monitor?.reset({ recalibrate: false });
+        this.setState("listening");
+        this.callbacks.onStatus?.(
+          captured
+            ? "已停止播报并保留插话音频；正在检查唤醒授权"
+            : "已停止播报，但未能形成有效插话音频；已恢复监听",
+        );
+        this.callbacks.onPlaybackSpeechCaptureFinished?.(captured);
+      }
+
       return;
     }
 
@@ -350,10 +421,14 @@ export class ContinuousListeningService {
     }
 
     this.speechPresenceGate.reset();
+    this.playbackSpeechBuffer.reset();
+    this.playbackInterruptionSignaled = false;
     this.clearBuffers();
   }
 
   private clearBuffers(): void {
+    this.playbackSpeechBuffer.reset();
+    this.playbackInterruptionSignaled = false;
     this.preRoll.length = 0;
     this.segmentFrames = null;
     this.segmentSampleCount = 0;
