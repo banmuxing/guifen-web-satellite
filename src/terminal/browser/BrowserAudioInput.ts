@@ -1,4 +1,4 @@
-import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
+import type { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
 import type {
   ListeningCapability,
   TerminalListeningCallbacks,
