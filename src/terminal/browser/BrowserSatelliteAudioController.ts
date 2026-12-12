@@ -131,8 +131,8 @@ export class BrowserSatelliteAudioController {
     this.state = state;
     this.callbacks = callbacks;
     this.speechInteraction = dependencies.createSpeechInteraction({
-      onStateChange: (value) => { this.state.speechState = value; },
-      onProcessingChange: (value) => { this.state.asrProcessing = value; },
+      onStateChange: (value) => { if (!this.disposed) this.state.speechState = value; },
+      onProcessingChange: (value) => { if (!this.disposed) this.state.asrProcessing = value; },
       onStatus: (message) => { if (!this.disposed) this.state.microphoneStatus = message; },
     });
 
@@ -155,7 +155,7 @@ export class BrowserSatelliteAudioController {
         },
       },
       listeningCallbacks: {
-        onStatus: (message) => { this.state.microphoneStatus = message; },
+        onStatus: (message) => { if (!this.disposed) this.state.microphoneStatus = message; },
         onRecording: (value) => {
           if (this.disposed) return;
           this.speechInteraction.setState(value ? "recording" : "idle");
@@ -204,10 +204,10 @@ export class BrowserSatelliteAudioController {
         if (value === "speech") this.sessionCoordinator?.handleSpeechStarted();
       },
       onStatus: (message) => { if (!this.disposed) this.state.continuousListeningStatus = message; },
-      onPlaybackSpeechPresence: (observation) => this.playbackInterruption.observePresence(observation),
-      onPlaybackSpeechStart: () => this.playbackInterruption.handleSpeechStart(),
-      onPlaybackSpeechSegment: (audio, durationMs) => this.playbackInterruption.handleCapturedSegment(audio, durationMs),
-      onPlaybackSpeechCaptureFinished: (captured) => this.playbackInterruption.handleCaptureFinished(captured),
+      onPlaybackSpeechPresence: (observation) => { if (!this.disposed) this.playbackInterruption.observePresence(observation); },
+      onPlaybackSpeechStart: () => { if (!this.disposed) this.playbackInterruption.handleSpeechStart(); },
+      onPlaybackSpeechSegment: (audio, durationMs) => { if (!this.disposed) this.playbackInterruption.handleCapturedSegment(audio, durationMs); },
+      onPlaybackSpeechCaptureFinished: (captured) => { if (!this.disposed) this.playbackInterruption.handleCaptureFinished(captured); },
       onAudioFrame: (samples, sampleRate) => {
         if (this.disposed) return;
         this.wakeWord.feedAudio(samples, sampleRate);
