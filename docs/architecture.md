@@ -231,7 +231,7 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 **阶段 6.1 自动化与设备验收：** 提交 `b743b14` 的主测试 112/112、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。用户随后在当前设备完成 1–5 项回归：语音输出、手动录音/ASR、自主监听唤醒与回答、播报期间唤醒打断及恢复、关闭/刷新/重新开启后的麦克风资源状态均正常。该验收只覆盖本次实际测试设备和浏览器。
 
-**阶段 6.2 状态所有权治理（进行中）：**
+**阶段 6.2 状态所有权治理（已封存）：**
 
 - 手动录音：`BrowserAudioInput` / `ListeningCapability.isRecording` 是实际录音资源状态来源；`SpeechInteraction` 的 `recording` / `idle` 是交互层状态。页面不再维护独立 `microphoneRecording` 布尔值，而由 `speechState === "recording"` 派生展示；控制器的录音启停判断直接读取 `terminal.listening.isRecording`。
 - 自主监听：`ContinuousListeningService` 的生命周期状态是唯一业务来源。页面不再维护独立 `continuousListeningEnabled` 布尔值，而由 `continuousListeningState !== "stopped"` 派生开关展示；控制器启停判断使用 `continuousListening.isActive`。
@@ -245,19 +245,41 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 阶段 6.2 最终代码提交 `f7a0582`：主测试 120/120、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-f7a0582`，摘要 `sha256:5dc0efc9734363eea7682e437265cdc5cd33876efd571b4edd44463400deaf70`。用户于 2026-12-12 确认该镜像当前设备真实回归通过，覆盖语音输出/打断、连续交流、AEC诊断切换、手动录音与回放；结论仅限本次实际测试设备和浏览器。阶段 6.2 的状态所有权、UI 投影、事件提示与 AEC 诊断边界已完成代码、自动化和当前设备验收并封存。浏览器组合根仍属于浏览器平台，不是未来 Windows/Android/ESP32 共用的跨平台终端契约。
 
-### 阶段 6.3：手动录音工作流（第一轮）
+### 阶段 6.3：手动录音工作流（代码与自动化已完成，设备验收待做）
 
-`BrowserAudioInput` 的手动录音启动与释放边界已完成第一轮审查：
+本阶段审查 `BrowserAudioInput` 从开始、停止、异常中断、快速重试、回放到 dispose 的完整生命周期。原则是不改变已验收的语音业务行为，只修复可复现的异步竞态和资源所有权问题。
 
-- `startRecording()` 用单一 in-flight Promise 合并并发启动，避免麦克风权限提示未完成时重复创建 MediaRecorder。
-- 终端销毁时设置 disposed；如果麦克风权限申请稍后才返回，不再创建录音器，并释放迟到取得的输入租约。dispose 不等待可能长期挂起的用户权限提示。
-- 终端销毁期间的活动手动录音按取消处理，丢弃部分 chunks，不触发有效录音交付。
-- MediaRecorder error 会清空部分 chunks；即使随后触发 stop，也不会把不完整数据当作成功录音交付，并避免重复报告同一错误。
-- 新增并发启动、权限申请中销毁、活动录音销毁、MediaRecorder error 收尾测试。
+**录音器生命周期与采集：**
 
-代码提交 `4c268255ecbfcc47b0d15f6aacb770ad0fb9f6a4`：主测试 124/124、VAD 79/79、TypeScript、Vite 生产构建、Docker 构建/推送和 PR 事件 Web/VAD 检查全部成功。固定镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-4c26825`，摘要 `sha256:6490acf37576b11e1a4f2053a0befd689feb9913ecb9ec54aa9ad3cc252df849`。
+- `startRecording()` 用单一 in-flight Promise 合并并发启动；麦克风权限申请未完成时重复点击，不会创建多个 MediaRecorder。
+- `stopRecording()` 用单一 stop Promise 合并并发停止；所有调用共享同一完成结果，录音内容只交付一次。
+- 空录音不生成空 Blob，不交给 ASR。
+- MediaRecorder 变为 inactive 不代表停止过程已经结束。新录音必须等待旧录音器的 stop 事件完成、旧 chunks 清理和麦克风租约释放。
+- 手动停止期间发生 track-ended 时，标记录音中断并丢弃 chunks；不提前释放旧流，统一由旧 stop 事件收尾，之后才允许重新申请输入。
+- 自发 `MediaRecorder.onerror` 即使没有用户发起的 stop Promise，也必须等待对应 stop 事件完成。独立 recorder-finalization Promise 是重新录音和 dispose 的门槛；旧录音器回调绑定到具体 recorder 实例，不能清理或覆盖新录音。
+- 如果 recorder.stop() 本身失败，则解除旧实例的事件回调、丢弃 chunks、释放对应流、结束 finalization，并拒绝未完成的 stop 请求，避免永久挂起或迟到事件污染新实例。
+- dispose 对活动录音或正在收尾的录音按取消处理，丢弃部分音频并等待录音器收尾；但不等待用户可能长期不响应的浏览器权限提示。权限请求稍后返回时仍会释放迟到租约。
 
-本轮尚未进行新增修复的真实设备回归。下一步继续审查 `SpeechInteraction` 串行队列、ASR结果交接、手动录音回放状态和错误路径；不改变已验收的自主监听业务。
+**回放与采集边界：**
+
+- 回放使用独立 generation 标识；停止、结束或 dispose 后，迟到的 `play()` Promise 和旧事件不能恢复播放状态，也不能影响下一次回放。
+- 浏览器控制器在开始手动录音前停止已有录音回放；手动录音期间拒绝启动录音回放，避免扬声器回灌污染麦克风输入。
+- 手动录音回放仍是独立于 TTS 播放的状态，不将两种输出状态合并。
+
+**自动化覆盖：**
+
+- 并发启动合并、权限申请期间 dispose、活动录音 dispose 丢弃。
+- MediaRecorder error 丢弃部分音频并只报告一次。
+- 并发 stop 请求共享 Promise、空录音不交付。
+- 异步 stop 未完成时快速重录，等待旧流释放。
+- stop 期间麦克风中断后重试，旧录音不提交 ASR。
+- 自发 MediaRecorder error 后快速重试，等待旧 stop 事件完成。
+- 回放停止后迟到的 play Promise 不恢复播放。
+- 开始录音前停止回放、录音期间拒绝回放。
+
+最新代码提交 `14ba0601d2dfad5e6fd77b82914666d1b0087b79`：主测试 **132/132**、VAD 测试 **79/79**、TypeScript 检查、Vite 生产构建和 Docker 构建/推送均成功。固定镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-14ba060`，摘要 `sha256:d0a98315e09cbb29914bd9ad1a3b18c070dc8596498fdee8de61d27be795c969`。
+
+**验收状态：** 代码与自动化已完成；新增修复尚未进行真实设备回归。只有完成固定镜像的当前设备测试后，才能封存阶段 6.3。阶段 6.4 自主监听与唤醒装配审查尚未开始，不在本轮提前展开。
 
 ### 8.2 终端能力契约不完整
 
