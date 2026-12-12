@@ -275,6 +275,7 @@ export class BrowserSatelliteAudioController {
         const audio = await this.terminal.listening.stopRecording();
         if (audio) await this.transcribeAudio(audio, this.state.lastRecordingDurationMs);
       } else {
+        if (this.terminal.listening.isPlaying) this.terminal.listening.stopPlayback();
         this.state.lastRecordingBytes = 0;
         this.state.lastRecordingDurationMs = 0;
         this.state.lastRecordingAudio = null;
@@ -323,6 +324,10 @@ export class BrowserSatelliteAudioController {
         this.terminal.listening.stopPlayback();
         this.state.microphoneStatus = "已停止录音回放";
       } else {
+        if (this.terminal.listening.isRecording) {
+          this.state.microphoneStatus = "请先停止手动录音，再播放最近一次录音";
+          return;
+        }
         await this.terminal.listening.playRecording(this.state.lastRecordingAudio);
       }
     } catch (error) {
