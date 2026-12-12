@@ -1,7 +1,5 @@
-import type {
-  MicrophoneAudioProcessingDiagnostics,
-  MicrophoneAudioProcessingOptions,
-} from "../../services/audio/BrowserMicrophoneSession";
+import type { AudioInputDiagnostics } from "../../core/AudioInputCapability.ts";
+import type { AudioInputProcessingOptions } from "../../core/AudioInputCapability.ts";
 import { calculateRmsDbfs } from "../../services/audio/AudioLevelDiagnostics.ts";
 
 export interface BrowserAudioDiagnosticsState {
@@ -18,11 +16,11 @@ export interface BrowserAudioDiagnosticsState {
 }
 
 export interface BrowserAudioDiagnosticsDependencies {
-  microphone: {
-    getAudioTrackDiagnostics(): MicrophoneAudioProcessingDiagnostics | null;
+  audioInput: {
+    getDiagnostics(): AudioInputDiagnostics | null;
   };
   listening: {
-    reconfigureAudioProcessing(options: MicrophoneAudioProcessingOptions): Promise<void>;
+    reconfigureAudioProcessing(options: AudioInputProcessingOptions): Promise<void>;
   };
   wakeWord: {
     flush(): Promise<void>;
@@ -77,7 +75,7 @@ export class BrowserAudioDiagnostics {
   }
 
   refreshMicrophoneSettings(): void {
-    const actual = this.dependencies.microphone.getAudioTrackDiagnostics();
+    const actual = this.dependencies.audioInput.getDiagnostics();
     this.state.microphoneProcessingStatus = actual
       ? `浏览器实际音频设置：AEC ${this.formatSetting(actual.echoCancellation)}；降噪 ${this.formatSetting(actual.noiseSuppression)}；自动增益 ${this.formatSetting(actual.autoGainControl)}`
       : "浏览器未提供麦克风音频处理状态";
