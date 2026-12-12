@@ -245,6 +245,20 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 阶段 6.2 最终代码提交 `f7a0582`：主测试 120/120、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-f7a0582`，摘要 `sha256:5dc0efc9734363eea7682e437265cdc5cd33876efd571b4edd44463400deaf70`。用户于 2026-12-12 确认该镜像当前设备真实回归通过，覆盖语音输出/打断、连续交流、AEC诊断切换、手动录音与回放；结论仅限本次实际测试设备和浏览器。阶段 6.2 的状态所有权、UI 投影、事件提示与 AEC 诊断边界已完成代码、自动化和当前设备验收并封存。浏览器组合根仍属于浏览器平台，不是未来 Windows/Android/ESP32 共用的跨平台终端契约。
 
+### 阶段 6.3：手动录音工作流（第一轮）
+
+`BrowserAudioInput` 的手动录音启动与释放边界已完成第一轮审查：
+
+- `startRecording()` 用单一 in-flight Promise 合并并发启动，避免麦克风权限提示未完成时重复创建 MediaRecorder。
+- 终端销毁时设置 disposed；如果麦克风权限申请稍后才返回，不再创建录音器，并释放迟到取得的输入租约。dispose 不等待可能长期挂起的用户权限提示。
+- 终端销毁期间的活动手动录音按取消处理，丢弃部分 chunks，不触发有效录音交付。
+- MediaRecorder error 会清空部分 chunks；即使随后触发 stop，也不会把不完整数据当作成功录音交付，并避免重复报告同一错误。
+- 新增并发启动、权限申请中销毁、活动录音销毁、MediaRecorder error 收尾测试。
+
+代码提交 `4c268255ecbfcc47b0d15f6aacb770ad0fb9f6a4`：主测试 124/124、VAD 79/79、TypeScript、Vite 生产构建、Docker 构建/推送和 PR 事件 Web/VAD 检查全部成功。固定镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-4c26825`，摘要 `sha256:6490acf37576b11e1a4f2053a0befd689feb9913ecb9ec54aa9ad3cc252df849`。
+
+本轮尚未进行新增修复的真实设备回归。下一步继续审查 `SpeechInteraction` 串行队列、ASR结果交接、手动录音回放状态和错误路径；不改变已验收的自主监听业务。
+
 ### 8.2 终端能力契约不完整
 
 `TerminalCapabilities` 的平台无关基础契约目前暴露语音输出与手动录音。浏览器扩展 `BrowserTerminalCapabilities` 由 `createBrowserTerminalCapabilities` 创建并拥有唯一 `BrowserMicrophoneSession`，供手动录音与连续监听共享；服务必须显式注入会话，不允许隐式创建第二条麦克风音轨。
