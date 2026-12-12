@@ -76,9 +76,10 @@ test("an in-flight KWS result from before stop and restart cannot emit a stale w
   service.feedAudio(new Float32Array(1600).fill(0.1), 16000);
   await processingStarted;
   service.stop();
-  await service.start();
+  const restart = service.start();
 
   resolveDetection([{ label: "桂芬儿", startTime: 0, timestamps: [0.2] }]);
+  await restart;
   await service.flush();
   await new Promise((resolve) => setImmediate(resolve));
 
