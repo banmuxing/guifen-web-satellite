@@ -3,7 +3,7 @@ import {
   VoiceActivityDetector,
   type VoiceActivityDetectorOptions,
   type VoiceActivityFrameResult,
-} from "./VoiceActivityDetector";
+} from "./VoiceActivityDetector.ts";
 
 export interface VoiceActivityMonitorCallbacks {
   /** Return current Sherpa speech activity to drive conversation endpointing. */
