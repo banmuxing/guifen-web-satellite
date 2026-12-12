@@ -20,6 +20,10 @@ export interface SpeechOutputCapability {
   speak(text: string): void;
   /** Stop current synthesis/playback and discard queued speech immediately. */
   interrupt(): void;
+  /** True while synthesis, playback, or queued speech is being processed. */
+  readonly isSpeaking: boolean;
+  /** True only while synthesized audio is actively playing through the output. */
+  readonly isPlaybackActive: boolean;
 }
 
 export interface TerminalListeningCallbacks {
