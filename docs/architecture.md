@@ -1,6 +1,6 @@
 # 桂芬儿 Web Satellite 架构说明
 
-本文以稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为回滚基准，并记录其后功能分支的架构治理进度。当前 KWS/VAD Provider 边界重构代码提交为 `92dae7583e043e4205d1a082b4dd2b927f693631`；浏览器终端资源所有权整理提交为 `4a104bf754bb2cb45e57cfd161a38ce37486cffb`。它描述的是开发分支，不代表这些代码已进入 `main`。
+本文以稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为回滚基准，并记录其后功能分支的架构治理进度。当前 KWS/VAD Provider 边界重构代码提交为 `92dae7583e043e4205d1a082b4dd2b927f693631`；浏览器终端资源所有权整理提交为 `ce7064be44b125d209b98e68904c0eb5b56c8eff`。它描述的是开发分支，不代表这些代码已进入 `main`。
 
 ## 1. 设计目标与不可破坏的边界
 
@@ -225,13 +225,13 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 ### 8.2 终端能力契约不完整
 
-`TerminalCapabilities` 目前只暴露语音输出与手动录音。自主监听、唤醒、持续人声检测、插话捕获、摄像头和传感器仍由 App 直接创建或协调。
+`TerminalCapabilities` 的平台无关基础契约目前暴露语音输出与手动录音。浏览器扩展 `BrowserTerminalCapabilities` 由 `createBrowserTerminalCapabilities` 创建并拥有唯一 `BrowserMicrophoneSession`，供手动录音与连续监听共享；服务必须显式注入会话，不允许隐式创建第二条麦克风音轨。
 
-目标是形成平台无关能力契约，由 BrowserTerminal、WindowsTerminal 等实现；控制器只依赖契约，不判断具体平台。
+当前仍缺少平台无关的连续 PCM 帧输入/订阅契约。`BrowserMicrophoneSession` 暴露 MediaStream，`BrowserVoiceActivityMonitor` 使用 AudioContext/AudioWorklet，这些都属于浏览器实现细节，不能直接放进跨平台核心契约。下一步应先定义抽象音频帧源与生命周期语义，再由 BrowserTerminal 实现；未来 Windows/Android 终端可以用各自的原生音频栈实现相同契约。
 
-### 8.3 KWS / VAD 缺少 Provider 边界
+### 8.3 KWS / VAD Provider 边界
 
-将 Sherpaw/Sherpa 包装为可替换引擎实现，统一采样率、帧输入、状态、检测事件和 dispose 语义。会话策略不得直接依赖某个模型的专有返回结构。
+第一阶段已完成：`AudioDetectionProviders.ts` 定义 `WakeWordProvider`、`SpeechPresenceDetector` 和 `SpeechPresenceGate`；Sherpaw/Sherpa 作为默认实现，通过浏览器 Provider 工厂装配，控制器可以注入替代工厂。尚未完成第二套引擎、运行时选择 UI 和配置持久化。会话策略继续只依赖契约，不依赖模型专有返回结构。
 
 ### 8.4 资源生命周期与背压
 
@@ -282,9 +282,10 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 | AEC 诊断与播报插话协调拆分 | 已实现，待 CI | 新增独立单元测试；主测试 91/91、VAD 69/69、TS/生产构建和 Docker 推送均通过 | 重构后需再做真实设备回归 | 未全面验收 |
 | KWS / VAD Provider 替换 | 未完成 | — | — | — |
 | 平台无关 PCM 音频输入契约 | 未完成 | — | — | — |
+| 浏览器共享麦克风资源所有权 | 已实现 | 主测试 92/92、VAD 72/72、TS/生产构建、Docker 推送和 PR 检查通过 | 重构后待真实设备回归 | 未全面验收 |
 | 独立核心身份、记忆、规划和执行 | 未开始 | — | — | — |
 
-稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 GitHub Actions：Web 测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。进一步拆分提交 `12f13df` 的 Web、VAD 和 Docker push 工作流全部成功；主测试 91/91、VAD 69/69。KWS/VAD Provider 提交 `92dae758` 的主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 推送和 PR 检查全部成功。最新浏览器资源所有权整理提交 `4a104bf` 的工作流状态需以最新 GitHub Actions 查询为准。上述状态不代表 PR 已合并或代码进入 main。
+稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 GitHub Actions：Web 测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。进一步拆分提交 `12f13df` 的 Web、VAD 和 Docker push 工作流全部成功；主测试 91/91、VAD 69/69。KWS/VAD Provider 提交 `92dae758` 的主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 推送和 PR 检查全部成功。最新浏览器资源所有权整理代码提交 `ce7064be` 的主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。上述状态不代表 PR 已合并或代码进入 main。
 
 ## 12. 架构治理顺序
 
