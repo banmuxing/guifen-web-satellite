@@ -6,9 +6,9 @@ import type { AudioInputCapability } from "./AudioInputCapability.ts";
 
 export interface TerminalSpeechCallbacks {
   onStatus(message: string): void;
-  /** 整个语音输出任务（包括网络合成等待和实际播放）是否繁忙。 */
+  /** UI 通知：语音输出任务状态发生变化；业务判断读取 SpeechOutputCapability.isSpeaking。 */
   onSpeaking(speaking: boolean): void;
-  /** 音频是否正在扬声器实际播放；用于协调麦克风回声保护。 */
+  /** UI/诊断通知：扬声器播放状态发生变化；业务判断读取 SpeechOutputCapability.isPlaybackActive。 */
   onPlayback?(playing: boolean): void;
   onEnabled(enabled: boolean): void;
 }
