@@ -1,5 +1,5 @@
 import type { TerminalCapabilities } from "../../core/TerminalCapabilities";
-import type { WakeWordProvider, WakeWordProviderCallbacks, WakeWordProviderState, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
+import type { WakeWordProvider, WakeWordProviderCallbacks, WakeWordProviderFactory, WakeWordProviderState, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
 import { createASRManager } from "../../services/asr/createASRManager";
 import { SpeechInteraction, type SpeechInteractionState } from "../../interaction/SpeechInteraction";
 import { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoordinator";
@@ -46,7 +46,7 @@ export interface BrowserSatelliteAudioState {
 }
 
 export interface BrowserSatelliteAudioDependencies {
-  createWakeWordProvider?: (callbacks: WakeWordProviderCallbacks) => WakeWordProvider;
+  createWakeWordProvider?: WakeWordProviderFactory;
   createSpeechPresenceGate?(): SpeechPresenceGate;
 }
 
