@@ -20,7 +20,7 @@ test("interaction cannot add an unreviewed service dependency", () => {
     "src/interaction/NewFlow.ts": 'import { ConcreteService } from "../services/asr/NewConcreteService";',
     "src/services/asr/NewConcreteService.ts": "export class ConcreteService {}",
   });
-  assert.ok(violations.some((item) => item.includes("new interaction -> services dependency")));
+  assert.ok(violations.some((item) => item.includes("interaction must depend on interaction/core ports")));
 });
 
 test("services cannot import terminal implementations", () => {
@@ -45,10 +45,18 @@ test("core cannot access browser runtime globals", () => {
   assert.ok(violations.some((item) => item.includes("core must not access browser runtime globals")));
 });
 
-test("reviewed interaction-to-service migration edges remain explicit and permitted", () => {
+test("interaction cannot import a concrete ASR manager", () => {
   const violations = checkArchitecture({
     "src/interaction/SpeechInteraction.ts": 'import type { ASRManager } from "../services/asr/ASRManager";',
     "src/services/asr/ASRManager.ts": "export interface ASRManager {}",
+  });
+  assert.ok(violations.some((item) => item.includes("interaction must depend on interaction/core ports")));
+});
+
+test("interaction can depend on an interaction-owned speech port", () => {
+  const violations = checkArchitecture({
+    "src/interaction/SpeechInteraction.ts": 'import type { ASRTranscriptionPort } from "./SpeechRecognitionPort";',
+    "src/interaction/SpeechRecognitionPort.ts": "export interface ASRTranscriptionPort {}",
   });
   assert.deepEqual(violations, []);
 });
