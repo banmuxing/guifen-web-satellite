@@ -15,13 +15,17 @@ export class BrowserAudioInput implements ListeningCapability {
   private recordingInterrupted = false;
   private recordingInterruptionMessage = "";
   private readonly unsubscribeMicrophone: () => void;
+  private readonly callbacks: TerminalListeningCallbacks;
+  private readonly microphoneSession: BrowserMicrophoneSession;
   private playback: HTMLAudioElement | null = null;
   private playbackUrl: string | null = null;
 
   constructor(
-    private readonly callbacks: TerminalListeningCallbacks,
-    private readonly microphoneSession: BrowserMicrophoneSession,
+    callbacks: TerminalListeningCallbacks,
+    microphoneSession: BrowserMicrophoneSession,
   ) {
+    this.callbacks = callbacks;
+    this.microphoneSession = microphoneSession;
     this.unsubscribeMicrophone = this.microphoneSession.subscribe((event) => {
       if (event.reason === "device-change") {
         if (this.isRecording) this.callbacks.onStatus(event.message);
