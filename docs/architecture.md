@@ -329,3 +329,13 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 浏览器实现 `BrowserAudioInputCapability` 将 `MediaStream` 保留在 `src/terminal/browser/`，通过现有唯一 `BrowserMicrophoneSession` acquire/release；帧源停止完成后才释放对应麦克风 lease。工厂仍是物理麦克风资源的最终所有者，终端销毁时先销毁各能力，再强制释放共享会话。
 
 这是**契约与适配器第一阶段**，不是完整迁移：`ContinuousListeningService` 当前仍由浏览器组合层注入 `BrowserMicrophoneSession` 和帧源工厂，AEC诊断也仍通过既有浏览器诊断协调。下一步将连续监听和诊断消费者迁移到 `AudioInputCapability`，删除业务服务对 `BrowserMicrophoneSession` 的直接依赖。权限查询、设备枚举/选择、设备断开与恢复策略尚未纳入当前契约，需在真实平台行为明确后再扩展，避免提前设计无法兑现的接口。
+
+### 8.6 AudioInputCapability 第二阶段：消费者迁移
+
+`ContinuousListeningService` 已不再依赖 `BrowserMicrophoneSession`、`MediaStream` 或浏览器帧源工厂。它只依赖核心层 `AudioInputCapability`，通过 `AudioInputLease` 获取 `AudioFrameSource`，并将其交给 `VoiceActivityMonitor` 消费。VAD 算法、Sherpa Gate、KWS帧回调、PCM缓存、端点控制、唤醒授权门控和ASR交接逻辑保持原有职责。
+
+资源释放顺序为：停止 `VoiceActivityMonitor` → 释放输入租约 → 终端能力销毁时释放能力剩余租约 → 浏览器终端工厂最终销毁共享 `BrowserMicrophoneSession`。AEC重配置也迁移到能力接口：读取原设置、停止帧消费、释放租约、配置处理选项、重新获取租约；失败时尝试恢复原设置。
+
+`BrowserAudioDiagnostics` 现在通过 `AudioInputCapability.getDiagnostics()` 读取实际处理状态。浏览器 `MediaStream` 仍仅存在于 `src/terminal/browser` 和浏览器麦克风资源实现中，没有进入核心契约或连续监听服务。
+
+**仍未实现：** 麦克风权限状态查询、设备枚举/选择、意外断开恢复策略，以及Windows/Android终端适配器。这些属于后续独立阶段，不能将当前重构描述为完整设备管理。
