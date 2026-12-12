@@ -6,6 +6,7 @@ import {
 import type { VoiceActivityFrameResult } from "./VoiceActivityDetector";
 import { encodeMonoPcm16Wav } from "./encodePcmWav";
 import { LocalSpeechPresenceGate } from "./LocalSpeechPresenceGate";
+import type { SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
 import {
   PlaybackSpeechBuffer,
   resolvePlaybackSpeechPresence,
@@ -39,7 +40,7 @@ export interface ContinuousListeningOptions {
   preRollFrames?: number;
   maxSpeechDurationMs?: number;
   /** Injectable seam for tests; production uses the local Sherpa Silero VAD gate. */
-  speechPresenceGate?: LocalSpeechPresenceGate;
+  speechPresenceGate?: SpeechPresenceGate;
 }
 
 /**
@@ -66,7 +67,7 @@ export class ContinuousListeningService {
   private readonly preRollFrames: number;
   private readonly maxSpeechDurationMs: number;
   private readonly microphoneSession: BrowserMicrophoneSession;
-  private readonly speechPresenceGate: LocalSpeechPresenceGate;
+  private readonly speechPresenceGate: SpeechPresenceGate;
   private readonly playbackSpeechBuffer: PlaybackSpeechBuffer;
   private playbackInterruptionSignaled = false;
   private conversationSessionActive = false;
