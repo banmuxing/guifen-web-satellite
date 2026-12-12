@@ -60,6 +60,7 @@ const lastRecordingBytes = ref(0);
 const lastRecordingDurationMs = ref(0);
 const lastRecordingAudio = ref<Blob | null>(null);
 const lastRecordingMimeType = ref("");
+const lastRecordingSource = ref<"manual" | "playback-interruption" | null>(null);
 const recordingPlaying = ref(false);
 const continuousListeningEnabled = ref(false);
 const continuousListeningState = ref<ContinuousListeningState>("stopped");
@@ -194,6 +195,7 @@ const continuousListening = new ContinuousListeningService({
     lastRecordingDurationMs.value = durationMs;
     lastRecordingBytes.value = audio.size;
     lastRecordingMimeType.value = audio.type || "audio/wav";
+    lastRecordingSource.value = "playback-interruption";
     microphoneStatus.value = "播报期间的插话音频已保留在本地；未通过唤醒授权不会上传 ASR";
   },
   onPlaybackSpeechCaptureFinished: (captured) => {
@@ -348,6 +350,7 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
       lastRecordingDurationMs.value = durationMs;
       lastRecordingBytes.value = audio.size;
       lastRecordingMimeType.value = audio.type || "未知";
+      lastRecordingSource.value = "manual";
     },
     onError: (error) => {
       speechInteraction.setState("error");
@@ -376,6 +379,7 @@ async function toggleMicrophone() {
       lastRecordingDurationMs.value = 0;
       lastRecordingAudio.value = null;
       lastRecordingMimeType.value = "";
+      lastRecordingSource.value = "manual";
       await terminal.listening.startRecording();
     }
   } catch (error) {
@@ -540,7 +544,11 @@ function downloadLastRecording() {
   const audio = lastRecordingAudio.value;
   if (!audio) return;
 
-  const extension = lastRecordingMimeType.value.includes("mp4") ? "m4a" : "webm";
+  const extension = lastRecordingMimeType.value.includes("wav")
+    ? "wav"
+    : lastRecordingMimeType.value.includes("mp4")
+      ? "m4a"
+      : "webm";
   const url = URL.createObjectURL(audio);
   const link = document.createElement("a");
   link.href = url;
@@ -770,7 +778,7 @@ onUnmounted(() => {
         <small v-if="lastRecordingBytes > 0">最近一次录音：{{ (lastRecordingBytes / 1024).toFixed(1) }} KB</small>
         <small v-if="lastRecordingMimeType">音频格式：{{ lastRecordingMimeType }}</small>
         <small v-if="lastRecordingDurationMs > 0">录音时长：{{ (lastRecordingDurationMs / 1000).toFixed(2) }} 秒</small>
-        <small v-if="lastRecordingBytes > 0">录音已采集，可提交给当前 ASR 服务识别</small>
+        <small v-if="lastRecordingBytes > 0">{{ lastRecordingSource === "playback-interruption" ? "播报期间插话音频已保留在本地；未通过唤醒授权不会上传 ASR" : "手动录音已完成采集" }}</small>
       </div>
       <div class="microphone-actions">
         <button
