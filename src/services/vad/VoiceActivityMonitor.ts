@@ -37,7 +37,7 @@ export class VoiceActivityMonitor {
   }
 
   get sampleRate(): number | null {
-    return this.currentSampleRate ?? this.source.sampleRate;
+    return this.running ? (this.currentSampleRate ?? this.source.sampleRate) : null;
   }
 
   reset(options: { recalibrate?: boolean } = {}): void {
