@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, toRefs } from "vue";
-import type { BackendAdapter } from "./core/BackendAdapter";
-import { NestorAdapter } from "./adapters/nestor/NestorAdapter";
+import { ConversationController } from "./interaction/ConversationController";
+import { createNestorBackendAdapter } from "./adapters/nestor/createNestorBackendAdapter";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
 import type { SpeechInteractionState } from "./interaction/SpeechInteraction";
 import type { ContinuousListeningState } from "./services/vad/ContinuousListeningService";
@@ -16,9 +16,8 @@ const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
 const inputText = ref("");
 const pairingCode = ref<string | null>(null);
 const statusText = ref("正在初始化……");
-const paired = ref(false);
-const connected = ref(false);
-const sending = ref(false);
+const connectionState = reactive({ paired: false, connected: false, sending: false });
+const { paired, connected, sending } = toRefs(connectionState);
 const deviceId = ref("");
 
 const audioState = reactive(createBrowserSatelliteAudioState());
@@ -91,8 +90,7 @@ function formatDbfs(value: number | null): string {
   return value === null ? "等待采集" : value.toFixed(1) + " dBFS";
 }
 
-let backend: BackendAdapter | null = null;
-let abortController: AbortController | null = null;
+let conversationController!: ConversationController;
 let audioController!: BrowserSatelliteAudioController;
 
 audioController = new BrowserSatelliteAudioController(audioState, {
@@ -100,12 +98,12 @@ audioController = new BrowserSatelliteAudioController(audioState, {
   isMessageSending: () => sending.value,
   onRecognizedText: sendRecognizedText,
   onWakeAcknowledgementDue: () => {
-    if (!backend || !paired.value || !connected.value || sending.value) {
+    if (!paired.value || !connected.value || sending.value) {
       continuousListeningStatus.value = "已唤醒，等待你的指令；中枢暂时不可用，未发送唤醒反馈请求";
       return;
     }
 
-    const accepted = backend.notifyWakeWithoutCommand();
+    const accepted = conversationController.notifyWakeWithoutCommand();
     if (!accepted) {
       continuousListeningStatus.value = "已唤醒，但唤醒反馈暂时未能发送；可以直接说出指令";
       return;
@@ -115,6 +113,42 @@ audioController = new BrowserSatelliteAudioController(audioState, {
     audioController.setSpeechState("waiting-reply");
     statusText.value = "桂芬儿正在回应你的唤醒……";
     continuousListeningStatus.value = "已唤醒，正在等待桂芬儿的简短回应";
+  },
+});
+
+conversationController = new ConversationController(connectionState, createNestorBackendAdapter, {
+  onMessage: (text) => {
+    addMessage("桂芬儿", text);
+    sending.value = false;
+    audioController.markAssistantActivity();
+    audioController.setSpeechState("idle");
+    statusText.value = connected.value ? "已收到桂芬儿的回复" : "回复已收到，连接正在恢复";
+    audioController.speak(text);
+  },
+  onPairingCode: (code, message) => {
+    pairingCode.value = code;
+    statusText.value = message;
+  },
+  onPaired: () => {},
+  onConnectionChange: (value) => {
+    if (value) {
+      statusText.value = "已连接 Nestor，可以开始交流";
+    } else if (paired.value) {
+      audioController.setSpeechState("idle");
+      statusText.value = "连接中断，Nestor 正在自动重连……";
+    }
+  },
+  onError: (error) => {
+    console.error("后台适配器运行异常：", error);
+    statusText.value = error instanceof Error
+      ? `卫星运行异常：${error.message}`
+      : "卫星运行异常，请查看浏览器控制台";
+  },
+  onBehavior: (behavior) => {
+    console.log("桂芬儿状态：", behavior);
+  },
+  onIdentify: () => {
+    console.log("桂芬儿正在识别卫星");
   },
 });
 
@@ -132,7 +166,7 @@ async function toggleMicrophone() {
 
 async function sendRecognizedText(recognizedText: string): Promise<void> {
   audioController.cancelPendingWakeAcknowledgement();
-  if (!backend || !paired.value || !connected.value) {
+  if (!paired.value || !connected.value) {
     inputText.value = recognizedText;
     audioController.setSpeechState("recognized");
     microphoneStatus.value = "语音识别完成，但后台尚未连接；识别文字已放入输入框";
@@ -148,7 +182,7 @@ async function sendRecognizedText(recognizedText: string): Promise<void> {
 
   try {
     audioController.setSpeechState("sending");
-    const accepted = backend.sendText(recognizedText);
+    const accepted = conversationController.sendText(recognizedText);
     if (!accepted) {
       connected.value = false;
       sending.value = false;
@@ -206,11 +240,11 @@ function downloadLastRecording() {
 
 function sendMessage() {
   const text = inputText.value.trim();
-  if (!text || !backend || !paired.value || !connected.value || sending.value) return;
+  if (!text || !paired.value || !connected.value || sending.value) return;
 
   try {
     audioController.setSpeechState("sending");
-    const accepted = backend.sendText(text);
+    const accepted = conversationController.sendText(text);
     if (!accepted) {
       connected.value = false;
       sending.value = false;
@@ -240,56 +274,7 @@ onMounted(() => {
     deviceId.value = currentDeviceId;
     console.log("桂芬儿终端 ID：", currentDeviceId);
 
-    abortController = new AbortController();
-    backend = new NestorAdapter({
-      core: window.location.origin,
-      room: ROOM,
-      deviceId: currentDeviceId,
-      callbacks: {
-        onMessage: (text) => {
-          addMessage("桂芬儿", text);
-          sending.value = false;
-          audioController.markAssistantActivity();
-          audioController.setSpeechState("idle");
-          statusText.value = connected.value ? "已收到桂芬儿的回复" : "回复已收到，连接正在恢复";
-          audioController.speak(text);
-        },
-        onPairingCode: (code, message) => {
-          pairingCode.value = code;
-          statusText.value = message;
-        },
-        onPaired: (value) => {
-          paired.value = value;
-        },
-        onConnectionChange: (value) => {
-          connected.value = value;
-          if (value) {
-            paired.value = true;
-            statusText.value = "已连接 Nestor，可以开始交流";
-          } else if (paired.value) {
-            sending.value = false;
-            audioController.setSpeechState("idle");
-            statusText.value = "连接中断，Nestor 正在自动重连……";
-          }
-        },
-        onError: (error) => {
-          console.error("后台适配器运行异常：", error);
-          connected.value = false;
-          sending.value = false;
-          statusText.value = error instanceof Error
-            ? `卫星运行异常：${error.message}`
-            : "卫星运行异常，请查看浏览器控制台";
-        },
-        onBehavior: (behavior) => {
-          console.log("桂芬儿状态：", behavior);
-        },
-        onIdentify: () => {
-          console.log("桂芬儿正在识别卫星");
-        },
-      },
-    });
-
-    backend.connect(abortController.signal);
+    conversationController.connect(window.location.origin, ROOM, currentDeviceId);
   } catch (error) {
     console.error("卫星初始化失败：", error);
     statusText.value = error instanceof Error
@@ -300,9 +285,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   audioController.dispose();
-  abortController?.abort();
-  abortController = null;
-  backend = null;
+  conversationController.dispose();
 });
 </script>
 
