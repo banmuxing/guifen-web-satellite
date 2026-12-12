@@ -130,11 +130,18 @@ export class BrowserSatelliteAudioController {
   ) {
     this.state = state;
     this.callbacks = callbacks;
+    this.speechInteraction = dependencies.createSpeechInteraction({
+      onStateChange: (value) => { this.state.speechState = value; },
+      onProcessingChange: (value) => { this.state.asrProcessing = value; },
+      onStatus: (message) => { if (!this.disposed) this.state.microphoneStatus = message; },
+    });
+
     this.terminal = dependencies.createTerminal({
       speechCallbacks: {
-        onStatus: (message) => { this.state.voiceStatus = message; },
-        onEnabled: (value) => { this.state.voiceEnabled = value; },
+        onStatus: (message) => { if (!this.disposed) this.state.voiceStatus = message; },
+        onEnabled: (value) => { if (!this.disposed) this.state.voiceEnabled = value; },
         onSpeaking: (value) => {
+          if (this.disposed) return;
           this.state.speaking = value;
           if (!value) this.sessionCoordinator?.markAssistantActivity();
         },
@@ -150,10 +157,12 @@ export class BrowserSatelliteAudioController {
       listeningCallbacks: {
         onStatus: (message) => { this.state.microphoneStatus = message; },
         onRecording: (value) => {
+          if (this.disposed) return;
           this.speechInteraction.setState(value ? "recording" : "idle");
         },
-        onPlayback: (value) => { this.state.recordingPlaying = value; },
+        onPlayback: (value) => { if (!this.disposed) this.state.recordingPlaying = value; },
         onAudioCaptured: (audio, durationMs) => {
+          if (this.disposed) return;
           this.state.lastRecordingAudio = audio;
           this.state.lastRecordingDurationMs = durationMs;
           this.state.lastRecordingBytes = audio.size;
@@ -161,6 +170,7 @@ export class BrowserSatelliteAudioController {
           this.state.lastRecordingSource = "manual";
         },
         onError: (error) => {
+          if (this.disposed) return;
           this.speechInteraction.setState("error");
           console.error("麦克风采集失败：", error);
         },
@@ -171,19 +181,15 @@ export class BrowserSatelliteAudioController {
       this.state,
       () => this.terminal.speech.interrupt(),
     );
-    this.speechInteraction = dependencies.createSpeechInteraction({
-      onStateChange: (value) => { this.state.speechState = value; },
-      onProcessingChange: (value) => { this.state.asrProcessing = value; },
-      onStatus: (message) => { this.state.microphoneStatus = message; },
-    });
-
     const wakeWordCallbacks: WakeWordProviderCallbacks = {
       onStateChange: (value) => {
+        if (this.disposed) return;
         this.state.wakeWordState = value;
         if (value === "disabled") this.sessionCoordinator?.handleWakeWordState(value);
       },
       onWake: () => this.sessionCoordinator?.handleWake(),
       onError: (error) => {
+        if (this.disposed) return;
         console.error("本地唤醒词识别失败：", error);
         this.state.continuousListeningStatus = error instanceof Error ? error.message : "本地唤醒词识别失败";
       },
@@ -192,20 +198,23 @@ export class BrowserSatelliteAudioController {
 
     this.continuousListening = dependencies.createContinuousListening({
       onStateChange: (value) => {
+        if (this.disposed) return;
         this.state.continuousListeningState = value;
         if (value === "stopped") this.playbackInterruption.reset();
         if (value === "speech") this.sessionCoordinator?.handleSpeechStarted();
       },
-      onStatus: (message) => { this.state.continuousListeningStatus = message; },
+      onStatus: (message) => { if (!this.disposed) this.state.continuousListeningStatus = message; },
       onPlaybackSpeechPresence: (observation) => this.playbackInterruption.observePresence(observation),
       onPlaybackSpeechStart: () => this.playbackInterruption.handleSpeechStart(),
       onPlaybackSpeechSegment: (audio, durationMs) => this.playbackInterruption.handleCapturedSegment(audio, durationMs),
       onPlaybackSpeechCaptureFinished: (captured) => this.playbackInterruption.handleCaptureFinished(captured),
       onAudioFrame: (samples, sampleRate) => {
+        if (this.disposed) return;
         this.wakeWord.feedAudio(samples, sampleRate);
         this.audioDiagnostics.observeFrame(samples, this.terminal.speech.isPlaybackActive);
       },
       onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample) => {
+        if (this.disposed) return;
         await this.sessionCoordinator.handleSpeechSegment(
           audio,
           durationMs,
@@ -215,10 +224,12 @@ export class BrowserSatelliteAudioController {
         );
       },
       onError: (error) => {
+        if (this.disposed) return;
         this.state.continuousListeningStatus = error instanceof Error ? error.message : "自主监听发生错误";
         console.error("自主监听失败：", error);
       },
       onInputStateChange: (change) => {
+        if (this.disposed) return;
         if (change.message) this.state.continuousListeningStatus = change.message;
         if (
           change.state === "device-lost"
@@ -316,7 +327,7 @@ export class BrowserSatelliteAudioController {
         await this.terminal.listening.startRecording();
       }
     } catch (error) {
-      this.state.microphoneStatus = error instanceof Error ? error.message : "麦克风启动失败";
+      if (!this.disposed) this.state.microphoneStatus = error instanceof Error ? error.message : "麦克风启动失败";
     }
   }
 
@@ -348,6 +359,7 @@ export class BrowserSatelliteAudioController {
         await this.wakeWord.start();
         if (this.disposed) return;
         await this.continuousListening.start();
+        if (this.disposed) return;
         this.audioDiagnostics.refreshMicrophoneSettings();
         if (this.terminal.speech.isSpeaking) await this.continuousListening.suspend();
       }
