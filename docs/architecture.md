@@ -490,4 +490,4 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 已补充测试覆盖构造期同步回调、手动 ASR 迟到结果、KWS flush 等待期间销毁、ASR 等待期间销毁、麦克风申请期间销毁及 AEC 重配置期间销毁。
 
-当前状态：代码已推送，GitHub Actions 检查状态待确认；本阶段仍未封存，真实设备回归尚待自动化验证后安排。
+代码验证提交 c58963cb4db4d4b19579827ca6d9cd61bfd74bad：主测试 145/145、VAD 测试 81/81、TypeScript 检查、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查和 Docker 构建/推送均成功。镜像标签 sha-c58963c 与 feature-v0.5.4-speech-gate；digest 为 sha256:8bba762a1a049411b2e1128bfa39273007a372553baeb9819e9fc081e7033a02。本阶段仍未封存，真实设备回归尚待安排。
