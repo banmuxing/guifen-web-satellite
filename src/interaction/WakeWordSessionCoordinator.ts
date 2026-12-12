@@ -64,13 +64,25 @@ export class WakeWordSessionCoordinator {
   private pendingSegments = 0;
   private disposed = false;
 
+  private readonly wakeWord: WakeWordSessionPort;
+  private readonly continuousListening: ListeningSessionPort;
+  private readonly speechInteraction: SpeechRecognitionPort;
+  private readonly callbacks: WakeWordSessionCoordinatorCallbacks;
+  private readonly scheduler: SessionTimerScheduler;
+
   constructor(
-    private readonly wakeWord: WakeWordSessionPort,
-    private readonly continuousListening: ListeningSessionPort,
-    private readonly speechInteraction: SpeechRecognitionPort,
-    private readonly callbacks: WakeWordSessionCoordinatorCallbacks,
-    private readonly scheduler: SessionTimerScheduler = defaultScheduler,
-  ) {}
+    wakeWord: WakeWordSessionPort,
+    continuousListening: ListeningSessionPort,
+    speechInteraction: SpeechRecognitionPort,
+    callbacks: WakeWordSessionCoordinatorCallbacks,
+    scheduler: SessionTimerScheduler = defaultScheduler,
+  ) {
+    this.wakeWord = wakeWord;
+    this.continuousListening = continuousListening;
+    this.speechInteraction = speechInteraction;
+    this.callbacks = callbacks;
+    this.scheduler = scheduler;
+  }
 
   get pendingSpeechSegments(): number {
     return this.pendingSegments;
