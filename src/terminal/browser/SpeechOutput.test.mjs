@@ -152,3 +152,98 @@ test("interrupt during AudioContext resume prevents stale speech from starting",
     }
   }
 });
+
+test("disable while AudioContext resume is pending does not re-enable speech", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  let releaseResume;
+  const enabledStates = [];
+
+  class DelayedEnableAudioContext extends FakeAudioContext {
+    async resume() {
+      await new Promise((resolve) => {
+        releaseResume = resolve;
+      });
+      this.state = "running";
+    }
+  }
+
+  globalThis.AudioContext = DelayedEnableAudioContext;
+
+  try {
+    const output = new SpeechOutput(
+      { id: "test", name: "test", async synthesize() { return new ArrayBuffer(0); } },
+      {
+        onStatus() {},
+        onSpeaking() {},
+        onEnabled(enabled) { enabledStates.push(enabled); },
+      },
+    );
+
+    const enabling = output.enable();
+    for (let i = 0; i < 10 && !releaseResume; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(typeof releaseResume, "function");
+
+    output.disable();
+    releaseResume();
+    await enabling;
+
+    assert.deepEqual(enabledStates, [false]);
+    assert.equal(output.isSpeaking, false);
+    await output.dispose();
+  } finally {
+    if (originalAudioContext === undefined) {
+      delete globalThis.AudioContext;
+    } else {
+      globalThis.AudioContext = originalAudioContext;
+    }
+  }
+});
+
+test("dispose while AudioContext resume is pending cannot resurrect the output", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  let releaseResume;
+  const enabledStates = [];
+
+  class DelayedEnableAudioContext extends FakeAudioContext {
+    async resume() {
+      await new Promise((resolve) => {
+        releaseResume = resolve;
+      });
+      this.state = "running";
+    }
+  }
+
+  globalThis.AudioContext = DelayedEnableAudioContext;
+
+  try {
+    const output = new SpeechOutput(
+      { id: "test", name: "test", async synthesize() { return new ArrayBuffer(0); } },
+      {
+        onStatus() {},
+        onSpeaking() {},
+        onEnabled(enabled) { enabledStates.push(enabled); },
+      },
+    );
+
+    const enabling = output.enable();
+    for (let i = 0; i < 10 && !releaseResume; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(typeof releaseResume, "function");
+
+    const disposing = output.dispose();
+    releaseResume();
+    await Promise.all([enabling, disposing]);
+
+    assert.deepEqual(enabledStates, [false]);
+    assert.equal(output.isSpeaking, false);
+  } finally {
+    if (originalAudioContext === undefined) {
+      delete globalThis.AudioContext;
+    } else {
+      globalThis.AudioContext = originalAudioContext;
+    }
+  }
+});
