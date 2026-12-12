@@ -8,12 +8,10 @@ import { createBrowserTerminalCapabilities } from "./terminal/browser/createBrow
 import { createASRManager } from "./services/asr/createASRManager";
 import { SpeechInteraction, type SpeechInteractionState } from "./interaction/SpeechInteraction";
 import { ContinuousListeningService, type ContinuousListeningState } from "./services/vad/ContinuousListeningService";
-import { trimMonoPcm16Wav } from "./services/vad/encodePcmWav";
 import { BrowserMicrophoneSession } from "./services/audio/BrowserMicrophoneSession";
 import { calculateRmsDbfs } from "./services/audio/AudioLevelDiagnostics";
 import { WakeWordService, type WakeWordState } from "./services/wake-word/WakeWordService";
-import { WakeWordCommandGate } from "./services/wake-word/WakeWordCommandGate";
-import { WAKE_ACKNOWLEDGEMENT_DELAY_MS, shouldRequestWakeAcknowledgement } from "./services/wake-word/WakeAcknowledgement";
+import { WakeWordSessionCoordinator } from "./interaction/WakeWordSessionCoordinator";
 
 const ROOM = "study";
 const asrManager = createASRManager();
@@ -82,42 +80,9 @@ let playbackSampleCount = 0;
 const continuousLastSegmentDurationMs = ref(0);
 const wakeWordState = ref<WakeWordState>("disabled");
 const wakeWordDetected = ref(false);
-const wakeWordCommandGate = new WakeWordCommandGate(30000);
-let conversationIdleTimer: number | null = null;
-let pendingSpeechSegments = 0;
-let pendingWakeAcknowledgementTimer: number | null = null;
 let playbackInterruptionInProgress = false;
+let sessionCoordinator: WakeWordSessionCoordinator | null = null;
 
-function cancelPendingWakeAcknowledgement(): void {
-  if (pendingWakeAcknowledgementTimer !== null) {
-    window.clearTimeout(pendingWakeAcknowledgementTimer);
-    pendingWakeAcknowledgementTimer = null;
-  }
-}
-
-function scheduleWakeAcknowledgement(): void {
-  cancelPendingWakeAcknowledgement();
-  pendingWakeAcknowledgementTimer = window.setTimeout(() => {
-    pendingWakeAcknowledgementTimer = null;
-
-    if (!wakeWordCommandGate.isActiveAt(Date.now())) return;
-    if (!backend || !paired.value || !connected.value || sending.value) {
-      continuousListeningStatus.value = "已唤醒，等待你的指令；中枢暂时不可用，未发送唤醒反馈请求";
-      return;
-    }
-
-    const accepted = backend.notifyWakeWithoutCommand();
-    if (!accepted) {
-      continuousListeningStatus.value = "已唤醒，但唤醒反馈暂时未能发送；可以直接说出指令";
-      return;
-    }
-
-    sending.value = true;
-    speechInteraction.setState("waiting-reply");
-    statusText.value = "桂芬儿正在回应你的唤醒……";
-    continuousListeningStatus.value = "已唤醒，正在等待桂芬儿的简短回应";
-  }, WAKE_ACKNOWLEDGEMENT_DELAY_MS);
-}
 const wakeWordStateLabel = computed(() => ({ disabled: "未运行", loading: "正在加载本地模型", ready: "本地唤醒已就绪", error: "唤醒模型加载失败" })[wakeWordState.value]);
 function formatDbfs(value: number | null): string {
   return value === null ? "等待采集" : value.toFixed(1) + " dBFS";
@@ -145,19 +110,11 @@ const wakeWord = new WakeWordService({
   onStateChange: (state) => {
     wakeWordState.value = state;
     if (state === "disabled") {
-      cancelPendingWakeAcknowledgement();
-      wakeWordDetected.value = false;
-      wakeWordCommandGate.reset();
-      continuousListening.setConversationSessionActive(false);
+      sessionCoordinator?.handleWakeWordState(state);
     }
   },
   onWake: () => {
-    cancelPendingWakeAcknowledgement();
-    wakeWordDetected.value = true;
-    if (speaking.value) terminal.speech.interrupt();
-    wakeWordCommandGate.markWake();
-    continuousListening.setConversationSessionActive(true);
-    continuousListeningStatus.value = "已唤醒桂芬儿，可以开始交流；1–2 秒思考停顿会保留在同一句话中";
+    sessionCoordinator?.handleWake();
   },
   onError: (error) => {
     console.error("本地唤醒词识别失败：", error);
@@ -173,7 +130,7 @@ const continuousListening = new ContinuousListeningService({
     continuousListeningState.value = state;
     continuousListeningEnabled.value = state !== "stopped";
     if (state === "stopped") playbackInterruptionInProgress = false;
-    if (state === "speech") cancelPendingWakeAcknowledgement();
+    if (state === "speech") sessionCoordinator?.handleSpeechStarted();
   },
   onStatus: (message) => {
     continuousListeningStatus.value = message;
@@ -221,85 +178,8 @@ const continuousListening = new ContinuousListeningService({
     }
   },
   onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample) => {
-    pendingSpeechSegments += 1;
-    try {
-      continuousLastSegmentDurationMs.value = durationMs;
-
-    // 该帧先进入 KWS 队列，再触发 VAD speechEnded；等待 KWS 处理完，
-    // 避免同一句“桂芬儿，帮我……”因为异步调度而错过唤醒结果。
-    await wakeWord.flush();
-
-    const endedAt = Date.now();
-    const wakeInThisUtterance = wakeWordCommandGate.wasWakeDetectedDuringUtterance(segmentStartedAt, endedAt);
-    const speechStartedInActiveSession = wakeWordCommandGate.isActiveAt(segmentStartedAt);
-
-    // A locally confirmed utterance that began before the idle deadline may
-    // finish after it. Refresh before checking the end timestamp, but never
-    // revive a session with speech that started after the deadline.
-    if (speechPresenceConfirmed && speechStartedInActiveSession) {
-      wakeWordCommandGate.markValidSpeech(endedAt);
-    } else if (wakeInThisUtterance) {
-      wakeWordCommandGate.markValidSpeech(endedAt);
-    }
-
-    const wakeAuthorized = wakeWordCommandGate.isActiveAt(endedAt);
-    if (!wakeAuthorized && !wakeInThisUtterance) {
-      continuousListeningStatus.value = speechPresenceConfirmed
-        ? `本地检测到有效人声（${(durationMs / 1000).toFixed(1)} 秒）；尚未唤醒，音频留在本地`
-        : `本地检测到环境声音（${(durationMs / 1000).toFixed(1)} 秒）；未通过人声门控，音频未上传`;
-      return;
-    }
-
-    if (!speechPresenceConfirmed && !wakeInThisUtterance) {
-      continuousListeningStatus.value = "唤醒后的候选声音未通过本地人声检测；音频留在本地，未上传 ASR";
-      return;
-    }
-
-    try {
-      // If the wake phrase and command share one utterance, crop the wake phrase
-    // locally using Sherpaw token timestamps. A wake-only utterance then has no
-    // command payload and never reaches the ASR provider.
-    if (wakeInThisUtterance) {
-      const wakeEndSample = wakeWord.lastDetectionEndSample;
-      const samplesAfterWake = wakeEndSample - segmentAudioStartSample;
-      if (!Number.isFinite(samplesAfterWake) || samplesAfterWake <= 0) {
-        if (shouldRequestWakeAcknowledgement(wakeInThisUtterance, false)) scheduleWakeAcknowledgement();
-        continuousListeningStatus.value = "已唤醒桂芬儿，等待下一句话；唤醒词本身不会上传 ASR";
-        return;
-      }
-      const wakeOffsetMs = samplesAfterWake * 1000 / 16000 + 120;
-      const commandAudio = await trimMonoPcm16Wav(audio, wakeOffsetMs, 300);
-      if (!commandAudio) {
-        if (shouldRequestWakeAcknowledgement(wakeInThisUtterance, false)) scheduleWakeAcknowledgement();
-        continuousListeningStatus.value = "已唤醒桂芬儿，等待你的指令；唤醒词本身不会上传 ASR";
-        return;
-      }
-      audio = commandAudio;
-      durationMs = Math.max(0, durationMs - wakeOffsetMs);
-    }
-
-      continuousListeningStatus.value = "本地人声已通过门控，正在识别……";
-      const result = await speechInteraction.recognize(audio, durationMs);
-      if (!result) return;
-
-      const command = wakeWordCommandGate.resolveTranscript(result.text, Date.now());
-      if (!command) {
-        continuousListeningStatus.value = "已唤醒，等待你的下一句话；30 秒无有效人声将自动待机";
-        return;
-      }
-
-      await sendRecognizedText(command);
-      continuousListeningStatus.value = connected.value
-        ? "这一轮已发送，桂芬儿继续聆听；30 秒无有效人声将自动待机"
-        : "指令已识别；后台未连接，文字已放入输入框";
-    } catch (error) {
-      continuousListeningStatus.value = error instanceof Error
-        ? `唤醒后的语音识别失败：${error.message}`
-        : "唤醒后的语音识别失败，请再说一次";
-      console.error("唤醒后的 ASR 处理失败：", error);
-    }
-    } finally {
-      pendingSpeechSegments = Math.max(0, pendingSpeechSegments - 1);
+    if (sessionCoordinator) {
+      await sessionCoordinator.handleSpeechSegment(audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample);
     }
   },
   onError: (error) => {
@@ -322,7 +202,7 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
       // Covers both network synthesis and playback so assistant work never
       // consumes the user's idle window. Microphone VAD is gated separately.
       speaking.value = value;
-      if (!value) wakeWordCommandGate.markAssistantActivity();
+      if (!value) sessionCoordinator?.markAssistantActivity();
     },
     onPlayback: (value) => {
       if (value && !playbackActive.value) {
@@ -375,6 +255,42 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
   },
 });
 
+sessionCoordinator = new WakeWordSessionCoordinator(
+  wakeWord,
+  continuousListening,
+  speechInteraction,
+  {
+    isBusy: () => sending.value || speaking.value || asrProcessing.value || playbackInterruptionInProgress,
+    isConnected: () => connected.value,
+    isSpeaking: () => speaking.value,
+    interruptPlayback: () => terminal.speech.interrupt(),
+    sendRecognizedText,
+    onWakeDetected: () => { wakeWordDetected.value = true; },
+    onWakeWordDisabled: () => { wakeWordDetected.value = false; },
+    onWakeAcknowledgementDue: () => {
+      if (!backend || !paired.value || !connected.value || sending.value) {
+        continuousListeningStatus.value = "已唤醒，等待你的指令；中枢暂时不可用，未发送唤醒反馈请求";
+        return;
+      }
+      const accepted = backend.notifyWakeWithoutCommand();
+      if (!accepted) {
+        continuousListeningStatus.value = "已唤醒，但唤醒反馈暂时未能发送；可以直接说出指令";
+        return;
+      }
+      sending.value = true;
+      speechInteraction.setState("waiting-reply");
+      statusText.value = "桂芬儿正在回应你的唤醒……";
+      continuousListeningStatus.value = "已唤醒，正在等待桂芬儿的简短回应";
+    },
+    onContinuousStatus: (message) => { continuousListeningStatus.value = message; },
+    onSessionExpired: () => {
+      wakeWordDetected.value = false;
+      continuousListeningStatus.value = "30 秒没有有效人声交流，已回到待机；再次说“桂芬儿”即可唤醒";
+    },
+    onError: (error) => { console.error("唤醒会话协调失败：", error); },
+  },
+);
+
 function addMessage(role: "桂芬儿" | "我", text: string) {
   messages.value.push({ role, text });
 }
@@ -418,7 +334,7 @@ async function transcribeAudio(audio: Blob, durationMs?: number) {
 }
 
 async function sendRecognizedText(recognizedText: string) {
-  cancelPendingWakeAcknowledgement();
+  sessionCoordinator?.cancelPendingWakeAcknowledgement();
   if (!backend || !paired.value || !connected.value) {
     inputText.value = recognizedText;
     speechInteraction.setState("recognized");
@@ -463,11 +379,9 @@ async function sendRecognizedText(recognizedText: string) {
 async function toggleContinuousListening() {
   try {
     if (continuousListening.isActive) {
-      cancelPendingWakeAcknowledgement();
       await continuousListening.stop();
       microphoneProcessingStatus.value = "麦克风音频处理状态未读取（监听已关闭）";
       wakeWord.stop();
-      wakeWordCommandGate.reset();
     } else {
       if (microphoneRecording.value) {
         continuousListeningStatus.value = "请先停止手动录音，再开启自主监听";
@@ -609,18 +523,7 @@ function sendMessage() {
 }
 
 onMounted(() => {
-  conversationIdleTimer = window.setInterval(() => {
-    // Assistant processing/playback and ASR work are not user-idle time.
-    if (sending.value || speaking.value || asrProcessing.value || playbackInterruptionInProgress || pendingSpeechSegments > 0 || continuousListeningState.value === "speech") return;
-
-    if (wakeWordCommandGate.hasSession && !wakeWordCommandGate.isActiveAt(Date.now())) {
-      wakeWordCommandGate.reset();
-      continuousListening.setConversationSessionActive(false);
-      cancelPendingWakeAcknowledgement();
-      wakeWordDetected.value = false;
-      continuousListeningStatus.value = "30 秒没有有效人声交流，已回到待机；再次说“桂芬儿”即可唤醒";
-    }
-  }, 500);
+  sessionCoordinator?.start();
 
   try {
     const core = window.location.origin;
@@ -639,7 +542,7 @@ onMounted(() => {
         onMessage: (text) => {
           addMessage("桂芬儿", text);
           sending.value = false;
-          wakeWordCommandGate.markAssistantActivity();
+          sessionCoordinator?.markAssistantActivity();
           speechInteraction.setState("idle");
           statusText.value = connected.value
             ? "已收到桂芬儿的回复"
@@ -692,9 +595,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  if (conversationIdleTimer !== null) window.clearInterval(conversationIdleTimer);
-  conversationIdleTimer = null;
-  cancelPendingWakeAcknowledgement();
+  sessionCoordinator?.dispose();
+  sessionCoordinator = null;
   abortController?.abort();
   abortController = null;
   backend = null;
