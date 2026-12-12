@@ -1,4 +1,4 @@
-import type { TerminalCapabilities } from "../../core/TerminalCapabilities";
+import type { BrowserTerminalCapabilities } from "./createBrowserTerminalCapabilities";
 import type { WakeWordProvider, WakeWordProviderCallbacks, WakeWordProviderFactory, WakeWordProviderState, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
 import { createASRManager } from "../../services/asr/createASRManager";
 import { SpeechInteraction, type SpeechInteractionState } from "../../interaction/SpeechInteraction";
@@ -105,7 +105,7 @@ export class BrowserSatelliteAudioController {
   private readonly speechInteraction: SpeechInteraction;
   private readonly wakeWord: WakeWordProvider;
   private readonly continuousListening: ContinuousListeningService;
-  private readonly terminal: TerminalCapabilities;
+  private readonly terminal: BrowserTerminalCapabilities;
   private readonly sessionCoordinator: WakeWordSessionCoordinator;
   private disposed = false;
 
@@ -114,7 +114,38 @@ export class BrowserSatelliteAudioController {
     private readonly callbacks: BrowserSatelliteAudioCallbacks,
     dependencies: BrowserSatelliteAudioDependencies = {},
   ) {
-    this.microphoneSession = new BrowserMicrophoneSession();
+    this.terminal = createBrowserTerminalCapabilities({
+      speechCallbacks: {
+        onStatus: (message) => { this.state.voiceStatus = message; },
+        onEnabled: (value) => { this.state.voiceEnabled = value; },
+        onSpeaking: (value) => {
+          this.state.speaking = value;
+          if (!value) this.sessionCoordinator?.markAssistantActivity();
+        },
+        onPlayback: (value) => this.handlePlaybackState(value),
+      },
+      listeningCallbacks: {
+        onStatus: (message) => { this.state.microphoneStatus = message; },
+        onRecording: (value) => {
+          this.state.microphoneRecording = value;
+          this.speechInteraction.setState(value ? "recording" : "idle");
+        },
+        onPlayback: (value) => { this.state.recordingPlaying = value; },
+        onAudioCaptured: (audio, durationMs) => {
+          this.state.lastRecordingAudio = audio;
+          this.state.lastRecordingDurationMs = durationMs;
+          this.state.lastRecordingBytes = audio.size;
+          this.state.lastRecordingMimeType = audio.type || "未知";
+          this.state.lastRecordingSource = "manual";
+        },
+        onError: (error) => {
+          this.speechInteraction.setState("error");
+          console.error("麦克风采集失败：", error);
+        },
+      },
+    });
+    this.microphoneSession = this.terminal.microphoneSession;
+
     this.playbackInterruption = new BrowserPlaybackInterruptionCoordinator(
       this.state,
       () => this.terminal.speech.interrupt(),
@@ -178,37 +209,7 @@ export class BrowserSatelliteAudioController {
       wakeWord: this.wakeWord,
     });
 
-    this.terminal = createBrowserTerminalCapabilities({
-      speechCallbacks: {
-        onStatus: (message) => { this.state.voiceStatus = message; },
-        onEnabled: (value) => { this.state.voiceEnabled = value; },
-        onSpeaking: (value) => {
-          this.state.speaking = value;
-          if (!value) this.sessionCoordinator?.markAssistantActivity();
-        },
-        onPlayback: (value) => this.handlePlaybackState(value),
-      },
-      microphoneSession: this.microphoneSession,
-      listeningCallbacks: {
-        onStatus: (message) => { this.state.microphoneStatus = message; },
-        onRecording: (value) => {
-          this.state.microphoneRecording = value;
-          this.speechInteraction.setState(value ? "recording" : "idle");
-        },
-        onPlayback: (value) => { this.state.recordingPlaying = value; },
-        onAudioCaptured: (audio, durationMs) => {
-          this.state.lastRecordingAudio = audio;
-          this.state.lastRecordingDurationMs = durationMs;
-          this.state.lastRecordingBytes = audio.size;
-          this.state.lastRecordingMimeType = audio.type || "未知";
-          this.state.lastRecordingSource = "manual";
-        },
-        onError: (error) => {
-          this.speechInteraction.setState("error");
-          console.error("麦克风采集失败：", error);
-        },
-      },
-    });
+
 
     this.sessionCoordinator = new WakeWordSessionCoordinator(
       this.wakeWord,
@@ -322,13 +323,16 @@ export class BrowserSatelliteAudioController {
     this.sessionCoordinator.cancelPendingWakeAcknowledgement();
   }
 
-  dispose(): void {
+  async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
     this.sessionCoordinator.dispose();
-    void this.continuousListening.dispose();
-    void this.wakeWord.dispose();
-    void this.terminal.dispose();
+    await Promise.all([
+      this.continuousListening.dispose(),
+      this.wakeWord.dispose(),
+      this.terminal.dispose(),
+    ]);
+    this.microphoneSession.dispose();
   }
 
   private async transcribeAudio(audio: Blob, durationMs?: number): Promise<void> {
