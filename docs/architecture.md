@@ -1,6 +1,6 @@
 # 桂芬儿 Web Satellite 架构说明
 
-本文以稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为回滚基准，并记录其后功能分支的架构治理进度。当前进一步拆分代码提交为 `12f13dfe7e1360bfeb39ee9fce0765adc112f16f`。它描述的是开发分支，不代表这些代码已进入 `main`。
+本文以稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为回滚基准，并记录其后功能分支的架构治理进度。当前 KWS/VAD Provider 边界重构代码提交为 `b288e9c03558e13334aeb0ba7b020e5bff9b1fa9`。它描述的是开发分支，不代表这些代码已进入 `main`。
 
 ## 1. 设计目标与不可破坏的边界
 
@@ -44,8 +44,8 @@ BackendAdapter（稳定的中枢通信契约）
 | `src/core/TerminalCapabilities.ts` | 终端能力契约 | 目前覆盖语音输出和手动录音，尚未覆盖自主监听、KWS、VAD、插话与视觉 |
 | `src/terminal/browser/` | 浏览器平台能力 | `BrowserSatelliteAudioController` 作为组合根；`BrowserAudioDiagnostics` 管理本地电平/AEC诊断；`BrowserPlaybackInterruptionCoordinator` 管理播报插话交接；不负责后台中枢实现 |
 | `src/services/audio/` | 麦克风共享会话、音频诊断 | 使用引用计数共享 MediaStream |
-| `src/services/wake-word/` | KWS、唤醒会话门控、唤醒反馈 | WakeWordService 目前直接依赖 Sherpaw KWS |
-| `src/services/vad/` | RMS 候选分段、Sherpa Silero、人声门控、插话缓存 | ContinuousListeningService 负责协调音频处理 |
+| `src/services/wake-word/` | KWS 引擎实现、唤醒会话门控、唤醒反馈 | `WakeWordService` 实现 `WakeWordProvider`；引擎由浏览器 Provider 工厂装配 |
+| `src/services/vad/` | RMS 候选分段、语音活动检测实现、人声门控、插话缓存 | `LocalSpeechPresenceGate` 依赖抽象检测器；`ContinuousListeningService` 接收抽象 Gate |
 | `src/services/asr/` | ASR Provider / Manager | 已有 Provider 契约，但默认选择由工厂固定 |
 | `src/services/tts/` | TTS Provider / Manager、播放队列 | 已有 Provider 契约，但默认选择由工厂固定 |
 | `src/interaction/` | ASR 识别状态、串行任务队列、`WakeWordSessionCoordinator`、`ConversationController` | 唤醒授权、语音交接、会话计时和后台连接生命周期已从 Vue 页面抽离 |
@@ -182,9 +182,24 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 `ASRProvider` 描述音频识别契约；`ASRManager` 管理 Provider；`SpeechInteraction` 串行调度识别。当前工厂只注册 Faster-Whisper Provider。OpenAI-compatible Provider 文件存在，但并未作为当前工厂的可选配置完成接入。不能把“有接口”描述成“已经可在 UI/配置中切换”。
 
-### 7.3 KWS / VAD
+### 7.3 KWS / VAD Provider 契约
 
-`WakeWordService` 直接使用 Sherpaw KWS；`LocalSpeechPresenceGate` 直接使用 Sherpa Silero。当前没有与 ASR/TTS 对等的 Provider 注册/选择层。未来应先定义稳定的输入输出契约，再封装具体引擎，避免把算法细节泄漏到会话控制层。
+`src/core/AudioDetectionProviders.ts` 定义三个与算法和平台无关的契约：
+
+- `WakeWordProvider`：启动/停止、接收 PCM、等待处理队列、状态和唤醒词结束采样位置。
+- `SpeechPresenceDetector`：接收 16 kHz 单声道 PCM，返回是否检测到语音活动及处理诊断。
+- `SpeechPresenceGate`：将帧级检测组织为片段级确认，供连续监听和端点控制使用。
+
+当前实现与装配关系：
+
+- `WakeWordService` 实现 `WakeWordProvider`，内部仍使用 Sherpaw KWS。
+- `SherpaSpeechPresenceDetector` 实现 `SpeechPresenceDetector`，内部仍使用 Sherpa Silero。
+- `LocalSpeechPresenceGate` 只依赖 `SpeechPresenceDetector`，不再自行创建 Sherpa 实例。
+- `ContinuousListeningService` 只接收 `SpeechPresenceGate`，不直接依赖具体门控实现。
+- `src/terminal/browser/providers/` 负责创建当前浏览器默认的 Sherpaw/Sherpa Provider；`BrowserSatelliteAudioController` 可注入不同工厂。
+- `StreamingPcmResampler` 已迁到共享音频服务目录，VAD 不再从 `WakeWordService` 导入重采样器，消除跨能力反向依赖。
+
+这完成了第一层依赖倒置和 Provider 注入点，但尚未实现运行时选择 UI、配置持久化或第二套引擎。当前仍以 Sherpaw KWS + Sherpa Silero 为默认组合。
 
 ### 7.4 后台中枢
 
@@ -261,7 +276,8 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 | 30 秒会话与助手活动计时保护 | 已实现 | 有相关测试 | 当前设备回归通过 | 未全面验收 |
 | 浏览器 AEC 对照 | 已实现 | 已通过相关检查 | 阶段性正向观察 | 未完成 |
 | 完整实时双工 | 部分能力 | 不代表整体完成 | 当前设备部分链路通过 | 未完成 |
-| 页面/运行时/后台连接职责拆分 | 已实现 | `8b11cac` 主测试 80/80、VAD 69/69；TS/生产构建成功 | 重构后需再做真实设备回归 | 未全面验收 |\n| AEC 诊断与播报插话协调拆分 | 已实现，待 CI | 新增独立单元测试；主测试 91/91、VAD 69/69、TS/生产构建和 Docker 推送均通过 | 重构后需再做真实设备回归 | 未全面验收 |
+| 页面/运行时/后台连接职责拆分 | 已实现 | `8b11cac` 主测试 80/80、VAD 69/69；TS/生产构建成功 | 重构后需再做真实设备回归 | 未全面验收 |
+| AEC 诊断与播报插话协调拆分 | 已实现，待 CI | 新增独立单元测试；主测试 91/91、VAD 69/69、TS/生产构建和 Docker 推送均通过 | 重构后需再做真实设备回归 | 未全面验收 |
 | KWS / VAD Provider 替换 | 未完成 | — | — | — |
 | SatelliteController / 完整终端契约 | 未完成 | — | — | — |
 | 独立核心身份、记忆、规划和执行 | 未开始 | — | — | — |
