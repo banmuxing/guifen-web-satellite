@@ -26,9 +26,9 @@ export interface PlaybackSpeechBufferUpdate {
 }
 
 /**
- * Bounded, in-memory PCM capture used only after the playback-time RMS
- * candidate begins. It keeps a short pre-roll so the first syllable is not
- * lost, and never creates a Blob or performs network work itself.
+ * Keeps only a bounded rolling pre-roll during playback. When an RMS candidate
+ * begins, the pre-roll is joined to the candidate frames so the first syllable
+ * is not lost. This helper never creates a Blob or performs network work.
  */
 export class PlaybackSpeechBuffer {
   private readonly preRoll: Float32Array[] = [];
