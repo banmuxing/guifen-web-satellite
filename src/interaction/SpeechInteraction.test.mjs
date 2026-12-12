@@ -78,7 +78,7 @@ test("an ASR port failure is reported and propagated without poisoning later req
     if (attempts === 1) throw new Error("temporary ASR failure");
     return { text: "恢复正常", provider: "test-provider" };
   });
-  const audio = () => new Blob([new Uint8Array(512)]);
+  const audio = () => createAudioPayload(512);
 
   await assert.rejects(harness.interaction.recognize(audio(), 500), /temporary ASR failure/);
   assert.equal(harness.interaction.currentState, "error");
