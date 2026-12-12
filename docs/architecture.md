@@ -290,8 +290,10 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 - `3ff12399e7d1dcf0ced08cf3add584c89badcb2e`：`BrowserSatelliteAudioController` 使用单一转换 Promise，避免重复启停；dispose 等待正在进行的转换，并在 KWS 启动返回后检查销毁状态。
 - `623c2b7a98ae6e7bc926b16ab7fc46965255b68f`：新增并发启动合并、dispose 与唤醒启动交错的自动化测试。
+- `835e21654cd241b640f30a6a65d3df5b9f52c584`：KWS 运行代次隔离；旧推理任务完成后必须检查代次，stop/restart/dispose 后不得发出过期唤醒事件；模型 reset 与推理进入同一队列，避免并发操作 Worker。
+- `5a1a5eee0a69d7909d14ed6fe370e960cd55b62c`：覆盖 stop/restart 和 dispose 时 Worker 推理仍在执行的迟到结果。
 
-**自动化验证：通过。** PR Web 检查运行 `48974485156`：主测试 **134/134**、TypeScript 与 Vite 生产构建成功；PR VAD 检查运行 `48974485166`：VAD 测试 **79/79**、官方唤醒词 token 校验、TypeScript 与生产构建成功。尚无 Docker 构建运行或新镜像发布，真实设备验收尚未进行。
+**自动化验证：通过。** PR Web 检查主测试 **136/136**、TypeScript 与 Vite 生产构建成功；PR VAD 检查 **81/81**、官方唤醒词 token 校验、TypeScript 与生产构建成功。对应 Web 运行 `48974730133` / `48974728247`，VAD 运行 `48974730142` / `48974728240`。Docker 构建与推送 `48974728288` 仍在进行，尚未发布可部署镜像；真实设备验收尚未进行。
 
 后续重点是 KWS 队列 stop/restart 的迟到事件、输入异常时 KWS 与授权会话的同步收尾，以及播报插话与端点模式切换。继续保持既有唤醒授权和本地隐私门控，不调整算法阈值或已验收业务行为。
 
