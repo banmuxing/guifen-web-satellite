@@ -79,7 +79,10 @@ export class ContinuousListeningService {
     this.microphoneSession = options.microphoneSession ?? new BrowserMicrophoneSession();
     this.preRollFrames = Math.max(0, Math.floor(options.preRollFrames ?? 4));
     this.maxSpeechDurationMs = options.maxSpeechDurationMs ?? 20000;
-    this.speechPresenceGate = options.speechPresenceGate ?? new LocalSpeechPresenceGate();
+    if (!options.speechPresenceGate) {
+      throw new Error("ContinuousListeningService 必须注入本地人声检测 Gate");
+    }
+    this.speechPresenceGate = options.speechPresenceGate;
     this.playbackSpeechBuffer = new PlaybackSpeechBuffer(this.preRollFrames, this.maxSpeechDurationMs);
 
     if (!Number.isFinite(this.maxSpeechDurationMs) || this.maxSpeechDurationMs <= 0) {
