@@ -180,7 +180,7 @@ export class BrowserMicrophoneSession {
     this.pending = null;
     this.pendingGeneration = null;
     for (const stream of this.leases.keys()) {
-      stream.getTracks().forEach((track) => track.stop());
+      if (stream !== this.stream) stream.getTracks().forEach((track) => track.stop());
     }
     this.leases.clear();
     this.stopStream();
