@@ -109,6 +109,8 @@ export function createBrowserSatelliteAudioState(): BrowserSatelliteAudioState {
  * Backend communication is injected and remains outside this controller.
  */
 export class BrowserSatelliteAudioController {
+  private readonly state: BrowserSatelliteAudioState;
+  private readonly callbacks: BrowserSatelliteAudioCallbacks;
   private readonly audioDiagnostics: BrowserAudioDiagnostics;
   private readonly playbackInterruption: BrowserPlaybackInterruptionCoordinator;
   private readonly speechInteraction: BrowserSpeechInteractionPort;
@@ -119,10 +121,12 @@ export class BrowserSatelliteAudioController {
   private disposed = false;
 
   constructor(
-    private readonly state: BrowserSatelliteAudioState,
-    private readonly callbacks: BrowserSatelliteAudioCallbacks,
+    state: BrowserSatelliteAudioState,
+    callbacks: BrowserSatelliteAudioCallbacks,
     dependencies: BrowserSatelliteAudioDependencies = {},
   ) {
+    this.state = state;
+    this.callbacks = callbacks;
     this.terminal = (dependencies.createTerminal ?? createBrowserTerminalCapabilities)({
       speechCallbacks: {
         onStatus: (message) => { this.state.voiceStatus = message; },
