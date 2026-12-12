@@ -37,11 +37,15 @@ export class PlaybackSpeechBuffer {
   private startedAt = 0;
   private startSample = 0;
   private discarding = false;
+  private readonly preRollFrames: number;
+  private readonly maxSpeechDurationMs: number;
 
   constructor(
-    private readonly preRollFrames = 4,
-    private readonly maxSpeechDurationMs = 20000,
+    preRollFrames = 4,
+    maxSpeechDurationMs = 20000,
   ) {
+    this.preRollFrames = preRollFrames;
+    this.maxSpeechDurationMs = maxSpeechDurationMs;
     if (!Number.isInteger(preRollFrames) || preRollFrames < 0) {
       throw new RangeError("播报插话预缓存帧数必须是非负整数");
     }
