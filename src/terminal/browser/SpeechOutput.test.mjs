@@ -465,3 +465,96 @@ test("a playback start failure does not block the next queued speech", async () 
     }
   }
 });
+
+
+test("dispose during playback is idempotent and ignores late playback events", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  let closeCalls = 0;
+  let releaseClose;
+  let createdContexts = 0;
+
+  class DelayedCloseAudioContext extends FakeAudioContext {
+    sources = [];
+
+    constructor() {
+      super();
+      createdContexts += 1;
+    }
+
+    createBufferSource() {
+      const source = {
+        buffer: null,
+        onended: null,
+        connect() {},
+        start() {},
+        stop() {},
+      };
+      this.sources.push(source);
+      return source;
+    }
+
+    async close() {
+      closeCalls += 1;
+      await new Promise((resolve) => {
+        releaseClose = resolve;
+      });
+      this.state = "closed";
+    }
+  }
+
+  globalThis.AudioContext = DelayedCloseAudioContext;
+
+  try {
+    const playbackStates = [];
+    const enabledStates = [];
+    const output = new SpeechOutput(
+      { id: "test", name: "test", async synthesize() { return new ArrayBuffer(8); } },
+      {
+        onStatus() {},
+        onSpeaking() {},
+        onEnabled(value) { enabledStates.push(value); },
+        onPlayback(value) { playbackStates.push(value); },
+      },
+    );
+
+    await output.enable();
+    const context = output["audioContext"];
+    output.speak("正在播放时销毁");
+
+    for (let i = 0; i < 10 && context.sources.length === 0; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(context.sources.length, 1);
+    assert.equal(output.isPlaybackActive, true);
+
+    const oldSource = context.sources[0];
+    const firstDispose = output.dispose();
+    const secondDispose = output.dispose();
+    assert.equal(firstDispose, secondDispose);
+    assert.equal(closeCalls, 1);
+    assert.equal(output.isPlaybackActive, false);
+
+    // 模拟关闭 AudioContext 期间，浏览器才派发旧 source 的 ended。
+    oldSource.onended?.();
+    assert.equal(output.isPlaybackActive, false);
+
+    releaseClose();
+    await Promise.all([firstDispose, secondDispose]);
+
+    output.speak("销毁后不能重新播放");
+    await output.enable();
+    assert.equal(createdContexts, 1);
+    assert.equal(output.isSpeaking, false);
+    assert.equal(output.isPlaybackActive, false);
+    assert.deepEqual(enabledStates, [true, false]);
+
+    assert.equal(closeCalls, 1);
+    assert.deepEqual(playbackStates, [true, false]);
+  } finally {
+    if (originalAudioContext === undefined) {
+      delete globalThis.AudioContext;
+    } else {
+      globalThis.AudioContext = originalAudioContext;
+    }
+  }
+});
