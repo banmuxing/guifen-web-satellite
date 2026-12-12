@@ -118,6 +118,7 @@ export class BrowserSatelliteAudioController {
   private readonly terminal: TerminalCapabilities;
   private readonly sessionCoordinator: BrowserWakeWordSessionPort;
   private continuousListeningTransition: Promise<void> | null = null;
+  private disposePromise: Promise<void> | null = null;
   private disposed = false;
 
   constructor(
@@ -264,22 +265,27 @@ export class BrowserSatelliteAudioController {
   }
 
   setSpeechState(state: SpeechInteractionState): void {
+    if (this.disposed) return;
     this.speechInteraction.setState(state);
   }
 
   markAssistantActivity(): void {
+    if (this.disposed) return;
     this.sessionCoordinator.markAssistantActivity();
   }
 
   speak(text: string): void {
+    if (this.disposed) return;
     this.terminal.speech.speak(text);
   }
 
   toggleVoice(): void {
+    if (this.disposed) return;
     this.terminal.speech.toggle();
   }
 
   async toggleMicrophone(): Promise<void> {
+    if (this.disposed) return;
     try {
       if (this.terminal.listening.isRecording) {
         const audio = await this.terminal.listening.stopRecording();
@@ -336,6 +342,7 @@ export class BrowserSatelliteAudioController {
   }
 
   async toggleAecDiagnostic(): Promise<void> {
+    if (this.disposed) return;
     await this.audioDiagnostics.toggleAec(
       this.terminal.speech.isSpeaking,
       this.terminal.speech.isPlaybackActive,
@@ -343,7 +350,7 @@ export class BrowserSatelliteAudioController {
   }
 
   async toggleRecordingPlayback(): Promise<void> {
-    if (!this.state.lastRecordingAudio) return;
+    if (this.disposed || !this.state.lastRecordingAudio) return;
     try {
       if (this.terminal.listening.isPlaying) {
         this.terminal.listening.stopPlayback();
@@ -361,26 +368,35 @@ export class BrowserSatelliteAudioController {
   }
 
   markRecordingDownloaded(): void {
+    if (this.disposed) return;
     this.state.microphoneStatus = "最近一次录音已开始下载";
   }
 
   cancelPendingWakeAcknowledgement(): void {
+    if (this.disposed) return;
     this.sessionCoordinator.cancelPendingWakeAcknowledgement();
   }
 
-  async dispose(): Promise<void> {
-    if (this.disposed) return;
+  dispose(): Promise<void> {
+    if (this.disposePromise) return this.disposePromise;
+    if (this.disposed) return Promise.resolve();
+
     this.disposed = true;
-    this.sessionCoordinator.dispose();
-    try {
-      await this.continuousListeningTransition?.catch(() => {});
-      await Promise.all([
-        this.continuousListening.dispose(),
-        this.wakeWord.dispose(),
-      ]);
-    } finally {
-      await this.terminal.dispose();
-    }
+    // Publish the shared teardown promise before invoking any disposer. This
+    // makes concurrent callers wait for the same complete resource release.
+    this.disposePromise = Promise.resolve().then(async () => {
+      this.sessionCoordinator.dispose();
+      try {
+        await this.continuousListeningTransition?.catch(() => {});
+        await Promise.all([
+          this.continuousListening.dispose(),
+          this.wakeWord.dispose(),
+        ]);
+      } finally {
+        await this.terminal.dispose();
+      }
+    });
+    return this.disposePromise;
   }
 
   private async transcribeAudio(audio: Blob, durationMs?: number): Promise<void> {
@@ -395,6 +411,7 @@ export class BrowserSatelliteAudioController {
   }
 
   private handlePlaybackState(value: boolean): void {
+    if (this.disposed) return;
     if (value && !this.state.playbackActive) {
       this.state.playbackSpeechCandidateCount = 0;
       this.state.playbackSpeechConfirmedCount = 0;
