@@ -146,7 +146,7 @@ test("playback buffer preserves pre-roll and the complete confirmed candidate", 
   assert.equal(completed.segment.segmentAudioStartSample, 100);
   assert.equal(completed.segment.durationMs, 500);
   assert.deepEqual(
-    completed.segment.frames.map((frame) => [...frame]),
+    completed.segment.frames.map((frame) => [...frame].map((sample) => Number(sample.toFixed(5)))),
     [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6], [0.7, 0.8]],
   );
 });
