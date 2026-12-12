@@ -15,7 +15,7 @@
 
 ## 当前版本与状态
 
-当前功能分支以 v0.5.6 Release 为基线，已推进 v0.5.7-A 播报状态协调与唤醒词打断验证；本分支新增代码尚未发布 Release，也未进入 `main`。下方 v0.5.6 Release 链接仍指向原始快照。
+当前功能分支以 v0.5.6 Release 为基线，已推进 v0.5.7-A 播报状态协调、v0.5.7-B 音频诊断，以及 v0.5.7-C 第一阶段播报期间本地人声观察；本分支新增代码尚未发布 Release，也未进入 `main`。下方 v0.5.6 Release 链接仍指向原始快照。
 
 - Release：[`v0.5.6`](https://github.com/banmuxing/guifen-web-satellite/releases/tag/v0.5.6)
 - Tag 对应提交：`6f6474decb1bf4c5e2533035efb37206a00c1a24`
