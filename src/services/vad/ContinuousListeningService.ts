@@ -15,10 +15,33 @@ export type ContinuousListeningState =
   | "listening"
   | "speech";
 
+export interface PlaybackSpeechPresenceObservation {
+  /** RMS 检测器确认这是一个达到最短时长的候选片段。 */
+  candidateAccepted: boolean;
+  /** 候选片段同时通过 Sherpa Silero 人声存在性检测。 */
+  speechDetected: boolean;
+  durationMs: number;
+}
+
+/** 播报期间只报告本地检测结果；不创建音频 Blob，也不进入 ASR 回调。 */
+export function resolvePlaybackSpeechPresence(
+  result: VoiceActivityFrameResult,
+  gate: Pick<LocalSpeechPresenceGate, "consumeSegment">,
+): PlaybackSpeechPresenceObservation | null {
+  if (!result.speechEnded) return null;
+  const modelDetected = gate.consumeSegment();
+  return {
+    candidateAccepted: result.accepted,
+    speechDetected: result.accepted && modelDetected,
+    durationMs: result.speechDurationMs,
+  };
+}
+
 export interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
   onStatus?(message: string): void;
   onSegment?(audio: Blob, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean, segmentAudioStartSample: number): void;
+  onPlaybackSpeechPresence?(observation: PlaybackSpeechPresenceObservation): void;
   onAudioFrame?(samples: Float32Array, sampleRate: number): void;
   onError?(error: unknown): void;
 }
@@ -173,14 +196,19 @@ export class ContinuousListeningService {
     this.callbacks.onStatus?.("自主监听已关闭，麦克风已释放");
   }
 
-  /** TTS 播报期间暂停 VAD 分析，但继续向本地唤醒词引擎提供同一条 PCM 流。 */
+  /**
+   * TTS 播报期间进入本地观察模式：
+   * KWS 与 Sherpa 人声检测继续处理同一条 PCM 流，但不缓存语音片段、
+   * 不编码 WAV，也绝不调用 onSegment / ASR 路径。
+   */
   async suspend(): Promise<void> {
     if (!this.active || this.suspended) return;
     this.suspended = true;
     this.clearBuffers();
     this.speechPresenceGate.reset();
+    this.monitor?.reset({ recalibrate: false });
     this.setState("paused");
-    this.callbacks.onStatus?.("桂芬儿正在播报：指令人声过滤暂停，本地唤醒词仍在运行");
+    this.callbacks.onStatus?.("桂芬儿正在播报：本地唤醒与人声检测均在运行；播报音频不会提交 ASR");
   }
 
   /** TTS 播报结束后恢复检测，不重启麦克风或音频采集链路。 */
@@ -227,15 +255,22 @@ export class ContinuousListeningService {
     const frameStartSample = Math.round(this.totalInputSamples16k);
     // KWS receives the original frame first and is never gated by Sherpa.
     this.callbacks.onAudioFrame?.(samples, sampleRate);
-    // Keep the sample clock aligned with KWS even while VAD is suspended for TTS.
+    // Keep the sample clock aligned with KWS even while observing speech during TTS.
     this.totalInputSamples16k += samples.length * 16000 / sampleRate;
-    if (this.suspended) return;
 
     try {
       this.speechPresenceGate.processFrame(samples, sampleRate, result.speechStarted);
     } catch (error) {
       this.callbacks.onError?.(error);
       void this.stop();
+      return;
+    }
+
+    if (this.suspended) {
+      // During playback, consume only the local decision at the end of each
+      // candidate. No PCM buffer, WAV, ASR request, or backend message is created.
+      const observation = resolvePlaybackSpeechPresence(result, this.speechPresenceGate);
+      if (observation) this.callbacks.onPlaybackSpeechPresence?.(observation);
       return;
     }
 
