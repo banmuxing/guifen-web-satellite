@@ -119,6 +119,9 @@ export class BrowserAudioInput implements ListeningCapability {
           this.callbacks.onStatus("录音失败");
           this.callbacks.onRecording(false);
         }
+        // If stop is already in progress, its stop event owns final cleanup
+        // and promise settlement. Releasing here could race a new acquisition.
+        if (this.stopPromise) return;
         this.stopRejecter?.(error);
         this.stopResolver = null;
         this.stopRejecter = null;
@@ -295,6 +298,9 @@ export class BrowserAudioInput implements ListeningCapability {
     const error = new Error(message || "麦克风输入已中断");
     this.recordingInterruptionMessage = error.message;
     this.callbacks.onStatus("麦克风已中断，手动录音已停止且不会提交不完整音频");
+    // A stop event is already expected. Let its handler discard the chunks
+    // and release the exact old stream before another recording can begin.
+    if (this.stopPromise) return;
     if (this.recorder && this.recorder.state === "recording") {
       try {
         this.recorder.stop();
