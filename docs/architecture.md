@@ -1,6 +1,6 @@
 # 桂芬儿 Web Satellite 架构说明
 
-本文以稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为回滚基准，并记录其后功能分支的架构治理进度。当前 KWS/VAD Provider 边界重构代码提交为 `b288e9c03558e13334aeb0ba7b020e5bff9b1fa9`。它描述的是开发分支，不代表这些代码已进入 `main`。
+本文以稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为回滚基准，并记录其后功能分支的架构治理进度。当前 KWS/VAD Provider 边界重构代码提交为 `92dae7583e043e4205d1a082b4dd2b927f693631`；浏览器终端资源所有权整理提交为 `4a104bf754bb2cb45e57cfd161a38ce37486cffb`。它描述的是开发分支，不代表这些代码已进入 `main`。
 
 ## 1. 设计目标与不可破坏的边界
 
@@ -42,8 +42,8 @@ BackendAdapter（稳定的中枢通信契约）
 | `src/core/AudioDetectionProviders.ts` | KWS、语音活动检测器和人声门控契约 | 不包含具体引擎或平台 SDK |
 | `src/core/BackendAdapter.ts` | 后台中枢通信契约 | 已隔离 Nestor SDK；当前包含连接、文字发送和唤醒事件 |
 | `src/adapters/nestor/` | Nestor SDK 适配与工厂 | 当前唯一后台适配实现；SDK 依赖留在该目录 |
-| `src/core/TerminalCapabilities.ts` | 终端能力契约 | 目前覆盖语音输出和手动录音，尚未覆盖自主监听、KWS、VAD、插话与视觉 |
-| `src/terminal/browser/` | 浏览器平台能力 | `BrowserSatelliteAudioController` 作为组合根；`BrowserAudioDiagnostics` 管理本地电平/AEC诊断；`BrowserPlaybackInterruptionCoordinator` 管理播报插话交接；不负责后台中枢实现 |
+| `src/core/TerminalCapabilities.ts` | 平台无关的基础终端能力契约 | 当前覆盖语音输出和手动录音；浏览器专属共享麦克风会话由 `BrowserTerminalCapabilities` 扩展提供，完整 PCM 帧输入契约仍待设计 |
+| `src/terminal/browser/` | 浏览器平台能力 | `createBrowserTerminalCapabilities` 统一创建并拥有共享麦克风会话；`BrowserSatelliteAudioController` 组合运行时；诊断与插话交接独立；不负责后台中枢实现 |
 | `src/services/audio/` | 麦克风共享会话、音频诊断、流式 PCM 重采样 | 使用引用计数共享 MediaStream；重采样工具不归属于 KWS 或 VAD |
 | `src/terminal/browser/providers/` | 浏览器默认 KWS/VAD Provider 工厂 | 当前选择 Sherpaw KWS + Sherpa Silero；可由控制器注入替代工厂 |
 | `src/services/wake-word/` | KWS 引擎实现、唤醒会话门控、唤醒反馈 | `WakeWordService` 实现 `WakeWordProvider`；引擎由浏览器 Provider 工厂装配 |
@@ -57,13 +57,13 @@ BackendAdapter（稳定的中枢通信契约）
 
 ### 4.1 共享音频采集
 
-`BrowserMicrophoneSession` 使用 acquire/release 引用计数共享 MediaStream：
+`createBrowserTerminalCapabilities` 是浏览器音频资源的所有权入口，创建唯一 `BrowserMicrophoneSession` 并将它提供给手动录音与连续监听。两者都必须显式注入该会话，禁止服务在缺少依赖时静默创建自己的麦克风会话。`BrowserMicrophoneSession` 使用 acquire/release 引用计数共享 MediaStream：
 
 - 第一个消费者申请时调用 `getUserMedia`。
 - 后续消费者复用活动音轨。
 - 每个消费者释放自己的 lease。
 - 最后一个消费者释放时停止物理音轨。
-- 终端级销毁可以强制释放。
+- 连续监听先停止 Monitor 并释放自己的 lease；随后终端释放语音输出与手动录音；最后终端工厂强制 dispose 共享会话，取消未完成的 getUserMedia 请求并停止残留音轨。
 
 默认请求 echoCancellation、noiseSuppression 和 autoGainControl。浏览器报告这些设置已开启，只能说明音轨设置状态，不代表声学效果已经通过验证。
 
@@ -236,8 +236,8 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 ### 8.4 资源生命周期与背压
 
 需要专门覆盖：
-- `getUserMedia()` 尚未完成时页面卸载、权限撤销或 dispose 的竞争。
-- 多个消费者并发 acquire/release、重复 dispose 和音轨意外 ended。
+- `getUserMedia()` 尚未完成时页面卸载、权限撤销或 dispose 的竞争（generation 保护与两项自动化竞态测试已实现，仍需真实浏览器回归）。
+- 多个消费者并发 acquire/release、重复 dispose 和音轨意外 ended（共享 lease 已实现，意外 ended 的恢复策略仍待补齐）。
 - KWS 异步队列 flush 与 stop/restart 交错。
 - ASR 长时间慢于采集时的队列增长、用户可见等待状态与有界策略。
 - TTS 取消、打断和快速连续播报时的旧任务清理。
@@ -281,19 +281,20 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 | 页面/运行时/后台连接职责拆分 | 已实现 | `8b11cac` 主测试 80/80、VAD 69/69；TS/生产构建成功 | 重构后需再做真实设备回归 | 未全面验收 |
 | AEC 诊断与播报插话协调拆分 | 已实现，待 CI | 新增独立单元测试；主测试 91/91、VAD 69/69、TS/生产构建和 Docker 推送均通过 | 重构后需再做真实设备回归 | 未全面验收 |
 | KWS / VAD Provider 替换 | 未完成 | — | — | — |
-| SatelliteController / 完整终端契约 | 未完成 | — | — | — |
+| 平台无关 PCM 音频输入契约 | 未完成 | — | — | — |
 | 独立核心身份、记忆、规划和执行 | 未开始 | — | — | — |
 
-稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 GitHub Actions：Web 测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。进一步拆分提交 `12f13df` 的 Web、VAD 和 Docker push 工作流全部成功；主测试 91/91、VAD 69/69，TypeScript/生产构建通过；PR 事件 Web 与 VAD 工作流也全部成功。上述状态不代表 PR 已合并或代码进入 main。
+稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 GitHub Actions：Web 测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。进一步拆分提交 `12f13df` 的 Web、VAD 和 Docker push 工作流全部成功；主测试 91/91、VAD 69/69。KWS/VAD Provider 提交 `92dae758` 的主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 推送和 PR 检查全部成功。最新浏览器资源所有权整理提交 `4a104bf` 的工作流状态需以最新 GitHub Actions 查询为准。上述状态不代表 PR 已合并或代码进入 main。
 
 ## 12. 架构治理顺序
 
 1. v0.5.7-C 文档与进度封存已完成。
 2. 浏览器音频运行时、唤醒会话协调和后台连接生命周期已从 App.vue 抽离。
-3. 下一步补齐平台无关终端能力契约，避免 BrowserSatelliteAudioController 成为新的单体控制器。
-4. 定义 KWS / VAD Provider 边界，并将 ASR / TTS 默认 Provider 选择配置化。
-5. 增加 ASR 队列可观测性和背压；麦克风异步申请/销毁竞争已增加测试；后续补齐意外 ended 与更复杂资源压力边界。
-6. 在上述边界稳定后，再评估多终端、视觉与独立核心中枢的实现。
+3. KWS / VAD Provider 契约和浏览器工厂注入已完成第一阶段，Sherpaw/Sherpa 保持当前默认实现。
+4. 浏览器终端工厂统一拥有共享麦克风会话；手动录音和连续监听必须使用同一会话，终端销毁按消费者到所有者的顺序释放。
+5. 下一步设计平台无关 PCM 音频帧输入契约，逐步把麦克风采集与浏览器 MediaStream/AudioContext 细节隔离。
+6. 增加 ASR 队列可观测性和背压；补齐音轨意外 ended、资源压力和跨设备回归。
+7. 在上述边界稳定后，再评估多终端、视觉与独立核心中枢的实现。
 
 重构验收标准不是文件行数，而是：依赖方向清晰、控制层不依赖 Vue 或具体平台、中枢不依赖终端、Provider 可替换、资源可释放、自动化测试覆盖关键状态机、现有真实设备行为不回退。
 
