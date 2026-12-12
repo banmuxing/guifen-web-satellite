@@ -129,6 +129,7 @@ function createFixture(options = {}) {
       };
     },
     createSessionCoordinator(...args) { sessionCallbacks = args[3]; return session; },
+    createWakePhraseAudioProcessor() { return { async trimLeadingWakePhrase(audio) { return audio; } }; },
     createAudioDiagnostics() {
       return {
         observeFrame() {},
