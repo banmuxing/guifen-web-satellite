@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BrowserSatelliteAudioController, createBrowserSatelliteAudioState } from "./BrowserSatelliteAudioController.ts";
 
-function createFixture() {
+function createFixture(options = {}) {
   const state = createBrowserSatelliteAudioState();
   const calls = {
     startRecording: 0,
@@ -100,12 +100,20 @@ function createFixture() {
     async onRecognizedText(text) { calls.recognized.push(text); },
     onWakeAcknowledgementDue() {},
   }, {
-    createTerminal(options) { terminalOptions = options; return terminal; },
+    createTerminal(terminalOptionsArg) {
+      terminalOptions = terminalOptionsArg;
+      options.onTerminalCreate?.(terminalOptionsArg);
+      return terminal;
+    },
     createSpeechInteraction() {
       return {
         get isProcessing() { return recognitionProcessing; },
         setState(value) { state.speechState = value; },
-        async recognize() { return { text: "测试指令", provider: "fake-asr" }; },
+        async recognize() {
+          return options.recognize
+            ? options.recognize()
+            : { text: "测试指令", provider: "fake-asr" };
+        },
       };
     },
     createContinuousListening(callbacks) { continuous.callbacks = callbacks; return continuous; },
@@ -368,4 +376,38 @@ test("user actions cannot reacquire audio resources after controller disposal", 
   assert.equal(fixture.calls.listeningStart, 0);
   assert.equal(fixture.calls.playRecording, 0);
   assert.equal(fixture.calls.aecArgs, null);
+});
+
+
+test("synchronous terminal callbacks during construction are safely deferred until dependencies exist", () => {
+  const fixture = createFixture({
+    onTerminalCreate(callbacks) {
+      callbacks.speechCallbacks.onPlayback(true);
+      callbacks.listeningCallbacks.onRecording(true);
+    },
+  });
+
+  assert.equal(fixture.state.speechState, "recording");
+  assert.equal(fixture.calls.listeningSuspend, 1);
+  assert.equal(fixture.state.playbackActive, true);
+});
+
+test("manual ASR completing after controller disposal is not forwarded", async () => {
+  let resolveRecognition;
+  const fixture = createFixture({
+    recognize: () => new Promise((resolve) => { resolveRecognition = resolve; }),
+  });
+
+  await fixture.controller.toggleMicrophone();
+  fixture.terminalOptions.listeningCallbacks.onRecording(true);
+  const stopping = fixture.controller.toggleMicrophone();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(typeof resolveRecognition, "function");
+  await fixture.controller.dispose();
+  resolveRecognition({ text: "销毁后返回的旧指令", provider: "fake-asr" });
+  await stopping;
+
+  assert.deepEqual(fixture.calls.recognized, []);
 });
