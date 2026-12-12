@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { checkArchitecture, collectSourceFiles } from "./check-architecture.mjs";
+
+test("current source tree respects the enforced architecture boundaries", () => {
+  const violations = checkArchitecture(collectSourceFiles());
+  assert.deepEqual(violations, []);
+});
+
+test("core cannot import a browser terminal implementation", () => {
+  const violations = checkArchitecture({
+    "src/core/Example.ts": 'import { BrowserThing } from "../terminal/browser/BrowserThing";',
+    "src/terminal/browser/BrowserThing.ts": "export class BrowserThing {}",
+  });
+  assert.ok(violations.some((item) => item.includes("core may depend only on core")));
+});
+
+test("interaction cannot add an unreviewed service dependency", () => {
+  const violations = checkArchitecture({
+    "src/interaction/NewFlow.ts": 'import { ConcreteService } from "../services/asr/NewConcreteService";',
+    "src/services/asr/NewConcreteService.ts": "export class ConcreteService {}",
+  });
+  assert.ok(violations.some((item) => item.includes("new interaction -> services dependency")));
+});
+
+test("services cannot import terminal implementations", () => {
+  const violations = checkArchitecture({
+    "src/services/NewService.ts": 'import { BrowserThing } from "../terminal/browser/BrowserThing";',
+    "src/terminal/browser/BrowserThing.ts": "export class BrowserThing {}",
+  });
+  assert.ok(violations.some((item) => item.includes("services must not depend")));
+});
+
+test("Nestor SDK cannot leak outside the Nestor adapter", () => {
+  const violations = checkArchitecture({
+    "src/interaction/BadFlow.ts": 'import { Satellite } from "@nestor-home/satellite";',
+  });
+  assert.ok(violations.some((item) => item.includes("Nestor SDK may be imported only")));
+});
+
+test("core cannot access browser runtime globals", () => {
+  const violations = checkArchitecture({
+    "src/core/BadCapability.ts": "export const current = navigator.mediaDevices;",
+  });
+  assert.ok(violations.some((item) => item.includes("core must not access browser runtime globals")));
+});
+
+test("reviewed interaction-to-service migration edges remain explicit and permitted", () => {
+  const violations = checkArchitecture({
+    "src/interaction/SpeechInteraction.ts": 'import type { ASRManager } from "../services/asr/ASRManager";',
+    "src/services/asr/ASRManager.ts": "export interface ASRManager {}",
+  });
+  assert.deepEqual(violations, []);
+});
