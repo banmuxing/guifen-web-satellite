@@ -1,6 +1,9 @@
 # 桂芬儿 Web Satellite 架构说明
+本文记录当前功能分支的真实架构状态，当前文档基准为阶段 6.5 最终提交 `0bab08f0161a3949510d11091df58a12b17fdc3c`。历史稳定回滚锚点为 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`（`backup/v0.5.7-c-stable-2026-12-12`）。当前开发分支为 `feature/v0.5.4-speech-gate`；PR #7 仍为 Draft、未合并，main 未修改。
 
-本文以稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为回滚基准，并记录其后功能分支的架构治理进度。当前 KWS/VAD Provider 边界重构代码提交为 `92dae7583e043e4205d1a082b4dd2b927f693631`；浏览器终端资源所有权整理提交为 `ce7064be44b125d209b98e68904c0eb5b56c8eff`。它描述的是开发分支，不代表这些代码已进入 `main`。
+**当前阶段结论：** 阶段 6.1–6.5 已完成代码、自动化检查和当前设备真实验收。最新已知结果为主测试 145/145、VAD 81/81，TypeScript、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查和 Docker 构建/推送通过。真实设备结论仅适用于本次实际测试设备与浏览器，不代表跨设备全面兼容。
+
+**文档状态规则：** 本文后续按章节保留实现细节和历史验证记录；若旧记录中的“进行中 / 待验收 / 未迁移”与本文当前状态摘要冲突，以当前摘要和各阶段最终封存结论为准。代码完成、自动化通过、当前设备验收、Release 发布和 PR 合并是不同状态，不得互相替代。Release 是否已发布，以 GitHub Releases 页面实际 Tag 与目标提交为准。
 
 ## 1. 设计目标与不可破坏的边界
 
@@ -212,7 +215,7 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 `BackendAdapter` 隔离连接、文字发送和唤醒事件；`NestorAdapter` 负责当前 Nestor SDK 适配。未来替换中枢时应新增适配器，而不是让语音服务直接依赖 Nestor SDK。
 
-## 8. 当前架构债务与治理优先级
+## 8. 当前架构债务与治理优先级（阶段 6.5 完成后的状态）
 
 ### 8.1 页面、音频运行时与中枢连接拆分
 
@@ -237,7 +240,7 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 - 自动化：主测试 137/137、VAD 81/81；TypeScript、Vite 生产构建、官方唤醒词 Token 校验通过。Docker 镜像 ghcr.io/banmuxing/guifen-web-satellite:sha-aa2a5c7，摘要 sha256:4ab3ef8858ffbfa5c266836c0eedefe269d4d94c0902dcd2cb58b9bc7c9dc14a。
 - 用户于 2026-12-12 完成当前设备回归，正常唤醒、拔麦停止、重连后主动恢复和播报期间唤醒打断全部通过。该结论仅适用于本次实际设备与浏览器。
 
-**阶段 6.5 控制器职责收敛（审查进行中，首轮只读审查）：**
+**阶段 6.5 控制器职责收敛（已完成并封存）：**
 
 BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运行时端口契约/状态投影、服务事件装配、用户动作编排和资源销毁协调。当前不能据此直接认定它是新的“大单体”：AEC 诊断、播报插话、唤醒授权、ASR 交互和连续监听已经由独立模块拥有各自的业务规则与状态机。
 
@@ -313,7 +316,7 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 **验收状态：** 用户完成固定镜像对应的当前设备测试并反馈正常，阶段 6.3 已封存。结论仅覆盖本次实际设备与浏览器，不代表跨设备全面兼容。
 
 
-### 阶段 6.4：自主监听与唤醒装配审查（进行中）
+### 阶段 6.4：自主监听与唤醒装配审查（已完成并封存）
 
 组合关系已核实：浏览器组合根选择具体 KWS/VAD Provider；连续监听服务拥有 PCM 帧消费、候选分段和本地人声 Gate；KWS 始终先于 Sherpa Gate 接收原始帧，不能让 VAD 漏检阻断唤醒词；唤醒会话协调器等待 KWS 队列完成后，再判断同段唤醒授权、裁剪唤醒词并决定是否进入 ASR。
 
@@ -330,13 +333,13 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 后续重点是 KWS 队列 stop/restart 的迟到事件、输入异常时 KWS 与授权会话的同步收尾，以及播报插话与端点模式切换。继续保持既有唤醒授权和本地隐私门控，不调整算法阈值或已验收业务行为。
 
-### 8.2 终端能力契约不完整
+### 8.2 终端能力契约的剩余边界
 
 `TerminalCapabilities` 的平台无关基础契约目前暴露语音输出与手动录音。浏览器扩展 `BrowserTerminalCapabilities` 由 `createBrowserTerminalCapabilities` 创建并拥有唯一 `BrowserMicrophoneSession`，供手动录音与连续监听共享；服务必须显式注入会话，不允许隐式创建第二条麦克风音轨。
 
 基础 PCM 帧契约 `AudioFrameSource` 已建立：统一输出单声道 Float32 PCM、采样率和单调时间戳，并定义 start/stop 生命周期。浏览器实现 `BrowserAudioFrameSource` 独占 AudioContext、MediaStreamSource、AudioWorklet/AnalyserNode；它只读取终端提供的 MediaStream，不申请或停止麦克风轨道。`VoiceActivityMonitor` 只依赖 `AudioFrameSource`，执行 RMS 端点检测；`ContinuousListeningService` 通过浏览器组合根注入帧源工厂，并继续负责片段缓存、Sherpa Gate、KWS 转发和授权前置处理。
 
-这一步已经把 PCM 帧消费者与浏览器采集细节拆开，但还不是完整跨平台 `AudioInputCapability`：麦克风权限、设备选择、音轨重配置、设备断开恢复、采集状态与多消费者资源生命周期仍由浏览器层承担。未来 Windows/Android 终端只需实现同一帧源契约即可复用 VAD 帧消费逻辑，设备权限和采集会话则由各平台适配器处理。
+后续已建立 `AudioInputCapability` 并完成消费者迁移、处理选项配置、诊断、输入异常状态、设备变化通知和显式恢复。仍未完成的是 Windows/Android 等平台适配器、设备选择 UI、跨设备真实验收；不能将浏览器适配器等同于跨平台实现。
 
 ### 8.3 KWS / VAD Provider 边界
 
@@ -374,7 +377,7 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 这些数值是浏览器处理后输入电平，不是 ERLE 或 AEC 消除量；受 AGC、音量、系统路由和房间声学影响。当前结论是手机/笔记本有正向迹象、台式机需单独验证，完整 AEC 未验收。不急于自研复杂 AEC/DSP。
 
-## 11. 验证状态（2026-12-12）
+## 11. 验证状态（历史阶段结果与当前边界，2026-12-12）
 
 | 项目 | 代码 | 自动化 | 当前用户设备 | 跨设备 |
 |---|---|---|---|---|
@@ -398,15 +401,15 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 GitHub Actions：Web 测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。进一步拆分提交 `12f13df` 的 Web、VAD 和 Docker push 工作流全部成功；主测试 91/91、VAD 69/69。KWS/VAD Provider 提交 `92dae758` 的主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 推送和 PR 检查全部成功。浏览器资源所有权整理代码提交 `ce7064be` 的主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。最新 PCM 帧源解耦代码提交 `d9152c7` 的主测试 95/95、VAD 75/75、TypeScript/生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。上述状态不代表 PR 已合并或代码进入 main。
 
-## 12. 架构治理顺序
+## 12. 架构治理顺序（当前计划）
 
-1. v0.5.7-C 文档与进度封存已完成。
+1. 阶段 6.5 已完成并封存；当前先进行阶段 0 文档基准收敛。
 2. 浏览器音频运行时、唤醒会话协调和后台连接生命周期已从 App.vue 抽离。
 3. KWS / VAD Provider 契约和浏览器工厂注入已完成第一阶段，Sherpaw/Sherpa 保持当前默认实现。
 4. 浏览器终端工厂统一拥有共享麦克风会话；手动录音和连续监听必须使用同一会话，终端销毁按消费者到所有者的顺序释放。
-5. `AudioFrameSource` 平台无关 PCM 帧流契约与 `BrowserAudioFrameSource` 已实现；`VoiceActivityMonitor` 已改为纯帧消费者。下一步补齐完整 `AudioInputCapability` 的设备授权、设备选择和设备断开恢复语义。
-6. 增加 ASR 队列可观测性和背压；补齐音轨意外 ended、资源压力和跨设备回归。
-7. 在上述边界稳定后，再评估多终端、视觉与独立核心中枢的实现。
+5. `AudioFrameSource` 与 `AudioInputCapability` 核心契约、浏览器适配器、消费者迁移、输入异常生命周期及显式恢复均已实现；下一步不是继续堆设备接口，而是先审计核心依赖方向，并明确其他平台适配的真实需求。
+6. 在依赖审计后，评估 ASR 队列背压、TTS 播放边界与跨设备回归的优先级。
+7. 再规划 BackendAdapter 替换验证、第二终端接入，以及独立身份/记忆/规划/权限/工具执行核心。
 
 重构验收标准不是文件行数，而是：依赖方向清晰、控制层不依赖 Vue 或具体平台、中枢不依赖终端、Provider 可替换、资源可释放、自动化测试覆盖关键状态机、现有真实设备行为不回退。
 
@@ -419,7 +422,7 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 - 不未经用户授权修改 main、合并 PR 或发布 Release。
 
 
-### 8.5 AudioInputCapability 第一阶段
+### 8.5 AudioInputCapability 第一阶段（历史实现记录）
 
 新增 `src/core/AudioInputCapability.ts`，并将 `audioInput` 纳入平台无关的 `TerminalCapabilities`。核心契约只包含：
 
@@ -430,7 +433,7 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 浏览器实现 `BrowserAudioInputCapability` 将 `MediaStream` 保留在 `src/terminal/browser/`，通过现有唯一 `BrowserMicrophoneSession` acquire/release；帧源停止完成后才释放对应麦克风 lease。工厂仍是物理麦克风资源的最终所有者，终端销毁时先销毁各能力，再强制释放共享会话。
 
-这是**契约与适配器第一阶段**，不是完整迁移：`ContinuousListeningService` 当前仍由浏览器组合层注入 `BrowserMicrophoneSession` 和帧源工厂，AEC诊断也仍通过既有浏览器诊断协调。下一步将连续监听和诊断消费者迁移到 `AudioInputCapability`，删除业务服务对 `BrowserMicrophoneSession` 的直接依赖。权限查询、设备枚举/选择、设备断开与恢复策略尚未纳入当前契约，需在真实平台行为明确后再扩展，避免提前设计无法兑现的接口。
+这是早期契约建立时的阶段记录。后续 8.6–8.8 已完成消费者迁移、输入异常生命周期、设备变化通知和显式恢复；当前状态以本文开头摘要为准。跨平台适配、设备枚举/选择 UI 与跨设备验收仍未完成。
 
 ### 8.6 AudioInputCapability 第二阶段：消费者迁移
 
@@ -471,15 +474,15 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 浏览器手动录音能力订阅 `BrowserMicrophoneSession` 的设备生命周期事件。活动音轨意外结束时，`BrowserAudioInput` 停止 `MediaRecorder`，丢弃本次不完整 Blob chunks，不触发 `onAudioCaptured`，并按该录音实际取得的 MediaStream 释放租约。录音中断通过错误和状态回调反馈；录音状态先完成收尾，再保留 error 状态，避免 UI 短暂回落到 idle。设备列表变化不代表当前音轨失效，因此只提示，不中断录音。dispose 时取消生命周期订阅。
 
-## 9. 阶段 6.5.1 / 6.5.2：控制器生命周期与异步事件边界（2026-12-12）
+## 阶段 6.5.1 / 6.5.2：控制器生命周期与异步事件边界（2026-12-12，已封存）
 
-### 阶段 6.5.1：控制器销毁边界
+### 阶段 6.5.1：控制器销毁边界（已完成）
 
 阶段 6.5.1 已完成代码、自动化和当前设备回归。用户确认连续点击启动、手动录音与 ASR、自主监听唤醒、网页刷新后麦克风重新申请均通过。该结论仅适用于本次实际设备和浏览器。
 
-### 阶段 6.5.2：初始化与迟到事件审查（进行中）
+### 阶段 6.5.2：初始化与迟到事件审查（已完成并封存）
 
-本阶段检查的不只是 dispose 幂等性，还包括异步操作在生命周期转换期间是否仍有权继续产生副作用。
+本阶段已完成。以下记录其检查范围、实现内容和验证依据。
 
 - **构造期回调：** SpeechInteraction 先于终端创建；终端工厂可能同步触发的 playback 回调先暂存，等全部依赖装配完成后再处理，避免初始化期间访问尚未赋值的诊断或监听服务。
 - **销毁后回调：** 控制器对终端、KWS、连续监听、插话与 ASR 的状态回调增加 disposed 边界；已销毁实例不再更新页面投影或继续处理 PCM。
@@ -490,7 +493,7 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 已补充测试覆盖构造期同步回调、手动 ASR 迟到结果、KWS flush 等待期间销毁、ASR 等待期间销毁、麦克风申请期间销毁及 AEC 重配置期间销毁。
 
-代码验证提交 c58963cb4db4d4b19579827ca6d9cd61bfd74bad：主测试 145/145、VAD 测试 81/81、TypeScript 检查、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查和 Docker 构建/推送均成功。镜像标签 sha-c58963c 与 feature-v0.5.4-speech-gate；digest 为 sha256:8bba762a1a049411b2e1128bfa39273007a372553baeb9819e9fc081e7033a02。本阶段仍未封存，真实设备回归尚待安排。
+代码验证提交 c58963cb4db4d4b19579827ca6d9cd61bfd74bad：主测试 145/145、VAD 测试 81/81、TypeScript 检查、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查和 Docker 构建/推送均成功。镜像标签 sha-c58963c 与 feature-v0.5.4-speech-gate；digest 为 sha256:8bba762a1a049411b2e1128bfa39273007a372553baeb9819e9fc081e7033a02。此处为阶段中间验证记录；阶段 6.5.2 后续已完成并封存。
 
 真实设备验收：用户于 2026-12-12 使用 sha-c58963c 完成回归并确认全部通过。覆盖手动录音启动期间刷新与麦克风恢复、AEC 切换期间刷新后重新开启自主监听、正常唤醒/提问/等待回答，以及播报期间唤醒打断。阶段 6.5.2 当前设备验收通过；仅适用于本次实际设备和浏览器，不作为跨设备兼容性结论。
 
