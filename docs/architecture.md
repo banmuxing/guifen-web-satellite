@@ -40,14 +40,15 @@ BackendAdapter（稳定的中枢通信契约）
 | 路径 | 当前职责 | 现状与边界 |
 |---|---|---|
 | `src/core/AudioDetectionProviders.ts` | KWS、语音活动检测器和人声门控契约 | 不包含具体引擎或平台 SDK |
+| `src/core/AudioFrameSource.ts` | 平台无关的单声道 Float32 PCM 帧流契约 | 只描述帧数据、采样率、单调时间戳和生命周期，不暴露 MediaStream/AudioContext |
 | `src/core/BackendAdapter.ts` | 后台中枢通信契约 | 已隔离 Nestor SDK；当前包含连接、文字发送和唤醒事件 |
 | `src/adapters/nestor/` | Nestor SDK 适配与工厂 | 当前唯一后台适配实现；SDK 依赖留在该目录 |
 | `src/core/TerminalCapabilities.ts` | 平台无关的基础终端能力契约 | 当前覆盖语音输出和手动录音；浏览器专属共享麦克风会话由 `BrowserTerminalCapabilities` 扩展提供，完整 PCM 帧输入契约仍待设计 |
-| `src/terminal/browser/` | 浏览器平台能力 | `createBrowserTerminalCapabilities` 统一创建并拥有共享麦克风会话；`BrowserSatelliteAudioController` 组合运行时；诊断与插话交接独立；不负责后台中枢实现 |
+| `src/terminal/browser/` | 浏览器平台能力 | `BrowserAudioFrameSource` 将共享 MediaStream 转为 PCM 帧；终端工厂拥有共享麦克风会话；`BrowserSatelliteAudioController` 组合运行时；不负责后台中枢实现 |
 | `src/services/audio/` | 麦克风共享会话、音频诊断、流式 PCM 重采样 | 使用引用计数共享 MediaStream；重采样工具不归属于 KWS 或 VAD |
 | `src/terminal/browser/providers/` | 浏览器默认 KWS/VAD Provider 工厂 | 当前选择 Sherpaw KWS + Sherpa Silero；可由控制器注入替代工厂 |
 | `src/services/wake-word/` | KWS 引擎实现、唤醒会话门控、唤醒反馈 | `WakeWordService` 实现 `WakeWordProvider`；引擎由浏览器 Provider 工厂装配 |
-| `src/services/vad/` | RMS 候选分段、语音活动检测实现、人声门控、插话缓存 | `LocalSpeechPresenceGate` 依赖抽象检测器；`ContinuousListeningService` 接收抽象 Gate |
+| `src/services/vad/` | PCM 帧消费、RMS 候选分段、语音活动检测、人声门控和插话缓存 | `VoiceActivityMonitor` 只消费 `AudioFrameSource`；`ContinuousListeningService` 接收帧源工厂与抽象 Gate，不创建 AudioContext |
 | `src/services/asr/` | ASR Provider / Manager | 已有 Provider 契约，但默认选择由工厂固定 |
 | `src/services/tts/` | TTS Provider / Manager、播放队列 | 已有 Provider 契约，但默认选择由工厂固定 |
 | `src/interaction/` | ASR 识别状态、串行任务队列、`WakeWordSessionCoordinator`、`ConversationController` | 唤醒授权、语音交接、会话计时和后台连接生命周期已从 Vue 页面抽离 |
@@ -73,7 +74,11 @@ BackendAdapter（稳定的中枢通信契约）
 共享麦克风 MediaStream
           |
           v
-浏览器 PCM 帧采集
+BrowserAudioFrameSource
+共享 MediaStream → PCM 帧
+          |
+          v
+平台无关 AudioFrameSource
           |
           +---------------------------+
           |                           |
@@ -227,7 +232,9 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 `TerminalCapabilities` 的平台无关基础契约目前暴露语音输出与手动录音。浏览器扩展 `BrowserTerminalCapabilities` 由 `createBrowserTerminalCapabilities` 创建并拥有唯一 `BrowserMicrophoneSession`，供手动录音与连续监听共享；服务必须显式注入会话，不允许隐式创建第二条麦克风音轨。
 
-当前仍缺少平台无关的连续 PCM 帧输入/订阅契约。`BrowserMicrophoneSession` 暴露 MediaStream，`BrowserVoiceActivityMonitor` 使用 AudioContext/AudioWorklet，这些都属于浏览器实现细节，不能直接放进跨平台核心契约。下一步应先定义抽象音频帧源与生命周期语义，再由 BrowserTerminal 实现；未来 Windows/Android 终端可以用各自的原生音频栈实现相同契约。
+基础 PCM 帧契约 `AudioFrameSource` 已建立：统一输出单声道 Float32 PCM、采样率和单调时间戳，并定义 start/stop 生命周期。浏览器实现 `BrowserAudioFrameSource` 独占 AudioContext、MediaStreamSource、AudioWorklet/AnalyserNode；它只读取终端提供的 MediaStream，不申请或停止麦克风轨道。`VoiceActivityMonitor` 只依赖 `AudioFrameSource`，执行 RMS 端点检测；`ContinuousListeningService` 通过浏览器组合根注入帧源工厂，并继续负责片段缓存、Sherpa Gate、KWS 转发和授权前置处理。
+
+这一步已经把 PCM 帧消费者与浏览器采集细节拆开，但还不是完整跨平台 `AudioInputCapability`：麦克风权限、设备选择、音轨重配置、设备断开恢复、采集状态与多消费者资源生命周期仍由浏览器层承担。未来 Windows/Android 终端只需实现同一帧源契约即可复用 VAD 帧消费逻辑，设备权限和采集会话则由各平台适配器处理。
 
 ### 8.3 KWS / VAD Provider 边界
 
@@ -281,7 +288,8 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 | 页面/运行时/后台连接职责拆分 | 已实现 | `8b11cac` 主测试 80/80、VAD 69/69；TS/生产构建成功 | 重构后需再做真实设备回归 | 未全面验收 |
 | AEC 诊断与播报插话协调拆分 | 已实现，待 CI | 新增独立单元测试；主测试 91/91、VAD 69/69、TS/生产构建和 Docker 推送均通过 | 重构后需再做真实设备回归 | 未全面验收 |
 | KWS / VAD Provider 替换 | 未完成 | — | — | — |
-| 平台无关 PCM 音频输入契约 | 未完成 | — | — | — |
+| 平台无关 PCM 帧流契约 | 第一阶段已实现 | 新增帧源注入与监视器测试；最新 CI 待确认 | 浏览器真实采集回归待进行 | 未全面验收 |
+| 完整 AudioInputCapability（设备授权/选择/恢复） | 未完成 | — | — | — |
 | 浏览器共享麦克风资源所有权 | 已实现 | 主测试 92/92、VAD 72/72、TS/生产构建、Docker 推送和 PR 检查通过 | 重构后待真实设备回归 | 未全面验收 |
 | 独立核心身份、记忆、规划和执行 | 未开始 | — | — | — |
 
@@ -293,7 +301,7 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 2. 浏览器音频运行时、唤醒会话协调和后台连接生命周期已从 App.vue 抽离。
 3. KWS / VAD Provider 契约和浏览器工厂注入已完成第一阶段，Sherpaw/Sherpa 保持当前默认实现。
 4. 浏览器终端工厂统一拥有共享麦克风会话；手动录音和连续监听必须使用同一会话，终端销毁按消费者到所有者的顺序释放。
-5. 下一步设计平台无关 PCM 音频帧输入契约，逐步把麦克风采集与浏览器 MediaStream/AudioContext 细节隔离。
+5. `AudioFrameSource` 平台无关 PCM 帧流契约与 `BrowserAudioFrameSource` 已实现；`VoiceActivityMonitor` 已改为纯帧消费者。下一步补齐完整 `AudioInputCapability` 的设备授权、设备选择和设备断开恢复语义。
 6. 增加 ASR 队列可观测性和背压；补齐音轨意外 ended、资源压力和跨设备回归。
 7. 在上述边界稳定后，再评估多终端、视觉与独立核心中枢的实现。
 
