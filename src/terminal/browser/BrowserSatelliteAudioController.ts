@@ -4,7 +4,7 @@ import { createASRManager } from "../../services/asr/createASRManager";
 import { SpeechInteraction, type SpeechInteractionState } from "../../interaction/SpeechInteraction";
 import { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoordinator";
 import { ContinuousListeningService, type ContinuousListeningState } from "../../services/vad/ContinuousListeningService";
-import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
+import type { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
 import { BrowserAudioDiagnostics } from "./BrowserAudioDiagnostics";
 import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator";
 import { createBrowserWakeWordProvider } from "./providers/createBrowserWakeWordProvider";
@@ -327,12 +327,14 @@ export class BrowserSatelliteAudioController {
     if (this.disposed) return;
     this.disposed = true;
     this.sessionCoordinator.dispose();
-    await Promise.all([
-      this.continuousListening.dispose(),
-      this.wakeWord.dispose(),
-      this.terminal.dispose(),
-    ]);
-    this.microphoneSession.dispose();
+    try {
+      await Promise.all([
+        this.continuousListening.dispose(),
+        this.wakeWord.dispose(),
+      ]);
+    } finally {
+      await this.terminal.dispose();
+    }
   }
 
   private async transcribeAudio(audio: Blob, durationMs?: number): Promise<void> {
