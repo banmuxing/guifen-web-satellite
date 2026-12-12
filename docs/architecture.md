@@ -413,21 +413,35 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 重构验收标准不是文件行数，而是：依赖方向清晰、控制层不依赖 Vue 或具体平台、中枢不依赖终端、Provider 可替换、资源可释放、自动化测试覆盖关键状态机、现有真实设备行为不回退。
 
-### 阶段 7.1：依赖规则与架构测试（实施中）
+### 阶段 7.1：依赖规则与架构测试（代码与 CI 已完成）
 
-阶段 7.1 将已审计确认的依赖边界固化为自动化检查。当前规则刻意只约束已经成立、且不会要求本阶段重写业务逻辑的边界：
+阶段 7.1 将已审计确认的依赖边界固化为自动化检查：
 
 - `core` 只能依赖 `core`，不得直接访问浏览器运行时全局对象。
 - `services` 不得依赖终端实现、后台适配器或 App 组合根。
-- `interaction` 不得依赖终端实现、后台适配器或 App 组合根。
-- `interaction -> services` 仅暂时允许审计时记录的六条既有依赖边；新增边必须先通过端口抽象或明确审查，不得默默扩大例外。
+- `interaction` 不得依赖 `services`、终端实现、后台适配器或 App 组合根。
 - `terminal` 不得依赖后台适配器或 App 组合根。
 - `adapters` 只能依赖 `core` 契约和自身适配器实现。
 - Nestor SDK 只能在 `adapters` 层导入。
 
-检查入口为 `npm run check:architecture`，脚本位于 `scripts/check-architecture.mjs`，架构规则回归测试位于 `scripts/check-architecture.test.mjs`。GitHub Actions 的 Web CI 在单元测试前运行该检查。
+检查入口为 `npm run check:architecture`，脚本位于 `scripts/check-architecture.mjs`，架构规则回归测试位于 `scripts/check-architecture.test.mjs`。GitHub Actions 的 Web CI 在单元测试前运行该检查。阶段 7.2 完成后，架构检查不再保留任何 `interaction -> services` 例外。
 
-**边界说明：** 这是一套渐进式依赖护栏，不代表阶段 7.2/7.3 的依赖倒置与浏览器实现迁移已经完成。当前 interaction 对 services 的六条显式例外是待治理债务；音频载荷中的 Blob、TTS 播放实现位置和 Nestor 协议通用性仍分别留待后续阶段审查。
+
+
+### 阶段 7.2：Interaction 依赖倒置（代码与 CI 已完成，待当前设备回归）
+
+本阶段将交互层对具体语音服务的依赖改为由交互层拥有的端口契约，并由浏览器组合根注入实现：
+
+- `src/interaction/SpeechRecognitionPort.ts` 定义 `SpeechRecognitionRequest`、`SpeechRecognitionResult`、`ASRTranscriptionPort` 和会话协调器消费的 `SpeechRecognitionPort`。
+- `SpeechInteraction` 只依赖 `ASRTranscriptionPort`；不再导入 `ASRManager` 或 `ASRProvider`。当前 `ASRManager` 通过结构化类型满足该端口，具体绑定发生在浏览器组合根。
+- `src/interaction/WakePhraseAudioProcessor.ts` 定义唤醒短语裁剪端口。会话协调器不再直接依赖 `services/vad/encodePcmWav.ts`，而由浏览器组合根注入 `trimMonoPcm16Wav`。
+- `WakeWordCommandGate` 与 `WakeAcknowledgement` 属于唤醒会话授权和交互策略，现位于 `interaction/`；对应测试随职责归属迁移。
+- `scripts/check-architecture.mjs` 已取消历史例外名单，直接禁止全部 `interaction -> services` 源码依赖。
+- 新增 `SpeechInteraction.test.mjs`，覆盖 ASR 端口调用、请求串行化、异常后队列恢复、空/过短音频拦截；`WakeWordSessionCoordinator.test.mjs` 覆盖裁剪能力注入及销毁边界。
+
+**行为边界：** 本阶段不改变唤醒授权规则、音频裁剪算法、ASR Provider 选择、串行队列语义或会话计时策略。ASR 仍由当前浏览器组合根选择 Faster-Whisper；本阶段不宣称已完成第二 Provider 的替换验证。
+
+**未解决项：** 交互端口和服务请求目前仍使用浏览器 `Blob` 作为音频载荷。跨终端音频数据契约留待后续音频载荷审查；本阶段 CI 通过不等于真实设备回归已完成。
 
 ## 13. 分支与发布约定
 
