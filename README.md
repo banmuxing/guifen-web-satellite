@@ -396,8 +396,10 @@ BackendAdapter（稳定的中枢通信契约）
 - `623c2b7a98ae6e7bc926b16ab7fc46965255b68f`：新增并发启动与 dispose 竞态测试。
 - `835e21654cd241b640f30a6a65d3df5b9f52c584`：为 KWS 增加运行代次隔离；stop/restart/dispose 会使旧推理结果失效，并将 KWS reset 与音频推理统一串行化。
 - `5a1a5eee0a69d7909d14ed6fe370e960cd55b62c`：新增 stop/restart 和 dispose 期间迟到 KWS 结果的测试。
+- `5d63704daaeff7ccd18b8fc89d0984e83a8a6c31`：麦克风输入进入 device-lost / permission-denied / unavailable 时，控制器同步停止 KWS，避免没有有效音频源时唤醒引擎仍显示 ready。
+- `aa2a5c7fab7e9aaeafa2fe76b5473c9ea0df23fc`：新增麦克风异常时停止 KWS 的控制器测试。
 
-**自动化验证：通过。** 对应 PR Web 检查主测试 **136/136**、TypeScript、Vite 生产构建成功；PR VAD 检查 **81/81**、官方唤醒词 token 校验、TypeScript、生产构建成功。对应运行：Web `48974730133` / push `48974728247`；VAD `48974730142` / push `48974728240`。Docker 构建与推送 `48974728288` 仍在进行；完成前没有可供部署的新镜像。真实设备回归尚未进行。
+**自动化验证：通过。** 最新 PR Web 检查主测试 **137/137**、TypeScript、Vite 生产构建成功；PR VAD 检查 **81/81**、官方唤醒词 token 校验、TypeScript、生产构建成功。对应运行：Web `48974874550` / push `48974870480`；VAD `48974874515` / push `48974870545`。Docker 构建与推送 `48974870610` 正在进行；完成前没有可供部署的新镜像。真实设备回归尚未进行。
 
 **接下来继续审查：**
 
