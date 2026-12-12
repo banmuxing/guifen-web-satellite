@@ -125,7 +125,6 @@ export class BrowserAudioInput implements ListeningCapability {
           : null;
         const interrupted = this.recordingInterrupted;
         this.recordingInterrupted = false;
-        this.recordingErrorReported = false;
 
         this.chunks = [];
         this.releaseStream();
@@ -147,6 +146,7 @@ export class BrowserAudioInput implements ListeningCapability {
           this.callbacks.onStatus("没有采集到有效音频");
         }
 
+        this.recordingErrorReported = false;
         this.stopResolver?.(audio);
         this.stopResolver = null;
         this.stopRejecter = null;
