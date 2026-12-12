@@ -67,3 +67,80 @@ test("interrupt aborts pending TTS synthesis and clears queued speech", async ()
     }
   }
 });
+
+test("interrupt during AudioContext resume prevents stale speech from starting", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  let releaseResume;
+  let resumeCalls = 0;
+  let createdSources = 0;
+  let playbackStarted = false;
+
+  class DelayedResumeAudioContext extends FakeAudioContext {
+    async resume() {
+      resumeCalls += 1;
+      if (resumeCalls === 2) {
+        await new Promise((resolve) => {
+          releaseResume = resolve;
+        });
+        this.state = "running";
+      }
+    }
+
+    createBufferSource() {
+      createdSources += 1;
+      return super.createBufferSource();
+    }
+  }
+
+  globalThis.AudioContext = DelayedResumeAudioContext;
+
+  try {
+    const provider = {
+      id: "test",
+      name: "test",
+      async synthesize() {
+        return new ArrayBuffer(8);
+      },
+    };
+    const callbacks = {
+      onStatus() {},
+      onSpeaking() {},
+      onEnabled() {},
+      onPlayback(active) {
+        if (active) playbackStarted = true;
+      },
+    };
+
+    const output = new SpeechOutput(provider, callbacks);
+    await output.enable();
+    output.speak("等待恢复期间被打断");
+
+    // 等待合成完成并进入第二次 resume()。
+    for (let i = 0; i < 10 && !releaseResume; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    assert.equal(typeof releaseResume, "function");
+    assert.equal(resumeCalls, 2);
+
+    output.interrupt();
+    releaseResume();
+
+    // 等待被挂起的队列处理完成。
+    for (let i = 0; i < 10 && output.isSpeaking; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    assert.equal(createdSources, 0);
+    assert.equal(playbackStarted, false);
+    assert.equal(output.isPlaybackActive, false);
+
+    await output.dispose();
+  } finally {
+    if (originalAudioContext === undefined) {
+      delete globalThis.AudioContext;
+    } else {
+      globalThis.AudioContext = originalAudioContext;
+    }
+  }
+});
