@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GUIFEN_KEYWORD, indexedDbWakeWordModelCache } from "./WakeWordService.ts";
+import { GUIFEN_KEYWORD, WakeWordService, indexedDbWakeWordModelCache } from "./WakeWordService.ts";
 import { StreamingPcmResampler } from "../audio/StreamingPcmResampler.ts";
 
 test("桂芬儿关键词使用明确的模型词表 token", () => {
@@ -44,4 +44,81 @@ test("IndexedDB 不可用时安全退化为未缓存，不阻止模型加载", a
     data: new ArrayBuffer(8),
     metadata: {},
   }));
+});
+
+test("an in-flight KWS result from before stop and restart cannot emit a stale wake", async () => {
+  let resolveDetection;
+  let signalProcessingStarted;
+  const processingStarted = new Promise((resolve) => { signalProcessingStarted = resolve; });
+  const pendingDetection = new Promise((resolve) => { resolveDetection = resolve; });
+  const wakeEvents = [];
+  let disposed = 0;
+  const spotter = {
+    async processAudio() {
+      signalProcessingStarted();
+      return pendingDetection;
+    },
+    async reset() {},
+    dispose() { disposed += 1; },
+  };
+  const service = new WakeWordService({
+    onWake: (...args) => wakeEvents.push(args),
+  }, {
+    cooldownMs: 0,
+    modelCache: {
+      async get() { return { data: new ArrayBuffer(8), metadata: {} }; },
+      async set() {},
+    },
+    createSpotter: async () => spotter,
+  });
+
+  await service.start();
+  service.feedAudio(new Float32Array(1600).fill(0.1), 16000);
+  await processingStarted;
+  service.stop();
+  await service.start();
+
+  resolveDetection([{ label: "桂芬儿", startTime: 0, timestamps: [0.2] }]);
+  await service.flush();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(wakeEvents.length, 0);
+  assert.equal(service.currentState, "ready");
+  await service.dispose();
+  assert.equal(disposed, 1);
+});
+
+test("dispose invalidates a wake result while the KWS Worker is still processing", async () => {
+  let resolveDetection;
+  let signalProcessingStarted;
+  const processingStarted = new Promise((resolve) => { signalProcessingStarted = resolve; });
+  const pendingDetection = new Promise((resolve) => { resolveDetection = resolve; });
+  const wakeEvents = [];
+  let disposed = 0;
+  const spotter = {
+    async processAudio() {
+      signalProcessingStarted();
+      return pendingDetection;
+    },
+    async reset() {},
+    dispose() { disposed += 1; },
+  };
+  const service = new WakeWordService({ onWake: () => wakeEvents.push(true) }, {
+    cooldownMs: 0,
+    modelCache: {
+      async get() { return { data: new ArrayBuffer(8), metadata: {} }; },
+      async set() {},
+    },
+    createSpotter: async () => spotter,
+  });
+
+  await service.start();
+  service.feedAudio(new Float32Array(1600).fill(0.1), 16000);
+  await processingStarted;
+  const disposal = service.dispose();
+  resolveDetection([{ label: "桂芬儿", startTime: 0, timestamps: [0.2] }]);
+  await disposal;
+
+  assert.deepEqual(wakeEvents, []);
+  assert.equal(disposed, 1);
 });
