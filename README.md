@@ -31,13 +31,19 @@
 
 稳定备份之后，功能分支继续进行架构拆分，当前提交：
 
-`12f13dfe7e1360bfeb39ee9fce0765adc112f16f`
+`b288e9c03558e13334aeb0ba7b020e5bff9b1fa9`
 
 - `App.vue` 从 866 行缩减到约 450 行，页面不再装配音频服务、管理唤醒会话或直接实例化 Nestor。
-- `BrowserSatelliteAudioController`：浏览器音频运行时的组合根与协调入口，不再直接承担所有诊断和插话状态。\n- `BrowserAudioDiagnostics`：独立负责本地输入电平统计、浏览器实际音轨设置读取和 AEC 对照切换；不保存或上传 PCM。\n- `BrowserPlaybackInterruptionCoordinator`：独立管理播报插话状态、TTS 中断触发和插话音频交接；不负责唤醒授权或 ASR 决策。
+- `BrowserSatelliteAudioController`：浏览器音频运行时的组合根与协调入口，不再直接承担所有诊断和插话状态。
+- `BrowserAudioDiagnostics`：独立负责本地输入电平统计、浏览器实际音轨设置读取和 AEC 对照切换；不保存或上传 PCM。
+- `BrowserPlaybackInterruptionCoordinator`：独立管理播报插话状态、TTS 中断触发和插话音频交接；不负责唤醒授权或 ASR 决策。
+- `AudioDetectionProviders.ts`：定义平台与算法无关的 KWS、语音活动检测器和人声门控契约。
+- `StreamingPcmResampler.ts`：共享音频工具，不再让 VAD 反向依赖 KWS 服务模块。
+- `terminal/browser/providers/`：当前浏览器默认 Sherpaw KWS 与 Sherpa Silero VAD 的装配工厂；控制器允许注入替代 Provider。
 - `WakeWordSessionCoordinator`：平台无关的唤醒授权、片段交接与会话生命周期。
 - `ConversationController`：依赖 `BackendAdapter` 契约管理后台连接、消息发送和生命周期；Nestor SDK 通过独立工厂注入。
-- 上一轮 `8b11cac` 的自动化：主测试 80/80、VAD 检查 69/69；TypeScript 检查与生产构建成功。\n- 本轮进一步拆分已提交，当前分支提交 `42a1829`；对应 GitHub Actions 全部通过：主测试 91/91、VAD 检查 69/69、TypeScript 检查、Vite 生产构建、Docker 构建与镜像推送均成功。PR 事件的 Web 与 VAD 检查也均成功。期间修复了 Node 22 原生 TypeScript 参数属性和测试导入扩展名问题。新增音频诊断与插话协调单元测试。
+- 上一轮 `8b11cac` 的自动化：主测试 80/80、VAD 检查 69/69；TypeScript 检查与生产构建成功。
+- 上一轮浏览器运行时拆分已通过主测试 91/91、VAD 检查 69/69、TypeScript 检查、Vite 生产构建和 Docker 镜像推送。本轮 KWS/VAD Provider 解耦正在进行；当前最新代码提交 `b288e9c` 的自动化检查尚待重新运行。
 - 这轮属于架构重构，不是新版本 Release；当前设备尚未对重构后的页面进行完整真实语音回归，不能直接把 CI 通过视为真实设备验收。
 - 稳定回滚锚点仍是 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`，未被覆盖。
 
@@ -73,6 +79,14 @@
 - 插话缓存仅存在浏览器内存，预缓存最多 4 帧、单段上限 20 秒；未通过唤醒授权的音频不会上传 ASR。
 - 手动录音、回放和下载仍保留，并与自主监听共享麦克风资源管理。
 
+### KWS / VAD Provider 边界
+
+- `WakeWordProvider` 定义启动、停止、PCM 输入、队列刷新、状态和唤醒采样位置等契约。
+- `SpeechPresenceDetector` 定义 16 kHz PCM 人声活动检测契约；`SpeechPresenceGate` 定义连续监听所需的片段级门控契约。
+- `WakeWordService` 仍是当前 Sherpaw 实现；`SherpaSpeechPresenceDetector` 仍是当前 Silero 实现。
+- 浏览器默认实现通过 `src/terminal/browser/providers/` 工厂装配；`BrowserSatelliteAudioController` 可注入替代 Provider，不直接绑定具体引擎类。
+- 这一步只完成依赖边界和注入点，不代表已经提供用户可见的运行时切换界面，也不代表已完成另一套 KWS/VAD 引擎。
+
 ### AEC 诊断
 
 - 可读取浏览器实际应用的 AEC、降噪、自动增益、采样率和声道设置。
@@ -81,6 +95,8 @@
 - 手机和笔记本观察到正向迹象；台式机蓝牙音响链路结果波动。完整 AEC 与跨设备验收仍未完成。
 
 ## 当前设备验收记录
+
+注意：Provider 边界重构后的真实设备回归尚未完成。
 
 v0.5.7-C 三阶段在当前用户测试设备上的结果：
 
