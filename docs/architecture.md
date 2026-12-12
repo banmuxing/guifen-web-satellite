@@ -204,6 +204,12 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 `TTSProvider` 描述文本到音频数据的服务契约；`TTSManager` 注册和选择 Provider；`SpeechOutput` 管理合成取消、播放、队列和中断。当前浏览器工厂只注册 Edge-TTS，因此“接口可替换”已具备基础，但运行时切换和配置化选择尚未完成。
 
+阶段 8.2 音频输出可靠性治理中，`SpeechOutput` 的异步边界采用操作代次校验：
+
+- TTS 合成后若需等待 `AudioContext.resume()`，恢复完成后必须再次检查播报操作代次、AbortSignal、语音开关和 AudioContext 状态，避免已被唤醒打断的旧播报继续创建播放节点。
+- `enable()` 等待音频环境恢复期间，`disable()` 会使该次开启请求失效；恢复完成后校验开启代次和 AudioContext 实例身份，避免关闭或销毁后的迟到请求重新启用输出。
+- 上述两个竞态均有确定性单元测试覆盖；GitHub Actions 的架构检查、单元测试、TypeScript 与生产构建已通过。真实设备专项验收尚未完成。
+
 ### 7.2 ASR
 
 `ASRProvider` 描述音频识别契约；`ASRManager` 管理 Provider；`SpeechInteraction` 串行调度识别。当前工厂只注册 Faster-Whisper Provider。OpenAI-compatible Provider 文件存在，但并未作为当前工厂的可选配置完成接入。不能把“有接口”描述成“已经可在 UI/配置中切换”。
