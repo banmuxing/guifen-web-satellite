@@ -3,8 +3,6 @@ import type { AudioInputProcessingOptions } from "../../core/AudioInputCapabilit
 import { calculateRmsDbfs } from "../../services/audio/AudioLevelDiagnostics.ts";
 
 export interface BrowserAudioDiagnosticsState {
-  speaking: boolean;
-  playbackActive: boolean;
   microphoneInputLevelDbfs: number | null;
   prePlaybackLevelDbfs: number | null;
   playbackInputLevelDbfs: number | null;
