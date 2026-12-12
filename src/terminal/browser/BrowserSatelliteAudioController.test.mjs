@@ -109,6 +109,25 @@ function createFixture() {
       };
     },
     createSessionCoordinator() { return session; },
+    createAudioDiagnostics() {
+      return {
+        observeFrame() {},
+        beginPlayback() {},
+        endPlayback() {},
+        refreshMicrophoneSettings() {},
+        async toggleAec() {},
+      };
+    },
+    createPlaybackInterruption() {
+      return {
+        isInterrupting: false,
+        observePresence() {},
+        handleSpeechStart() {},
+        handleCapturedSegment() {},
+        handleCaptureFinished() {},
+        reset() {},
+      };
+    },
   });
   return { controller, state, calls, terminalOptions, terminal, continuous, wakeWord };
 }
