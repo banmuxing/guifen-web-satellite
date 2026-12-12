@@ -8,6 +8,7 @@ class FakeMediaRecorder {
   constructor() { FakeMediaRecorder.created += 1; }
   state = "inactive";
   mimeType = "audio/webm";
+  stopCalls = 0;
   ondataavailable = null;
   onerror = null;
   onstop = null;
@@ -16,6 +17,7 @@ class FakeMediaRecorder {
     this.ondataavailable?.({ data: new Blob(["partial-audio"]) });
   }
   stop() {
+    this.stopCalls += 1;
     this.state = "inactive";
     this.onstop?.();
   }
@@ -204,6 +206,68 @@ test("recorder errors discard partial chunks and report the failure only once", 
     assert.equal(released, 1);
     assert.equal(input.isRecording, false);
     assert.equal(events.statuses.filter(value => value === "录音失败").length, 1);
+    await input.dispose();
+  });
+});
+
+
+test("concurrent stop requests share one completion and capture the recording once", async () => {
+  await withBrowserGlobals(async () => {
+    const stream = { id: "normal-stream" };
+    const events = { captured: [], recording: [] };
+    const session = {
+      async acquire() { return stream; },
+      release() {},
+      subscribe() { return () => {}; },
+    };
+    const input = new BrowserAudioInput({
+      onStatus() {},
+      onRecording: value => events.recording.push(value),
+      onPlayback() {},
+      onAudioCaptured: (...args) => events.captured.push(args),
+      onError(error) { throw error; },
+    }, session);
+
+    await input.startRecording();
+    const recorder = input.recorder;
+    const firstStop = input.stopRecording();
+    const secondStop = input.stopRecording();
+
+    assert.equal(firstStop, secondStop);
+    assert.equal(recorder.stopCalls, 1);
+    const audio = await firstStop;
+
+    assert.ok(audio instanceof Blob);
+    assert.ok(audio.size > 0);
+    assert.equal(events.captured.length, 1);
+    assert.equal(events.recording.at(-1), false);
+    assert.equal(input.isRecording, false);
+    await input.dispose();
+  });
+});
+
+test("a stopped recording with no audio resolves without submitting an empty blob", async () => {
+  await withBrowserGlobals(async () => {
+    const statuses = [];
+    const session = {
+      async acquire() { return { id: "empty-stream" }; },
+      release() {},
+      subscribe() { return () => {}; },
+    };
+    const input = new BrowserAudioInput({
+      onStatus: value => statuses.push(value),
+      onRecording() {},
+      onPlayback() {},
+      onAudioCaptured() { assert.fail("empty recording must not be captured"); },
+      onError(error) { throw error; },
+    }, session);
+
+    await input.startRecording();
+    input.chunks = [];
+    const audio = await input.stopRecording();
+
+    assert.equal(audio, null);
+    assert.ok(statuses.includes("没有采集到有效音频"));
     await input.dispose();
   });
 });
