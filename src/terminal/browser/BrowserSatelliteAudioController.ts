@@ -289,7 +289,7 @@ export class BrowserSatelliteAudioController {
         this.state.microphoneProcessingStatus = "麦克风音频处理状态未读取（监听已关闭）";
         this.wakeWord.stop();
       } else {
-        if (this.state.microphoneRecording) {
+        if (this.terminal.listening.isRecording) {
           this.state.continuousListeningStatus = "请先停止手动录音，再开启自主监听";
           return;
         }
