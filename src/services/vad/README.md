@@ -1,6 +1,6 @@
 # 本地语音活动检测、连续监听与唤醒门控
 
-本文以功能分支稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为行为回归基线，并补充记录后续浏览器控制层拆分。这里的 VAD 包含两个不同职责：RMS 负责候选片段边界，Sherpa Silero 负责本地语音活动确认；唤醒词由独立的 Sherpaw KWS 完成。
+本文以稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为行为回归基线，并记录 KWS/VAD Provider 边界重构。这里的 VAD 包含两个不同职责：RMS 负责候选片段边界，Sherpa Silero 负责本地语音活动确认；唤醒词由独立的 Sherpaw KWS 完成。
 
 ## 1. 模块职责
 
@@ -9,11 +9,16 @@
 | `BrowserMicrophoneSession` | 通过引用计数共享唯一 MediaStream | 不识别语音或关键词 |
 | `BrowserVoiceActivityMonitor` | 从共享音轨采集 PCM 帧并运行 RMS 检测 | 不申请第二条麦克风流，不判断关键词 |
 | `VoiceActivityDetector` | 根据 RMS、噪声底和端点规则划分候选片段 | 不判断片段是否一定是人声 |
-| `LocalSpeechPresenceGate` | 使用本地 Sherpa Silero 判断语音活动 | 不识别说话者，不负责 KWS |
+| `LocalSpeechPresenceGate` | 将抽象 `SpeechPresenceDetector` 组织为片段级人声确认 | 不绑定具体模型，不识别说话者，不负责 KWS |
 | `ContinuousListeningService` | 协调 PCM、候选片段、缓存、播报观察和插话捕获 | 不直接调用 ASR 或 Nestor |
-| `WakeWordService` | 使用 Sherpaw KWS 本地识别“桂芬儿” | 不上传麦克风音频 |
+| `WakeWordService` | 当前 `WakeWordProvider` 的 Sherpaw 实现，本地识别“桂芬儿” | 不上传麦克风音频 |
 | `WakeWordCommandGate` | 管理唤醒后的 30 秒连续交流授权 | 不判断用户身份或高风险操作权限 |
-| `PlaybackSpeechBuffer` | 播报期间有界缓存候选插话 PCM | 不自行决定授权或调用 ASR |\n| `BrowserPlaybackInterruptionCoordinator` | 浏览器端管理播报插话状态、TTS 中断触发和捕获音频交接 | 不判断唤醒授权，不决定是否上传 ASR |\n| `BrowserAudioDiagnostics` | 本地输入电平、浏览器音轨设置读取和 AEC 对照 | 不保存或上传 PCM，不把 dBFS 当作 ERLE |
+| `PlaybackSpeechBuffer` | 播报期间有界缓存候选插话 PCM | 不自行决定授权或调用 ASR |
+| `BrowserPlaybackInterruptionCoordinator` | 浏览器端管理播报插话状态、TTS 中断触发和捕获音频交接 | 不判断唤醒授权，不决定是否上传 ASR |
+| `BrowserAudioDiagnostics` | 本地输入电平、浏览器音轨设置读取和 AEC 对照 | 不保存或上传 PCM，不把 dBFS 当作 ERLE |
+| `AudioDetectionProviders` | 定义 KWS、语音活动检测器和人声门控契约 | 不包含 Sherpaw/Sherpa SDK 类型 |
+| `StreamingPcmResampler` | 提供跨 KWS/VAD 共用的流式 PCM 重采样 | 不属于某个识别引擎 |
+| `terminal/browser/providers/` | 装配当前浏览器默认 Sherpaw/Sherpa 实现 | 具体引擎依赖限制在 Provider 工厂与实现内 |
 
 ## 2. 核心原则：KWS 与人声 VAD 并行
 
@@ -78,7 +83,7 @@ RMS 只描述声音幅度。敲击、碰撞也可能形成候选片段，因此�
 
 ## 5. Sherpa Silero 本地人声门控
 
-`LocalSpeechPresenceGate` 将 PCM 重采样到 16 kHz，再交给 `SherpaSpeechPresenceDetector`。当前参数：
+`LocalSpeechPresenceGate` 将 PCM 重采样到 16 kHz，再交给注入的 `SpeechPresenceDetector`。当前浏览器默认 Provider 是 `SherpaSpeechPresenceDetector`，参数：
 
 - threshold：0.5
 - minSpeechDuration：0.15 秒
@@ -168,7 +173,13 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 
 这些是处理后输入 RMS dBFS，不是 ERLE 或 AEC 消除量；AGC、系统音频路由、音量、距离和房间环境都会影响读数。当前只记录为阶段性正向观察，完整 AEC 未验收。不急于自研复杂 AEC。
 
-## 11. 浏览器控制层职责边界\n\n`ContinuousListeningService` 仍负责音频帧、RMS/Sherpa 检测和有界插话 PCM 缓存；它通过回调报告播报期间人声观察、打断开始和捕获完成。浏览器终端侧的 `BrowserPlaybackInterruptionCoordinator` 接收这些事件并更新 UI 状态、触发 TTS 中断和保留录音元数据，但不决定 ASR 授权。\n\n`BrowserAudioDiagnostics` 接收同一条麦克风 PCM 帧进行本地 dBFS 统计，并读取浏览器 `getSettings()` 返回的音轨处理参数。AEC 切换仍由 `ContinuousListeningService.reconfigureAudioProcessing()` 执行，以确保共享麦克风租约、Monitor 重建和 KWS flush 的既有顺序。\n\n## 12. 隐私与资源生命周期
+## 11. 浏览器控制层职责边界
+
+`ContinuousListeningService` 仍负责音频帧、RMS/Sherpa 检测和有界插话 PCM 缓存；它通过回调报告播报期间人声观察、打断开始和捕获完成。浏览器终端侧的 `BrowserPlaybackInterruptionCoordinator` 接收这些事件并更新 UI 状态、触发 TTS 中断和保留录音元数据，但不决定 ASR 授权。
+
+`BrowserAudioDiagnostics` 接收同一条麦克风 PCM 帧进行本地 dBFS 统计，并读取浏览器 `getSettings()` 返回的音轨处理参数。AEC 切换仍由 `ContinuousListeningService.reconfigureAudioProcessing()` 执行，以确保共享麦克风租约、Monitor 重建和 KWS flush 的既有顺序。
+
+## 12. 隐私与资源生命周期
 
 - 自主监听必须由用户主动开启，并可随时关闭。
 - 未唤醒环境音只在本地处理，不上传 ASR。
