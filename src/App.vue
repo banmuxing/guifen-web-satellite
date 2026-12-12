@@ -369,10 +369,10 @@ onUnmounted(() => {
         v-if="continuousListeningEnabled"
         type="button"
         class="continuous-toggle"
-        :disabled="aecDiagnosticBusy || speaking || continuousListeningState === 'paused'"
+        :disabled="aecDiagnosticBusy || aecDiagnosticEnabled === null || speaking || continuousListeningState === 'paused'"
         @click="toggleAecDiagnostic"
       >
-        {{ aecDiagnosticBusy ? "正在切换音轨" : aecDiagnosticEnabled ? "切换为 AEC 关闭" : "切换为 AEC 开启" }}
+        {{ aecDiagnosticBusy ? "正在切换音轨" : aecDiagnosticEnabled === null ? "AEC 状态未知" : aecDiagnosticEnabled ? "切换为 AEC 关闭" : "切换为 AEC 开启" }}
       </button>
     </section>
 
