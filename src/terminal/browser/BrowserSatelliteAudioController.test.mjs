@@ -419,10 +419,7 @@ test("dispose waits for an in-flight microphone acquisition before releasing the
   fixture.terminal.listening.startRecording = () => {
     fixture.calls.startRecording += 1;
     return new Promise((resolve) => {
-      resolveStart = () => {
-        fixture.terminal.listening.isRecording = true;
-        resolve();
-      };
+      resolveStart = resolve;
     });
   };
 
