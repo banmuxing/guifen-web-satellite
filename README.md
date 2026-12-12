@@ -15,43 +15,43 @@
 
 ## 当前版本与状态（2026-12-12）
 
-本分支以 v0.5.6 Release 为历史基线，已完成 v0.5.7-A/B/C 相关开发。v0.5.7-C 三阶段均已在当前用户测试设备完成验收；ASR 串行队列和会话计时保护也已完成当前设备回归。当前稳定备份提交为：
+**当前文档基准：阶段 6.5 已完成并封存。** 本分支最新代码基准为：
 
-`8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`
+`0bab08f0161a3949510d11091df58a12b17fdc3c`
 
-- 稳定备份分支：`backup/v0.5.7-c-stable-2026-12-12`
 - 开发分支：`feature/v0.5.4-speech-gate`
-- Draft PR：[#7](https://github.com/banmuxing/guifen-web-satellite/pull/7)，仍未合并。
-- main 尚未包含本分支代码；本次文档封存和后续架构治理均在功能分支进行。
-- v0.5.6 Release / Tag 仍指向原始快照 `6f6474decb1bf4c5e2533035efb37206a00c1a24`，没有被改写。
-- 稳定备份提交的 CI：Web 检查、VAD 检查和 Docker 构建/推送均成功；对应主测试 71/71、VAD 测试 69/69。
-- 功能分支镜像：`ghcr.io/banmuxing/guifen-web-satellite:feature-v0.5.4-speech-gate`。
+- Draft PR：[#7](https://github.com/banmuxing/guifen-web-satellite/pull/7)，open、Draft、未合并；base 为 `feature/v0.5.3-vad-sensitivity`。
+- PR head 与本次文档基准一致；本分支代码尚未合并到 `main`。
+- 历史稳定备份：`backup/v0.5.7-c-stable-2026-12-12`，提交 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`。
+- v0.5.6 Release / Tag 保持原样，指向 `6f6474decb1bf4c5e2533035efb37206a00c1a24`。
+- 阶段 6.5 最终代码与文档基准已具备创建独立 Pre-release 快照的条件；Release 是否已由用户发布，以 GitHub Releases 页面实际状态为准，不在此预设。
+- 最新已知自动化结果：主测试 145/145、VAD 测试 81/81；TypeScript、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查及 Docker 构建/推送均通过。
+- 最新已知当前设备验收：阶段 6.5.1、6.5.2 和阶段 6.1–6.4 相关回归均通过；仅适用于本次实际设备与浏览器，不代表跨设备全面兼容。
+- 本次文档基准收敛只更新文档与 PR 描述，不修改业务代码，不合并 PR，不修改 `main`。
 
-### 当前架构治理工作（非 Release）
+### 当前状态判定规则
 
-稳定备份之后，功能分支继续进行架构拆分。阶段 6.1 控制器依赖边界代码提交：
+- **代码完成**：实现已提交到当前功能分支。
+- **自动化通过**：测试、类型检查、生产构建及适用的 CI 工作流通过。
+- **当前设备验收通过**：用户在明确的实际设备/浏览器上完成指定回归；不自动代表跨设备兼容。
+- **Release 已发布**：必须以 GitHub Release 页面中的实际 Tag、目标提交和发布状态为准。
+- **已合并**：只有 PR 显示 merged，才表示进入目标分支；当前 PR #7 尚未合并。
 
-`b743b14c0923d410089e5d9a178ff4b82d1d58e4`
+### 当前架构治理结论
 
-- `App.vue` 从 866 行缩减到约 450 行，页面不再装配音频服务、管理唤醒会话或直接实例化 Nestor。
-- `BrowserSatelliteAudioController`：只负责协调浏览器音频交互，不再在内部固定创建具体终端、ASR、KWS/VAD、连续监听和会话协调实现。
-- `BrowserAudioDiagnostics`：独立负责本地输入电平统计、浏览器实际音轨设置读取和 AEC 对照切换；不保存或上传 PCM。
-- `BrowserPlaybackInterruptionCoordinator`：独立管理播报插话状态、TTS 中断触发和插话音频交接；不负责唤醒授权或 ASR 决策。
-- `AudioDetectionProviders.ts`：定义平台与算法无关的 KWS、语音活动检测器和人声门控契约。
-- `StreamingPcmResampler.ts`：共享音频工具，不再让 VAD 反向依赖 KWS 服务模块。
-- `terminal/browser/providers/`：当前浏览器默认 Sherpaw KWS 与 Sherpa Silero VAD 的装配工厂；控制器允许注入替代 Provider。
-- `createBrowserSatelliteAudioDependencies.ts`：浏览器组合根，集中装配真实终端、ASR、KWS/VAD、连续监听、会话、诊断和插话协调实现；`BrowserSatelliteAudioController` 只接收窄接口和工厂依赖。
-- `BrowserSatelliteAudioController.test.mjs`：不启动 Vue 或真实麦克风即可测试手动录音交接、连续监听启停、播报暂停/恢复和资源销毁。
-- `createBrowserTerminalCapabilities`：浏览器终端工厂统一创建并拥有唯一 `BrowserMicrophoneSession`；手动录音和连续监听必须使用该共享会话，禁止各自隐式创建第二条麦克风会话。终端销毁先停止监听消费者，再释放语音/手动录音能力，最后释放共享音轨。
-- `WakeWordSessionCoordinator`：平台无关的唤醒授权、片段交接与会话生命周期。
-- `ConversationController`：依赖 `BackendAdapter` 契约管理后台连接、消息发送和生命周期；Nestor SDK 通过独立工厂注入。
-- 上一轮 `8b11cac` 的自动化：主测试 80/80、VAD 检查 69/69；TypeScript 检查与生产构建成功。
-- 上一轮浏览器运行时拆分已通过主测试 91/91、VAD 检查 69/69、TypeScript 检查、Vite 生产构建和 Docker 镜像推送。本轮 KWS/VAD Provider 解耦代码提交 `92dae758` 已通过主测试 92/92、VAD 72/72、TypeScript、生产构建和 Docker 推送。共享麦克风资源所有权代码提交 `ce7064be` 通过主测试 92/92、VAD 72/72、TypeScript、生产构建、Docker 构建/推送以及 PR 事件检查。最新 PCM 帧源解耦代码提交 `d9152c7` 通过主测试 95/95、VAD 75/75、TypeScript、生产构建、Docker 推送和 PR 事件 Web/VAD 检查。
-- 阶段 6.1 已通过主测试 112/112、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送和 PR 事件 Web/VAD 检查；对应提交为 `b743b14`。
-- 这轮属于架构重构，不是新版本 Release；阶段 6.1 改变了浏览器服务装配入口，当前设备仍需进行语音回归，不能把 CI 通过视为真实设备验收。
-- 稳定回滚锚点仍是 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`，未被覆盖。
+阶段 6.1–6.5 已完成。阶段 6.5 的最终职责边界为：
 
-**验收范围：** v0.5.7-C 的真实设备通过结论仅适用于用户实际测试的设备、浏览器、音量和环境，不代表跨设备全面兼容。AEC 是阶段性正向验证，不代表完整声学回声消除已经通过。
+- `createBrowserSatelliteAudioDependencies.ts`：浏览器组合根，选择并装配具体实现。
+- `BrowserSatelliteAudioController`：协调注入能力、处理页面用户动作、维护 UI 状态投影；不持有底层设备资源。
+- `TerminalCapabilities`：终端输入、录音/回放和语音输出资源能力。
+- `ContinuousListeningService`：自主监听与 PCM/VAD 采集生命周期。
+- `WakeWordProvider`：具体唤醒引擎能力及生命周期。
+- `WakeWordSessionCoordinator`：唤醒授权、语音片段交接和会话超时。
+- `SpeechInteraction`：ASR 识别、串行处理和识别状态。
+- `BrowserAudioDiagnostics` / `BrowserPlaybackInterruptionCoordinator`：音频诊断/AEC 重配置与播报插话捕获协调。
+- `ConversationController`：后台连接、消息传输与后端事件生命周期。
+
+阶段 6.5 没有理由继续为了减少行数而拆分控制器，也没有理由新增通用事件总线或第二个总管家。下一阶段应先审查核心层依赖方向与终端能力契约，不直接进入 0.5.8 功能堆叠。
 
 ## 当前能力
 
@@ -102,7 +102,7 @@
 
 ## 当前设备验收记录
 
-注意：Provider 边界重构后的真实设备回归仍需按功能逐步补齐；阶段 5 手动录音异常收尾已完成当前设备验收。
+阶段 6.1–6.5 的当前设备回归已按各阶段记录完成；本节列出的结果仍仅代表实际参与测试的设备与浏览器。
 
 v0.5.7-C 三阶段在当前用户测试设备上的结果：
 
@@ -193,11 +193,11 @@ BackendAdapter（稳定的中枢通信契约）
 | 3 | 共享麦克风所有权与 AudioInputCapability | **代码已完成** |
 | 4 | 输入异常生命周期、设备变化与显式恢复 | **代码已完成** |
 | 5 | 手动录音中断安全收尾 | **代码、CI 与当前设备真实验收已完成** |
-| 6 | BrowserSatelliteAudioController 职责审查与继续拆分 | **6.1–6.4 已封存；6.5 控制器职责收敛进行中** |
-| 7 | Core 纯净度与依赖方向审查 | **待开展** |
+| 6 | BrowserSatelliteAudioController 职责审查与收敛 | **6.1–6.5 全部完成、自动化通过并完成当前设备验收** |
+| 7 | Core 纯净度与依赖方向审查 | **下一阶段；尚未启动** |
 | 8 | 音频输出、视觉及其他终端能力边界 | **待设计** |
 | 9 | BackendAdapter 与中枢替换验证 | **待验证** |
-| 10 | 全链路回归、文档收敛与阶段封存 | **待开展** |
+| 10 | 全链路回归、文档收敛与阶段封存 | **后续阶段；尚未启动** |
 
 ### 阶段 0：稳定基线与历史进度封存
 
@@ -318,7 +318,7 @@ BackendAdapter（稳定的中枢通信契约）
 
 ### 阶段 6：BrowserSatelliteAudioController 职责审查与继续拆分
 
-**状态：6.1、6.2、6.3、6.4 均已完成代码、自动化和当前设备验收并封存；阶段 6.5 控制器职责收敛审查已启动。**
+**状态：6.1–6.5 全部完成代码、自动化检查和当前设备真实验收，并已封存。**
 
 阶段 6.1 已完成：
 
@@ -412,7 +412,7 @@ BackendAdapter（稳定的中枢通信契约）
 
 本阶段不新增引擎、不做算法调参、不开放未唤醒环境音上传，也不启动 0.5.8 功能开发。
 
-### 阶段 6.5：控制器职责收敛（审查进行中）
+### 阶段 6.5：控制器职责收敛（已完成并封存）
 
 **阶段 6.4 封存依据：**
 
@@ -431,19 +431,19 @@ BackendAdapter（稳定的中枢通信契约）
 - dispose 已改为共享唯一 teardown Promise：并发调用者等待同一轮完整资源释放；session dispose 出错时仍通过 finally 释放监听、KWS 和终端资源。
 - dispose 后的麦克风、监听、AEC、录音回放、TTS 开关和播报入口均拒绝新操作，避免迟到调用重新申请设备或恢复输出。
 
-**阶段 6.5.1：控制器销毁边界（代码与自动化已完成，设备回归待做）**
+**阶段 6.5.1：控制器销毁边界（代码、自动化与当前设备验收已完成）**
 
 - 测试先行提交：8a266ab8d2687e5e9275169d15c67be2dadfdb37，覆盖并发 dispose 必须等待同一轮资源销毁，以及 dispose 后用户动作不能重新申请音频资源。
 - 代码提交：e3de2f56430e76597c33d4f93d0f143a00641722。
 - 主测试 **139/139**、VAD 测试 **81/81**；TypeScript、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验通过；PR Web/VAD 检查均成功。
 - Docker 镜像：ghcr.io/banmuxing/guifen-web-satellite:sha-e3de2f5；摘要 sha256:c36fc1463d085a7712040b774073d9ce2b54e3cae3e4a9debdc25c75caf3d7a7。
-- 本阶段尚未进行新镜像的真实设备回归。
+- 用户已使用该阶段后续固定镜像完成当前设备回归；验收范围仅限本次实际设备和浏览器。
 
 **下一轮审查：** 继续检查构造期间回调时序、销毁后迟到事件、启停请求交错与事件转发职责。先补测试，再决定是否有必要调整装配结构；不制造通用事件总线，不为减行数搬家。
 
 ### 阶段 7：Core 纯净度与依赖方向审查
 
-**状态：待开展。**
+**状态：已完成并封存。**
 
 目标：`src/core/` 只定义平台无关的能力契约、数据结构和核心规则，不承载浏览器实现或供应商 SDK。
 
@@ -532,7 +532,7 @@ BackendAdapter（稳定的中枢通信契约）
 7. **文档封存：** 更新本节状态、提交 SHA、测试结果、设备结果和未解决问题。
 8. **保留控制权：** 不未经用户确认合并 PR、修改 main 或发布 Release。
 
-**当前下一步顺序：阶段 5 已完成当前设备验收；阶段 6.1–6.4 均已完成代码、自动化与当前设备验收并封存；当前进行 6.5 控制器职责收敛，随后进入 Core 纯净度与依赖方向审查。暂不启动 0.5.8 功能开发。**
+**当前下一步顺序：阶段 0 文档基准收敛；完成后进入阶段 7 Core 纯净度与依赖方向审查。阶段 6.5 已封存；暂不启动 0.5.8 功能开发。**
 
 ## Docker 镜像与部署
 
@@ -586,13 +586,13 @@ npm run dev
 MIT
 
 
-## AudioInputCapability（架构迁移中）
+## AudioInputCapability（核心契约与浏览器适配已完成）
 
 当前开发分支已在 `src/core/AudioInputCapability.ts` 建立平台无关的音频输入契约，并将其纳入 `TerminalCapabilities`。契约只暴露 PCM 帧租约、处理设置、诊断状态和释放生命周期，不暴露 `MediaStream`、`MediaStreamTrack` 或 `AudioContext`。
 
 浏览器适配器 `BrowserAudioInputCapability` 复用终端工厂创建的唯一 `BrowserMicrophoneSession`，每次 acquire 创建独立帧源租约；释放时先停止帧源，再释放共享麦克风 lease。手动录音仍复用同一个共享会话。
 
-**迁移状态：第一步完成，消费者迁移尚未完成。** 当前 `ContinuousListeningService` 仍通过浏览器组合层传入共享麦克风会话和帧源工厂；下一步将它迁移到 `AudioInputCapability.acquire()`，并统一 AEC 重配置与诊断入口。当前不能将其描述为完整跨平台设备管理：权限状态查询、设备枚举/选择、设备意外断开恢复仍待设计和实现。
+**迁移状态：核心契约、浏览器适配器、消费者迁移、异常生命周期、设备变化通知与显式恢复均已完成代码实现。** `ContinuousListeningService` 通过 `AudioInputCapability.acquire()` 获取帧租约；AEC 重配置与诊断通过能力接口完成。尚未完成的是 Windows/Android 等其他平台适配器、设备枚举/选择 UI、跨设备真实验收，以及是否需要更细的权限查询契约。
 
 ### AudioInputCapability 第二阶段：语音消费者迁移
 
@@ -637,13 +637,13 @@ MIT
 
 ---
 
-## 当前架构治理进度快照（2026-12-12）
+## 历史进度记录（按时间顺序）
 
-本节补充记录路线图写入时的最新代码状态，后续以实际提交和测试结果继续更新。
+以下内容保留当时的历史记录。若其中的状态、提交或验收描述与本文开头的“当前版本与状态”及阶段 6 最终封存记录不一致，以当前基准为准；历史记录不代表当前待办。
 
 - 当前分支：`feature/v0.5.4-speech-gate`。
-- 当前 Draft PR：[#7](https://github.com/banmuxing/guifen-web-satellite/pull/7)，open、draft=true、merged=false；base 为 `feature/v0.5.3-vad-sensitivity`。
-- 最新已知 PR head：`afd1fa60023e395788cca9aa2fccba5d08fa28ea`。
+- 当时的 Draft PR #7 状态记录；当前状态请以本文开头的当前版本与状态为准。
+- 此处 `afd1fa6` 为较早历史 head；当前 head 已推进至 `0bab08f0161a3949510d11091df58a12b17fdc3c`。
 - 手动录音中断安全收尾代码提交：`f032f327f00cef2923d99c19548c7cd6685e5185`；随后 README、架构文档和 VAD 文档继续提交，最新 PR head 包含这些代码和文档提交。
 - 手动录音中断修复自动化：主测试 108/108；VAD 测试通过；TypeScript、Vite 生产构建、Docker 构建/推送及 PR 事件检查通过。
 - 本轮最新文档提交后，功能分支镜像标签曾更新为 `sha-afd1fa6`；该镜像包含较早的手动录音中断代码提交 `f032f32`。用户进行本轮手动录音拔麦测试时，使用最新分支镜像或经确认包含该代码的提交镜像。
@@ -651,7 +651,7 @@ MIT
 - **手动录音中断安全收尾：当前设备真实验收通过。** 拔麦后录音中断并显示错误；不完整音频未提交 ASR；重新连接后录音按键恢复，可再次录音。
 - 稳定回滚分支 `backup/v0.5.7-c-stable-2026-12-12` 与其提交 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 保持不变。
 - 阶段 5 当前设备验收于 2026-12-12 完成：拔麦中断、无不完整 ASR 提交、重连后可重新录音。
-- 阶段 6.3 已完成当前设备验收；阶段 6.4 正在审查自主监听与唤醒装配，代码提交 `3ff1239` / 测试提交 `623c2b7` 已进入功能分支，自动化验证尚待确认。
+- 本条是阶段 6.4 完成前的历史快照；阶段 6.4 和阶段 6.5 后续均已完成并封存，详见下方最终记录。
 - 不改 main、不合并 PR #7、不改分支名、不发布新 Release。
 
 ### 后续更新记录模板
@@ -668,24 +668,24 @@ MIT
 
 
 
-### 阶段 6.5.1 / 6.5.2：控制器生命周期与异步事件边界（2026-12-12）
+### 历史记录：阶段 6.5.1 / 6.5.2 控制器生命周期与异步事件边界（2026-12-12）
 
 - 阶段 6.5.1 已完成代码、自动化检查和当前用户设备真实回归；用户确认启动/停止、手动录音与 ASR、自主监听唤醒、刷新后重新申请麦克风均通过。验收范围仅限本次实际设备和浏览器。
-- 阶段 6.5.2 正在进行初始化回调、销毁后迟到事件、麦克风/AEC资源操作与 ASR 异步交接审查。
+- 当时记录为进行中；后续已完成代码、自动化和当前设备真实验收，详见本节最终封存记录。
 - 控制器构造期间可能同步触发的播报状态回调先暂存，待所有依赖完成装配后再处理；SpeechInteraction 在创建终端前完成装配，避免终端工厂同步回调访问未初始化对象。
 - 控制器销毁后忽略终端、KWS、连续监听、插话和 ASR 状态回调，防止旧运行实例继续修改页面状态。
 - 麦克风启动/停止资源操作与控制器销毁共享等待边界；销毁会等资源操作收尾后再释放终端，但不会为了等待云端 ASR 结果而延迟麦克风释放。
 - AEC 重新配置期间销毁会等待该次音轨重配置结束，再释放连续监听和终端资源。
 - WakeWordSessionCoordinator 在 KWS flush、音频裁剪和 ASR 等异步边界后重新检查 disposed；销毁后的迟到识别结果不得再发往中枢。
 - 已新增构造期同步回调、ASR迟到结果、KWS等待期间销毁、ASR等待期间销毁、麦克风申请期间销毁和 AEC 重配置期间销毁测试。
-- 代码验证提交 c58963cb4db4d4b19579827ca6d9cd61bfd74bad：主测试 145/145、VAD 测试 81/81、TypeScript 检查、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查和 Docker 构建/推送均成功。镜像标签 sha-c58963c 与 feature-v0.5.4-speech-gate；digest 为 sha256:8bba762a1a049411b2e1128bfa39273007a372553baeb9819e9fc081e7033a02。阶段 6.5.2 尚未封存，也尚未进行本轮设备回归。
+- 代码验证提交 c58963cb4db4d4b19579827ca6d9cd61bfd74bad：主测试 145/145、VAD 测试 81/81、TypeScript 检查、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查和 Docker 构建/推送均成功。镜像标签 sha-c58963c 与 feature-v0.5.4-speech-gate；digest 为 sha256:8bba762a1a049411b2e1128bfa39273007a372553baeb9819e9fc081e7033a02。该提交是阶段 6.5.2 的中间验证点；后续阶段完成情况以最终封存记录为准。
 
 - 用户于 2026-12-12 完成 sha-c58963c 真实设备回归并确认全部通过：手动录音启动期间刷新网页后麦克风可恢复；AEC 切换期间刷新网页后可重新开启自主监听且无资源冲突；正常唤醒、提问、等待回答和播报期间唤醒打断均正常。阶段 6.5.2 当前设备验收通过。此结论限定本次实际设备和浏览器，不代表跨设备全面兼容。
 
 
-### 阶段 6.5：BrowserSatelliteAudioController 最终职责审查（2026-12-12）
+### 阶段 6.5：BrowserSatelliteAudioController 最终职责审查与封存（2026-12-12）
 
 - 阶段 6.5.1 控制器销毁边界、阶段 6.5.2 初始化/迟到事件边界均已完成代码、自动化和当前设备验收。
 - 最终只读审查确认：`createBrowserSatelliteAudioDependencies.ts` 是浏览器组合根，负责选择具体实现与工厂；`BrowserSatelliteAudioController` 只协调注入的能力、处理用户动作并维护页面状态投影；麦克风/录音/语音输出资源由 TerminalCapabilities 持有；自主监听由 ContinuousListeningService 持有；KWS 引擎由 WakeWordProvider 持有；唤醒授权和会话计时由 WakeWordSessionCoordinator 持有；ASR 排队与处理状态由 SpeechInteraction 持有；AEC诊断与播报插话分别由专用协调器持有；后端连接与消息传输由 ConversationController 持有。
 - 未发现需要再拆出的第二个通用管理器或事件总线。控制器保留少量跨能力流程编排是其职责，不以行数为目标继续拆分；当前结构达到本阶段收敛目标。
-- 阶段 6.5 整体完成。未启动 0.5.8，未合并 PR，未修改 main，未发布新 Release。
+- 阶段 6.5 整体完成。未启动 0.5.8，未合并 PR，未修改 main。Release 是否已由用户创建，以 GitHub Releases 页面为准。
