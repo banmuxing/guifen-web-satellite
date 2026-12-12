@@ -752,3 +752,12 @@ MIT
 - 最终只读审查确认：`createBrowserSatelliteAudioDependencies.ts` 是浏览器组合根，负责选择具体实现与工厂；`BrowserSatelliteAudioController` 只协调注入的能力、处理用户动作并维护页面状态投影；麦克风/录音/语音输出资源由 TerminalCapabilities 持有；自主监听由 ContinuousListeningService 持有；KWS 引擎由 WakeWordProvider 持有；唤醒授权和会话计时由 WakeWordSessionCoordinator 持有；ASR 排队与处理状态由 SpeechInteraction 持有；AEC诊断与播报插话分别由专用协调器持有；后端连接与消息传输由 ConversationController 持有。
 - 未发现需要再拆出的第二个通用管理器或事件总线。控制器保留少量跨能力流程编排是其职责，不以行数为目标继续拆分；当前结构达到本阶段收敛目标。
 - 阶段 6.5 整体完成。未启动 0.5.8，未合并 PR，未修改 main。Release 是否已由用户创建，以 GitHub Releases 页面为准。
+
+### 2026-12-12：Nestor 卫星初始化异常待修复验证
+
+- 当前设备回归发现：`卫星运行异常：device.identify is declared but the body has no identify()`。
+- 原因已定位：`src/adapters/nestor/NestorAdapter.ts` 在 `Manifest.of(..., IDENTIFY)` 中声明了 `device.identify`，但实际 `body` 未实现 `identify()`；SDK 因能力声明与实现不一致，在卫星初始化阶段拒绝启动。
+- 修正方向：网页卫星目前没有设备识别动画或硬件反馈实现，因此不应声明 `IDENTIFY`。已从 Manifest 移除未实现的能力声明，不使用空函数伪装能力，也不改变文字输入/输出、配对或语音链路。
+- 修复提交：`48d40e3cba797862855bf852148d1159dd89035c`。
+- **当前状态：代码修正已提交，自动化 CI 与真实设备回归待验证。** 用户需要更新修复后的镜像后确认卫星能够正常初始化、配对并连接 Nestor；ASR 识别结果应能正常发送。
+- 此项属于 Nestor 适配器初始化契约问题，与此前连续交流偶发 ASR 排队/未自动发送现象分开追踪；后者仍保留为待查项。
