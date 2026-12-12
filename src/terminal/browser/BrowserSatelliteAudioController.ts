@@ -210,6 +210,15 @@ export class BrowserSatelliteAudioController {
       },
       onInputStateChange: (change) => {
         if (change.message) this.state.continuousListeningStatus = change.message;
+        if (
+          change.state === "device-lost"
+          || change.state === "permission-denied"
+          || change.state === "unavailable"
+        ) {
+          // Losing the microphone ends the active listening run. Stop KWS too:
+          // its worker must not remain logically ready without a live input source.
+          this.wakeWord.stop();
+        }
       },
     }, {
       audioInput: this.terminal.audioInput,
