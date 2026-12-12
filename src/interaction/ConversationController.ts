@@ -1,8 +1,6 @@
 import type { BackendAdapter, BackendAdapterCallbacks } from "../core/BackendAdapter";
 
 export interface BackendAdapterFactoryOptions {
-  core: string;
-  room: string;
   deviceId: string;
   callbacks: BackendAdapterCallbacks;
 }
@@ -37,15 +35,13 @@ export class ConversationController {
     this.callbacks = callbacks;
   }
 
-  connect(core: string, room: string, deviceId: string): void {
+  connect(deviceId: string): void {
     if (this.started || this.disposed) return;
     this.started = true;
     this.abortController = new AbortController();
 
     try {
       this.backend = this.createBackendAdapter({
-        core,
-        room,
         deviceId,
         callbacks: {
           onMessage: (text) => this.callbacks.onMessage(text),
@@ -65,8 +61,6 @@ export class ConversationController {
             this.state.sending = false;
             this.callbacks.onError(error);
           },
-          onBehavior: (behavior) => this.callbacks.onBehavior?.(behavior),
-          onIdentify: () => this.callbacks.onIdentify?.(),
         },
       });
 

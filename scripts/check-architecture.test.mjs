@@ -86,3 +86,15 @@ test("service algorithms cannot expose browser binary types", () => {
   assert.equal(violations.length, 1);
   assert.ok(violations[0].includes("service contracts and algorithms must use AudioPayload"));
 });
+
+
+test("the generic conversation controller does not own Nestor endpoint or room configuration", () => {
+  const source = collectSourceFiles()["src/interaction/ConversationController.ts"];
+  assert.doesNotMatch(source, /\bcore\s*:\s*string/);
+  assert.doesNotMatch(source, /\broom\s*:\s*string/);
+});
+
+test("the generic backend callback contract does not expose Nestor-only diagnostics", () => {
+  const source = collectSourceFiles()["src/core/BackendAdapter.ts"];
+  assert.doesNotMatch(source, /\bonBehavior\b|\bonIdentify\b/);
+});

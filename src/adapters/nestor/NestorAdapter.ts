@@ -95,8 +95,6 @@ export class NestorAdapter implements BackendAdapter {
               callbacks.onPaired(true);
             }
           },
-          behavior: (behavior) => callbacks.onBehavior?.(behavior),
-          identify: () => callbacks.onIdentify?.(),
         },
       });
 

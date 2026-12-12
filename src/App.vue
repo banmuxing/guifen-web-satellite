@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, toRefs } from "vue";
-import { ConversationController } from "./interaction/ConversationController";
+import { ConversationController, type BackendAdapterFactory } from "./interaction/ConversationController";
 import { createNestorBackendAdapter } from "./adapters/nestor/createNestorBackendAdapter";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
 import type { SpeechInteractionState } from "./interaction/SpeechInteraction";
@@ -120,7 +120,13 @@ audioController = new BrowserSatelliteAudioController(audioState, {
   },
 }, createBrowserSatelliteAudioDependencies());
 
-conversationController = new ConversationController(connectionState, createNestorBackendAdapter, {
+const createBackendAdapter: BackendAdapterFactory = (options) => createNestorBackendAdapter({
+  core: window.location.origin,
+  room: ROOM,
+  ...options,
+});
+
+conversationController = new ConversationController(connectionState, createBackendAdapter, {
   onMessage: (text) => {
     addMessage("桂芬儿", text);
     sending.value = false;
@@ -147,12 +153,6 @@ conversationController = new ConversationController(connectionState, createNesto
     statusText.value = error instanceof Error
       ? `卫星运行异常：${error.message}`
       : "卫星运行异常，请查看浏览器控制台";
-  },
-  onBehavior: (behavior) => {
-    console.log("桂芬儿状态：", behavior);
-  },
-  onIdentify: () => {
-    console.log("桂芬儿正在识别卫星");
   },
 });
 
@@ -278,7 +278,7 @@ onMounted(() => {
     deviceId.value = currentDeviceId;
     console.log("桂芬儿终端 ID：", currentDeviceId);
 
-    conversationController.connect(window.location.origin, ROOM, currentDeviceId);
+    conversationController.connect(currentDeviceId);
   } catch (error) {
     console.error("卫星初始化失败：", error);
     statusText.value = error instanceof Error

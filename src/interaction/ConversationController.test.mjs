@@ -29,7 +29,7 @@ function createHarness() {
 test("connect creates one backend adapter and reflects pairing/connection state", () => {
   const harness = createHarness();
   const { controller, state, calls } = harness;
-  controller.connect("https://example.test", "study", "device-1");
+  controller.connect("device-1");
   harness.adapterCallbacks.onPaired(true);
   harness.adapterCallbacks.onConnectionChange(true);
   assert.equal(state.paired, true);
