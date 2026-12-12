@@ -17,14 +17,18 @@ export interface VoiceActivityMonitorCallbacks {
 /** Consumes platform-neutral PCM frames and applies the local RMS endpoint detector. */
 export class VoiceActivityMonitor {
   private readonly detector: VoiceActivityDetector;
+  private readonly source: AudioFrameSource;
+  private readonly callbacks: VoiceActivityMonitorCallbacks;
   private running = false;
   private currentSampleRate: number | null = null;
 
   constructor(
-    private readonly source: AudioFrameSource,
-    private readonly callbacks: VoiceActivityMonitorCallbacks = {},
+    source: AudioFrameSource,
+    callbacks: VoiceActivityMonitorCallbacks = {},
     options: VoiceActivityDetectorOptions = {},
   ) {
+    this.source = source;
+    this.callbacks = callbacks;
     this.detector = new VoiceActivityDetector(options);
   }
 
