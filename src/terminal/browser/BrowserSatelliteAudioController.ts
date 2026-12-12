@@ -3,6 +3,7 @@ import type { BrowserTerminalOptions } from "./createBrowserTerminalCapabilities
 import type { WakeWordProvider, WakeWordProviderCallbacks, WakeWordProviderState, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
 import type { SpeechInteraction, SpeechInteractionState, SpeechInteractionCallbacks } from "../../interaction/SpeechInteraction";
 import type { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoordinator";
+import type { WakePhraseAudioProcessor } from "../../interaction/WakePhraseAudioProcessor";
 import type { ContinuousListeningService, ContinuousListeningState, ContinuousListeningCallbacks, ContinuousListeningOptions } from "../../services/vad/ContinuousListeningService";
 import type { BrowserAudioDiagnostics } from "./BrowserAudioDiagnostics";
 import type { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator";
@@ -55,6 +56,7 @@ export interface BrowserSatelliteAudioDependencies {
   createSpeechInteraction(callbacks: SpeechInteractionCallbacks): BrowserSpeechInteractionPort;
   createContinuousListening(callbacks: ContinuousListeningCallbacks, options: ContinuousListeningOptions): BrowserContinuousListeningPort;
   createSessionCoordinator(...args: ConstructorParameters<typeof WakeWordSessionCoordinator>): BrowserWakeWordSessionPort;
+  createWakePhraseAudioProcessor(): WakePhraseAudioProcessor;
   createAudioDiagnostics(...args: ConstructorParameters<typeof BrowserAudioDiagnostics>): BrowserAudioDiagnosticsPort;
   createPlaybackInterruption(...args: ConstructorParameters<typeof BrowserPlaybackInterruptionCoordinator>): BrowserPlaybackInterruptionPort;
   createWakeWordProvider(callbacks: WakeWordProviderCallbacks): WakeWordProvider;
@@ -279,6 +281,7 @@ export class BrowserSatelliteAudioController {
         },
         onError: (error) => { console.error("唤醒会话协调失败：", error); },
       },
+      dependencies.createWakePhraseAudioProcessor(),
     );
 
     this.initializing = false;
