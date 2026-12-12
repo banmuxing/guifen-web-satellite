@@ -33,6 +33,17 @@ test("只有有效人声刷新 30 秒空闲计时", () => {
   assert.equal(gate.isActiveAt(31000), false);
 });
 
+test("有效人声在超时边界开始、分段稍后完成时仍可续期", () => {
+  const gate = new WakeWordCommandGate(30000);
+  gate.markWake(1000);
+
+  // The app does not run timeout cleanup while a local speech segment is active.
+  // Sherpa confirms the speech, and the segment callback arrives just after 30s.
+  gate.markValidSpeech(31500);
+  assert.equal(gate.isActiveAt(61499), true);
+  assert.equal(gate.isActiveAt(61500), false);
+});
+
 test("背景噪声不调用有效人声刷新时，会话仍按原期限结束", () => {
   const gate = new WakeWordCommandGate(30000);
   gate.markWake(1000);
