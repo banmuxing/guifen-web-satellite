@@ -1,6 +1,6 @@
 # 桂芬儿 Web Satellite 架构说明
 
-本文以功能分支稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为审查基准，记录 2026-12-12 的实际代码状态。它描述的是开发分支，不代表这些代码已进入 `main`。
+本文以稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为回滚基准，并记录其后功能分支的架构治理进度。当前进一步拆分提交为 `42a18293647154744597867fb8a8a27699cbf6a1`。它描述的是开发分支，不代表这些代码已进入 `main`。
 
 ## 1. 设计目标与不可破坏的边界
 
@@ -42,7 +42,7 @@ BackendAdapter（稳定的中枢通信契约）
 | `src/core/BackendAdapter.ts` | 后台中枢通信契约 | 已隔离 Nestor SDK；当前包含连接、文字发送和唤醒事件 |
 | `src/adapters/nestor/` | Nestor SDK 适配与工厂 | 当前唯一后台适配实现；SDK 依赖留在该目录 |
 | `src/core/TerminalCapabilities.ts` | 终端能力契约 | 目前覆盖语音输出和手动录音，尚未覆盖自主监听、KWS、VAD、插话与视觉 |
-| `src/terminal/browser/` | 浏览器平台能力 | `BrowserSatelliteAudioController` 装配浏览器音频服务、监听、唤醒、ASR/TTS 和诊断；不负责后台中枢实现 |
+| `src/terminal/browser/` | 浏览器平台能力 | `BrowserSatelliteAudioController` 作为组合根；`BrowserAudioDiagnostics` 管理本地电平/AEC诊断；`BrowserPlaybackInterruptionCoordinator` 管理播报插话交接；不负责后台中枢实现 |
 | `src/services/audio/` | 麦克风共享会话、音频诊断 | 使用引用计数共享 MediaStream |
 | `src/services/wake-word/` | KWS、唤醒会话门控、唤醒反馈 | WakeWordService 目前直接依赖 Sherpaw KWS |
 | `src/services/vad/` | RMS 候选分段、Sherpa Silero、人声门控、插话缓存 | ContinuousListeningService 负责协调音频处理 |
@@ -204,7 +204,7 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 `App.vue` 已从 866 行缩减到约 450 行（含模板），不再直接创建音频服务、持有 WakeWordCommandGate、处理音频片段状态机或实例化 Nestor SDK。
 
-**仍未完成的架构工作：** `BrowserSatelliteAudioController` 是浏览器平台运行时，仍直接装配当前 Sherpaw/Sherpa 和默认 ASR/TTS Provider；它不是未来 Windows/Android/ESP32 共用的跨平台终端契约。下一步应补齐平台无关的 `TerminalCapabilities`，并让 BrowserTerminal 实现该契约，避免浏览器控制器成为新的单体控制器。
+**仍未完成的架构工作：** `BrowserSatelliteAudioController` 仍承担较多浏览器运行时装配和生命周期协调，并直接装配当前 Sherpaw/Sherpa 与默认 ASR/TTS Provider。它不是未来 Windows/Android/ESP32 共用的跨平台终端契约。下一步继续拆出麦克风资源运行时与服务装配边界，再补齐平台无关的 `TerminalCapabilities`，避免把大控制器简单换个名字。
 
 ### 8.2 终端能力契约不完整
 
@@ -261,12 +261,12 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 | 30 秒会话与助手活动计时保护 | 已实现 | 有相关测试 | 当前设备回归通过 | 未全面验收 |
 | 浏览器 AEC 对照 | 已实现 | 已通过相关检查 | 阶段性正向观察 | 未完成 |
 | 完整实时双工 | 部分能力 | 不代表整体完成 | 当前设备部分链路通过 | 未完成 |
-| 页面/运行时/后台连接职责拆分 | 已实现 | 主测试 80/80、VAD 69/69；TS/生产构建成功 | 重构后需再做真实设备回归 | 未全面验收 |
+| 页面/运行时/后台连接职责拆分 | 已实现 | `8b11cac` 主测试 80/80、VAD 69/69；TS/生产构建成功 | 重构后需再做真实设备回归 | 未全面验收 |\n| AEC 诊断与播报插话协调拆分 | 已实现，待 CI | 新增独立单元测试；`42a1829` 工作流排队中 | 重构后需再做真实设备回归 | 未全面验收 |
 | KWS / VAD Provider 替换 | 未完成 | — | — | — |
 | SatelliteController / 完整终端契约 | 未完成 | — | — | — |
 | 独立核心身份、记忆、规划和执行 | 未开始 | — | — | — |
 
-稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 GitHub Actions：Web 测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功；Docker 功能分支镜像推送正在执行。上述状态不代表 PR 已合并或代码进入 main。
+稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 GitHub Actions：Web 测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。进一步拆分提交 `42a1829` 已触发 Web、VAD 和 Docker 工作流，当前状态为 queued，结果待回报。上述状态不代表 PR 已合并或代码进入 main。
 
 ## 12. 架构治理顺序
 
