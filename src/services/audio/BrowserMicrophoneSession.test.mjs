@@ -204,3 +204,27 @@ test("publishes permission denial without exposing browser-specific error object
   assert.equal(events.length, 1);
   assert.equal(events[0].reason, "permission-denied");
 });
+
+
+test("reports devicechange and unregisters the listener on dispose", () => {
+  const listeners = new Map();
+  const mediaDevices = {
+    addEventListener(name, listener) { listeners.set(name, listener); },
+    removeEventListener(name) { listeners.delete(name); },
+  };
+  const session = new BrowserMicrophoneSession(
+    async () => createStream().stream,
+    undefined,
+    mediaDevices,
+  );
+  const events = [];
+  session.subscribe((event) => events.push(event));
+
+  assert.equal(listeners.has("devicechange"), true);
+  listeners.get("devicechange")?.();
+  assert.equal(events.length, 1);
+  assert.equal(events[0].reason, "device-change");
+
+  session.dispose();
+  assert.equal(listeners.has("devicechange"), false);
+});
