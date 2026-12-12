@@ -1,4 +1,4 @@
-import { BrowserMicrophoneSession, type MicrophoneAudioProcessingOptions } from "../audio/BrowserMicrophoneSession";
+import { type BrowserMicrophoneSession, type MicrophoneAudioProcessingOptions } from "../audio/BrowserMicrophoneSession";
 import {
   BrowserVoiceActivityMonitor,
   type BrowserVoiceActivityMonitorOptions,
@@ -35,7 +35,7 @@ export interface ContinuousListeningCallbacks {
 
 export interface ContinuousListeningOptions {
   monitor?: BrowserVoiceActivityMonitorOptions;
-  microphoneSession?: BrowserMicrophoneSession;
+  microphoneSession: BrowserMicrophoneSession;
   preRollFrames?: number;
   maxSpeechDurationMs?: number;
   /** Required local speech gate; the browser composition factory supplies the current Sherpa implementation. */
@@ -73,9 +73,12 @@ export class ContinuousListeningService {
 
   constructor(
     private readonly callbacks: ContinuousListeningCallbacks = {},
-    private readonly options: ContinuousListeningOptions = {},
+    private readonly options: ContinuousListeningOptions,
   ) {
-    this.microphoneSession = options.microphoneSession ?? new BrowserMicrophoneSession();
+    if (!options.microphoneSession) {
+      throw new Error("ContinuousListeningService 必须使用终端提供的共享麦克风会话");
+    }
+    this.microphoneSession = options.microphoneSession;
     this.preRollFrames = Math.max(0, Math.floor(options.preRollFrames ?? 4));
     this.maxSpeechDurationMs = options.maxSpeechDurationMs ?? 20000;
     if (!options.speechPresenceGate) {
