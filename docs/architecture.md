@@ -218,15 +218,20 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 
 重构前 `src/App.vue` 约 866 行，页面同时承担服务装配、语音会话状态机、KWS/VAD 片段交接、ASR 发送、AEC 诊断和资源销毁。
 
-当前已完成三块职责拆分：
+当前已完成四块职责拆分：
 
-- `src/terminal/browser/BrowserSatelliteAudioController.ts`：集中装配浏览器麦克风、连续监听、KWS、VAD、ASR、TTS 和音频诊断。它不依赖 Vue，也不直接依赖 Nestor；接收页面提供的可观察状态对象和后台交互回调。
+- `src/terminal/browser/BrowserSatelliteAudioController.ts`：只负责协调浏览器音频交互，接收页面提供的可观察状态对象、后台交互回调和一组依赖工厂；不直接导入或创建具体终端、ASR、KWS/VAD、连续监听、会话、诊断和插话实现。
+- `src/terminal/browser/createBrowserSatelliteAudioDependencies.ts`：浏览器组合根，集中装配当前默认的浏览器终端、Faster-Whisper ASR、Sherpaw KWS、Sherpa Silero 人声门控、连续监听、唤醒会话、AEC诊断和播报插话协调。更换具体实现时，替换组合根中的工厂，不改控制器协调逻辑。
 - `src/interaction/WakeWordSessionCoordinator.ts`：负责唤醒授权、唤醒词与指令交接、唤醒反馈延迟和 30 秒会话生命周期。它依赖窄接口 `WakeWordSessionPort`、`ListeningSessionPort`、`SpeechRecognitionPort`，计时器可注入，不依赖 Vue、DOM、Nestor 或具体 KWS/VAD 类。
 - `src/interaction/ConversationController.ts`：负责创建/销毁后台适配器、连接生命周期、文字消息发送和唤醒事件转发。它只依赖 `BackendAdapter` 契约与工厂；`createNestorBackendAdapter` 将 Nestor SDK 保留在适配器目录。
 
+`BrowserSatelliteAudioController.test.mjs` 通过注入测试替身覆盖手动录音交接、连续监听启停、播报暂停/恢复及幂等销毁；无需启动 Vue 页面或真实麦克风。为兼容 Node 22 原生 TypeScript 测试运行器，控制器模块只保留类型依赖，具体运行时实现由浏览器组合根导入。
+
 `App.vue` 已从 866 行缩减到约 450 行（含模板），不再直接创建音频服务、持有 WakeWordCommandGate、处理音频片段状态机或实例化 Nestor SDK。
 
-**仍未完成的架构工作：** `BrowserSatelliteAudioController` 仍承担较多浏览器运行时装配和生命周期协调，并直接装配当前 Sherpaw/Sherpa 与默认 ASR/TTS Provider。它不是未来 Windows/Android/ESP32 共用的跨平台终端契约。下一步继续拆出麦克风资源运行时与服务装配边界，再补齐平台无关的 `TerminalCapabilities`，避免把大控制器简单换个名字。
+**阶段 6.1 自动化结果：** 提交 `b743b14` 的主测试 112/112、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。当前用户设备尚未回归本次组合根迁移，自动化通过不能替代真实语音验收。
+
+**仍未完成的架构工作：** 控制器内部仍管理多组页面展示状态，并有若干服务状态的镜像字段；阶段 6.2 将明确唯一状态所有者。之后再分别审查手动录音工作流、自主监听/唤醒装配和控制器最终收敛。浏览器组合根仍属于浏览器平台，不是未来 Windows/Android/ESP32 共用的跨平台终端契约。
 
 ### 8.2 终端能力契约不完整
 
