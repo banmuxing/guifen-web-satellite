@@ -34,7 +34,7 @@ export interface BrowserSatelliteAudioState {
   playbackSpeechCandidateCount: number;
   playbackSpeechConfirmedCount: number;
   playbackSpeechPresenceStatus: string;
-  aecDiagnosticEnabled: boolean;
+  aecDiagnosticEnabled: boolean | null;
   aecDiagnosticBusy: boolean;
   aecDiagnosticSampleRate: number | null;
   aecDiagnosticStatus: string;
@@ -92,7 +92,7 @@ export function createBrowserSatelliteAudioState(): BrowserSatelliteAudioState {
     playbackSpeechCandidateCount: 0,
     playbackSpeechConfirmedCount: 0,
     playbackSpeechPresenceStatus: "播报期间尚无人声检测结果",
-    aecDiagnosticEnabled: true,
+    aecDiagnosticEnabled: null,
     aecDiagnosticBusy: false,
     aecDiagnosticSampleRate: null,
     aecDiagnosticStatus: "AEC 对照：开启；降噪与自动增益保持开启",
