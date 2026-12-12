@@ -34,7 +34,7 @@ function createFixture() {
     },
     wakeWord: { async flush() { flushes += 1; } },
   });
-  return { state, diagnostics, requests, get flushes() { return flushes; } };
+  return { state, diagnostics, requests, setActual(value) { actual = value; }, get flushes() { return flushes; } };
 }
 
 test("records local input level and separates pre-playback baseline from playback average", () => {
@@ -97,4 +97,32 @@ test("reports a mismatch when the browser does not apply the requested AEC setti
   });
   await mismatch.toggleAec(false, false);
   assert.match(fixture.state.aecDiagnosticStatus, /本次音轨设置与对照条件不一致/);
+});
+
+test("AEC toggle uses actual browser settings rather than stale UI projections", async () => {
+  const fixture = createFixture();
+  fixture.state.aecDiagnosticEnabled = false;
+  fixture.state.aecDiagnosticSampleRate = 44100;
+
+  await fixture.diagnostics.toggleAec(false, false);
+
+  assert.equal(fixture.requests[0].echoCancellation, false);
+  assert.equal(fixture.requests[0].sampleRate, 48000);
+});
+
+test("does not guess the AEC setting when the browser does not report it", async () => {
+  const fixture = createFixture();
+  fixture.setActual({
+    state: "live",
+    echoCancellation: undefined,
+    noiseSuppression: true,
+    autoGainControl: true,
+    sampleRate: 48000,
+  });
+
+  await fixture.diagnostics.toggleAec(false, false);
+
+  assert.equal(fixture.requests.length, 0);
+  assert.equal(fixture.state.aecDiagnosticEnabled, null);
+  assert.match(fixture.state.aecDiagnosticStatus, /未报告当前 AEC 状态/);
 });
