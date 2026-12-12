@@ -22,6 +22,11 @@ class FakeMediaRecorder {
     this.state = "inactive";
     if (!FakeMediaRecorder.deferStop) this.finishStop();
   }
+  fail() {
+    this.state = "inactive";
+    this.onerror?.({});
+    if (!FakeMediaRecorder.deferStop) this.finishStop();
+  }
   finishStop() { this.onstop?.(); }
 }
 
@@ -429,5 +434,59 @@ test("a late playback promise cannot restore playback after it was stopped", asy
       URL.createObjectURL = originalCreate;
       URL.revokeObjectURL = originalRevoke;
     }
+  });
+});
+
+
+test("a spontaneous recorder error waits for its stop event before a new recording", async () => {
+  await withBrowserGlobals(async () => {
+    FakeMediaRecorder.deferStop = true;
+    const streams = [{ id: "errored-old-stream" }, { id: "retry-stream" }];
+    let acquisitions = 0;
+    const released = [];
+    const captured = [];
+    const errors = [];
+    const session = {
+      async acquire() { return streams[acquisitions++]; },
+      release(stream) { released.push(stream); },
+      subscribe() { return () => {}; },
+    };
+    const input = new BrowserAudioInput({
+      onStatus() {},
+      onRecording() {},
+      onPlayback() {},
+      onAudioCaptured: audio => captured.push(audio),
+      onError: error => errors.push(error),
+    }, session);
+
+    await input.startRecording();
+    const oldRecorder = input.recorder;
+    oldRecorder.fail();
+
+    assert.equal(input.isRecording, false);
+    assert.equal(released.length, 0);
+    assert.equal(errors.length, 1);
+
+    let restarted = false;
+    const restarting = input.startRecording().then(() => { restarted = true; });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    assert.equal(restarted, false);
+    assert.equal(acquisitions, 1);
+    assert.equal(released.length, 0);
+
+    oldRecorder.finishStop();
+    await restarting;
+
+    assert.equal(acquisitions, 2);
+    assert.deepEqual(released, [streams[0]]);
+    assert.equal(captured.length, 0);
+    assert.equal(errors.length, 1);
+    assert.equal(input.isRecording, true);
+
+    FakeMediaRecorder.deferStop = false;
+    await input.dispose();
+    assert.deepEqual(released, streams);
   });
 });
