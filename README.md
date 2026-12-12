@@ -678,4 +678,4 @@ MIT
 - AEC 重新配置期间销毁会等待该次音轨重配置结束，再释放连续监听和终端资源。
 - WakeWordSessionCoordinator 在 KWS flush、音频裁剪和 ASR 等异步边界后重新检查 disposed；销毁后的迟到识别结果不得再发往中枢。
 - 已新增构造期同步回调、ASR迟到结果、KWS等待期间销毁、ASR等待期间销毁、麦克风申请期间销毁和 AEC 重配置期间销毁测试。
-- 本阶段代码与测试已推送到 feature/v0.5.4-speech-gate；GitHub Actions 检查状态待确认。阶段 6.5.2 尚未封存，也尚未进行本轮设备回归。
+- 代码验证提交 c58963cb4db4d4b19579827ca6d9cd61bfd74bad：主测试 145/145、VAD 测试 81/81、TypeScript 检查、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验、PR Web/VAD 检查和 Docker 构建/推送均成功。镜像标签 sha-c58963c 与 feature-v0.5.4-speech-gate；digest 为 sha256:8bba762a1a049411b2e1128bfa39273007a372553baeb9819e9fc081e7033a02。阶段 6.5.2 尚未封存，也尚未进行本轮设备回归。
