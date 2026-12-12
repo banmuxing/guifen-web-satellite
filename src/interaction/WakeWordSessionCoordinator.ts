@@ -1,7 +1,7 @@
-import type { ASRResult } from "../services/asr/ASRProvider";
-import { trimMonoPcm16Wav } from "../services/vad/encodePcmWav.ts";
-import { WakeWordCommandGate } from "../services/wake-word/WakeWordCommandGate.ts";
-import { WAKE_ACKNOWLEDGEMENT_DELAY_MS, shouldRequestWakeAcknowledgement } from "../services/wake-word/WakeAcknowledgement.ts";
+import { WakeWordCommandGate } from "./WakeWordCommandGate.ts";
+import { WAKE_ACKNOWLEDGEMENT_DELAY_MS, shouldRequestWakeAcknowledgement } from "./WakeAcknowledgement.ts";
+import type { SpeechRecognitionPort, SpeechRecognitionResult } from "./SpeechRecognitionPort.ts";
+import type { WakePhraseAudioProcessor } from "./WakePhraseAudioProcessor.ts";
 
 export interface WakeWordSessionPort {
   flush(): Promise<void>;
@@ -19,10 +19,6 @@ export type ListeningSessionState =
 export interface ListeningSessionPort {
   readonly currentState: ListeningSessionState;
   setConversationSessionActive(active: boolean): void;
-}
-
-export interface SpeechRecognitionPort {
-  recognize(audio: Blob, durationMs?: number): Promise<ASRResult | null>;
 }
 
 export interface SessionTimerScheduler {
@@ -69,18 +65,21 @@ export class WakeWordSessionCoordinator {
   private readonly speechInteraction: SpeechRecognitionPort;
   private readonly callbacks: WakeWordSessionCoordinatorCallbacks;
   private readonly scheduler: SessionTimerScheduler;
+  private readonly audioProcessor: WakePhraseAudioProcessor;
 
   constructor(
     wakeWord: WakeWordSessionPort,
     continuousListening: ListeningSessionPort,
     speechInteraction: SpeechRecognitionPort,
     callbacks: WakeWordSessionCoordinatorCallbacks,
+    audioProcessor: WakePhraseAudioProcessor,
     scheduler: SessionTimerScheduler = defaultScheduler,
   ) {
     this.wakeWord = wakeWord;
     this.continuousListening = continuousListening;
     this.speechInteraction = speechInteraction;
     this.callbacks = callbacks;
+    this.audioProcessor = audioProcessor;
     this.scheduler = scheduler;
   }
 
@@ -182,7 +181,7 @@ export class WakeWordSessionCoordinator {
         }
 
         const wakeOffsetMs = samplesAfterWake * 1000 / 16000 + 120;
-        const commandAudio = await trimMonoPcm16Wav(audio, wakeOffsetMs, 300);
+        const commandAudio = await this.audioProcessor.trimLeadingWakePhrase(audio, wakeOffsetMs, 300);
         if (this.disposed) return;
         if (!commandAudio) {
           if (shouldRequestWakeAcknowledgement(wakeInThisUtterance, false)) this.scheduleWakeAcknowledgement();
