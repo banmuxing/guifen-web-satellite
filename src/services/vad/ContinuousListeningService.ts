@@ -26,7 +26,7 @@ export interface ContinuousListeningCallbacks {
   onSegment?(audio: AudioPayload, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean, segmentAudioStartSample: number): void;
   onPlaybackSpeechPresence?(observation: PlaybackSpeechPresenceObservation): void;
   onPlaybackSpeechStart?(): void;
-  onPlaybackSpeechSegment?(audio: Blob, durationMs: number, segmentStartedAt: number, segmentAudioStartSample: number): void;
+  onPlaybackSpeechSegment?(audio: AudioPayload, durationMs: number, segmentStartedAt: number, segmentAudioStartSample: number): void;
   onPlaybackSpeechCaptureFinished?(captured: boolean): void;
   onAudioFrame?(samples: Float32Array, sampleRate: number): void;
   onError?(error: unknown): void;

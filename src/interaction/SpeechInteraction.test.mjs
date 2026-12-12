@@ -49,7 +49,7 @@ test("speech recognition requests remain serialized through the injected port", 
   const resolvers = [];
   const harness = createHarness(() => new Promise((resolve) => resolvers.push(resolve)));
   const firstAudio = createAudioPayload(512);
-  const secondAudio = new Blob([new Uint8Array(512)]);
+  const secondAudio = createAudioPayload(512);
 
   const first = harness.interaction.recognize(firstAudio, 500);
   const second = harness.interaction.recognize(secondAudio, 500);

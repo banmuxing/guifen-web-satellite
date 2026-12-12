@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BrowserSatelliteAudioController, createBrowserSatelliteAudioState } from "./BrowserSatelliteAudioController.ts";
 
+const createAudioPayload = (value = "valid audio payload") => ({ bytes: new TextEncoder().encode(value).buffer, mimeType: "audio/wav" });
+
 function createFixture(options = {}) {
   const state = createBrowserSatelliteAudioState();
   const calls = {
@@ -30,7 +32,6 @@ function createFixture(options = {}) {
   let speechPlaybackActive = false;
   let recordingPlaybackActive = false;
   let sessionCallbacks;
-  const createAudioPayload = (value = "valid audio payload") => ({ bytes: new TextEncoder().encode(value).buffer, mimeType: "audio/wav" });
   const audio = createAudioPayload();
   const terminal = {
     audioInput: {
