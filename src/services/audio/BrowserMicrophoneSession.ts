@@ -25,7 +25,7 @@ export class BrowserMicrophoneSession {
   private pending: Promise<MediaStream> | null = null;
   private pendingGeneration: number | null = null;
   private generation = 0;
-  private leases = 0;
+  private readonly leases = new Map<MediaStream, number>();
   private readonly getUserMedia: (constraints: MicrophoneConstraints) => Promise<MediaStream>;
   private constraints: MicrophoneConstraints;
   private readonly listeners = new Set<(event: { reason: "track-ended" | "permission-denied" | "device-change"; message: string }) => void>();
@@ -62,7 +62,9 @@ export class BrowserMicrophoneSession {
   }
 
   get activeUsers(): number {
-    return this.leases;
+    let total = 0;
+    for (const count of this.leases.values()) total += count;
+    return total;
   }
 
   get isActive(): boolean {
@@ -87,7 +89,7 @@ export class BrowserMicrophoneSession {
 
   /** Change browser audio-processing constraints only while every lease is released. */
   setAudioProcessingOptions(options: MicrophoneAudioProcessingOptions): void {
-    if (this.leases !== 0 || this.pending) {
+    if (this.activeUsers !== 0 || this.pending) {
       throw new Error("切换麦克风音频处理前，必须先释放当前音频流");
     }
 
@@ -108,7 +110,7 @@ export class BrowserMicrophoneSession {
 
   async acquire(): Promise<MediaStream> {
     if (this.stream && this.stream.getAudioTracks().some((track) => track.readyState !== "ended")) {
-      this.leases += 1;
+      this.leases.set(this.stream, (this.leases.get(this.stream) ?? 0) + 1);
       return this.stream;
     }
 
@@ -152,17 +154,23 @@ export class BrowserMicrophoneSession {
       || !stream.getAudioTracks().some((track) => track.readyState !== "ended")) {
       throw new Error("麦克风会话已释放");
     }
-    this.leases += 1;
+    this.leases.set(stream, (this.leases.get(stream) ?? 0) + 1);
     return stream;
   }
 
-  release(): void {
-    if (this.leases === 0) return;
-    this.leases -= 1;
+  release(stream: MediaStream | null = this.stream): void {
+    if (!stream) return;
+    const count = this.leases.get(stream) ?? 0;
+    if (count === 0) return;
 
-    if (this.leases === 0) {
-      this.stopStream();
+    if (count > 1) {
+      this.leases.set(stream, count - 1);
+      return;
     }
+
+    this.leases.delete(stream);
+    if (this.stream === stream) this.stopStream();
+    else stream.getTracks().forEach((track) => track.stop());
   }
 
   /** 强制释放所有使用者，仅用于终端销毁或权限撤销。 */
@@ -171,7 +179,10 @@ export class BrowserMicrophoneSession {
     this.mediaDevices?.removeEventListener("devicechange", this.onDeviceChange);
     this.pending = null;
     this.pendingGeneration = null;
-    this.leases = 0;
+    for (const stream of this.leases.keys()) {
+      stream.getTracks().forEach((track) => track.stop());
+    }
+    this.leases.clear();
     this.stopStream();
   }
 
