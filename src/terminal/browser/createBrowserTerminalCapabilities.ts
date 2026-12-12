@@ -8,6 +8,7 @@ import { TTSManager } from "../../services/tts/TTSManager";
 import { SpeechOutput } from "../../services/tts/SpeechOutput";
 import { BrowserAudioInput } from "./BrowserAudioInput";
 import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
+import { BrowserAudioInputCapability } from "./BrowserAudioInputCapability";
 
 export interface BrowserTerminalCapabilities extends TerminalCapabilities {
   /** Browser-owned shared microphone session used by every browser audio consumer. */
@@ -28,6 +29,7 @@ export function createBrowserTerminalCapabilities(
   const ttsManager = new TTSManager([edgeTts], edgeTts.id);
   const speech = new SpeechOutput(ttsManager, options.speechCallbacks);
   const listening = new BrowserAudioInput(options.listeningCallbacks, microphoneSession);
+  const audioInput = new BrowserAudioInputCapability(microphoneSession);
 
   return {
     microphoneSession,
@@ -35,7 +37,7 @@ export function createBrowserTerminalCapabilities(
     listening,
     async dispose() {
       try {
-        await Promise.all([speech.dispose(), listening.dispose()]);
+        await Promise.all([speech.dispose(), listening.dispose(), audioInput.dispose()]);
       } finally {
         microphoneSession.dispose();
       }
