@@ -238,12 +238,12 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 - 录音回放：`ListeningCapability.isPlaying` 是实际播放状态来源；控制器停止/播放判断直接读取该能力。`recordingPlaying` 目前仅作为 Vue 响应式展示投影，由终端播放回调更新，不参与业务决策。
 - ASR：`SpeechInteraction.isProcessing` 是当前识别与排队任务的业务忙碌来源；`asrProcessing` 仅是页面展示投影。唤醒会话超时判断直接读取 `SpeechInteraction.isProcessing`，不再依赖 UI 投影。
 - KWS 与授权会话：`wakeWordState` 表示唤醒引擎的加载/就绪/错误生命周期；`wakeSessionActive` 是唤醒授权会话的页面投影。它不是瞬时 KWS 命中事件，也不替代 `WakeWordSessionCoordinator` 内部的授权状态。
-- 语音输出与录音回放：`speaking` 表示 TTS/语音输出状态，`playbackActive` 表示实际输出播放状态，`recordingPlaying` 表示录音回放状态。三者用途不同，不能合并；其中录音回放状态仅用于 UI 展示，业务判断读取 `ListeningCapability.isPlaying`。
+- 语音输出与录音回放：`SpeechOutputCapability.isSpeaking` 是合成/队列/播放处理的真实忙碌状态；`isPlaybackActive` 是扬声器实际播放状态。控制器的业务判断直接读取这两个能力属性；`speaking` 和 `playbackActive` 只是页面投影。录音回放 `recordingPlaying` 是独立的第三种状态，业务判断读取 `ListeningCapability.isPlaying`。
 - 状态提示：`microphoneStatus` 与 `continuousListeningStatus` 分别承载手动录音/ASR和自主监听/唤醒的最近提示。它们是事件结果的展示通道，不是资源状态机；多个事件来源可以更新，但必须保留明确语义和可理解的错误提示。
-- AEC诊断：实际音轨处理状态从 `AudioInputCapability.getDiagnostics()` 读取；页面中的诊断字段只是当前设置与测量结果的投影。
+- AEC诊断：实际音轨处理状态从 `AudioInputCapability.getDiagnostics()` 读取；切换方向和采样率均基于实时诊断，不读取页面投影。AEC忙碌锁由 `BrowserAudioDiagnostics` 内部持有，页面 `aecDiagnosticBusy` 仅用于展示；浏览器未报告 AEC 状态时以 null 表示未知，并禁用切换。
 - `BrowserSatelliteAudioState` 是页面展示投影，不是资源或服务状态的所有者；业务决策应读取相应能力或服务的真实状态。
 
-阶段 6.2 本轮最终代码提交 `a7778f7`：主测试 115/115、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-a7778f7`，摘要 `sha256:0da16d5505e82416b9830cdd0d6f7b52827e85d8229da14f10810b94a2ee843c`。本轮只完成状态所有权审查中的上述边界；语音输出状态的业务读取路径、状态提示覆盖顺序仍需继续审查。浏览器组合根仍属于浏览器平台，不是未来 Windows/Android/ESP32 共用的跨平台终端契约。
+阶段 6.2 本轮最终代码提交 `f7a0582`：主测试 120/120、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-f7a0582`，摘要 `sha256:5dc0efc9734363eea7682e437265cdc5cd33876efd571b4edd44463400deaf70`。本轮完成 ASR 忙碌、唤醒会话、TTS 输出/播放和 AEC 诊断的状态所有权修正；状态提示覆盖顺序仍需继续审查，且本轮改动尚未进行真实设备回归。浏览器组合根仍属于浏览器平台，不是未来 Windows/Android/ESP32 共用的跨平台终端契约。
 
 ### 8.2 终端能力契约不完整
 
