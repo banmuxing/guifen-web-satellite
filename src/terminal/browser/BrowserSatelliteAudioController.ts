@@ -117,6 +117,7 @@ export class BrowserSatelliteAudioController {
   private readonly continuousListening: BrowserContinuousListeningPort;
   private readonly terminal: TerminalCapabilities;
   private readonly sessionCoordinator: BrowserWakeWordSessionPort;
+  private continuousListeningTransition: Promise<void> | null = null;
   private disposed = false;
 
   constructor(
@@ -289,6 +290,20 @@ export class BrowserSatelliteAudioController {
   }
 
   async toggleContinuousListening(): Promise<void> {
+    if (this.disposed || this.continuousListeningTransition) return;
+
+    const transition = this.performContinuousListeningToggle();
+    this.continuousListeningTransition = transition;
+    try {
+      await transition;
+    } finally {
+      if (this.continuousListeningTransition === transition) {
+        this.continuousListeningTransition = null;
+      }
+    }
+  }
+
+  private async performContinuousListeningToggle(): Promise<void> {
     try {
       if (this.continuousListening.isActive) {
         await this.continuousListening.stop();
@@ -300,6 +315,7 @@ export class BrowserSatelliteAudioController {
           return;
         }
         await this.wakeWord.start();
+        if (this.disposed) return;
         await this.continuousListening.start();
         this.audioDiagnostics.refreshMicrophoneSettings();
         if (this.terminal.speech.isSpeaking) await this.continuousListening.suspend();
@@ -348,6 +364,7 @@ export class BrowserSatelliteAudioController {
     this.disposed = true;
     this.sessionCoordinator.dispose();
     try {
+      await this.continuousListeningTransition?.catch(() => {});
       await Promise.all([
         this.continuousListening.dispose(),
         this.wakeWord.dispose(),
