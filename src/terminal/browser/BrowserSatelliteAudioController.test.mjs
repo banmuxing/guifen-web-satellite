@@ -265,6 +265,9 @@ test("recording playback is refused while manual microphone recording is active"
   const fixture = createFixture();
   fixture.state.lastRecordingAudio = new Blob(["previous recording"]);
   await fixture.controller.toggleMicrophone();
+  // Simulate a previously retained local recording becoming available while
+  // the microphone state is active (the controller normally clears it on start).
+  fixture.state.lastRecordingAudio = new Blob(["previous recording"]);
 
   await fixture.controller.toggleRecordingPlayback();
 
