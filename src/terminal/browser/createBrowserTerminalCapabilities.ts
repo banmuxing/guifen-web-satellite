@@ -34,8 +34,11 @@ export function createBrowserTerminalCapabilities(
     speech,
     listening,
     async dispose() {
-      await Promise.all([speech.dispose(), listening.dispose()]);
-      microphoneSession.dispose();
+      try {
+        await Promise.all([speech.dispose(), listening.dispose()]);
+      } finally {
+        microphoneSession.dispose();
+      }
     },
   };
 }
