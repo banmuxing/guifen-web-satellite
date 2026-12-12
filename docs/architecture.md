@@ -339,3 +339,18 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 `BrowserAudioDiagnostics` 现在通过 `AudioInputCapability.getDiagnostics()` 读取实际处理状态。浏览器 `MediaStream` 仍仅存在于 `src/terminal/browser` 和浏览器麦克风资源实现中，没有进入核心契约或连续监听服务。
 
 **仍未实现：** 麦克风权限状态查询、设备枚举/选择、意外断开恢复策略，以及Windows/Android终端适配器。这些属于后续独立阶段，不能将当前重构描述为完整设备管理。
+
+### 8.7 AudioInputCapability 第三阶段：输入异常生命周期
+
+`BrowserMicrophoneSession` 对活动音轨注册 `ended` 监听，并通过订阅机制上报异常结束；麦克风申请被拒绝时上报权限拒绝。浏览器适配器将这些事件映射为平台无关的 `AudioInputStateChange`：
+
+- `requesting`
+- `live`
+- `device-lost`（reason: `track-ended`）
+- `permission-denied`
+- `unavailable`
+- `disposed`
+
+意外结束时，`BrowserAudioInputCapability` 释放所有活动帧源租约；`ContinuousListeningService` 接收状态变化，停止 `VoiceActivityMonitor`、释放租约、清理缓存并进入 stopped。权限拒绝和设备异常通过现有页面状态回调显示，不自动重复申请麦克风，避免权限弹窗循环。用户修复浏览器权限或重新连接设备后，可主动重新开启监听。
+
+浏览器 `MediaStreamTrack.ended` 不能可靠区分设备拔出、系统音频路由变化和权限撤销，因此当前统一报告 `track-ended`，只描述已观察到的事实，不推断具体根因。当前没有自动重试、设备枚举/选择和跨平台恢复策略；这些留待后续阶段设计。
