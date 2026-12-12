@@ -120,6 +120,8 @@ export class BrowserSatelliteAudioController {
   private continuousListeningTransition: Promise<void> | null = null;
   private disposePromise: Promise<void> | null = null;
   private disposed = false;
+  private initializing = true;
+  private pendingPlaybackState: boolean | null = null;
 
   constructor(
     state: BrowserSatelliteAudioState,
@@ -136,7 +138,14 @@ export class BrowserSatelliteAudioController {
           this.state.speaking = value;
           if (!value) this.sessionCoordinator?.markAssistantActivity();
         },
-        onPlayback: (value) => this.handlePlaybackState(value),
+        onPlayback: (value) => {
+          if (this.disposed) return;
+          if (this.initializing) {
+            this.pendingPlaybackState = value;
+            return;
+          }
+          this.handlePlaybackState(value);
+        },
       },
       listeningCallbacks: {
         onStatus: (message) => { this.state.microphoneStatus = message; },
@@ -258,6 +267,13 @@ export class BrowserSatelliteAudioController {
         onError: (error) => { console.error("唤醒会话协调失败：", error); },
       },
     );
+
+    this.initializing = false;
+    if (this.pendingPlaybackState !== null) {
+      const playbackState = this.pendingPlaybackState;
+      this.pendingPlaybackState = null;
+      this.handlePlaybackState(playbackState);
+    }
   }
 
   start(): void {
@@ -382,6 +398,7 @@ export class BrowserSatelliteAudioController {
     if (this.disposed) return Promise.resolve();
 
     this.disposed = true;
+    this.pendingPlaybackState = null;
     // Publish the shared teardown promise before invoking any disposer. This
     // makes concurrent callers wait for the same complete resource release.
     this.disposePromise = Promise.resolve().then(async () => {
@@ -407,11 +424,15 @@ export class BrowserSatelliteAudioController {
       console.error("语音识别失败：", error);
       return;
     }
-    if (result) await this.callbacks.onRecognizedText(result.text);
+    if (result && !this.disposed) await this.callbacks.onRecognizedText(result.text);
   }
 
   private handlePlaybackState(value: boolean): void {
     if (this.disposed) return;
+    if (this.initializing) {
+      this.pendingPlaybackState = value;
+      return;
+    }
     if (value && !this.state.playbackActive) {
       this.state.playbackSpeechCandidateCount = 0;
       this.state.playbackSpeechConfirmedCount = 0;
