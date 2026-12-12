@@ -147,6 +147,7 @@ const wakeWord = new WakeWordService({
       cancelPendingWakeAcknowledgement();
       wakeWordDetected.value = false;
       wakeWordCommandGate.reset();
+      continuousListening.setConversationSessionActive(false);
     }
   },
   onWake: () => {
@@ -154,7 +155,8 @@ const wakeWord = new WakeWordService({
     wakeWordDetected.value = true;
     if (speaking.value) terminal.speech.interrupt();
     wakeWordCommandGate.markWake();
-    continuousListeningStatus.value = "已唤醒桂芬儿，可以开始交流；30 秒没有有效人声将自动待机";
+    continuousListening.setConversationSessionActive(true);
+    continuousListeningStatus.value = "已唤醒桂芬儿，可以开始交流；1–2 秒思考停顿会保留在同一句话中";
   },
   onError: (error) => {
     console.error("本地唤醒词识别失败：", error);
@@ -599,6 +601,7 @@ onMounted(() => {
 
     if (wakeWordCommandGate.hasSession && !wakeWordCommandGate.isActiveAt(Date.now())) {
       wakeWordCommandGate.reset();
+      continuousListening.setConversationSessionActive(false);
       cancelPendingWakeAcknowledgement();
       wakeWordDetected.value = false;
       continuousListeningStatus.value = "30 秒没有有效人声交流，已回到待机；再次说“桂芬儿”即可唤醒";
