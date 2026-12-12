@@ -3,7 +3,11 @@ import test from "node:test";
 
 import { LocalSpeechPresenceGate } from "./LocalSpeechPresenceGate.ts";
 import { SherpaSpeechPresenceDetector } from "./SherpaSpeechPresenceDetector.ts";
-import { resolvePlaybackSpeechPresence } from "./PlaybackSpeechPresence.ts";
+import {
+  PlaybackSpeechBuffer,
+  resolvePlaybackSpeechPresence,
+  shouldInterruptPlaybackSpeech,
+} from "./PlaybackSpeechPresence.ts";
 
 function createRuntime() {
   let detected = false;
@@ -114,11 +118,6 @@ test("playback observation never confirms short candidates or candidates rejecte
   });
 });
 
-
-import {
-  PlaybackSpeechBuffer,
-  shouldInterruptPlaybackSpeech,
-} from "./PlaybackSpeechPresence.ts";
 
 test("playback buffer preserves pre-roll and the complete confirmed candidate", () => {
   const buffer = new PlaybackSpeechBuffer(2, 20000);
