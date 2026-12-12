@@ -4,8 +4,6 @@ export interface BackendAdapterCallbacks {
   onPaired(paired: boolean): void;
   onConnectionChange(connected: boolean): void;
   onError(error: unknown): void;
-  onBehavior?(behavior: unknown): void;
-  onIdentify?(): void;
 }
 
 /**
@@ -13,6 +11,10 @@ export interface BackendAdapterCallbacks {
  * 终端业务层只依赖这个接口，不直接依赖 Nestor SDK。
  */
 export interface BackendAdapter {
+  /** Start the event-driven connection lifecycle; aborting signal stops it. */
   connect(signal: AbortSignal): void;
+  /** Queue text for delivery. true means locally accepted, not remotely acknowledged. */
   sendText(text: string): boolean;
+  /** Queue a wake-only event. true means locally accepted by the adapter. */
+  notifyWakeWithoutCommand(): boolean;
 }

@@ -9,6 +9,7 @@ on:
       - feature/v0.5.3-sherpa-vad-spike
       - feature/v0.5.3-audio-enhancement-lab
       - feature/v0.5.3-vad-sensitivity
+      - feature/v0.5.4-speech-gate
   pull_request:
     branches:
       - architecture/refactor
@@ -16,6 +17,8 @@ on:
       - feature/v0.5-audio-session
       - feature/v0.5.3-sherpa-vad-spike
       - feature/v0.5.3-audio-enhancement-lab
+      - feature/v0.5.3-vad-sensitivity
+      - feature/v0.5.4-speech-gate
 
 permissions:
   contents: read

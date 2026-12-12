@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { encodeMonoPcm16Wav } from "./encodePcmWav.ts";
+import { encodeMonoPcm16Wav, trimMonoPcm16Wav } from "./encodePcmWav.ts";
 
 test("encodes mono PCM as a valid 16-bit WAV header", async () => {
   const audio = encodeMonoPcm16Wav(
     [new Float32Array([0, 0.5, -0.5, 1, -1])],
     16000,
   );
-  const bytes = await audio.arrayBuffer();
+  const bytes = audio.bytes;
   const view = new DataView(bytes);
 
-  assert.equal(audio.type, "audio/wav");
+  assert.equal(audio.mimeType, "audio/wav");
   assert.equal(bytes.byteLength, 54);
   assert.equal(view.getUint32(24, true), 16000);
   assert.equal(view.getUint16(22, true), 1);
@@ -30,7 +30,7 @@ test("joins multiple PCM frames without gaps", async () => {
     new Float32Array([-0.25, -0.5]),
   ], 48000);
 
-  const view = new DataView(await audio.arrayBuffer());
+  const view = new DataView(audio.bytes);
   assert.equal(view.getUint32(24, true), 48000);
   assert.equal(view.getUint32(40, true), 8);
   assert.equal(view.getInt16(44, true), 8192);
@@ -45,4 +45,27 @@ test("rejects empty frames and invalid sample rates", () => {
     () => encodeMonoPcm16Wav([new Float32Array([0])], 0),
     /sampleRate/,
   );
+});
+
+
+test("trims the wake phrase locally and keeps command samples", async () => {
+  const audio = encodeMonoPcm16Wav([new Float32Array(16000).fill(0.2)], 16000);
+  const trimmed = await trimMonoPcm16Wav(audio, 500, 250);
+  assert.ok(trimmed);
+  const bytes = trimmed.bytes;
+  const view = new DataView(bytes);
+  assert.equal(view.getUint32(24, true), 16000);
+  assert.equal(view.getUint32(40, true), 16000);
+  assert.equal(bytes.byteLength, 44 + 16000);
+});
+
+test("does not send a wake-only segment to ASR", async () => {
+  const audio = encodeMonoPcm16Wav([new Float32Array(16000).fill(0.2)], 16000);
+  assert.equal(await trimMonoPcm16Wav(audio, 850, 300), null);
+});
+
+test("rejects invalid wake phrase trim offsets", async () => {
+  const audio = encodeMonoPcm16Wav([new Float32Array(16000).fill(0.2)], 16000);
+  await assert.rejects(() => trimMonoPcm16Wav(audio, -1), /非负有限数值/);
+  await assert.rejects(() => trimMonoPcm16Wav(audio, Number.NaN), /非负有限数值/);
 });

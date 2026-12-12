@@ -1,10 +1,13 @@
 import { createKeywordSpotter, type Detection, type KeywordSpotter } from "@sherpaw/kws";
+import type { WakeWordProvider } from "../../../core/AudioDetectionProviders.ts";
+import { StreamingPcmResampler } from "../../../services/audio/StreamingPcmResampler.ts";
+export { StreamingPcmResampler } from "../../../services/audio/StreamingPcmResampler.ts";
 
 export type WakeWordState = "disabled" | "loading" | "ready" | "error";
 
 export interface WakeWordCallbacks {
   onStateChange?(state: WakeWordState): void;
-  onWake?(detection: Detection): void;
+  onWake?(detection: Detection, wakeEndSample: number): void;
   onError?(error: unknown): void;
 }
 
@@ -24,6 +27,8 @@ export interface WakeWordOptions {
   modelCache?: WakeWordModelCache;
   threshold?: number;
   cooldownMs?: number;
+  /** Test seam for deterministic queue and lifecycle race coverage. */
+  createSpotter?: typeof createKeywordSpotter;
 }
 
 const MODEL_CACHE_DB = "guifen-wake-word-models";
@@ -99,64 +104,19 @@ export const GUIFEN_KEYWORD = {
   tokens: ["g", "uì", "f", "ēn", "ér"],
 } as const;
 
-/** Stateful linear resampler. Keeps boundary samples so adjacent audio frames remain continuous. */
-export class StreamingPcmResampler {
-  private buffer = new Float32Array(0);
-  private position = 0;
-  private inputRate: number | null = null;
-
-  process(samples: Float32Array, inputRate: number, outputRate = 16000): Float32Array {
-    if (samples.length === 0) return new Float32Array(0);
-    if (!Number.isFinite(inputRate) || inputRate < outputRate) {
-      throw new RangeError("输入采样率必须不低于目标采样率");
-    }
-    if (this.inputRate !== null && this.inputRate !== inputRate) {
-      this.reset();
-    }
-    this.inputRate = inputRate;
-
-    const joined = new Float32Array(this.buffer.length + samples.length);
-    joined.set(this.buffer);
-    joined.set(samples, this.buffer.length);
-
-    if (inputRate === outputRate) {
-      this.buffer = new Float32Array(0);
-      this.position = 0;
-      return new Float32Array(samples);
-    }
-
-    const step = inputRate / outputRate;
-    const output: number[] = [];
-    while (this.position + 1 < joined.length) {
-      const index = Math.floor(this.position);
-      const fraction = this.position - index;
-      output.push(joined[index] * (1 - fraction) + joined[index + 1] * fraction);
-      this.position += step;
-    }
-
-    const consumed = Math.min(Math.floor(this.position), joined.length - 1);
-    this.buffer = joined.slice(consumed);
-    this.position -= consumed;
-    return Float32Array.from(output);
-  }
-
-  reset(): void {
-    this.buffer = new Float32Array(0);
-    this.position = 0;
-    this.inputRate = null;
-  }
-}
-
 /**
  * Browser-local wake-word detector. Audio is processed in a dedicated Sherpaw Worker;
  * this service never uploads microphone samples or contacts Nestor.
  */
-export class WakeWordService {
+export class WakeWordService implements WakeWordProvider {
   private spotter: KeywordSpotter | null = null;
   private loading: Promise<void> | null = null;
   private enabled = false;
   private state: WakeWordState = "disabled";
   private lastWakeAt = 0;
+  private totalSamplesFed = 0;
+  private streamBaseSample = 0;
+  private lastWakeEndSample = 0;
   private audioQueue: Promise<void> = Promise.resolve();
   private readonly resampler = new StreamingPcmResampler();
   private readonly callbacks: WakeWordCallbacks;
@@ -165,6 +125,8 @@ export class WakeWordService {
   private readonly modelBaseUrl: string;
   private readonly cooldownMs: number;
   private readonly threshold: number;
+  private readonly createSpotter: typeof createKeywordSpotter;
+  private runGeneration = 0;
 
   constructor(
     callbacks: WakeWordCallbacks = {},
@@ -177,22 +139,41 @@ export class WakeWordService {
     this.modelBaseUrl = options.modelBaseUrl ?? MODEL_BASE_URL;
     this.cooldownMs = options.cooldownMs ?? 1800;
     this.threshold = options.threshold ?? 0.35;
+    this.createSpotter = options.createSpotter ?? createKeywordSpotter;
   }
 
   get currentState(): WakeWordState {
     return this.state;
   }
 
+  /** Absolute 16 kHz sample position at the end of the most recent wake phrase. */
+  get lastDetectionEndSample(): number {
+    return this.lastWakeEndSample;
+  }
+
   async start(): Promise<void> {
     if (this.enabled && this.spotter) return;
+    const generation = ++this.runGeneration;
     this.enabled = true;
     try {
       await this.ensureLoaded();
-      if (!this.enabled) return;
-      await this.spotter?.reset();
+      if (!this.enabled || generation !== this.runGeneration) return;
+      const resetTask = this.audioQueue.then(async () => {
+        if (!this.enabled || generation !== this.runGeneration) return;
+        await this.spotter?.reset();
+      });
+      this.audioQueue = resetTask.catch((error) => {
+        this.callbacks.onError?.(error);
+      });
+      await resetTask;
+      if (!this.enabled || generation !== this.runGeneration) return;
       this.resampler.reset();
+      this.totalSamplesFed = 0;
+      this.streamBaseSample = 0;
+      this.lastWakeEndSample = 0;
       this.setState("ready");
     } catch (error) {
+      if (generation !== this.runGeneration) return;
       this.enabled = false;
       this.setState("error");
       this.callbacks.onError?.(error);
@@ -205,10 +186,17 @@ export class WakeWordService {
   }
 
   stop(): void {
+    const generation = ++this.runGeneration;
     this.enabled = false;
     this.resampler.reset();
+    this.totalSamplesFed = 0;
+    this.streamBaseSample = 0;
+    this.lastWakeEndSample = 0;
     this.setState("disabled");
-    void this.audioQueue.then(() => this.spotter?.reset()).catch((error) => {
+    const resetTask = this.audioQueue.then(async () => {
+      if (!this.enabled && generation === this.runGeneration) await this.spotter?.reset();
+    });
+    this.audioQueue = resetTask.catch((error) => {
       this.callbacks.onError?.(error);
     });
   }
@@ -227,27 +215,50 @@ export class WakeWordService {
     if (pcm.length === 0) return;
 
     const snapshot = new Float32Array(pcm);
+    const generation = this.runGeneration;
     this.audioQueue = this.audioQueue.then(async () => {
-      if (!this.enabled || !this.spotter) return;
+      if (!this.enabled || !this.spotter || generation !== this.runGeneration) return;
+      const streamBaseSample = this.streamBaseSample;
       const detections = await this.spotter.processAudio(snapshot, 16000);
+      // stop/restart/dispose may occur while the Worker is processing this frame.
+      // A result from an earlier run must never reopen an expired wake session.
+      if (!this.enabled || generation !== this.runGeneration) return;
+      this.totalSamplesFed += snapshot.length;
       const now = Date.now();
       for (const detection of detections) {
         if (detection.label !== GUIFEN_KEYWORD.label || now - this.lastWakeAt < this.cooldownMs) continue;
         this.lastWakeAt = now;
-        this.callbacks.onWake?.(detection);
+        // Sherpaw exposes segment start + token-relative timestamps. Convert the
+        // final token time to the absolute 16 kHz stream sample timeline.
+        const tokenEnd = detection.timestamps.length > 0
+          ? detection.timestamps[detection.timestamps.length - 1]
+          : 0;
+        const relativeEndSeconds = detection.startTime + tokenEnd;
+        const wakeEndSample = Number.isFinite(relativeEndSeconds) && relativeEndSeconds > 0
+          ? streamBaseSample + Math.round(relativeEndSeconds * 16000)
+          : this.totalSamplesFed;
+        this.lastWakeEndSample = Math.min(wakeEndSample, this.totalSamplesFed);
+        this.callbacks.onWake?.(detection, this.lastWakeEndSample);
       }
+      // Sherpaw resets its internal stream after a keyword hit. The next frame
+      // therefore starts a new timestamp epoch at the end of this processed chunk.
+      if (detections.length > 0) this.streamBaseSample = this.totalSamplesFed;
     }).catch((error) => {
       this.callbacks.onError?.(error);
     });
   }
 
   async dispose(): Promise<void> {
+    this.runGeneration += 1;
     this.enabled = false;
     await this.loading?.catch(() => {});
     await this.audioQueue.catch(() => {});
     this.spotter?.dispose();
     this.spotter = null;
     this.resampler.reset();
+    this.totalSamplesFed = 0;
+    this.streamBaseSample = 0;
+    this.lastWakeEndSample = 0;
     this.setState("disabled");
   }
 
@@ -296,7 +307,7 @@ export class WakeWordService {
         }
       }
 
-      this.spotter = await createKeywordSpotter({
+      this.spotter = await this.createSpotter({
         model: {
           data,
           metadata: metadata as never,

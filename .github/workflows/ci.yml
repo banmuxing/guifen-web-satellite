@@ -7,11 +7,14 @@ on:
       - feature/v0.5-audio-session
       - feature/v0.5.2-wake-word
       - feature/v0.5.3-sherpa-vad-spike
+      - feature/v0.5.4-speech-gate
   pull_request:
     branches:
       - main
       - feature/v0.5-audio-session
       - feature/v0.5.2-wake-word
+      - feature/v0.5.3-vad-sensitivity
+      - feature/v0.5.4-speech-gate
 
 permissions:
   contents: read
@@ -30,6 +33,12 @@ jobs:
 
       - name: Install dependencies
         run: npm install
+
+      - name: Architecture boundary check
+        run: npm run check:architecture
+
+      - name: Unit tests
+        run: npm test
 
       - name: Type-check and build
         run: npm run build

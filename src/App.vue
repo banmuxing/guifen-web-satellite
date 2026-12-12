@@ -1,204 +1,158 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
-import type { BackendAdapter } from "./core/BackendAdapter";
-import { NestorAdapter } from "./adapters/nestor/NestorAdapter";
+import { computed, onMounted, onUnmounted, reactive, ref, toRefs } from "vue";
+import { ConversationController, type BackendAdapterFactory } from "./interaction/ConversationController";
+import { createNestorBackendAdapter } from "./adapters/nestor/createNestorBackendAdapter";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
-import type { TerminalCapabilities } from "./core/TerminalCapabilities";
-import { createBrowserTerminalCapabilities } from "./terminal/browser/createBrowserTerminalCapabilities";
-import { createASRManager } from "./services/asr/createASRManager";
-import { SpeechInteraction, type SpeechInteractionState } from "./interaction/SpeechInteraction";
-import { ContinuousListeningService, type ContinuousListeningState } from "./services/vad/ContinuousListeningService";
-import { BrowserMicrophoneSession } from "./services/audio/BrowserMicrophoneSession";
-import { WakeWordService, type WakeWordState } from "./services/wake-word/WakeWordService";
-import { WakeWordCommandGate } from "./services/wake-word/WakeWordCommandGate";
-import SpeechPresenceLab from "./components/SpeechPresenceLab.vue";
+import type { SpeechInteractionState } from "./interaction/SpeechInteraction";
+import type { ContinuousListeningState } from "./services/vad/ContinuousListeningService";
+import {
+  BrowserSatelliteAudioController,
+  createBrowserSatelliteAudioState,
+} from "./terminal/browser/BrowserSatelliteAudioController";
+import { createBrowserSatelliteAudioDependencies } from "./terminal/browser/createBrowserSatelliteAudioDependencies";
 
 const ROOM = "study";
-const asrManager = createASRManager();
-const microphoneSession = new BrowserMicrophoneSession();
-const speechInteraction = new SpeechInteraction(asrManager, {
-  onStateChange: (state) => {
-    speechState.value = state;
-  },
-  onProcessingChange: (value) => {
-    asrProcessing.value = value;
-  },
-  onStatus: (message) => {
-    microphoneStatus.value = message;
-  },
-});
-
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
 const inputText = ref("");
 const pairingCode = ref<string | null>(null);
-
 const statusText = ref("正在初始化……");
-const paired = ref(false);
-const connected = ref(false);
-const sending = ref(false);
+const connectionState = reactive({ paired: false, connected: false, sending: false });
+const { paired, connected, sending } = toRefs(connectionState);
 const deviceId = ref("");
 
-const voiceEnabled = ref(false);
-const voiceStatus = ref("语音尚未开启");
-const speaking = ref(false);
-const microphoneRecording = ref(false);
-const microphoneStatus = ref("麦克风尚未开启");
-const asrProcessing = ref(false);
-const speechState = ref<SpeechInteractionState>("idle");
+let audioController!: BrowserSatelliteAudioController;
+const audioState = reactive(createBrowserSatelliteAudioState());
+const {
+  voiceEnabled,
+  voiceStatus,
+  speaking,
+  playbackActive,
+  microphoneStatus,
+  asrProcessing,
+  speechState,
+  lastRecordingBytes,
+  lastRecordingDurationMs,
+  lastRecordingAudio,
+  lastRecordingMimeType,
+  lastRecordingSource,
+  recordingPlaying,
+  continuousListeningState,
+  continuousListeningStatus,
+  microphoneProcessingStatus,
+  microphoneInputLevelDbfs,
+  prePlaybackLevelDbfs,
+  playbackInputLevelDbfs,
+  playbackSpeechCandidateCount,
+  playbackSpeechConfirmedCount,
+  playbackSpeechPresenceStatus,
+  aecDiagnosticEnabled,
+  aecDiagnosticBusy,
+  aecDiagnosticStatus,
+  continuousLastSegmentDurationMs,
+  wakeWordState,
+  wakeSessionActive,
+} = toRefs(audioState);
+
+// These are display projections, not separately maintained state.
+// SpeechInteraction owns manual recording state; ContinuousListeningService
+// owns the autonomous-listening lifecycle state.
+const microphoneRecording = computed(() => speechState.value === "recording");
+const continuousListeningEnabled = computed(() => continuousListeningState.value !== "stopped");
+
 const speechStateLabel = computed(() => {
   const labels: Record<SpeechInteractionState, string> = {
-    idle: "待命", recording: "正在录音", transcribing: "正在识别",
-    recognized: "识别完成，待发送", sending: "正在发送",
-    "waiting-reply": "等待桂芬儿回复", error: "发生错误",
+    idle: "待命",
+    recording: "正在录音",
+    transcribing: "正在识别",
+    recognized: "识别完成，待发送",
+    sending: "正在发送",
+    "waiting-reply": "等待桂芬儿回复",
+    error: "发生错误",
   };
   return labels[speechState.value];
 });
-const lastRecordingBytes = ref(0);
-const lastRecordingDurationMs = ref(0);
-const lastRecordingAudio = ref<Blob | null>(null);
-const lastRecordingMimeType = ref("");
-const recordingPlaying = ref(false);
-const continuousListeningEnabled = ref(false);
-const continuousListeningState = ref<ContinuousListeningState>("stopped");
-const continuousListeningStatus = ref("自主监听尚未开启");
-const continuousLastSegmentDurationMs = ref(0);
-const wakeWordState = ref<WakeWordState>("disabled");
-const wakeWordDetected = ref(false);
-const wakeWordCommandGate = new WakeWordCommandGate(10000);
-const speechPresenceLab = ref<{ feedAudio(samples: Float32Array, sampleRate: number): void } | null>(null);
-const wakeWordStateLabel = computed(() => ({ disabled: "未运行", loading: "正在加载本地模型", ready: "本地唤醒已就绪", error: "唤醒模型加载失败" })[wakeWordState.value]);
+
+const wakeWordStateLabel = computed(() => ({
+  disabled: "未运行",
+  loading: "正在加载本地模型",
+  ready: "本地唤醒已就绪",
+  error: "唤醒模型加载失败",
+})[wakeWordState.value]);
+
 const continuousListeningStateLabel = computed(() => {
   const labels: Record<ContinuousListeningState, string> = {
     stopped: "已关闭",
     "requesting-permission": "正在请求麦克风权限",
     calibrating: "正在校准环境噪声",
-    paused: "播报期间暂停",
+    paused: "播报期间本地检测",
     listening: "正在监听",
     speech: "检测到语音",
   };
   return labels[continuousListeningState.value];
 });
 
-const wakeWord = new WakeWordService({
-  onStateChange: (state) => {
-    wakeWordState.value = state;
-    if (state === "disabled") {
-      wakeWordDetected.value = false;
-      wakeWordCommandGate.reset();
-    }
-  },
-  onWake: () => {
-    wakeWordDetected.value = true;
-    if (speaking.value) terminal.speech.interrupt();
-    wakeWordCommandGate.markWake();
-    continuousListeningStatus.value = "已在本地识别到“桂芬儿”，请说出指令（等待 10 秒）";
-  },
-  onError: (error) => {
-    console.error("本地唤醒词识别失败：", error);
-    continuousListeningStatus.value = error instanceof Error ? error.message : "本地唤醒词识别失败";
-  },
-});
+function formatDbfs(value: number | null): string {
+  return value === null ? "等待采集" : value.toFixed(1) + " dBFS";
+}
 
-let backend: BackendAdapter | null = null;
-let abortController: AbortController | null = null;
+let conversationController!: ConversationController;
 
-const continuousListening = new ContinuousListeningService({
-  onStateChange: (state) => {
-    continuousListeningState.value = state;
-    continuousListeningEnabled.value = state !== "stopped";
-  },
-  onStatus: (message) => {
-    continuousListeningStatus.value = message;
-  },
-  onAudioFrame: (samples, sampleRate) => {
-    wakeWord.feedAudio(samples, sampleRate);
-    speechPresenceLab.value?.feedAudio(samples, sampleRate);
-  },
-  onSegment: async (audio, durationMs, segmentStartedAt) => {
-    continuousLastSegmentDurationMs.value = durationMs;
-
-    // 该帧先进入 KWS 队列，再触发 VAD speechEnded；等待 KWS 处理完，
-    // 避免同一句“桂芬儿，帮我……”因为异步调度而错过唤醒结果。
-    await wakeWord.flush();
-
-    if (!wakeWordCommandGate.isArmedForUtterance(segmentStartedAt, Date.now())) {
-      continuousListeningStatus.value = `本地检测到一段语音（${(durationMs / 1000).toFixed(1)} 秒）；未检测到唤醒词，音频未上传`;
+audioController = new BrowserSatelliteAudioController(audioState, {
+  isBackendConnected: () => connected.value,
+  isMessageSending: () => sending.value,
+  onRecognizedText: sendRecognizedText,
+  onWakeAcknowledgementDue: () => {
+    if (!paired.value || !connected.value || sending.value) {
+      continuousListeningStatus.value = "已唤醒，等待你的指令；中枢暂时不可用，未发送唤醒反馈请求";
       return;
     }
 
-    continuousListeningStatus.value = "唤醒成功，正在识别你的指令……";
-    try {
-      const result = await speechInteraction.recognize(audio, durationMs);
-      if (!result) return;
+    const accepted = conversationController.notifyWakeWithoutCommand();
+    if (!accepted) {
+      continuousListeningStatus.value = "已唤醒，但唤醒反馈暂时未能发送；可以直接说出指令";
+      return;
+    }
 
-      const command = wakeWordCommandGate.resolveTranscript(result.text, Date.now(), segmentStartedAt);
-      if (!command) {
-        continuousListeningStatus.value = "听到“桂芬儿”了，请继续说出指令（等待 10 秒）";
-        return;
-      }
+    sending.value = true;
+    audioController.setSpeechState("waiting-reply");
+    statusText.value = "桂芬儿正在回应你的唤醒……";
+    continuousListeningStatus.value = "已唤醒，正在等待桂芬儿的简短回应";
+  },
+}, createBrowserSatelliteAudioDependencies());
 
-      await sendRecognizedText(command);
-      continuousListeningStatus.value = connected.value
-        ? "指令已识别，已交给桂芬儿处理"
-        : "指令已识别；后台未连接，文字已放入输入框";
-    } catch (error) {
-      continuousListeningStatus.value = error instanceof Error
-        ? `唤醒后的语音识别失败：${error.message}`
-        : "唤醒后的语音识别失败，请再说一次";
-      console.error("唤醒后的 ASR 处理失败：", error);
+const createBackendAdapter: BackendAdapterFactory = (options) => createNestorBackendAdapter({
+  core: window.location.origin,
+  room: ROOM,
+  ...options,
+});
+
+conversationController = new ConversationController(connectionState, createBackendAdapter, {
+  onMessage: (text) => {
+    addMessage("桂芬儿", text);
+    sending.value = false;
+    audioController.markAssistantActivity();
+    audioController.setSpeechState("idle");
+    statusText.value = connected.value ? "已收到桂芬儿的回复" : "回复已收到，连接正在恢复";
+    audioController.speak(text);
+  },
+  onPairingCode: (code, message) => {
+    pairingCode.value = code;
+    statusText.value = message;
+  },
+  onPaired: () => {},
+  onConnectionChange: (value) => {
+    if (value) {
+      statusText.value = "已连接 Nestor，可以开始交流";
+    } else if (paired.value) {
+      audioController.setSpeechState("idle");
+      statusText.value = "连接中断，Nestor 正在自动重连……";
     }
   },
   onError: (error) => {
-    continuousListeningStatus.value = error instanceof Error
-      ? error.message
-      : "自主监听发生错误";
-    console.error("自主监听失败：", error);
-  },
-}, { microphoneSession });
-
-const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
-  speechCallbacks: {
-    onStatus: (message) => {
-      voiceStatus.value = message;
-    },
-    onEnabled: (value) => {
-      voiceEnabled.value = value;
-    },
-    onSpeaking: (value) => {
-      speaking.value = value;
-      if (value) {
-        void continuousListening.suspend().catch((error) => {
-          console.error("播报期间暂停监听失败：", error);
-        });
-      } else {
-        void continuousListening.resume().catch((error) => {
-          console.error("播报结束后恢复监听失败：", error);
-        });
-      }
-    },
-  },
-  microphoneSession,
-  listeningCallbacks: {
-    onStatus: (message) => {
-      microphoneStatus.value = message;
-    },
-    onRecording: (value) => {
-      microphoneRecording.value = value;
-      speechInteraction.setState(value ? "recording" : "idle");
-    },
-    onPlayback: (value) => {
-      recordingPlaying.value = value;
-    },
-    onAudioCaptured: (audio, durationMs) => {
-      lastRecordingAudio.value = audio;
-      lastRecordingDurationMs.value = durationMs;
-      lastRecordingBytes.value = audio.size;
-      lastRecordingMimeType.value = audio.type || "未知";
-    },
-    onError: (error) => {
-      speechInteraction.setState("error");
-      console.error("麦克风采集失败：", error);
-    },
+    console.error("后台适配器运行异常：", error);
+    statusText.value = error instanceof Error
+      ? `卫星运行异常：${error.message}`
+      : "卫星运行异常，请查看浏览器控制台";
   },
 });
 
@@ -207,65 +161,36 @@ function addMessage(role: "桂芬儿" | "我", text: string) {
 }
 
 function toggleVoice() {
-  terminal.speech.toggle();
+  audioController.toggleVoice();
 }
 
 async function toggleMicrophone() {
-  try {
-    if (microphoneRecording.value) {
-      const audio = await terminal.listening.stopRecording();
-      if (audio) {
-        await transcribeAudio(audio, lastRecordingDurationMs.value);
-      }
-    } else {
-      lastRecordingBytes.value = 0;
-      lastRecordingDurationMs.value = 0;
-      lastRecordingAudio.value = null;
-      lastRecordingMimeType.value = "";
-      await terminal.listening.startRecording();
-    }
-  } catch (error) {
-    microphoneStatus.value = error instanceof Error ? error.message : "麦克风启动失败";
-  }
+  await audioController.toggleMicrophone();
 }
 
-async function transcribeAudio(audio: Blob, durationMs?: number) {
-  let result;
-
-  try {
-    result = await speechInteraction.recognize(audio, durationMs);
-  } catch (error) {
-    console.error("语音识别失败：", error);
-    return;
-  }
-
-  if (!result) return;
-  await sendRecognizedText(result.text);
-}
-
-async function sendRecognizedText(recognizedText: string) {
-  if (!backend || !paired.value || !connected.value) {
+async function sendRecognizedText(recognizedText: string): Promise<void> {
+  audioController.cancelPendingWakeAcknowledgement();
+  if (!paired.value || !connected.value) {
     inputText.value = recognizedText;
-    speechInteraction.setState("recognized");
+    audioController.setSpeechState("recognized");
     microphoneStatus.value = "语音识别完成，但后台尚未连接；识别文字已放入输入框";
     return;
   }
 
   if (sending.value) {
     inputText.value = recognizedText;
-    speechInteraction.setState("recognized");
+    audioController.setSpeechState("recognized");
     microphoneStatus.value = "语音识别完成；上一条消息仍在等待回复，识别文字已放入输入框";
     return;
   }
 
   try {
-    speechInteraction.setState("sending");
-    const accepted = backend.sendText(recognizedText);
-
+    audioController.setSpeechState("sending");
+    const accepted = conversationController.sendText(recognizedText);
     if (!accepted) {
       connected.value = false;
       sending.value = false;
-      speechInteraction.setState("error");
+      audioController.setSpeechState("error");
       inputText.value = recognizedText;
       statusText.value = "连接暂时中断，正在自动重连……";
       microphoneStatus.value = "识别完成，但消息未能发送；文字已放入输入框";
@@ -274,61 +199,39 @@ async function sendRecognizedText(recognizedText: string) {
 
     addMessage("我", recognizedText);
     sending.value = true;
-    speechInteraction.setState("waiting-reply");
+    audioController.setSpeechState("waiting-reply");
     statusText.value = "语音消息已发送，等待桂芬儿回复……";
     microphoneStatus.value = "语音识别完成，已发送给桂芬儿";
   } catch (error) {
     console.error("语音消息发送失败：", error);
-    speechInteraction.setState("error");
+    audioController.setSpeechState("error");
     inputText.value = recognizedText;
     microphoneStatus.value = "识别完成，但发送失败；文字已放入输入框";
   }
 }
 
 async function toggleContinuousListening() {
-  try {
-    if (continuousListening.isActive) {
-      await continuousListening.stop();
-      wakeWord.stop();
-      wakeWordCommandGate.reset();
-    } else {
-      if (microphoneRecording.value) {
-        continuousListeningStatus.value = "请先停止手动录音，再开启自主监听";
-        return;
-      }
-      await wakeWord.start();
-      await continuousListening.start();
-      if (speaking.value) await continuousListening.suspend();
-    }
-  } catch (error) {
-    if (!continuousListening.isActive && wakeWord.currentState !== "error") wakeWord.stop();
-    continuousListeningStatus.value = error instanceof Error
-      ? error.message
-      : "无法切换自主监听";
-  }
+  await audioController.toggleContinuousListening();
+}
+
+async function toggleAecDiagnostic() {
+  await audioController.toggleAecDiagnostic();
 }
 
 async function toggleRecordingPlayback() {
-  if (!lastRecordingAudio.value) return;
-
-  try {
-    if (recordingPlaying.value) {
-      terminal.listening.stopPlayback();
-      microphoneStatus.value = "已停止录音回放";
-    } else {
-      await terminal.listening.playRecording(lastRecordingAudio.value);
-    }
-  } catch (error) {
-    microphoneStatus.value = error instanceof Error ? error.message : "录音回放失败";
-  }
+  await audioController.toggleRecordingPlayback();
 }
 
 function downloadLastRecording() {
-  const audio = lastRecordingAudio.value;
+  const audio = audioState.lastRecordingAudio;
   if (!audio) return;
 
-  const extension = lastRecordingMimeType.value.includes("mp4") ? "m4a" : "webm";
-  const url = URL.createObjectURL(audio);
+  const extension = audioState.lastRecordingMimeType.includes("wav")
+    ? "wav"
+    : audioState.lastRecordingMimeType.includes("mp4")
+      ? "m4a"
+      : "webm";
+  const url = URL.createObjectURL(new Blob([audio.bytes], { type: audio.mimeType }));
   const link = document.createElement("a");
   link.href = url;
   link.download = `guifen-recording-${new Date().toISOString().replace(/[:.]/g, "-")}.${extension}`;
@@ -336,24 +239,20 @@ function downloadLastRecording() {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  microphoneStatus.value = "最近一次录音已开始下载";
+  audioController.markRecordingDownloaded();
 }
 
 function sendMessage() {
   const text = inputText.value.trim();
-
-  if (!text || !backend || !paired.value || !connected.value || sending.value) {
-    return;
-  }
+  if (!text || !paired.value || !connected.value || sending.value) return;
 
   try {
-    speechInteraction.setState("sending");
-    const accepted = backend.sendText(text);
-
+    audioController.setSpeechState("sending");
+    const accepted = conversationController.sendText(text);
     if (!accepted) {
       connected.value = false;
       sending.value = false;
-      speechInteraction.setState("error");
+      audioController.setSpeechState("error");
       statusText.value = "连接暂时中断，正在自动重连……";
       return;
     }
@@ -361,77 +260,25 @@ function sendMessage() {
     addMessage("我", text);
     inputText.value = "";
     sending.value = true;
-    speechInteraction.setState("waiting-reply");
+    audioController.setSpeechState("waiting-reply");
     statusText.value = "消息已发送，等待桂芬儿回复……";
   } catch (error) {
     console.error("发送失败：", error);
     sending.value = false;
-    speechInteraction.setState("error");
+    audioController.setSpeechState("error");
     statusText.value = "发送失败，请检查连接";
   }
 }
 
 onMounted(() => {
+  audioController.start();
+
   try {
-    const core = window.location.origin;
     const currentDeviceId = getOrCreateDeviceId();
     deviceId.value = currentDeviceId;
-
     console.log("桂芬儿终端 ID：", currentDeviceId);
 
-    abortController = new AbortController();
-
-    backend = new NestorAdapter({
-      core,
-      room: ROOM,
-      deviceId: currentDeviceId,
-      callbacks: {
-        onMessage: (text) => {
-          addMessage("桂芬儿", text);
-          sending.value = false;
-          speechInteraction.setState("idle");
-          statusText.value = connected.value
-            ? "已收到桂芬儿的回复"
-            : "回复已收到，连接正在恢复";
-          terminal.speech.speak(text);
-        },
-        onPairingCode: (code, message) => {
-          pairingCode.value = code;
-          statusText.value = message;
-        },
-        onPaired: (value) => {
-          paired.value = value;
-        },
-        onConnectionChange: (value) => {
-          connected.value = value;
-
-          if (value) {
-            paired.value = true;
-            statusText.value = "已连接 Nestor，可以开始交流";
-          } else if (paired.value) {
-            sending.value = false;
-            speechInteraction.setState("idle");
-            statusText.value = "连接中断，Nestor 正在自动重连……";
-          }
-        },
-        onError: (error) => {
-          console.error("后台适配器运行异常：", error);
-          connected.value = false;
-          sending.value = false;
-          statusText.value = error instanceof Error
-            ? `卫星运行异常：${error.message}`
-            : "卫星运行异常，请查看浏览器控制台";
-        },
-        onBehavior: (behavior) => {
-          console.log("桂芬儿状态：", behavior);
-        },
-        onIdentify: () => {
-          console.log("桂芬儿正在识别卫星");
-        },
-      },
-    });
-
-    backend.connect(abortController.signal);
+    conversationController.connect(currentDeviceId);
   } catch (error) {
     console.error("卫星初始化失败：", error);
     statusText.value = error instanceof Error
@@ -441,12 +288,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  abortController?.abort();
-  abortController = null;
-  backend = null;
-  void continuousListening.dispose();
-  void wakeWord.dispose();
-  void terminal.dispose();
+  void audioController.dispose();
+  conversationController.dispose();
 });
 </script>
 
@@ -490,7 +333,7 @@ onUnmounted(() => {
         {{ voiceEnabled ? "关闭语音" : "开启语音" }}
       </button>
 
-      <span v-if="speaking" class="speaking-indicator">正在播报</span>
+      <span v-if="speaking" class="speaking-indicator">{{ playbackActive ? "正在播报" : "正在准备语音" }}</span>
     </section>
 
     <section class="continuous-panel">
@@ -500,10 +343,17 @@ onUnmounted(() => {
         <small>监听状态：{{ continuousListeningStateLabel }}</small>
         <small>唤醒引擎：{{ wakeWordStateLabel }}</small>
         <small>唤醒词“桂芬儿”由本地 Sherpaw 模型识别；未唤醒前不上传环境音</small>
-        <small v-if="wakeWordDetected">已检测到唤醒词（唤醒后 10 秒内的语音会进入 ASR）</small>
+        <small v-if="wakeSessionActive">唤醒会话已激活（仅通过本地人声门控的指令才进入 ASR）</small>
         <small v-if="continuousLastSegmentDurationMs > 0">最近检测到语音：{{ (continuousLastSegmentDurationMs / 1000).toFixed(1) }} 秒</small>
         <small>自主监听与手动录音共用同一条麦克风音频流</small>
-        <small v-if="continuousListeningState === 'paused'">桂芬儿播报期间 VAD 暂停，本地唤醒检测仍在运行</small>
+        <small>{{ microphoneProcessingStatus }}</small>
+        <small v-if="continuousListeningEnabled">本地回声诊断（浏览器处理后的麦克风输入）：实时 {{ formatDbfs(microphoneInputLevelDbfs) }}；本轮播报前基线 {{ formatDbfs(prePlaybackLevelDbfs) }}；本轮播报期间平均 {{ playbackActive ? "正在采集，播报结束后显示" : formatDbfs(playbackInputLevelDbfs) }}</small>
+        <small v-if="continuousListeningEnabled">诊断数据仅在浏览器本地计算，不录音、不上传 ASR；dBFS 受自动增益影响，不能单独视为 AEC 消除量</small>
+        <small v-if="continuousListeningState === 'paused' || (continuousListeningEnabled && (playbackSpeechCandidateCount > 0 || playbackActive))">
+          播报期间本地检测：候选片段 {{ playbackSpeechCandidateCount }} 次；Sherpa 确认 {{ playbackSpeechConfirmedCount }} 次
+        </small>
+        <small v-if="continuousListeningState === 'paused' || playbackSpeechCandidateCount > 0">{{ playbackSpeechPresenceStatus }}</small>
+        <small v-if="continuousListeningState === 'paused'">播报期间只做本地检测，不缓存录音、不调用 ASR、不上传音频；Sherpa VAD 不识别说话者身份</small>
       </div>
       <button
         type="button"
@@ -514,9 +364,17 @@ onUnmounted(() => {
       >
         {{ continuousListeningEnabled ? "关闭自主监听" : "开启自主监听" }}
       </button>
+      <small v-if="continuousListeningEnabled">{{ aecDiagnosticStatus }}</small>
+      <button
+        v-if="continuousListeningEnabled"
+        type="button"
+        class="continuous-toggle"
+        :disabled="aecDiagnosticBusy || aecDiagnosticEnabled === null || speaking || continuousListeningState === 'paused'"
+        @click="toggleAecDiagnostic"
+      >
+        {{ aecDiagnosticBusy ? "正在切换音轨" : aecDiagnosticEnabled === null ? "AEC 状态未知" : aecDiagnosticEnabled ? "切换为 AEC 关闭" : "切换为 AEC 开启" }}
+      </button>
     </section>
-
-    <SpeechPresenceLab ref="speechPresenceLab" :listening="continuousListeningEnabled && continuousListeningState !== 'paused'" />
 
     <section class="microphone-panel">
       <div class="microphone-info">
@@ -526,7 +384,7 @@ onUnmounted(() => {
         <small v-if="lastRecordingBytes > 0">最近一次录音：{{ (lastRecordingBytes / 1024).toFixed(1) }} KB</small>
         <small v-if="lastRecordingMimeType">音频格式：{{ lastRecordingMimeType }}</small>
         <small v-if="lastRecordingDurationMs > 0">录音时长：{{ (lastRecordingDurationMs / 1000).toFixed(2) }} 秒</small>
-        <small v-if="lastRecordingBytes > 0">录音已采集，可提交给当前 ASR 服务识别</small>
+        <small v-if="lastRecordingBytes > 0">{{ lastRecordingSource === "playback-interruption" ? "播报期间插话音频已保留在本地；未通过唤醒授权不会上传 ASR" : "手动录音已完成采集" }}</small>
       </div>
       <div class="microphone-actions">
         <button

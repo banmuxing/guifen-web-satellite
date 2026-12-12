@@ -1,5 +1,4 @@
 import {
-  IDENTIFY,
   LocalStorageTokenStore,
   Manifest,
   Satellite,
@@ -8,6 +7,18 @@ import type {
   BackendAdapter,
   BackendAdapterCallbacks,
 } from "../../core/BackendAdapter";
+
+/**
+ * Nestor currently exposes text input rather than a typed wake-event API.
+ * Keep this protocol translation inside the Nestor adapter so the terminal
+ * remains independent from Nestor's SDK and message transport.
+ */
+const WAKE_WITHOUT_COMMAND_EVENT = [
+  "【终端事件：用户只说了唤醒词】",
+  "用户刚刚说了“桂芬儿”，本轮没有附带具体指令。",
+  "请你以桂芬儿的身份，根据当前对话上下文，自行决定是否回应；如果回应，只用一句简短、自然、亲切的中文表示你已注意到用户并等待他继续说话。",
+  "不要固定使用某一句话，不要回答未提出的问题，也不要解释这条终端事件。",
+].join("\n");
 
 export interface NestorAdapterOptions {
   core: string;
@@ -52,7 +63,6 @@ export class NestorAdapter implements BackendAdapter {
             model: "browser",
             room,
           },
-          IDENTIFY,
         ),
         tokens: tokenStore,
         text: {
@@ -83,8 +93,6 @@ export class NestorAdapter implements BackendAdapter {
               callbacks.onPaired(true);
             }
           },
-          behavior: (behavior) => callbacks.onBehavior?.(behavior),
-          identify: () => callbacks.onIdentify?.(),
         },
       });
 
@@ -106,5 +114,13 @@ export class NestorAdapter implements BackendAdapter {
     }
 
     return this.satellite.sendText(text);
+  }
+
+  notifyWakeWithoutCommand(): boolean {
+    if (!this.satellite) {
+      return false;
+    }
+
+    return this.satellite.sendText(WAKE_WITHOUT_COMMAND_EVENT);
   }
 }

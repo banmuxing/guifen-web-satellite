@@ -25,6 +25,10 @@ export interface VoiceActivityDetectorOptions {
   minimumSpeechDurationMs?: number;
   /** 连续多少帧超过阈值才确认开始说话，默认 2 帧。 */
   startConfirmationFrames?: number;
+  /** Sherpa 确认过人声后，连续无语音证据多久才结束一句话，默认 2200ms。 */
+  confirmedSpeechSilenceDurationMs?: number;
+  /** Sherpa 从未确认人声的候选噪声，最长等待多久后结束，默认 650ms。 */
+  unconfirmedSpeechSilenceDurationMs?: number;
   /** 环境噪声底平滑系数，默认 0.04。 */
   noiseAdaptationRate?: number;
 }
@@ -50,6 +54,8 @@ const DEFAULTS: Required<VoiceActivityDetectorOptions> = {
   silenceDurationMs: 650,
   minimumSpeechDurationMs: 250,
   startConfirmationFrames: 2,
+  confirmedSpeechSilenceDurationMs: 2200,
+  unconfirmedSpeechSilenceDurationMs: 650,
   noiseAdaptationRate: 0.04,
 };
 
@@ -62,6 +68,8 @@ export class VoiceActivityDetector {
   private consecutiveSpeechFrames = 0;
   private speechStartedAt: number | null = null;
   private silenceStartedAt: number | null = null;
+  private speechEvidenceEndpointing = false;
+  private speechEvidenceSeen = false;
 
   constructor(options: VoiceActivityDetectorOptions = {}) {
     this.options = { ...DEFAULTS, ...options };
@@ -74,6 +82,26 @@ export class VoiceActivityDetector {
 
   get currentNoiseFloor(): number {
     return this.noiseFloor;
+  }
+
+  /** Enable endpointing based on local Sherpa speech evidence instead of raw RMS activity. */
+  setSpeechEvidenceEndpointing(enabled: boolean): void {
+    if (this.speechEvidenceEndpointing === enabled) return;
+    this.speechEvidenceEndpointing = enabled;
+    this.speechEvidenceSeen = false;
+    this.silenceStartedAt = null;
+  }
+
+  /** Called after each microphone frame has been evaluated by the local Sherpa gate. */
+  updateSpeechEvidence(speechActive: boolean, timestampMs: number): void {
+    if (!this.speechEvidenceEndpointing || this.phase !== "speech") return;
+
+    if (speechActive) {
+      this.speechEvidenceSeen = true;
+      this.silenceStartedAt = null;
+    } else if (this.silenceStartedAt === null) {
+      this.silenceStartedAt = timestampMs;
+    }
   }
 
   /**
@@ -122,6 +150,33 @@ export class VoiceActivityDetector {
       return this.createResult(rms, false, false, false, 0);
     }
 
+    if (this.speechEvidenceEndpointing) {
+      const endpointSilenceMs = this.speechEvidenceSeen
+        ? this.options.confirmedSpeechSilenceDurationMs
+        : this.options.unconfirmedSpeechSilenceDurationMs;
+
+      if (
+        this.silenceStartedAt !== null
+        && timestampMs - this.silenceStartedAt >= endpointSilenceMs
+      ) {
+        const durationMs = this.speechStartedAt === null
+          ? 0
+          : Math.max(0, timestampMs - this.speechStartedAt);
+        const accepted = durationMs >= this.options.minimumSpeechDurationMs;
+
+        this.phase = "silence";
+        this.speechStartedAt = null;
+        this.silenceStartedAt = null;
+        this.consecutiveSpeechFrames = 0;
+        this.speechEvidenceSeen = false;
+        this.adaptNoiseFloor(rms);
+
+        return this.createResult(rms, false, true, accepted, durationMs);
+      }
+
+      return this.createResult(rms, false, false, false, this.getSpeechDuration(timestampMs));
+    }
+
     if (rms < endThreshold) {
       if (this.silenceStartedAt === null) {
         this.silenceStartedAt = timestampMs;
@@ -162,6 +217,7 @@ export class VoiceActivityDetector {
     this.consecutiveSpeechFrames = 0;
     this.speechStartedAt = null;
     this.silenceStartedAt = null;
+    this.speechEvidenceSeen = false;
   }
 
   private calculateRms(samples: Float32Array): number {
@@ -239,6 +295,8 @@ export class VoiceActivityDetector {
       "silenceDurationMs",
       "minimumSpeechDurationMs",
       "startConfirmationFrames",
+      "confirmedSpeechSilenceDurationMs",
+      "unconfirmedSpeechSilenceDurationMs",
     ];
 
     for (const key of positiveValues) {

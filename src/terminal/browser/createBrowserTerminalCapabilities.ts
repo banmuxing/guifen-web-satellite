@@ -5,30 +5,47 @@ import type {
 } from "../../core/TerminalCapabilities";
 import { EdgeTtsClient } from "../../services/tts/EdgeTtsClient";
 import { TTSManager } from "../../services/tts/TTSManager";
-import { SpeechOutput } from "../../services/tts/SpeechOutput";
+import { SpeechOutput } from "./SpeechOutput.ts";
 import { BrowserAudioInput } from "./BrowserAudioInput";
-import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
+import { BrowserMicrophoneSession } from "./BrowserMicrophoneSession.ts";
+import { BrowserAudioInputCapability } from "./BrowserAudioInputCapability";
+import { BrowserAudioFrameSource } from "./BrowserAudioFrameSource";
+
+export interface BrowserTerminalCapabilities extends TerminalCapabilities {
+  /** Browser-owned shared microphone session used by every browser audio consumer. */
+  readonly microphoneSession: BrowserMicrophoneSession;
+}
 
 export interface BrowserTerminalOptions {
   speechCallbacks: TerminalSpeechCallbacks;
   listeningCallbacks: TerminalListeningCallbacks;
-  microphoneSession?: BrowserMicrophoneSession;
 }
 
 /** 浏览器终端能力工厂：语音输出与麦克风采集均属于终端本地能力。 */
 export function createBrowserTerminalCapabilities(
   options: BrowserTerminalOptions,
-): TerminalCapabilities {
+): BrowserTerminalCapabilities {
+  const microphoneSession = new BrowserMicrophoneSession();
   const edgeTts = new EdgeTtsClient();
   const ttsManager = new TTSManager([edgeTts], edgeTts.id);
   const speech = new SpeechOutput(ttsManager, options.speechCallbacks);
-  const listening = new BrowserAudioInput(options.listeningCallbacks, options.microphoneSession);
+  const listening = new BrowserAudioInput(options.listeningCallbacks, microphoneSession);
+  const audioInput = new BrowserAudioInputCapability(
+    microphoneSession,
+    (stream) => new BrowserAudioFrameSource(stream),
+  );
 
   return {
+    microphoneSession,
+    audioInput,
     speech,
     listening,
     async dispose() {
-      await Promise.all([speech.dispose(), listening.dispose()]);
+      try {
+        await Promise.all([speech.dispose(), listening.dispose(), audioInput.dispose()]);
+      } finally {
+        microphoneSession.dispose();
+      }
     },
   };
 }
