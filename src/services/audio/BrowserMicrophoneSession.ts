@@ -28,6 +28,12 @@ export class BrowserMicrophoneSession {
   private leases = 0;
   private readonly getUserMedia: (constraints: MicrophoneConstraints) => Promise<MediaStream>;
   private constraints: MicrophoneConstraints;
+  private readonly listeners = new Set<(event: { reason: "track-ended" | "permission-denied"; message: string }) => void>();
+  private observedTrack: MediaStreamTrack | null = null;
+  private readonly onTrackEnded = () => {
+    if (!this.stream || this.observedTrack?.readyState !== "ended") return;
+    this.emit({ reason: "track-ended", message: "麦克风音轨意外结束，可能是设备断开或系统权限发生变化" });
+  };
 
   constructor(
     getUserMedia?: (constraints: MicrophoneConstraints) => Promise<MediaStream>,
@@ -41,6 +47,11 @@ export class BrowserMicrophoneSession {
   ) {
     this.getUserMedia = getUserMedia ?? ((requested) => navigator.mediaDevices.getUserMedia(requested));
     this.constraints = constraints;
+  }
+
+  subscribe(listener: (event: { reason: "track-ended" | "permission-denied"; message: string }) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   get activeUsers(): number {
@@ -106,6 +117,7 @@ export class BrowserMicrophoneSession {
             throw new Error("麦克风申请已取消");
           }
           this.stream = stream;
+          this.observeAudioTrack(stream);
           return stream;
         })
         .finally(() => {
@@ -120,7 +132,15 @@ export class BrowserMicrophoneSession {
       request = created;
     }
 
-    const stream = await request;
+    let stream: MediaStream;
+    try {
+      stream = await request;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "NotAllowedError" || (error instanceof Error && (error.name === "NotAllowedError" || error.name === "PermissionDeniedError"))) {
+        this.emit({ reason: "permission-denied", message: "麦克风权限被拒绝或已撤销，请检查浏览器的网站权限设置" });
+      }
+      throw error;
+    }
     if (requestGeneration !== this.generation || this.stream !== stream
       || !stream.getAudioTracks().some((track) => track.readyState !== "ended")) {
       throw new Error("麦克风会话已释放");
@@ -147,7 +167,24 @@ export class BrowserMicrophoneSession {
     this.stopStream();
   }
 
+  private observeAudioTrack(stream: MediaStream): void {
+    const track = stream.getAudioTracks()[0] ?? null;
+    if (this.observedTrack && typeof this.observedTrack.removeEventListener === "function") {
+      this.observedTrack.removeEventListener("ended", this.onTrackEnded);
+    }
+    this.observedTrack = track;
+    track?.addEventListener?.("ended", this.onTrackEnded);
+  }
+
+  private emit(event: { reason: "track-ended" | "permission-denied"; message: string }): void {
+    for (const listener of this.listeners) listener(event);
+  }
+
   private stopStream(): void {
+    if (this.observedTrack && typeof this.observedTrack.removeEventListener === "function") {
+      this.observedTrack.removeEventListener("ended", this.onTrackEnded);
+    }
+    this.observedTrack = null;
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = null;
   }
