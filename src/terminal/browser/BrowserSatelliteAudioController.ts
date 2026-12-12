@@ -1,17 +1,11 @@
 import type { TerminalCapabilities } from "../../core/TerminalCapabilities";
-import type { SpeechInteractionCallbacks } from "../../interaction/SpeechInteraction";
-import type { ContinuousListeningCallbacks, ContinuousListeningOptions } from "../../services/vad/ContinuousListeningService";
 import type { BrowserTerminalOptions } from "./createBrowserTerminalCapabilities";
-import type { WakeWordProvider, WakeWordProviderCallbacks, WakeWordProviderFactory, WakeWordProviderState, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
-import { createASRManager } from "../../services/asr/createASRManager";
-import { SpeechInteraction, type SpeechInteractionState } from "../../interaction/SpeechInteraction";
-import { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoordinator";
-import { ContinuousListeningService, type ContinuousListeningState } from "../../services/vad/ContinuousListeningService";
-import { BrowserAudioDiagnostics } from "./BrowserAudioDiagnostics";
-import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator";
-import { createBrowserWakeWordProvider } from "./providers/createBrowserWakeWordProvider";
-import { createBrowserSpeechPresenceGate } from "./providers/createBrowserSpeechPresenceGate";
-import { createBrowserTerminalCapabilities } from "./createBrowserTerminalCapabilities";
+import type { WakeWordProvider, WakeWordProviderCallbacks, WakeWordProviderState, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
+import type { SpeechInteraction, SpeechInteractionState, SpeechInteractionCallbacks } from "../../interaction/SpeechInteraction";
+import type { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoordinator";
+import type { ContinuousListeningService, ContinuousListeningState, ContinuousListeningCallbacks, ContinuousListeningOptions } from "../../services/vad/ContinuousListeningService";
+import type { BrowserAudioDiagnostics } from "./BrowserAudioDiagnostics";
+import type { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator";
 
 export interface BrowserSatelliteAudioState {
   voiceEnabled: boolean;
@@ -50,14 +44,18 @@ export interface BrowserSatelliteAudioState {
 export type BrowserSpeechInteractionPort = Pick<SpeechInteraction, "setState" | "recognize">;
 export type BrowserContinuousListeningPort = Pick<ContinuousListeningService, "isActive" | "currentState" | "setConversationSessionActive" | "start" | "stop" | "suspend" | "resume" | "dispose" | "reconfigureAudioProcessing">;
 export type BrowserWakeWordSessionPort = Pick<WakeWordSessionCoordinator, "start" | "markAssistantActivity" | "handleWakeWordState" | "handleWake" | "handleSpeechStarted" | "handleSpeechSegment" | "cancelPendingWakeAcknowledgement" | "dispose">;
+export type BrowserAudioDiagnosticsPort = Pick<BrowserAudioDiagnostics, "observeFrame" | "beginPlayback" | "endPlayback" | "refreshMicrophoneSettings" | "toggleAec">;
+export type BrowserPlaybackInterruptionPort = Pick<BrowserPlaybackInterruptionCoordinator, "isInterrupting" | "observePresence" | "handleSpeechStart" | "handleCapturedSegment" | "handleCaptureFinished" | "reset">;
 
 export interface BrowserSatelliteAudioDependencies {
-  createTerminal?(options: BrowserTerminalOptions): TerminalCapabilities;
-  createSpeechInteraction?(callbacks: SpeechInteractionCallbacks): BrowserSpeechInteractionPort;
-  createContinuousListening?(callbacks: ContinuousListeningCallbacks, options: ContinuousListeningOptions): BrowserContinuousListeningPort;
-  createSessionCoordinator?(...args: ConstructorParameters<typeof WakeWordSessionCoordinator>): BrowserWakeWordSessionPort;
-  createWakeWordProvider?: WakeWordProviderFactory;
-  createSpeechPresenceGate?(): SpeechPresenceGate;
+  createTerminal(options: BrowserTerminalOptions): TerminalCapabilities;
+  createSpeechInteraction(callbacks: SpeechInteractionCallbacks): BrowserSpeechInteractionPort;
+  createContinuousListening(callbacks: ContinuousListeningCallbacks, options: ContinuousListeningOptions): BrowserContinuousListeningPort;
+  createSessionCoordinator(...args: ConstructorParameters<typeof WakeWordSessionCoordinator>): BrowserWakeWordSessionPort;
+  createAudioDiagnostics(...args: ConstructorParameters<typeof BrowserAudioDiagnostics>): BrowserAudioDiagnosticsPort;
+  createPlaybackInterruption(...args: ConstructorParameters<typeof BrowserPlaybackInterruptionCoordinator>): BrowserPlaybackInterruptionPort;
+  createWakeWordProvider(callbacks: WakeWordProviderCallbacks): WakeWordProvider;
+  createSpeechPresenceGate(): SpeechPresenceGate;
 }
 
 export interface BrowserSatelliteAudioCallbacks {
@@ -123,11 +121,11 @@ export class BrowserSatelliteAudioController {
   constructor(
     state: BrowserSatelliteAudioState,
     callbacks: BrowserSatelliteAudioCallbacks,
-    dependencies: BrowserSatelliteAudioDependencies = {},
+    dependencies: BrowserSatelliteAudioDependencies,
   ) {
     this.state = state;
     this.callbacks = callbacks;
-    this.terminal = (dependencies.createTerminal ?? createBrowserTerminalCapabilities)({
+    this.terminal = dependencies.createTerminal({
       speechCallbacks: {
         onStatus: (message) => { this.state.voiceStatus = message; },
         onEnabled: (value) => { this.state.voiceEnabled = value; },
@@ -158,11 +156,11 @@ export class BrowserSatelliteAudioController {
       },
     });
 
-    this.playbackInterruption = new BrowserPlaybackInterruptionCoordinator(
+    this.playbackInterruption = dependencies.createPlaybackInterruption(
       this.state,
       () => this.terminal.speech.interrupt(),
     );
-    this.speechInteraction = (dependencies.createSpeechInteraction ?? ((callbacks) => new SpeechInteraction(createASRManager(), callbacks)))({
+    this.speechInteraction = dependencies.createSpeechInteraction({
       onStateChange: (value) => { this.state.speechState = value; },
       onProcessingChange: (value) => { this.state.asrProcessing = value; },
       onStatus: (message) => { this.state.microphoneStatus = message; },
@@ -179,9 +177,9 @@ export class BrowserSatelliteAudioController {
         this.state.continuousListeningStatus = error instanceof Error ? error.message : "本地唤醒词识别失败";
       },
     };
-    this.wakeWord = (dependencies.createWakeWordProvider ?? createBrowserWakeWordProvider)(wakeWordCallbacks);
+    this.wakeWord = dependencies.createWakeWordProvider(wakeWordCallbacks);
 
-    this.continuousListening = (dependencies.createContinuousListening ?? ((callbacks, options) => new ContinuousListeningService(callbacks, options)))({
+    this.continuousListening = dependencies.createContinuousListening({
       onStateChange: (value) => {
         this.state.continuousListeningState = value;
         this.state.continuousListeningEnabled = value !== "stopped";
@@ -215,10 +213,10 @@ export class BrowserSatelliteAudioController {
       },
     }, {
       audioInput: this.terminal.audioInput,
-      speechPresenceGate: (dependencies.createSpeechPresenceGate ?? createBrowserSpeechPresenceGate)(),
+      speechPresenceGate: dependencies.createSpeechPresenceGate(),
     });
 
-    this.audioDiagnostics = new BrowserAudioDiagnostics(this.state, {
+    this.audioDiagnostics = dependencies.createAudioDiagnostics(this.state, {
       audioInput: this.terminal.audioInput,
       listening: this.continuousListening,
       wakeWord: this.wakeWord,
@@ -226,7 +224,7 @@ export class BrowserSatelliteAudioController {
 
 
 
-    this.sessionCoordinator = (dependencies.createSessionCoordinator ?? ((...args) => new WakeWordSessionCoordinator(...args)))(
+    this.sessionCoordinator = dependencies.createSessionCoordinator(
       this.wakeWord,
       this.continuousListening,
       this.speechInteraction,
