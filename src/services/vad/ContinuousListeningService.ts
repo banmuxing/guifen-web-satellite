@@ -39,12 +39,12 @@ export interface ContinuousListeningOptions {
   preRollFrames?: number;
   maxSpeechDurationMs?: number;
   /** Required local speech gate; the browser composition factory supplies the current Sherpa implementation. */
-  speechPresenceGate?: SpeechPresenceGate;
+  speechPresenceGate: SpeechPresenceGate;
 }
 
 /**
  * Captures one shared microphone stream. RMS VAD finds candidate utterances;
- * a separate local Sherpa speech-presence gate must also confirm speech before
+ * an injected local speech-presence gate must also confirm speech before
  * an audio Blob can leave this service through onSegment.
  */
 export class ContinuousListeningService {
