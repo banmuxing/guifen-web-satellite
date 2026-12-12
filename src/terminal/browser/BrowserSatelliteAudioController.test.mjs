@@ -142,7 +142,7 @@ test("manual recording is delegated to the terminal and recognized text is forwa
 
   assert.equal(fixture.calls.stopRecording, 1);
   assert.deepEqual(fixture.calls.recognized, ["测试指令"]);
-  assert.equal(fixture.state.microphoneRecording, false);
+  assert.equal(fixture.state.speechState, "idle");
 });
 
 test("continuous listening starts and stops through injected providers", async () => {
@@ -150,12 +150,12 @@ test("continuous listening starts and stops through injected providers", async (
   await fixture.controller.toggleContinuousListening();
   assert.equal(fixture.calls.wakeStart, 1);
   assert.equal(fixture.calls.listeningStart, 1);
-  assert.equal(fixture.state.continuousListeningEnabled, true);
+  assert.equal(fixture.state.continuousListeningState, "listening");
 
   await fixture.controller.toggleContinuousListening();
   assert.equal(fixture.calls.listeningStop, 1);
   assert.equal(fixture.calls.wakeStop, 1);
-  assert.equal(fixture.state.continuousListeningEnabled, false);
+  assert.equal(fixture.state.continuousListeningState, "stopped");
 });
 
 test("playback callbacks suspend and resume continuous listening", async () => {
