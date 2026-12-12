@@ -5,8 +5,7 @@ import type {
   AudioInputProcessingOptions,
 } from "../../core/AudioInputCapability.ts";
 import type { AudioFrameSource } from "../../core/AudioFrameSource.ts";
-import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
-import { BrowserAudioFrameSource } from "./BrowserAudioFrameSource";
+import type { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
 
 /**
  * Browser adapter for the terminal-owned microphone session.
@@ -20,7 +19,7 @@ export class BrowserAudioInputCapability implements AudioInputCapability {
 
   constructor(
     microphone: BrowserMicrophoneSession,
-    createFrameSource: (stream: MediaStream) => AudioFrameSource = (stream) => new BrowserAudioFrameSource(stream),
+    createFrameSource: (stream: MediaStream) => AudioFrameSource,
   ) {
     this.microphone = microphone;
     this.createFrameSource = createFrameSource;
