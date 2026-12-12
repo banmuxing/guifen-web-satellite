@@ -1,8 +1,9 @@
+import type { SpeechPresenceDetector, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
 import { SherpaSpeechPresenceDetector } from "./SherpaSpeechPresenceDetector.ts";
-import { StreamingPcmResampler } from "../wake-word/WakeWordService.ts";
+import { StreamingPcmResampler } from "../audio/StreamingPcmResampler.ts";
 
 export interface LocalSpeechPresenceGateOptions {
-  detector?: SherpaSpeechPresenceDetector;
+  detector?: SpeechPresenceDetector;
 }
 
 /**
@@ -12,8 +13,8 @@ export interface LocalSpeechPresenceGateOptions {
  * speechStarted starts a fresh decision window and consumeSegment() returns
  * whether Sherpa detected speech anywhere in that window.
  */
-export class LocalSpeechPresenceGate {
-  private readonly detector: SherpaSpeechPresenceDetector;
+export class LocalSpeechPresenceGate implements SpeechPresenceGate {
+  private readonly detector: SpeechPresenceDetector;
   private readonly resampler = new StreamingPcmResampler();
   private speechSeenInCurrentSegment = false;
   private speechActiveInCurrentFrame = false;
