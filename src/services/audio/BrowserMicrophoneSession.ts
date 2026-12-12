@@ -28,7 +28,11 @@ export class BrowserMicrophoneSession {
   private leases = 0;
   private readonly getUserMedia: (constraints: MicrophoneConstraints) => Promise<MediaStream>;
   private constraints: MicrophoneConstraints;
-  private readonly listeners = new Set<(event: { reason: "track-ended" | "permission-denied"; message: string }) => void>();
+  private readonly listeners = new Set<(event: { reason: "track-ended" | "permission-denied" | "device-change"; message: string }) => void>();
+  private readonly mediaDevices: Pick<MediaDevices, "addEventListener" | "removeEventListener"> | null;
+  private readonly onDeviceChange = () => {
+    this.emit({ reason: "device-change", message: "系统音频设备列表发生变化；当前输入不会自动切换，请重新尝试开启监听" });
+  };
   private observedTrack: MediaStreamTrack | null = null;
   private readonly onTrackEnded = () => {
     if (!this.stream || this.observedTrack?.readyState !== "ended") return;
@@ -44,12 +48,15 @@ export class BrowserMicrophoneSession {
         autoGainControl: true,
       },
     },
+    mediaDevices?: Pick<MediaDevices, "addEventListener" | "removeEventListener">,
   ) {
     this.getUserMedia = getUserMedia ?? ((requested) => navigator.mediaDevices.getUserMedia(requested));
     this.constraints = constraints;
+    this.mediaDevices = mediaDevices ?? (typeof navigator !== "undefined" ? navigator.mediaDevices : null);
+    this.mediaDevices?.addEventListener("devicechange", this.onDeviceChange);
   }
 
-  subscribe(listener: (event: { reason: "track-ended" | "permission-denied"; message: string }) => void): () => void {
+  subscribe(listener: (event: { reason: "track-ended" | "permission-denied" | "device-change"; message: string }) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
@@ -161,6 +168,7 @@ export class BrowserMicrophoneSession {
   /** 强制释放所有使用者，仅用于终端销毁或权限撤销。 */
   dispose(): void {
     this.generation += 1;
+    this.mediaDevices?.removeEventListener("devicechange", this.onDeviceChange);
     this.pending = null;
     this.pendingGeneration = null;
     this.leases = 0;
@@ -176,7 +184,7 @@ export class BrowserMicrophoneSession {
     track?.addEventListener?.("ended", this.onTrackEnded);
   }
 
-  private emit(event: { reason: "track-ended" | "permission-denied"; message: string }): void {
+  private emit(event: { reason: "track-ended" | "permission-denied" | "device-change"; message: string }): void {
     for (const listener of this.listeners) listener(event);
   }
 
