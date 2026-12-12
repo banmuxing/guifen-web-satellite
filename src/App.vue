@@ -5,7 +5,6 @@ import { createNestorBackendAdapter } from "./adapters/nestor/createNestorBacken
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
 import type { SpeechInteractionState } from "./interaction/SpeechInteraction";
 import type { ContinuousListeningState } from "./services/vad/ContinuousListeningService";
-import type { WakeWordState } from "./services/wake-word/WakeWordService";
 import {
   BrowserSatelliteAudioController,
   createBrowserSatelliteAudioState,
