@@ -1,6 +1,6 @@
 # 本地语音活动检测、连续监听与唤醒门控
 
-本文记录功能分支稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 中的实际实现。这里的 VAD 包含两个不同职责：RMS 负责候选片段边界，Sherpa Silero 负责本地语音活动确认；唤醒词由独立的 Sherpaw KWS 完成。
+本文以功能分支稳定备份 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8` 为行为回归基线，并补充记录后续浏览器控制层拆分。这里的 VAD 包含两个不同职责：RMS 负责候选片段边界，Sherpa Silero 负责本地语音活动确认；唤醒词由独立的 Sherpaw KWS 完成。
 
 ## 1. 模块职责
 
@@ -13,7 +13,7 @@
 | `ContinuousListeningService` | 协调 PCM、候选片段、缓存、播报观察和插话捕获 | 不直接调用 ASR 或 Nestor |
 | `WakeWordService` | 使用 Sherpaw KWS 本地识别“桂芬儿” | 不上传麦克风音频 |
 | `WakeWordCommandGate` | 管理唤醒后的 30 秒连续交流授权 | 不判断用户身份或高风险操作权限 |
-| `PlaybackSpeechBuffer` | 播报期间有界缓存候选插话 PCM | 不自行决定授权或调用 ASR |
+| `PlaybackSpeechBuffer` | 播报期间有界缓存候选插话 PCM | 不自行决定授权或调用 ASR |\n| `BrowserPlaybackInterruptionCoordinator` | 浏览器端管理播报插话状态、TTS 中断触发和捕获音频交接 | 不判断唤醒授权，不决定是否上传 ASR |\n| `BrowserAudioDiagnostics` | 本地输入电平、浏览器音轨设置读取和 AEC 对照 | 不保存或上传 PCM，不把 dBFS 当作 ERLE |
 
 ## 2. 核心原则：KWS 与人声 VAD 并行
 
@@ -168,7 +168,7 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 
 这些是处理后输入 RMS dBFS，不是 ERLE 或 AEC 消除量；AGC、系统音频路由、音量、距离和房间环境都会影响读数。当前只记录为阶段性正向观察，完整 AEC 未验收。不急于自研复杂 AEC。
 
-## 11. 隐私与资源生命周期
+## 11. 浏览器控制层职责边界\n\n`ContinuousListeningService` 仍负责音频帧、RMS/Sherpa 检测和有界插话 PCM 缓存；它通过回调报告播报期间人声观察、打断开始和捕获完成。浏览器终端侧的 `BrowserPlaybackInterruptionCoordinator` 接收这些事件并更新 UI 状态、触发 TTS 中断和保留录音元数据，但不决定 ASR 授权。\n\n`BrowserAudioDiagnostics` 接收同一条麦克风 PCM 帧进行本地 dBFS 统计，并读取浏览器 `getSettings()` 返回的音轨处理参数。AEC 切换仍由 `ContinuousListeningService.reconfigureAudioProcessing()` 执行，以确保共享麦克风租约、Monitor 重建和 KWS flush 的既有顺序。\n\n## 12. 隐私与资源生命周期
 
 - 自主监听必须由用户主动开启，并可随时关闭。
 - 未唤醒环境音只在本地处理，不上传 ASR。
@@ -178,7 +178,7 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 - 页面卸载、模型加载失败、权限撤销和音轨意外结束都应有明确恢复路径。
 - `getUserMedia()` 尚未完成时页面销毁、多个 acquire/release 交错的竞争仍需专门测试。
 
-## 12. 当前验证与未完成事项
+## 13. 当前验证与未完成事项
 
 | 项目 | 代码 | 自动化 | 当前设备 |
 |---|---|---|---|
@@ -194,9 +194,9 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 | 麦克风异步申请/销毁竞争 | 需补强 | 需增加测试 | 未系统验收 |
 | ASR 队列背压 | 未实现 | — | — |
 
-稳定备份提交 `8342725` 的 CI：主测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 CI：主测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。CI 通过不等于进入 main，也不替代真实设备验收；重构后的真实设备回归仍待进行。
+稳定备份提交 `8342725` 的 CI：主测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 CI：主测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。新增浏览器音频诊断和播报插话协调模块及测试的提交 `42a1829` 已触发 CI，当前排队中。CI 通过不等于进入 main，也不替代真实设备验收；重构后的真实设备回归仍待进行。
 
-## 13. 后续架构治理
+## 14. 后续架构治理
 
 1. 先将本文件、根 README 和架构文档的进度统一封存。
 2. 语音会话交接已迁入 `WakeWordSessionCoordinator`；浏览器音频服务装配已迁入 `BrowserSatelliteAudioController`，两者都不依赖 Vue 页面。
