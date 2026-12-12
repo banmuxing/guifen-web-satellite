@@ -1,11 +1,12 @@
 import type { PlaybackSpeechPresenceObservation } from "../../services/vad/PlaybackSpeechPresence";
+import type { AudioPayload } from "../../core/AudioPayload.ts";
 
 export interface BrowserPlaybackInterruptionState {
   continuousListeningStatus: string;
   playbackSpeechCandidateCount: number;
   playbackSpeechConfirmedCount: number;
   playbackSpeechPresenceStatus: string;
-  lastRecordingAudio: Blob | null;
+  lastRecordingAudio: AudioPayload | null;
   lastRecordingDurationMs: number;
   lastRecordingBytes: number;
   lastRecordingMimeType: string;
@@ -47,11 +48,11 @@ export class BrowserPlaybackInterruptionCoordinator {
     this.interruptPlayback();
   }
 
-  handleCapturedSegment(audio: Blob, durationMs: number): void {
+  handleCapturedSegment(audio: AudioPayload, durationMs: number): void {
     this.state.lastRecordingAudio = audio;
     this.state.lastRecordingDurationMs = durationMs;
-    this.state.lastRecordingBytes = audio.size;
-    this.state.lastRecordingMimeType = audio.type || "audio/wav";
+    this.state.lastRecordingBytes = audio.bytes.byteLength;
+    this.state.lastRecordingMimeType = audio.mimeType || "audio/wav";
     this.state.lastRecordingSource = "playback-interruption";
     this.state.microphoneStatus = "播报期间的插话音频已保留在本地；未通过唤醒授权不会上传 ASR";
   }

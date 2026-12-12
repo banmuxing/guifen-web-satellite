@@ -62,8 +62,8 @@ export class SpeechInteraction {
     }
 
     // 仅过滤几乎没有音频数据的误触录音，避免误伤正常的短词和语气词。
-    const nearlyEmpty = audio.size < 256;
-    const tooBriefAndTiny = durationMs !== undefined && durationMs < 150 && audio.size < 384;
+    const nearlyEmpty = audio.bytes.byteLength < 256;
+    const tooBriefAndTiny = durationMs !== undefined && durationMs < 150 && audio.bytes.byteLength < 384;
     if (nearlyEmpty || tooBriefAndTiny) {
       if (!this.isProcessing) this.setState("idle");
       this.callbacks.onStatus("录音时间过短或音频数据不足，请再说一次");

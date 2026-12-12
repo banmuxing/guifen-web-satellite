@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator.ts";
 
+const createAudioPayload = () => ({ bytes: new TextEncoder().encode("speech").buffer, mimeType: "audio/wav" });
+
 function fixture() {
   const state = {
     continuousListeningStatus: "",
@@ -41,10 +43,10 @@ test("interrupts playback only once for a single handoff", () => {
 
 test("preserves the captured interruption audio locally with its source marker", () => {
   const { state, coordinator } = fixture();
-  const audio = new Blob(["speech"], { type: "audio/wav" });
+  const audio = createAudioPayload();
   coordinator.handleCapturedSegment(audio, 1800);
   assert.equal(state.lastRecordingAudio, audio);
-  assert.equal(state.lastRecordingBytes, audio.size);
+  assert.equal(state.lastRecordingBytes, audio.bytes.byteLength);
   assert.equal(state.lastRecordingDurationMs, 1800);
   assert.equal(state.lastRecordingMimeType, "audio/wav");
   assert.equal(state.lastRecordingSource, "playback-interruption");
