@@ -126,3 +126,43 @@ test("does not guess the AEC setting when the browser does not report it", async
   assert.equal(fixture.state.aecDiagnosticEnabled, null);
   assert.match(fixture.state.aecDiagnosticStatus, /未报告当前 AEC 状态/);
 });
+
+test("AEC reconfiguration guard is owned internally, not by the UI projection", async () => {
+  const state = {
+    microphoneInputLevelDbfs: null,
+    prePlaybackLevelDbfs: null,
+    playbackInputLevelDbfs: null,
+    microphoneProcessingStatus: "",
+    aecDiagnosticEnabled: true,
+    aecDiagnosticBusy: true,
+    aecDiagnosticSampleRate: 48000,
+    aecDiagnosticStatus: "",
+  };
+  let releaseFlush;
+  const flushGate = new Promise(resolve => { releaseFlush = resolve; });
+  let requests = 0;
+  const diagnostics = new BrowserAudioDiagnostics(state, {
+    audioInput: {
+      getDiagnostics: () => ({
+        state: "live",
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        sampleRate: 48000,
+      }),
+    },
+    listening: {
+      async reconfigureAudioProcessing() { requests += 1; },
+    },
+    wakeWord: { async flush() { await flushGate; } },
+  });
+
+  const first = diagnostics.toggleAec(false, false);
+  state.aecDiagnosticBusy = false;
+  await diagnostics.toggleAec(false, false);
+  assert.equal(requests, 0);
+
+  releaseFlush();
+  await first;
+  assert.equal(requests, 1);
+});
