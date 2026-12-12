@@ -33,7 +33,7 @@ export type AudioInputState = "idle" | "requesting" | "live" | "device-lost" | "
 export interface AudioInputStateChange {
   readonly state: AudioInputState;
   /** Stable, platform-neutral reason; never contains device identifiers. */
-  readonly reason?: "permission-denied" | "device-disconnected" | "track-ended" | "unsupported" | "unknown";
+  readonly reason?: "permission-denied" | "device-disconnected" | "track-ended" | "unsupported" | "device-change" | "device-not-found" | "device-busy" | "unknown";
   readonly recoverable: boolean;
   readonly message?: string;
 }
