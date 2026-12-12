@@ -226,3 +226,12 @@ npm run dev
 ## License
 
 MIT
+
+
+## AudioInputCapability（架构迁移中）
+
+当前开发分支已在 `src/core/AudioInputCapability.ts` 建立平台无关的音频输入契约，并将其纳入 `TerminalCapabilities`。契约只暴露 PCM 帧租约、处理设置、诊断状态和释放生命周期，不暴露 `MediaStream`、`MediaStreamTrack` 或 `AudioContext`。
+
+浏览器适配器 `BrowserAudioInputCapability` 复用终端工厂创建的唯一 `BrowserMicrophoneSession`，每次 acquire 创建独立帧源租约；释放时先停止帧源，再释放共享麦克风 lease。手动录音仍复用同一个共享会话。
+
+**迁移状态：第一步完成，消费者迁移尚未完成。** 当前 `ContinuousListeningService` 仍通过浏览器组合层传入共享麦克风会话和帧源工厂；下一步将它迁移到 `AudioInputCapability.acquire()`，并统一 AEC 重配置与诊断入口。当前不能将其描述为完整跨平台设备管理：权限状态查询、设备枚举/选择、设备意外断开恢复仍待设计和实现。
