@@ -84,6 +84,7 @@ const wakeWordState = ref<WakeWordState>("disabled");
 const wakeWordDetected = ref(false);
 const wakeWordCommandGate = new WakeWordCommandGate(30000);
 let conversationIdleTimer: number | null = null;
+let pendingSpeechSegments = 0;
 let pendingWakeAcknowledgementTimer: number | null = null;
 let playbackInterruptionInProgress = false;
 
@@ -220,7 +221,9 @@ const continuousListening = new ContinuousListeningService({
     }
   },
   onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample) => {
-    continuousLastSegmentDurationMs.value = durationMs;
+    pendingSpeechSegments += 1;
+    try {
+      continuousLastSegmentDurationMs.value = durationMs;
 
     // 该帧先进入 KWS 队列，再触发 VAD speechEnded；等待 KWS 处理完，
     // 避免同一句“桂芬儿，帮我……”因为异步调度而错过唤醒结果。
@@ -286,6 +289,8 @@ const continuousListening = new ContinuousListeningService({
         ? `唤醒后的语音识别失败：${error.message}`
         : "唤醒后的语音识别失败，请再说一次";
       console.error("唤醒后的 ASR 处理失败：", error);
+    } finally {
+      pendingSpeechSegments = Math.max(0, pendingSpeechSegments - 1);
     }
   },
   onError: (error) => {
@@ -597,7 +602,7 @@ function sendMessage() {
 onMounted(() => {
   conversationIdleTimer = window.setInterval(() => {
     // Assistant processing/playback and ASR work are not user-idle time.
-    if (sending.value || speaking.value || asrProcessing.value || playbackInterruptionInProgress || continuousListeningState.value === "speech") return;
+    if (sending.value || speaking.value || asrProcessing.value || playbackInterruptionInProgress || pendingSpeechSegments > 0 || continuousListeningState.value === "speech") return;
 
     if (wakeWordCommandGate.hasSession && !wakeWordCommandGate.isActiveAt(Date.now())) {
       wakeWordCommandGate.reset();
