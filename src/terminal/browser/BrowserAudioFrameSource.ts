@@ -23,11 +23,13 @@ export class BrowserAudioFrameSource implements AudioFrameSource {
   private running = false;
   private callbacks: AudioFrameSourceCallbacks | null = null;
   private readonly fftSize: number;
+  private readonly stream: MediaStream;
 
   constructor(
-    private readonly stream: MediaStream,
+    stream: MediaStream,
     options: BrowserAudioFrameSourceOptions = {},
   ) {
+    this.stream = stream;
     this.fftSize = options.fftSize ?? 2048;
     if (this.fftSize < 128 || this.fftSize > 32768 || (this.fftSize & (this.fftSize - 1)) !== 0) {
       throw new Error("音频帧 fftSize 必须是 128 到 32768 之间的 2 次幂");
@@ -65,7 +67,6 @@ export class BrowserAudioFrameSource implements AudioFrameSource {
       }
     } catch (error) {
       await this.stop();
-      callbacks.onError(error);
       throw error;
     }
   }
