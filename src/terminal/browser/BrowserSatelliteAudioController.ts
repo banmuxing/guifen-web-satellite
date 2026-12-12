@@ -36,7 +36,8 @@ export interface BrowserSatelliteAudioState {
   aecDiagnosticStatus: string;
   continuousLastSegmentDurationMs: number;
   wakeWordState: WakeWordProviderState;
-  wakeWordDetected: boolean;
+  /** UI projection of the authorized conversation session, not a one-shot KWS event. */
+  wakeSessionActive: boolean;
 }
 
 export type BrowserSpeechInteractionPort = Pick<SpeechInteraction, "setState" | "recognize" | "isProcessing">;
@@ -93,7 +94,7 @@ export function createBrowserSatelliteAudioState(): BrowserSatelliteAudioState {
     aecDiagnosticStatus: "AEC 对照：开启；降噪与自动增益保持开启",
     continuousLastSegmentDurationMs: 0,
     wakeWordState: "disabled",
-    wakeWordDetected: false,
+    wakeSessionActive: false,
   };
 }
 
@@ -231,12 +232,12 @@ export class BrowserSatelliteAudioController {
         isSpeaking: () => this.state.speaking,
         interruptPlayback: () => this.terminal.speech.interrupt(),
         sendRecognizedText: (text) => this.callbacks.onRecognizedText(text),
-        onWakeDetected: () => { this.state.wakeWordDetected = true; },
-        onWakeWordDisabled: () => { this.state.wakeWordDetected = false; },
+        onWakeDetected: () => { this.state.wakeSessionActive = true; },
+        onWakeWordDisabled: () => { this.state.wakeSessionActive = false; },
         onWakeAcknowledgementDue: () => this.callbacks.onWakeAcknowledgementDue(),
         onContinuousStatus: (message) => { this.state.continuousListeningStatus = message; },
         onSessionExpired: () => {
-          this.state.wakeWordDetected = false;
+          this.state.wakeSessionActive = false;
           this.state.continuousListeningStatus = "30 秒没有有效人声交流，已回到待机；再次说“桂芬儿”即可唤醒";
         },
         onError: (error) => { console.error("唤醒会话协调失败：", error); },
