@@ -98,9 +98,6 @@ export class BrowserSatelliteAudioController {
   private readonly continuousListening: ContinuousListeningService;
   private readonly terminal: TerminalCapabilities;
   private readonly sessionCoordinator: WakeWordSessionCoordinator;
-  private baselinePower = 0;
-  private playbackPowerSum = 0;
-  private playbackSampleCount = 0;
   private playbackInterruptionInProgress = false;
   private disposed = false;
 
