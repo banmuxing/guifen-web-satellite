@@ -29,7 +29,7 @@ export interface ContinuousListeningCallbacks {
   onPlaybackSpeechStart?(): void;
   onPlaybackSpeechSegment?(audio: Blob, durationMs: number, segmentStartedAt: number, segmentAudioStartSample: number): void;
   onPlaybackSpeechCaptureFinished?(captured: boolean): void;
-  onAudioFrame(samples: Float32Array, sampleRate: number): void;
+  onAudioFrame?(samples: Float32Array, sampleRate: number): void;
   onError?(error: unknown): void;
 }
 
@@ -188,8 +188,8 @@ export class ContinuousListeningService {
 
   /**
    * TTS 播报期间进入本地观察模式：
-   * KWS 与 Sherpa 人声检测继续处理同一条 PCM 流，但不缓存语音片段、
-   * 不编码 WAV，也绝不调用 onSegment / ASR 路径。
+   * KWS 与 Sherpa 人声检测继续处理同一条 PCM 流。只有 Sherpa 确认持续人声后，
+   * 才短暂缓存有上限的 PCM；打断后保留完整片段，但仍受唤醒授权门控保护。
    */
   async suspend(): Promise<void> {
     if (!this.active || this.suspended) return;
