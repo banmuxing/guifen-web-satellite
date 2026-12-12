@@ -9,6 +9,7 @@ import {
   BrowserSatelliteAudioController,
   createBrowserSatelliteAudioState,
 } from "./terminal/browser/BrowserSatelliteAudioController";
+import { createBrowserSatelliteAudioDependencies } from "./terminal/browser/createBrowserSatelliteAudioDependencies";
 
 const ROOM = "study";
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
@@ -113,7 +114,7 @@ audioController = new BrowserSatelliteAudioController(audioState, {
     statusText.value = "桂芬儿正在回应你的唤醒……";
     continuousListeningStatus.value = "已唤醒，正在等待桂芬儿的简短回应";
   },
-});
+}, createBrowserSatelliteAudioDependencies());
 
 conversationController = new ConversationController(connectionState, createNestorBackendAdapter, {
   onMessage: (text) => {
