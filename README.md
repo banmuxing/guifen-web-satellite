@@ -422,16 +422,24 @@ BackendAdapter（稳定的中枢通信契约）
 - 当前设备：用户确认正常唤醒、拔麦停止、重连后主动恢复、播报期间唤醒打断四项全部通过。
 - 验收范围仅限本次实际测试设备与浏览器。
 
-**第一轮控制器审查结论（尚未修改运行时代码）：**
+**第一轮控制器审查结论：**
 
-- BrowserSatelliteAudioController.ts 当前 418 行，其中包含状态/端口契约、运行时依赖装配回调、用户操作工作流和资源销毁协调。不能只因行数较多就拆分。
+- 初始审查时 BrowserSatelliteAudioController.ts 为 418 行；加入必要的销毁保护后当前为 435 行。行数没有减少，也不是本阶段目标。
 - BrowserAudioDiagnostics、BrowserPlaybackInterruptionCoordinator、WakeWordSessionCoordinator、SpeechInteraction、ContinuousListeningService 已各自承担明确业务职责；阶段 6.5 不重复拆出同类“管理器”，也不把状态机搬到另一个大文件。
-- createBrowserSatelliteAudioDependencies.ts 已负责选择具体浏览器 Provider 和服务工厂；控制器仍负责把服务事件接到状态投影与会话协调器。这是当前最需要审查的边界：区分必要的运行时协调与不必要的构造/回调装配耦合。
-- 控制器直接管理手动录音、录音回放、自主监听、AEC 切换等用户动作，但真实录音/回放状态和资源由 TerminalCapabilities 所有；连续监听状态由 ContinuousListeningService 所有；唤醒授权由 WakeWordSessionCoordinator 所有。此方向应保持。
-- dispose 当前按“先会话协调器、再监听/KWS、最后终端资源”收尾。需要补足并发 dispose、dispose 期间重复用户动作、停止/启动交错和销毁后迟到回调的测试，再决定是否有必要抽取一个更小的生命周期边界。
-- 控制器构造过程存在较多相互引用的回调闭包；下一步要检查是否有初始化时序隐患，以及这些回调是否可按职责分组，而不制造通用事件总线或多层转发。
+- createBrowserSatelliteAudioDependencies.ts 已负责选择具体浏览器 Provider 和服务工厂；控制器仍负责把服务事件接到状态投影与会话协调器。这仍是需要继续审查的边界：区分必要的运行时协调与不必要的构造/回调装配耦合。
+- 控制器直接管理手动录音、录音回放、自主监听、AEC 切换等用户动作，但真实录音/回放状态和资源由 TerminalCapabilities 所有；连续监听状态由 ContinuousListeningService 所有；唤醒授权由 WakeWordSessionCoordinator 所有。此方向保持不变。
+- dispose 已改为共享唯一 teardown Promise：并发调用者等待同一轮完整资源释放；session dispose 出错时仍通过 finally 释放监听、KWS 和终端资源。
+- dispose 后的麦克风、监听、AEC、录音回放、TTS 开关和播报入口均拒绝新操作，避免迟到调用重新申请设备或恢复输出。
 
-**阶段 6.5 原则：** 先补测试、再决定最小重构；不以行数为目标，不改变已验收的语音行为，不更换引擎或阈值，不启动 0.5.8 功能开发。
+**阶段 6.5.1：控制器销毁边界（代码与自动化已完成，设备回归待做）**
+
+- 测试先行提交：8a266ab8d2687e5e9275169d15c67be2dadfdb37，覆盖并发 dispose 必须等待同一轮资源销毁，以及 dispose 后用户动作不能重新申请音频资源。
+- 代码提交：e3de2f56430e76597c33d4f93d0f143a00641722。
+- 主测试 **139/139**、VAD 测试 **81/81**；TypeScript、Vite 生产构建、官方 Sherpa 唤醒词 Token 校验通过；PR Web/VAD 检查均成功。
+- Docker 镜像：ghcr.io/banmuxing/guifen-web-satellite:sha-e3de2f5；摘要 sha256:c36fc1463d085a7712040b774073d9ce2b54e3cae3e4a9debdc25c75caf3d7a7。
+- 本阶段尚未进行新镜像的真实设备回归。
+
+**下一轮审查：** 继续检查构造期间回调时序、销毁后迟到事件、启停请求交错与事件转发职责。先补测试，再决定是否有必要调整装配结构；不制造通用事件总线，不为减行数搬家。
 
 ### 阶段 7：Core 纯净度与依赖方向审查
 
