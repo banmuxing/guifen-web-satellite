@@ -118,6 +118,7 @@ export class BrowserSatelliteAudioController {
   private readonly terminal: TerminalCapabilities;
   private readonly sessionCoordinator: BrowserWakeWordSessionPort;
   private continuousListeningTransition: Promise<void> | null = null;
+  private microphoneResourceTransition: Promise<Blob | null> | null = null;
   private disposePromise: Promise<void> | null = null;
   private disposed = false;
   private initializing = true;
@@ -312,23 +313,41 @@ export class BrowserSatelliteAudioController {
   }
 
   async toggleMicrophone(): Promise<void> {
-    if (this.disposed) return;
+    if (this.disposed || this.microphoneResourceTransition) return;
+
+    const transition = this.performMicrophoneResourceToggle();
+    this.microphoneResourceTransition = transition;
+    let audio: Blob | null = null;
     try {
-      if (this.terminal.listening.isRecording) {
-        const audio = await this.terminal.listening.stopRecording();
-        if (audio) await this.transcribeAudio(audio, this.state.lastRecordingDurationMs);
-      } else {
-        if (this.terminal.listening.isPlaying) this.terminal.listening.stopPlayback();
-        this.state.lastRecordingBytes = 0;
-        this.state.lastRecordingDurationMs = 0;
-        this.state.lastRecordingAudio = null;
-        this.state.lastRecordingMimeType = "";
-        this.state.lastRecordingSource = "manual";
-        await this.terminal.listening.startRecording();
-      }
+      audio = await transition;
     } catch (error) {
       if (!this.disposed) this.state.microphoneStatus = error instanceof Error ? error.message : "麦克风启动失败";
+    } finally {
+      if (this.microphoneResourceTransition === transition) {
+        this.microphoneResourceTransition = null;
+      }
     }
+
+    // Microphone teardown is independent from ASR. Disposal waits for the
+    // resource transition, but never has to wait for a cloud recognition task.
+    if (audio && !this.disposed) {
+      await this.transcribeAudio(audio, this.state.lastRecordingDurationMs);
+    }
+  }
+
+  private async performMicrophoneResourceToggle(): Promise<Blob | null> {
+    if (this.terminal.listening.isRecording) {
+      return await this.terminal.listening.stopRecording();
+    }
+
+    if (this.terminal.listening.isPlaying) this.terminal.listening.stopPlayback();
+    this.state.lastRecordingBytes = 0;
+    this.state.lastRecordingDurationMs = 0;
+    this.state.lastRecordingAudio = null;
+    this.state.lastRecordingMimeType = "";
+    this.state.lastRecordingSource = "manual";
+    await this.terminal.listening.startRecording();
+    return null;
   }
 
   async toggleContinuousListening(): Promise<void> {
@@ -417,6 +436,7 @@ export class BrowserSatelliteAudioController {
       try {
         this.sessionCoordinator.dispose();
         await this.continuousListeningTransition?.catch(() => {});
+        await this.microphoneResourceTransition?.catch(() => {});
         await Promise.all([
           this.continuousListening.dispose(),
           this.wakeWord.dispose(),
