@@ -195,6 +195,9 @@ export class BrowserSatelliteAudioController {
         this.state.continuousListeningStatus = error instanceof Error ? error.message : "自主监听发生错误";
         console.error("自主监听失败：", error);
       },
+      onInputStateChange: (change) => {
+        if (change.message) this.state.continuousListeningStatus = change.message;
+      },
     }, {
       audioInput: this.terminal.audioInput,
       speechPresenceGate: (dependencies.createSpeechPresenceGate ?? createBrowserSpeechPresenceGate)(),
