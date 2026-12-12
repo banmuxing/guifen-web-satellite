@@ -311,3 +311,83 @@ test("interrupt during audio decoding prevents the decoded stale buffer from pla
     }
   }
 });
+
+
+test("interrupt releases playback queue immediately and ignores a late ended event from the old source", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+
+  class ControlledPlaybackAudioContext extends FakeAudioContext {
+    sources = [];
+
+    createBufferSource() {
+      const source = {
+        buffer: null,
+        onended: null,
+        stopped: false,
+        connect() {},
+        start() {},
+        stop() { this.stopped = true; },
+      };
+      this.sources.push(source);
+      return source;
+    }
+  }
+
+  globalThis.AudioContext = ControlledPlaybackAudioContext;
+
+  try {
+    const contextReady = [];
+    const output = new SpeechOutput(
+      { id: "test", name: "test", async synthesize() { return new ArrayBuffer(8); } },
+      {
+        onStatus() {},
+        onSpeaking() {},
+        onEnabled() {},
+        onPlayback(active) { contextReady.push(active); },
+      },
+    );
+
+    await output.enable();
+    const context = output["audioContext"];
+    output.speak("第一段正在播报");
+
+    for (let i = 0; i < 10 && context.sources.length < 1; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(context.sources.length, 1);
+    assert.equal(output.isPlaybackActive, true);
+
+    const oldSource = context.sources[0];
+    output.interrupt();
+    assert.equal(oldSource.stopped, true);
+    assert.equal(output.isPlaybackActive, false);
+
+    output.speak("打断后立即接续的新播报");
+    for (let i = 0; i < 10 && context.sources.length < 2; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(context.sources.length, 2);
+    assert.equal(output.isPlaybackActive, true);
+
+    // 模拟浏览器迟到派发旧 source 的 ended 事件。
+    oldSource.onended?.();
+    assert.equal(output.isPlaybackActive, true);
+
+    context.sources[1].onended?.();
+    for (let i = 0; i < 10 && output.isSpeaking; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    assert.equal(output.isPlaybackActive, false);
+    assert.equal(output.isSpeaking, false);
+    assert.deepEqual(contextReady, [true, false, true, false]);
+
+    await output.dispose();
+  } finally {
+    if (originalAudioContext === undefined) {
+      delete globalThis.AudioContext;
+    } else {
+      globalThis.AudioContext = originalAudioContext;
+    }
+  }
+});
