@@ -13,6 +13,7 @@ export class BrowserAudioInput implements ListeningCapability {
   private stopRejecter: ((error: unknown) => void) | null = null;
   private recordingStartedAt: number | null = null;
   private recordingInterrupted = false;
+  private recordingInterruptionMessage = "";
   private readonly unsubscribeMicrophone: () => void;
   private playback: HTMLAudioElement | null = null;
   private playbackUrl: string | null = null;
@@ -63,6 +64,7 @@ export class BrowserAudioInput implements ListeningCapability {
         : new MediaRecorder(this.stream);
       this.chunks = [];
       this.recordingInterrupted = false;
+      this.recordingInterruptionMessage = "";
 
       this.recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data.size > 0) this.chunks.push(event.data);
@@ -100,7 +102,8 @@ export class BrowserAudioInput implements ListeningCapability {
         this.callbacks.onRecording(false);
 
         if (interrupted) {
-          const error = new Error("麦克风输入中断，当前手动录音已丢弃；请检查设备或权限后重新录音");
+          const error = new Error(this.recordingInterruptionMessage || "麦克风输入中断，当前手动录音已丢弃；请检查设备或权限后重新录音");
+          this.recordingInterruptionMessage = "";
           this.callbacks.onError(error);
           this.callbacks.onStatus(error.message);
           this.stopRejecter?.(error);
@@ -211,7 +214,7 @@ export class BrowserAudioInput implements ListeningCapability {
     this.recordingInterrupted = true;
     this.chunks = [];
     const error = new Error(message || "麦克风输入已中断");
-    this.callbacks.onError(error);
+    this.recordingInterruptionMessage = error.message;
     this.callbacks.onStatus("麦克风已中断，手动录音已停止且不会提交不完整音频");
     if (this.recorder && this.recorder.state === "recording") {
       try {
@@ -221,6 +224,7 @@ export class BrowserAudioInput implements ListeningCapability {
         // Fall through to deterministic cleanup if the browser recorder cannot stop.
       }
     }
+    this.callbacks.onError(error);
     this.stopRejecter?.(error);
     this.stopResolver = null;
     this.stopRejecter = null;
