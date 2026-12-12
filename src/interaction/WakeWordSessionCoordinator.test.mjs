@@ -148,16 +148,24 @@ test("dispose while waiting for KWS flush prevents later ASR submission", async 
 test("dispose while ASR is pending prevents a late transcript from reaching the backend", async () => {
   const harness = createHarness();
   let resolveRecognition;
+  const originalNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
   harness.speech.recognize = async () => new Promise((resolve) => { resolveRecognition = resolve; });
-  harness.coordinator.handleWake();
-  const pending = harness.coordinator.handleSpeechSegment(new Blob(["audio"]), 800, Date.now(), true, 0);
-  await Promise.resolve();
-  await Promise.resolve();
 
-  assert.equal(typeof resolveRecognition, "function");
-  harness.coordinator.dispose();
-  resolveRecognition({ text: "迟到的指令", provider: "test" });
-  await pending;
+  try {
+    harness.coordinator.handleWake();
+    now = 1001;
+    const pending = harness.coordinator.handleSpeechSegment(new Blob(["audio"]), 800, now, true, 0);
+    await new Promise((resolve) => setImmediate(resolve));
 
-  assert.deepEqual(harness.calls.uploaded, []);
+    assert.equal(typeof resolveRecognition, "function");
+    harness.coordinator.dispose();
+    resolveRecognition({ text: "迟到的指令", provider: "test" });
+    await pending;
+
+    assert.deepEqual(harness.calls.uploaded, []);
+  } finally {
+    Date.now = originalNow;
+  }
 });
