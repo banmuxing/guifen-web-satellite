@@ -16,6 +16,7 @@ export class LocalSpeechPresenceGate {
   private readonly detector: SherpaSpeechPresenceDetector;
   private readonly resampler = new StreamingPcmResampler();
   private speechSeenInCurrentSegment = false;
+  private speechActiveInCurrentFrame = false;
 
   constructor(options: LocalSpeechPresenceGateOptions = {}) {
     this.detector = options.detector ?? new SherpaSpeechPresenceDetector({
@@ -30,6 +31,10 @@ export class LocalSpeechPresenceGate {
     this.reset();
   }
 
+  get isSpeechActive(): boolean {
+    return this.speechActiveInCurrentFrame;
+  }
+
   processFrame(
     samples: Float32Array,
     sampleRate: number,
@@ -41,11 +46,13 @@ export class LocalSpeechPresenceGate {
       this.resampler.reset();
       this.detector.reset();
       this.speechSeenInCurrentSegment = false;
+      this.speechActiveInCurrentFrame = false;
     }
 
     const pcm16k = this.resampler.process(samples, sampleRate, 16000);
     if (pcm16k.length > 0) {
       const result = this.detector.processAudio(pcm16k);
+      this.speechActiveInCurrentFrame = result.speechDetected;
       if (result.speechDetected) this.speechSeenInCurrentSegment = true;
     }
 
@@ -56,6 +63,7 @@ export class LocalSpeechPresenceGate {
   consumeSegment(): boolean {
     const accepted = this.speechSeenInCurrentSegment;
     this.speechSeenInCurrentSegment = false;
+    this.speechActiveInCurrentFrame = false;
     return accepted;
   }
 
@@ -63,6 +71,7 @@ export class LocalSpeechPresenceGate {
     this.resampler.reset();
     this.detector.reset();
     this.speechSeenInCurrentSegment = false;
+    this.speechActiveInCurrentFrame = false;
   }
 
   dispose(): void {
