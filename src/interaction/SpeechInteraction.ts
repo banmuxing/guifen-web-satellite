@@ -26,11 +26,19 @@ export class SpeechInteraction {
   private readonly recognitionQueue = new SerialTaskQueue();
   private state: SpeechInteractionState = "idle";
 
+  private readonly asr: ASRTranscriptionPort;
+  private readonly callbacks: SpeechInteractionCallbacks;
+  private readonly language: string;
+
   constructor(
-    private readonly asr: ASRTranscriptionPort,
-    private readonly callbacks: SpeechInteractionCallbacks,
-    private readonly language = "zh",
-  ) {}
+    asr: ASRTranscriptionPort,
+    callbacks: SpeechInteractionCallbacks,
+    language = "zh",
+  ) {
+    this.asr = asr;
+    this.callbacks = callbacks;
+    this.language = language;
+  }
 
   get isProcessing(): boolean {
     return this.processing || this.pendingRecognitions > 0;
