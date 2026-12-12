@@ -158,7 +158,14 @@ export class WakeWordService implements WakeWordProvider {
     try {
       await this.ensureLoaded();
       if (!this.enabled || generation !== this.runGeneration) return;
-      await this.spotter?.reset();
+      const resetTask = this.audioQueue.then(async () => {
+        if (!this.enabled || generation !== this.runGeneration) return;
+        await this.spotter?.reset();
+      });
+      this.audioQueue = resetTask.catch((error) => {
+        this.callbacks.onError?.(error);
+      });
+      await resetTask;
       if (!this.enabled || generation !== this.runGeneration) return;
       this.resampler.reset();
       this.totalSamplesFed = 0;
@@ -186,10 +193,10 @@ export class WakeWordService implements WakeWordProvider {
     this.streamBaseSample = 0;
     this.lastWakeEndSample = 0;
     this.setState("disabled");
-    void this.audioQueue.then(() => {
-      if (!this.enabled && generation === this.runGeneration) return this.spotter?.reset();
-      return undefined;
-    }).catch((error) => {
+    const resetTask = this.audioQueue.then(async () => {
+      if (!this.enabled && generation === this.runGeneration) await this.spotter?.reset();
+    });
+    this.audioQueue = resetTask.catch((error) => {
       this.callbacks.onError?.(error);
     });
   }
