@@ -50,6 +50,13 @@ export function checkArchitecture(sourceFiles) {
     const layer = layerOf(filePath);
     const source = stripComments(rawSource);
 
+    if (layer === "services") {
+      const browserRuntimeApi = /\b(?:MediaStream(?:Track)?|MediaStreamConstraints|MediaDevices|AudioContext|webkitAudioContext|AudioWorklet(?:Node|Processor)?|AudioBufferSourceNode|HTMLAudioElement|MediaRecorder|indexedDB|navigator|window|document)\b/;
+      if (browserRuntimeApi.test(source)) {
+        violations.push(`${filePath}: browser runtime APIs must live in a terminal platform adapter, not services`);
+      }
+    }
+
     if (layer === "core") {
       const browserGlobalAccess = /\b(?:window|document|navigator|indexedDB|localStorage|sessionStorage)\b\s*(?:\.|\[)/;
       if (browserGlobalAccess.test(source)) {

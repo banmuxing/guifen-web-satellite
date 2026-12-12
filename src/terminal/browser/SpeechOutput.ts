@@ -1,4 +1,4 @@
-import type { TTSProvider } from "./TTSProvider";
+import type { TTSProvider } from "../../services/tts/TTSProvider";
 import type { TerminalSpeechCallbacks } from "../../core/TerminalCapabilities";
 
 export type SpeechOutputCallbacks = TerminalSpeechCallbacks;

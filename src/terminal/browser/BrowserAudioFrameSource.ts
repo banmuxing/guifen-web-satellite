@@ -104,7 +104,7 @@ export class BrowserAudioFrameSource implements AudioFrameSource {
 
   private async startWorklet(): Promise<void> {
     if (!this.audioContext || !this.source) throw new Error("音频帧采集上下文尚未初始化");
-    const processorUrl = new URL("../../services/vad/vad-audio-processor.js", import.meta.url);
+    const processorUrl = new URL("./audio/vad-audio-processor.js", import.meta.url);
     await this.audioContext.audioWorklet.addModule(processorUrl);
 
     const node = new AudioWorkletNode(this.audioContext, "guifen-vad-processor", {

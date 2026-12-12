@@ -60,3 +60,11 @@ test("interaction can depend on an interaction-owned speech port", () => {
   });
   assert.deepEqual(violations, []);
 });
+
+
+test("services cannot own browser-only runtime APIs", () => {
+  const violations = checkArchitecture({
+    "src/services/audio/BadBrowserService.ts": "export class BadBrowserService { private context: AudioContext | null = null; }",
+  });
+  assert.ok(violations.some((item) => item.includes("browser runtime APIs must live in a terminal platform adapter")));
+});

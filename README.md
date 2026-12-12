@@ -155,12 +155,12 @@ BackendAdapter（稳定的中枢通信契约）
 | 路径 | 当前职责 | 后续治理方向 |
 |---|---|---|
 | `src/core/` | 中枢通信和部分终端能力契约 | 明确完整、平台无关的终端能力接口 |
-| `src/terminal/browser/` | 浏览器麦克风、播放与 `BrowserSatelliteAudioController` 音频运行时 | 保持浏览器实现；未来由平台无关终端契约约束 |
-| `src/services/audio/` | 共享麦克风与音频诊断 | 补强异步申请、销毁和资源租约边界 |
+| `src/terminal/browser/` | 浏览器麦克风会话、录音/回放、PCM 帧源、AudioWorklet、SpeechOutput 与浏览器 KWS Provider | 集中承载浏览器 API 和平台资源生命周期；未来由平台无关终端契约约束 |
+| `src/services/audio/` | 平台无关 PCM/DSP 工具与音频处理逻辑 | 不放置 MediaStream、navigator 或 AudioContext 等浏览器资源实现 |
 | `src/services/vad/` | RMS、Sherpa 人声门控、连续监听和插话缓存 | 逐步隔离 VAD Provider 与会话策略 |
-| `src/services/wake-word/` | KWS、唤醒授权、会话生命周期 | 隔离 KWS 引擎实现 |
+| `src/services/wake-word/` | 预留给平台无关唤醒业务逻辑（当前浏览器 Sherpaw 实现已归位） | 具体 KWS Provider 按平台放入终端适配层 |
 | `src/services/asr/` | ASR Provider / Manager | 配置化选择、超时、取消与背压 |
-| `src/services/tts/` | TTS Provider / Manager、播放与队列 | 配置化 Provider 与平台播放边界 |
+| `src/services/tts/` | TTS Provider / Manager 与 Edge-TTS HTTP 客户端 | 保持合成协议与管理逻辑平台无关；浏览器播放实现位于 `terminal/browser/` |
 | `src/interaction/` | ASR 交互、串行队列、`WakeWordSessionCoordinator`、`ConversationController` | 保持平台无关；协调语音会话和中枢消息契约 |
 | `src/adapters/nestor/` | Nestor SDK 适配与适配器工厂 | 保持 SDK 依赖仅存在于该目录 |
 | `src/App.vue` | Vue 页面、状态绑定、聊天展示和用户操作转发 | 只保留展示与交互入口，不放业务状态机或平台服务装配 |
@@ -456,7 +456,8 @@ BackendAdapter（稳定的中枢通信契约）
 - [ ] 对确实属于平台差异的功能，通过终端能力契约注入，不用运行时全局对象探测替代抽象。
 - [x] 为当前已成立的关键依赖方向建立自动化约束与架构测试，防止后续回退。
 - [x] 阶段 7.2：移除 Interaction 对 Services 的直接依赖，以交互层端口注入 ASR 与唤醒音频处理能力。
-- [ ] 完成浏览器专属实现归位、音频载荷和中枢协议边界审查。
+- [x] 阶段 7.3：将浏览器麦克风会话、Web Audio 播放、AudioWorklet 与 IndexedDB/Sherpaw KWS 实现归入 `terminal/browser/`，并增加 `services` 禁止直接依赖浏览器运行时 API 的架构检查。
+- [ ] 完成音频载荷和中枢协议边界审查。
 
 通过标准：
 
@@ -477,6 +478,22 @@ BackendAdapter（稳定的中枢通信契约）
 **验收边界：** 该阶段只改变依赖方向和测试，不改变唤醒授权、音频裁剪、ASR 串行队列及会话计时规则。CI 通过不代替用户当前设备回归；Blob 音频载荷跨平台化留待后续审查。
 
 **设备回归遗留观察（2026-12-12）：** 连续交流过程中曾偶发出现“上一段语音正在识别，当前语音已排队等待处理”，随后桂芬儿没有自动回应；当时最近录音显示为 `audio/wav`、约 `0.38 秒`，状态提示播报期间插话音频已保留在本地、尚未通过唤醒授权上传 ASR。用户随后再次测试恢复正常。当前无法确认是 ASR 请求耗时/队列等待、播报插话短片段、唤醒授权时序，还是后端上一条消息仍处于 `sending` 状态导致识别文本仅进入输入框而未自动发送。**暂不定性为 ASR 服务端拥堵，不做未经复现的修复；保留为待查问题。** 后续如复现，优先记录当时是否仍在等待上一条回复、是否处于 TTS 播报、ASR 状态变化、识别结果落点（聊天消息或输入框）及相关日志。此问题不阻断阶段 7.3 的独立依赖归位审查，但在阶段 7.2 设备回归记录中保持未关闭。
+
+### 阶段 7.3：浏览器专属实现归位
+
+**状态：代码结构调整已完成，自动化验证待 CI 确认；未改变音频行为和业务规则。**
+
+已归位的浏览器实现：
+
+- `BrowserMicrophoneSession` 及其生命周期测试：`src/terminal/browser/`。
+- `SpeechOutput` 及其播放队列测试：`src/terminal/browser/`。
+- Sherpaw `WakeWordService` 及其模型缓存/Worker 生命周期测试：`src/terminal/browser/providers/`。
+- AudioWorklet 处理器：`src/terminal/browser/audio/`。
+- 浏览器终端工厂、BrowserAudioInput、KWS Provider 工厂和 BrowserAudioFrameSource 已更新为新位置。
+- `StreamingPcmResampler`、TTS Provider / Manager、ASR Provider、RMS/VAD 算法和会话业务逻辑仍留在 `services`；它们不直接拥有浏览器设备或页面运行时资源。
+- 架构检查新增规则：`services` 不得直接引用 MediaStream、AudioContext、AudioWorklet、MediaRecorder、IndexedDB、navigator、window 等浏览器专属运行时 API。
+
+本阶段只调整实现归属与依赖边界，不改变麦克风租约、录音中断、KWS 模型缓存、唤醒判定、VAD 端点、TTS 队列或播报打断行为。若 CI 暴露路径/构建问题，先修复后再进入 7.4。
 
 ### 阶段 8：音频输出、视觉与其他终端能力边界
 
@@ -548,7 +565,7 @@ BackendAdapter（稳定的中枢通信契约）
 7. **文档封存：** 更新本节状态、提交 SHA、测试结果、设备结果和未解决问题。
 8. **保留控制权：** 不未经用户确认合并 PR、修改 main 或发布 Release。
 
-**当前进度：阶段 0 文档基准收敛已完成；阶段 7.1、7.2 已完成代码和 CI 验证，Interaction 对 Services 的直接依赖已清零。7.2 当前设备回归基本通过，但连续交流有一项偶发异常待查，已保留记录；下一步进入阶段 7.3，收敛浏览器专属实现的位置。阶段 6.5 已封存；暂不启动 0.5.8 功能开发。**
+**当前进度：阶段 0 文档基准收敛已完成；阶段 7.1、7.2 已完成代码和 CI 验证；阶段 7.3 已完成浏览器专属实现归位的代码调整，等待自动化验证。7.2 连续交流偶发异常继续保留为待查项。阶段 6.5 已封存；暂不启动 0.5.8 功能开发。**
 
 ## Docker 镜像与部署
 

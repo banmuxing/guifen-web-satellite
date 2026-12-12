@@ -5,9 +5,9 @@ import type {
 } from "../../core/TerminalCapabilities";
 import { EdgeTtsClient } from "../../services/tts/EdgeTtsClient";
 import { TTSManager } from "../../services/tts/TTSManager";
-import { SpeechOutput } from "../../services/tts/SpeechOutput";
+import { SpeechOutput } from "./SpeechOutput.ts";
 import { BrowserAudioInput } from "./BrowserAudioInput";
-import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
+import { BrowserMicrophoneSession } from "./BrowserMicrophoneSession.ts";
 import { BrowserAudioInputCapability } from "./BrowserAudioInputCapability";
 import { BrowserAudioFrameSource } from "./BrowserAudioFrameSource";
 
