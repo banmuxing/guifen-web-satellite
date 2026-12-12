@@ -10,9 +10,12 @@ import type { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackIn
 export interface BrowserSatelliteAudioState {
   voiceEnabled: boolean;
   voiceStatus: string;
+  /** Vue-facing projection of SpeechOutputCapability.isSpeaking. */
   speaking: boolean;
+  /** Vue-facing projection of SpeechOutputCapability.isPlaybackActive. */
   playbackActive: boolean;
   microphoneStatus: string;
+  /** UI-only projection of SpeechInteraction.isProcessing; never a business decision source. */
   asrProcessing: boolean;
   speechState: SpeechInteractionState;
   lastRecordingBytes: number;
@@ -20,6 +23,7 @@ export interface BrowserSatelliteAudioState {
   lastRecordingAudio: Blob | null;
   lastRecordingMimeType: string;
   lastRecordingSource: "manual" | "playback-interruption" | null;
+  /** UI-only projection of ListeningCapability.isPlaying. */
   recordingPlaying: boolean;
   continuousListeningState: ContinuousListeningState;
   continuousListeningStatus: string;
