@@ -235,3 +235,16 @@ MIT
 浏览器适配器 `BrowserAudioInputCapability` 复用终端工厂创建的唯一 `BrowserMicrophoneSession`，每次 acquire 创建独立帧源租约；释放时先停止帧源，再释放共享麦克风 lease。手动录音仍复用同一个共享会话。
 
 **迁移状态：第一步完成，消费者迁移尚未完成。** 当前 `ContinuousListeningService` 仍通过浏览器组合层传入共享麦克风会话和帧源工厂；下一步将它迁移到 `AudioInputCapability.acquire()`，并统一 AEC 重配置与诊断入口。当前不能将其描述为完整跨平台设备管理：权限状态查询、设备枚举/选择、设备意外断开恢复仍待设计和实现。
+
+### AudioInputCapability 第二阶段：语音消费者迁移
+
+连续监听服务已从浏览器专用 `BrowserMicrophoneSession` / `MediaStream` / 帧源工厂迁移到平台无关的 `AudioInputCapability`：
+
+- `ContinuousListeningService` 通过 `audioInput.acquire()` 获得 `AudioInputLease`。
+- `VoiceActivityMonitor` 只消费租约提供的 `AudioFrameSource`。
+- 停止监听时先停止 VAD 帧消费，再释放输入租约。
+- AEC 重配置通过能力接口读取实际诊断、释放租约、配置处理选项并重新申请租约；失败时尝试恢复原设置。
+- `BrowserAudioDiagnostics` 通过 `AudioInputCapability.getDiagnostics()` 读取状态，不再直接访问浏览器麦克风会话。
+- 浏览器终端组合根负责注入浏览器 PCM 帧源；语音服务不再引用 `MediaStream`、`navigator`、`window` 或 `BrowserMicrophoneSession`。
+
+当前浏览器手动录音能力仍与自主监听共享同一个终端麦克风资源所有者。设备权限查询、枚举/选择、意外断开恢复策略仍未实现；跨平台适配器尚未开发。
