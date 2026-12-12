@@ -1,17 +1,12 @@
 import type { SpeechPresenceDetector, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
-import { SherpaSpeechPresenceDetector } from "./SherpaSpeechPresenceDetector.ts";
 import { StreamingPcmResampler } from "../audio/StreamingPcmResampler.ts";
-
-export interface LocalSpeechPresenceGateOptions {
-  detector?: SpeechPresenceDetector;
-}
 
 /**
  * Local-only speech-presence gate for one RMS-delimited utterance.
  *
  * It never uploads audio. The caller feeds microphone frames continuously;
  * speechStarted starts a fresh decision window and consumeSegment() returns
- * whether Sherpa detected speech anywhere in that window.
+ * whether the configured local speech provider detected speech in that window.
  */
 export class LocalSpeechPresenceGate implements SpeechPresenceGate {
   private readonly detector: SpeechPresenceDetector;
@@ -19,12 +14,8 @@ export class LocalSpeechPresenceGate implements SpeechPresenceGate {
   private speechSeenInCurrentSegment = false;
   private speechActiveInCurrentFrame = false;
 
-  constructor(options: LocalSpeechPresenceGateOptions = {}) {
-    this.detector = options.detector ?? new SherpaSpeechPresenceDetector({
-      threshold: 0.5,
-      minSpeechDuration: 0.15,
-      minSilenceDuration: 0.3,
-    });
+  constructor(detector: SpeechPresenceDetector) {
+    this.detector = detector;
   }
 
   async load(): Promise<void> {
