@@ -17,7 +17,7 @@ export class BrowserAudioInput implements ListeningCapability {
 
   constructor(
     private readonly callbacks: TerminalListeningCallbacks,
-    private readonly microphoneSession = new BrowserMicrophoneSession(),
+    private readonly microphoneSession: BrowserMicrophoneSession,
   ) {}
 
   get isRecording(): boolean {
