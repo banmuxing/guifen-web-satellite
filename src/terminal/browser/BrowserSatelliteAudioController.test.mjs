@@ -314,3 +314,16 @@ test("dispose waits for an in-flight wake startup and prevents microphone startu
   assert.equal(fixture.calls.wakeDispose, 1);
   assert.equal(fixture.calls.terminalDispose, 1);
 });
+
+test("microphone loss stops the wake provider and reports the input failure", () => {
+  const fixture = createFixture();
+  fixture.continuous.callbacks.onInputStateChange({
+    state: "device-lost",
+    reason: "track-ended",
+    recoverable: true,
+    message: "麦克风输入已中断",
+  });
+
+  assert.equal(fixture.calls.wakeStop, 1);
+  assert.match(fixture.state.continuousListeningStatus, /麦克风输入已中断/);
+});
