@@ -84,6 +84,7 @@ const wakeWordDetected = ref(false);
 const wakeWordCommandGate = new WakeWordCommandGate(30000);
 let conversationIdleTimer: number | null = null;
 let pendingWakeAcknowledgementTimer: number | null = null;
+let playbackInterruptionInProgress = false;
 
 function cancelPendingWakeAcknowledgement(): void {
   if (pendingWakeAcknowledgementTimer !== null) {
@@ -167,6 +168,7 @@ const continuousListening = new ContinuousListeningService({
   onStateChange: (state) => {
     continuousListeningState.value = state;
     continuousListeningEnabled.value = state !== "stopped";
+    if (state === "stopped") playbackInterruptionInProgress = false;
     if (state === "speech") cancelPendingWakeAcknowledgement();
   },
   onStatus: (message) => {
@@ -178,6 +180,27 @@ const continuousListening = new ContinuousListeningService({
     playbackSpeechPresenceStatus.value = observation.speechDetected
       ? `Sherpa 检测到语音活动（${(observation.durationMs / 1000).toFixed(1)} 秒）；可能来自用户，也可能是扬声器回灌`
       : `检测到候选声音（${(observation.durationMs / 1000).toFixed(1)} 秒），未通过 Sherpa 人声确认`;
+  },
+  onPlaybackSpeechStart: () => {
+    if (playbackInterruptionInProgress) return;
+    playbackInterruptionInProgress = true;
+    continuousListeningStatus.value = "检测到播报期间的人声，正在停止桂芬儿播报并保留插话音频";
+    terminal.speech.interrupt();
+  },
+  onPlaybackSpeechSegment: (audio, durationMs) => {
+    // Keep the interrupted utterance available in the page for the next phase
+    // and for explicit local download. It is not uploaded by this callback.
+    lastRecordingAudio.value = audio;
+    lastRecordingDurationMs.value = durationMs;
+    lastRecordingBytes.value = audio.size;
+    lastRecordingMimeType.value = audio.type || "audio/wav";
+    microphoneStatus.value = "播报期间的插话音频已保留在本地；未通过唤醒授权不会上传 ASR";
+  },
+  onPlaybackSpeechCaptureFinished: (captured) => {
+    playbackInterruptionInProgress = false;
+    continuousListeningStatus.value = captured
+      ? "已停止播报并保留你的插话音频；当前仍按唤醒授权规则决定是否进入 ASR"
+      : "播报已停止，但本段未形成有效音频；已恢复自主监听";
   },
   onAudioFrame: (samples, sampleRate) => {
     wakeWord.feedAudio(samples, sampleRate);
@@ -301,7 +324,7 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
         void continuousListening.suspend().catch((error) => {
           console.error("播报期间暂停监听失败：", error);
         });
-      } else {
+      } else if (!playbackInterruptionInProgress) {
         void continuousListening.resume().catch((error) => {
           console.error("播报结束后恢复监听失败：", error);
         });
@@ -564,7 +587,7 @@ function sendMessage() {
 onMounted(() => {
   conversationIdleTimer = window.setInterval(() => {
     // Assistant processing/playback and ASR work are not user-idle time.
-    if (sending.value || speaking.value || asrProcessing.value) return;
+    if (sending.value || speaking.value || asrProcessing.value || playbackInterruptionInProgress) return;
 
     if (wakeWordCommandGate.hasSession && !wakeWordCommandGate.isActiveAt(Date.now())) {
       wakeWordCommandGate.reset();
