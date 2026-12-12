@@ -108,6 +108,7 @@ export class BrowserAudioInput implements ListeningCapability {
         if (interrupted) {
           const error = new Error(this.recordingInterruptionMessage || "麦克风输入中断，当前手动录音已丢弃；请检查设备或权限后重新录音");
           this.recordingInterruptionMessage = "";
+          this.callbacks.onError(error);
           this.callbacks.onStatus(error.message);
           this.stopRejecter?.(error);
         } else if (audio) {
@@ -218,7 +219,6 @@ export class BrowserAudioInput implements ListeningCapability {
     this.chunks = [];
     const error = new Error(message || "麦克风输入已中断");
     this.recordingInterruptionMessage = error.message;
-    this.callbacks.onError(error);
     this.callbacks.onStatus("麦克风已中断，手动录音已停止且不会提交不完整音频");
     if (this.recorder && this.recorder.state === "recording") {
       try {
@@ -228,6 +228,7 @@ export class BrowserAudioInput implements ListeningCapability {
         // Fall through to deterministic cleanup if the browser recorder cannot stop.
       }
     }
+    this.callbacks.onError(error);
     this.stopRejecter?.(error);
     this.stopResolver = null;
     this.stopRejecter = null;
