@@ -385,8 +385,8 @@ export class BrowserSatelliteAudioController {
     // Publish the shared teardown promise before invoking any disposer. This
     // makes concurrent callers wait for the same complete resource release.
     this.disposePromise = Promise.resolve().then(async () => {
-      this.sessionCoordinator.dispose();
       try {
+        this.sessionCoordinator.dispose();
         await this.continuousListeningTransition?.catch(() => {});
         await Promise.all([
           this.continuousListening.dispose(),
