@@ -15,19 +15,19 @@
 
 ## 当前版本与状态（2026-12-12）
 
-**当前文档基准：阶段 6.5 已完成并封存；阶段 7.1–7.4 已完成代码与自动化验证，阶段 7.4 真实设备回归待验收。** 本分支当前已知代码基准为：
+**当前文档基准：阶段 6.5 已完成并封存；阶段 7.1–7.5 已完成代码与自动化验证，阶段 7.4/7.5 真实设备回归待验收。** 本分支当前已知代码基准为：
 
-`72a1a9db0121c8d08bc955768695d0a722b4310c`（阶段 7.4 音频载荷迁移代码基准；161/161 主测试、42/42 VAD、架构检查、TypeScript、生产构建及 Docker 推送通过）
+`4b66ae49da0d0f4657d0262caef6f2b300757dab`（阶段 7.5 BackendAdapter 边界收敛代码基准；163/163 主测试、42/42 VAD、架构检查、TypeScript、生产构建及 Docker 推送通过）
 
 - 开发分支：`feature/v0.5.4-speech-gate`
 - Draft PR：[#7](https://github.com/banmuxing/guifen-web-satellite/pull/7)，open、Draft、未合并；base 为 `feature/v0.5.3-vad-sensitivity`。
-- PR #7 仍为 open、Draft、未合并，base 为 `feature/v0.5.3-vad-sensitivity`；本分支代码尚未合并到 `main`。
 - 历史稳定备份：`backup/v0.5.7-c-stable-2026-12-12`，提交 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`。
 - v0.5.6 Release / Tag 保持原样，指向 `6f6474decb1bf4c5e2533035efb37206a00c1a24`。
 - 阶段 6.5 最终代码与文档基准已具备创建独立 Pre-release 快照的条件；Release 是否已由用户发布，以 GitHub Releases 页面实际状态为准，不在此预设。
 - 阶段 7.2 提交 `dc43624` 的主测试 158/158、VAD 测试 81/81、架构检查、TypeScript、Vite 生产构建及 Docker 构建推送均通过。阶段 7.3 在提交 `a763fc3` 修正测试导入路径后，主测试 159/159、VAD 测试 42/42、架构检查、TypeScript、Vite 生产构建及 Docker 构建/推送均通过。镜像标签：`ghcr.io/banmuxing/guifen-web-satellite:sha-a763fc3`；digest：`sha256:fb95d70f82df23dcdd265f4792cb0fbbd0181689e1e52cc01bf388f27926ebcf`。此前 151/152 的失败原因已排除。
 - 当前设备回归：手动录音、自主监听、单句唤醒+指令、播报打断等项目通过；连续交流曾出现一次偶发未自动发送/未回应现象，用户随后复测恢复正常。该问题暂列待查，不判定为 ASR 服务端拥堵，也不影响继续开展独立的架构审查。
 - 阶段 7.4 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-72a1a9d`；digest：`sha256:eb9d6fa932c12981637baa1f41a437783262332c03259ae43c5e8440bb6a6bb4`。代码与 CI 已通过，真实设备回归尚未执行。
+- 阶段 7.5 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-4b66ae4`；digest：`sha256:19b0311feec6d41fa98c9a817f80aa4349494090bf500e7ef6c17e1f81bf887b`。主测试 163/163、VAD 42/42、架构检查、TypeScript、生产构建和 Docker 推送通过；真实设备连接回归待执行。
 - 连续交流偶发未回应问题继续保留为待查项；本轮不修改 `main`，不合并 PR，不发布 Release。
 
 ### 当前状态判定规则
@@ -510,6 +510,21 @@ BackendAdapter（稳定的中枢通信契约）
 - 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-72a1a9d`；digest：`sha256:eb9d6fa932c12981637baa1f41a437783262332c03259ae43c5e8440bb6a6bb4`。
 - **尚待真实设备回归：** 手动录音/ASR/发送、录音回放与下载、自主监听唤醒、唤醒词加指令、播报期间插话和未授权音频不上传 ASR、麦克风中断后的资源收尾。CI 通过不代替设备验收。
 
+
+### 阶段 7.5：BackendAdapter 通用性审查
+
+**状态：代码与自动化验证已完成；真实设备连接回归待验收。**
+
+- `ConversationController` 不再接收 Nestor 专属的 `core`、`room` 参数；工厂契约只接收通用 `deviceId` 和回调。
+- Nestor 的服务地址与房间配置由 `App.vue` 组合根闭包注入 `createNestorBackendAdapter`，不再进入 Interaction 控制器。
+- 从通用 `BackendAdapterCallbacks` 移除 Nestor 专属的 `onBehavior`、`onIdentify` 诊断回调；Nestor SDK 事件不再泄漏到页面。
+- Nestor 特有的唤醒事件文本仍由 `NestorAdapter` 内部翻译；通用契约只表达“唤醒词已听到但没有附带指令”。
+- `sendText()` 与 `notifyWakeWithoutCommand()` 的布尔返回值语义明确为“适配器本地接受”，不代表远端已确认送达；连接生命周期由 `AbortSignal` 控制。
+- 当前接口仍是轻量文本/事件通信契约；没有宣称已经通过第二种中枢的替换验证，也没有为了假想的异步后端提前引入复杂状态机。
+- 自动化结果：主测试 **163/163**、VAD **42/42**、架构检查、TypeScript、Vite 生产构建、Docker 构建与推送全部通过。
+- 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-4b66ae4`；digest：`sha256:19b0311feec6d41fa98c9a817f80aa4349494090bf500e7ef6c17e1f81bf887b`。
+- **尚待真实设备回归：** 页面能否正常连接 Nestor、配对状态能否恢复、手动文本消息能否往返、唤醒词单独触发的反馈事件能否正常发送。
+
 ### 阶段 8：音频输出、视觉与其他终端能力边界
 
 **状态：待设计；不提前实现没有明确需求的空壳接口。**
@@ -580,7 +595,7 @@ BackendAdapter（稳定的中枢通信契约）
 7. **文档封存：** 更新本节状态、提交 SHA、测试结果、设备结果和未解决问题。
 8. **保留控制权：** 不未经用户确认合并 PR、修改 main 或发布 Release。
 
-**当前进度：阶段 0 文档基准收敛已完成；阶段 7.1–7.4 的代码与自动化验证已完成。阶段 7.4 真实设备回归待验收；阶段 7.2 连续交流偶发未回应问题仍保留为待查项，未定性、未关闭。阶段 6.5 已封存；阶段 7.5 BackendAdapter 通用性审查待开展。**
+**当前进度：阶段 0 文档基准收敛已完成；阶段 7.1–7.5 的代码与自动化验证已完成。阶段 7.4 音频链路和阶段 7.5 Nestor 连接回归待验收；阶段 7.2 连续交流偶发未回应问题仍保留为待查项，未定性、未关闭。阶段 6.5 已封存；阶段 7.6 最终审查与封存待开展。**
 
 ## Docker 镜像与部署
 
