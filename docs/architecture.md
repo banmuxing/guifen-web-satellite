@@ -202,7 +202,7 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 - `src/interaction/WakeWordSessionCoordinator.ts`：负责唤醒授权、唤醒词与指令交接、唤醒反馈延迟和 30 秒会话生命周期。它依赖窄接口 `WakeWordSessionPort`、`ListeningSessionPort`、`SpeechRecognitionPort`，计时器可注入，不依赖 Vue、DOM、Nestor 或具体 KWS/VAD 类。
 - `src/interaction/ConversationController.ts`：负责创建/销毁后台适配器、连接生命周期、文字消息发送和唤醒事件转发。它只依赖 `BackendAdapter` 契约与工厂；`createNestorBackendAdapter` 将 Nestor SDK 保留在适配器目录。
 
-`App.vue` 已从 866 行缩减到 451 行（含模板），不再直接创建音频服务、持有 WakeWordCommandGate、处理音频片段状态机或实例化 Nestor SDK。
+`App.vue` 已从 866 行缩减到约 450 行（含模板），不再直接创建音频服务、持有 WakeWordCommandGate、处理音频片段状态机或实例化 Nestor SDK。
 
 **仍未完成的架构工作：** `BrowserSatelliteAudioController` 是浏览器平台运行时，仍直接装配当前 Sherpaw/Sherpa 和默认 ASR/TTS Provider；它不是未来 Windows/Android/ESP32 共用的跨平台终端契约。下一步应补齐平台无关的 `TerminalCapabilities`，并让 BrowserTerminal 实现该契约，避免浏览器控制器成为新的单体控制器。
 
@@ -261,11 +261,12 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 | 30 秒会话与助手活动计时保护 | 已实现 | 有相关测试 | 当前设备回归通过 | 未全面验收 |
 | 浏览器 AEC 对照 | 已实现 | 已通过相关检查 | 阶段性正向观察 | 未完成 |
 | 完整实时双工 | 部分能力 | 不代表整体完成 | 当前设备部分链路通过 | 未完成 |
+| 页面/运行时/后台连接职责拆分 | 已实现 | 主测试 80/80、VAD 69/69；TS/生产构建成功 | 重构后需再做真实设备回归 | 未全面验收 |
 | KWS / VAD Provider 替换 | 未完成 | — | — | — |
 | SatelliteController / 完整终端契约 | 未完成 | — | — | — |
 | 独立核心身份、记忆、规划和执行 | 未开始 | — | — | — |
 
-稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功，Docker 功能分支镜像推送成功。该状态不代表 PR 已合并或代码进入 main。
+稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 GitHub Actions：Web 测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功；Docker 功能分支镜像推送正在执行。上述状态不代表 PR 已合并或代码进入 main。
 
 ## 12. 架构治理顺序
 

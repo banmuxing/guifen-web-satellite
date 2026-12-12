@@ -27,6 +27,20 @@
 - 稳定备份提交的 CI：Web 检查、VAD 检查和 Docker 构建/推送均成功；对应主测试 71/71、VAD 测试 69/69。
 - 功能分支镜像：`ghcr.io/banmuxing/guifen-web-satellite:feature-v0.5.4-speech-gate`。
 
+### 当前架构治理工作（非 Release）
+
+稳定备份之后，功能分支继续进行架构拆分，当前提交：
+
+`8b11caca4d8b1002f7c3ee1737c4479f550d47b2`
+
+- `App.vue` 从 866 行缩减到约 450 行，页面不再装配音频服务、管理唤醒会话或直接实例化 Nestor。
+- `BrowserSatelliteAudioController`：浏览器音频运行时与服务装配。
+- `WakeWordSessionCoordinator`：平台无关的唤醒授权、片段交接与会话生命周期。
+- `ConversationController`：依赖 `BackendAdapter` 契约管理后台连接、消息发送和生命周期；Nestor SDK 通过独立工厂注入。
+- 自动化：主测试 80/80、VAD 检查 69/69；TypeScript 检查与生产构建成功。
+- 这轮属于架构重构，不是新版本 Release；当前设备尚未对重构后的页面进行完整真实语音回归，不能直接把 CI 通过视为真实设备验收。
+- 稳定回滚锚点仍是 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`，未被覆盖。
+
 **验收范围：** v0.5.7-C 的真实设备通过结论仅适用于用户实际测试的设备、浏览器、音量和环境，不代表跨设备全面兼容。AEC 是阶段性正向验证，不代表完整声学回声消除已经通过。
 
 ## 当前能力
