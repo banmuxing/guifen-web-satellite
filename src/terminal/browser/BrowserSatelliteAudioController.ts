@@ -12,7 +12,6 @@ export interface BrowserSatelliteAudioState {
   voiceStatus: string;
   speaking: boolean;
   playbackActive: boolean;
-  microphoneRecording: boolean;
   microphoneStatus: string;
   asrProcessing: boolean;
   speechState: SpeechInteractionState;
@@ -22,7 +21,6 @@ export interface BrowserSatelliteAudioState {
   lastRecordingMimeType: string;
   lastRecordingSource: "manual" | "playback-interruption" | null;
   recordingPlaying: boolean;
-  continuousListeningEnabled: boolean;
   continuousListeningState: ContinuousListeningState;
   continuousListeningStatus: string;
   microphoneProcessingStatus: string;
@@ -71,7 +69,6 @@ export function createBrowserSatelliteAudioState(): BrowserSatelliteAudioState {
     voiceStatus: "语音尚未开启",
     speaking: false,
     playbackActive: false,
-    microphoneRecording: false,
     microphoneStatus: "麦克风尚未开启",
     asrProcessing: false,
     speechState: "idle",
@@ -81,7 +78,6 @@ export function createBrowserSatelliteAudioState(): BrowserSatelliteAudioState {
     lastRecordingMimeType: "",
     lastRecordingSource: null,
     recordingPlaying: false,
-    continuousListeningEnabled: false,
     continuousListeningState: "stopped",
     continuousListeningStatus: "自主监听尚未开启",
     microphoneProcessingStatus: "麦克风音频处理状态尚未读取",
@@ -138,7 +134,6 @@ export class BrowserSatelliteAudioController {
       listeningCallbacks: {
         onStatus: (message) => { this.state.microphoneStatus = message; },
         onRecording: (value) => {
-          this.state.microphoneRecording = value;
           this.speechInteraction.setState(value ? "recording" : "idle");
         },
         onPlayback: (value) => { this.state.recordingPlaying = value; },
@@ -182,7 +177,6 @@ export class BrowserSatelliteAudioController {
     this.continuousListening = dependencies.createContinuousListening({
       onStateChange: (value) => {
         this.state.continuousListeningState = value;
-        this.state.continuousListeningEnabled = value !== "stopped";
         if (value === "stopped") this.playbackInterruption.reset();
         if (value === "speech") this.sessionCoordinator?.handleSpeechStarted();
       },
@@ -272,7 +266,7 @@ export class BrowserSatelliteAudioController {
 
   async toggleMicrophone(): Promise<void> {
     try {
-      if (this.state.microphoneRecording) {
+      if (this.terminal.listening.isRecording) {
         const audio = await this.terminal.listening.stopRecording();
         if (audio) await this.transcribeAudio(audio, this.state.lastRecordingDurationMs);
       } else {
@@ -317,7 +311,7 @@ export class BrowserSatelliteAudioController {
   async toggleRecordingPlayback(): Promise<void> {
     if (!this.state.lastRecordingAudio) return;
     try {
-      if (this.state.recordingPlaying) {
+      if (this.terminal.listening.isPlaying) {
         this.terminal.listening.stopPlayback();
         this.state.microphoneStatus = "已停止录音回放";
       } else {
