@@ -210,6 +210,7 @@ export class WakeWordSessionCoordinator {
         ? "这一轮已发送，桂芬儿继续聆听；30 秒无有效人声将自动待机"
         : "指令已识别；后台未连接，文字已放入输入框");
     } catch (error) {
+      if (this.disposed) return;
       this.callbacks.onContinuousStatus(error instanceof Error
         ? `唤醒后的语音识别失败：${error.message}`
         : "唤醒后的语音识别失败，请再说一次");
