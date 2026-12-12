@@ -6,6 +6,10 @@ import {
 import type { VoiceActivityFrameResult } from "./VoiceActivityDetector";
 import { encodeMonoPcm16Wav } from "./encodePcmWav";
 import { LocalSpeechPresenceGate } from "./LocalSpeechPresenceGate";
+import {
+  resolvePlaybackSpeechPresence,
+  type PlaybackSpeechPresenceObservation,
+} from "./PlaybackSpeechPresence.ts";
 
 export type ContinuousListeningState =
   | "stopped"
