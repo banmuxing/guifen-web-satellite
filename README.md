@@ -31,7 +31,7 @@
 
 稳定备份之后，功能分支继续进行架构拆分，当前提交：
 
-`b288e9c03558e13334aeb0ba7b020e5bff9b1fa9`
+`4a104bf754bb2cb45e57cfd161a38ce37486cffb`
 
 - `App.vue` 从 866 行缩减到约 450 行，页面不再装配音频服务、管理唤醒会话或直接实例化 Nestor。
 - `BrowserSatelliteAudioController`：浏览器音频运行时的组合根与协调入口，不再直接承担所有诊断和插话状态。
@@ -40,10 +40,11 @@
 - `AudioDetectionProviders.ts`：定义平台与算法无关的 KWS、语音活动检测器和人声门控契约。
 - `StreamingPcmResampler.ts`：共享音频工具，不再让 VAD 反向依赖 KWS 服务模块。
 - `terminal/browser/providers/`：当前浏览器默认 Sherpaw KWS 与 Sherpa Silero VAD 的装配工厂；控制器允许注入替代 Provider。
+- `createBrowserTerminalCapabilities`：浏览器终端工厂统一创建并拥有唯一 `BrowserMicrophoneSession`；手动录音和连续监听必须使用该共享会话，禁止各自隐式创建第二条麦克风会话。
 - `WakeWordSessionCoordinator`：平台无关的唤醒授权、片段交接与会话生命周期。
 - `ConversationController`：依赖 `BackendAdapter` 契约管理后台连接、消息发送和生命周期；Nestor SDK 通过独立工厂注入。
 - 上一轮 `8b11cac` 的自动化：主测试 80/80、VAD 检查 69/69；TypeScript 检查与生产构建成功。
-- 上一轮浏览器运行时拆分已通过主测试 91/91、VAD 检查 69/69、TypeScript 检查、Vite 生产构建和 Docker 镜像推送。本轮 KWS/VAD Provider 解耦正在进行；当前最新代码提交 `b288e9c` 的自动化检查尚待重新运行。
+- 上一轮浏览器运行时拆分已通过主测试 91/91、VAD 检查 69/69、TypeScript 检查、Vite 生产构建和 Docker 镜像推送。本轮 KWS/VAD Provider 解耦正在进行；当前 KWS/VAD Provider 解耦代码提交 `92dae758` 的自动化检查通过：主测试 92/92、VAD 72/72、TypeScript、生产构建和 Docker 推送均成功。
 - 这轮属于架构重构，不是新版本 Release；当前设备尚未对本轮 Provider 边界重构后的代码进行真实语音回归，不能直接把 CI 通过视为真实设备验收。
 - 稳定回滚锚点仍是 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`，未被覆盖。
 
@@ -114,9 +115,9 @@ v0.5.7-C 三阶段在当前用户测试设备上的结果：
 - 说话者识别、声纹和身份授权。
 - 摄像头、图片理解、屏幕感知和传感器输入。
 - Windows 原生、Android、ESP32 等独立终端。
-- 完整的 KWS / VAD Provider 替换机制。
+- 第二套 KWS / VAD 引擎和运行时切换 UI；目前完成的是 Provider 契约与注入点，默认仍为 Sherpaw/Sherpa。
 - ASR / TTS 的运行时配置切换与健康检查；当前工厂仍选择固定默认 Provider。
-- 终端能力契约尚未完整覆盖自主监听、唤醒、持续人声检测和插话捕获。
+- 平台无关的终端音频帧输入契约尚未完成；当前浏览器共享麦克风会话仍是浏览器平台扩展，连续监听与唤醒服务仍由浏览器运行时组合。
 - `App.vue` 已退回页面展示与用户交互入口；浏览器音频服务装配由 `BrowserSatelliteAudioController` 协调，唤醒会话由 `WakeWordSessionCoordinator` 管理，后台连接由 `ConversationController` 管理。AEC 诊断与播报插话交接已进一步拆成独立模块；`BrowserMicrophoneSession` 也增加异步申请与 dispose 竞争保护，旧请求完成时会自行停止过期音轨，不能覆盖新请求。
 - 麦克风权限申请与销毁并发、ASR 队列背压等资源与压力边界仍需专门验证。
 - Nestor 之外的中枢适配器和迁移验证。
@@ -142,7 +143,7 @@ BackendAdapter（稳定的中枢通信契约）
 任务执行层（MCP / 工具 / 自动化 / 结果验证）
 ```
 
-**当前实现并未完全达到目标架构。** `BackendAdapter` 已隔离 Nestor；ASR/TTS 有 Provider / Manager，但默认 Provider 仍由工厂固定选择；KWS/VAD 尚未形成对等的 Provider 契约；终端能力接口目前主要覆盖语音输出与手动录音。`BrowserSatelliteAudioController` 是浏览器平台运行时，不是跨平台终端契约；`App.vue` 仍保留聊天消息与 Nestor 连接协调。
+**当前实现并未完全达到目标架构。** `BackendAdapter` 已隔离 Nestor；ASR/TTS 有 Provider / Manager，但默认 Provider 仍由工厂固定选择；KWS/VAD 已形成第一层 Provider 契约；终端通用接口目前覆盖语音输出与手动录音，浏览器扩展由终端工厂统一拥有共享麦克风会话。`BrowserSatelliteAudioController` 是浏览器平台运行时，不是跨平台终端契约；`App.vue` 仍保留聊天消息与 Nestor 连接协调。
 
 ## 主要代码边界（现状）
 
@@ -165,9 +166,10 @@ BackendAdapter（稳定的中枢通信契约）
 
 1. 完成 v0.5.7-C 与当前稳定提交的文档封存。
 2. 已将浏览器音频服务装配、麦克风/VAD/KWS/ASR/TTS 协调和资源生命周期迁入 `BrowserSatelliteAudioController`；将唤醒授权、片段交接和会话计时迁入 `WakeWordSessionCoordinator`。
-3. 下一步优先补齐平台无关的终端能力契约，避免 BrowserSatelliteAudioController 成为新的单体控制器。
-4. 定义 KWS / VAD Provider 边界，保持 Sherpaw/Sherpa 仅作为默认实现。
-5. 为 ASR 队列增加可观测的排队状态与背压策略，并验证麦克风异步申请和销毁边界。
+3. KWS / VAD Provider 契约与浏览器工厂注入已完成第一阶段；当前 Sherpaw/Sherpa 仍是默认实现。
+4. 浏览器终端工厂现统一拥有共享麦克风会话，手动录音与自主监听必须注入同一会话；终端销毁按消费者停止、终端资源释放的顺序执行。
+5. 下一步把连续 PCM 帧采集与设备资源能力进一步收敛为平台无关的终端音频输入契约，再考虑摄像头与其他传感器。
+6. 为 ASR 队列增加可观测的排队状态与背压策略，并补齐资源压力和跨设备回归。
 6. 每次重构都执行测试、类型检查、生产构建和必要的真实设备回归。
 
 不为了减少 `App.vue` 行数而把它拆成一堆仍互相依赖的文件。重构的验收标准是依赖方向清晰、业务逻辑可测试、平台可替换、行为不回退。
