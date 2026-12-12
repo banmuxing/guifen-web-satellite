@@ -411,3 +411,46 @@ test("manual ASR completing after controller disposal is not forwarded", async (
 
   assert.deepEqual(fixture.calls.recognized, []);
 });
+
+
+test("dispose waits for an in-flight microphone acquisition before releasing the terminal", async () => {
+  const fixture = createFixture();
+  let resolveStart;
+  fixture.terminal.listening.startRecording = () => {
+    fixture.calls.startRecording += 1;
+    return new Promise((resolve) => {
+      resolveStart = () => {
+        fixture.terminal.listening.isRecording = true;
+        resolve();
+      };
+    });
+  };
+
+  const starting = fixture.controller.toggleMicrophone();
+  await Promise.resolve();
+  const disposing = fixture.controller.dispose();
+  await Promise.resolve();
+
+  assert.equal(fixture.calls.terminalDispose, 0);
+  resolveStart();
+  await Promise.all([starting, disposing]);
+
+  assert.equal(fixture.calls.terminalDispose, 1);
+});
+
+test("dispose waits for an in-flight AEC reconfiguration before releasing audio services", async () => {
+  const fixture = createFixture();
+  let resolveAec;
+  fixture.controller["audioDiagnostics"].toggleAec = () => new Promise((resolve) => { resolveAec = resolve; });
+
+  const changing = fixture.controller.toggleAecDiagnostic();
+  await Promise.resolve();
+  const disposing = fixture.controller.dispose();
+  await Promise.resolve();
+
+  assert.equal(fixture.calls.terminalDispose, 0);
+  resolveAec();
+  await Promise.all([changing, disposing]);
+
+  assert.equal(fixture.calls.terminalDispose, 1);
+});
