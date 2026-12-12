@@ -15,28 +15,6 @@ export type ContinuousListeningState =
   | "listening"
   | "speech";
 
-export interface PlaybackSpeechPresenceObservation {
-  /** RMS 检测器确认这是一个达到最短时长的候选片段。 */
-  candidateAccepted: boolean;
-  /** 候选片段同时通过 Sherpa Silero 人声存在性检测。 */
-  speechDetected: boolean;
-  durationMs: number;
-}
-
-/** 播报期间只报告本地检测结果；不创建音频 Blob，也不进入 ASR 回调。 */
-export function resolvePlaybackSpeechPresence(
-  result: VoiceActivityFrameResult,
-  gate: Pick<LocalSpeechPresenceGate, "consumeSegment">,
-): PlaybackSpeechPresenceObservation | null {
-  if (!result.speechEnded) return null;
-  const modelDetected = gate.consumeSegment();
-  return {
-    candidateAccepted: result.accepted,
-    speechDetected: result.accepted && modelDetected,
-    durationMs: result.speechDurationMs,
-  };
-}
-
 export interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
   onStatus?(message: string): void;
