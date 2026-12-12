@@ -1,8 +1,7 @@
 import { type BrowserMicrophoneSession, type MicrophoneAudioProcessingOptions } from "../audio/BrowserMicrophoneSession";
-import {
-  BrowserVoiceActivityMonitor,
-  type BrowserVoiceActivityMonitorOptions,
-} from "./BrowserVoiceActivityMonitor";
+import type { AudioFrameSource } from "../../core/AudioFrameSource.ts";
+import { VoiceActivityMonitor } from "./VoiceActivityMonitor";
+import type { VoiceActivityDetectorOptions } from "./VoiceActivityDetector";
 import type { VoiceActivityFrameResult } from "./VoiceActivityDetector";
 import { encodeMonoPcm16Wav } from "./encodePcmWav";
 import type { SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
@@ -34,7 +33,9 @@ export interface ContinuousListeningCallbacks {
 }
 
 export interface ContinuousListeningOptions {
-  monitor?: BrowserVoiceActivityMonitorOptions;
+  monitor?: VoiceActivityDetectorOptions;
+  /** Browser composition supplies the platform-specific PCM frame source. */
+  audioFrameSourceFactory(stream: MediaStream): AudioFrameSource;
   microphoneSession: BrowserMicrophoneSession;
   preRollFrames?: number;
   maxSpeechDurationMs?: number;
@@ -49,7 +50,7 @@ export interface ContinuousListeningOptions {
  */
 export class ContinuousListeningService {
   private stream: MediaStream | null = null;
-  private monitor: BrowserVoiceActivityMonitor | null = null;
+  private monitor: VoiceActivityMonitor | null = null;
   private active = false;
   private suspended = false;
   private reconfiguring = false;
@@ -246,8 +247,8 @@ export class ContinuousListeningService {
     this.clearBuffers();
     await this.speechPresenceGate.load();
 
-    const monitor = new BrowserVoiceActivityMonitor({
-      onAudioFrame: (samples, result) => this.handleAudioFrame(samples, result),
+    const monitor = new VoiceActivityMonitor(this.options.audioFrameSourceFactory(this.stream), {
+      onAudioFrame: (samples, sampleRate, result) => this.handleAudioFrame(samples, result, sampleRate),
       onError: (error) => {
         this.lastMonitorError = error;
         this.callbacks.onError?.(error);
@@ -256,16 +257,14 @@ export class ContinuousListeningService {
     }, this.options.monitor);
 
     this.monitor = monitor;
-    await monitor.start(this.stream);
+    await monitor.start();
     monitor.setSpeechEvidenceEndpointing(this.conversationSessionActive && !this.suspended);
     this.sampleRate = monitor.sampleRate ?? 48000;
     this.setState("calibrating");
   }
 
-  private handleAudioFrame(samples: Float32Array, result: VoiceActivityFrameResult): boolean | void {
+  private handleAudioFrame(samples: Float32Array, result: VoiceActivityFrameResult, sampleRate: number): boolean | void {
     if (!this.active) return;
-
-    const sampleRate = this.monitor?.sampleRate ?? this.sampleRate;
     const frameStartSample = Math.round(this.totalInputSamples16k);
     // KWS receives the original frame first and is never gated by Sherpa.
     this.callbacks.onAudioFrame?.(samples, sampleRate);
