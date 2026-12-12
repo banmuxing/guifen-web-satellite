@@ -20,12 +20,15 @@ function createFixture() {
     sessionDispose: 0,
     recognized: [],
     aecArgs: null,
+    playRecording: 0,
+    stopPlayback: 0,
   };
   let terminalOptions;
   let recordingActive = false;
   let recognitionProcessing = false;
   let speechOutputBusy = false;
   let speechPlaybackActive = false;
+  let recordingPlaybackActive = false;
   let sessionCallbacks;
   const audio = new Blob(["valid audio payload"]);
   const terminal = {
@@ -53,11 +56,11 @@ function createFixture() {
     },
     listening: {
       get isRecording() { return recordingActive; },
-      isPlaying: false,
+      get isPlaying() { return recordingPlaybackActive; },
       async startRecording() { calls.startRecording += 1; recordingActive = true; },
       async stopRecording() { calls.stopRecording += 1; recordingActive = false; terminalOptions?.listeningCallbacks.onRecording(false); return audio; },
-      async playRecording() {},
-      stopPlayback() {},
+      async playRecording() { calls.playRecording = (calls.playRecording || 0) + 1; recordingPlaybackActive = true; },
+      stopPlayback() { calls.stopPlayback = (calls.stopPlayback || 0) + 1; recordingPlaybackActive = false; },
     },
     async dispose() { calls.terminalDispose += 1; },
   };
@@ -243,4 +246,28 @@ test("AEC decisions read actual speech and playback capability state", async () 
   fixture.setSpeechOutputState(true, true);
   await fixture.controller.toggleAecDiagnostic();
   assert.deepEqual(fixture.calls.aecArgs, [true, true]);
+});
+
+
+test("manual recording stops an existing recording playback before acquiring the microphone", async () => {
+  const fixture = createFixture();
+  fixture.state.lastRecordingAudio = new Blob(["previous recording"]);
+  await fixture.controller.toggleRecordingPlayback();
+  assert.equal(fixture.calls.playRecording, 1);
+
+  await fixture.controller.toggleMicrophone();
+
+  assert.equal(fixture.calls.stopPlayback, 1);
+  assert.equal(fixture.calls.startRecording, 1);
+});
+
+test("recording playback is refused while manual microphone recording is active", async () => {
+  const fixture = createFixture();
+  fixture.state.lastRecordingAudio = new Blob(["previous recording"]);
+  await fixture.controller.toggleMicrophone();
+
+  await fixture.controller.toggleRecordingPlayback();
+
+  assert.equal(fixture.calls.playRecording, 0);
+  assert.match(fixture.state.microphoneStatus, /先停止手动录音/);
 });
