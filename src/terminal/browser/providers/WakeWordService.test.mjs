@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { GUIFEN_KEYWORD, WakeWordService, indexedDbWakeWordModelCache } from "./WakeWordService.ts";
-import { StreamingPcmResampler } from "../audio/StreamingPcmResampler.ts";
+import { StreamingPcmResampler } from "../../../services/audio/StreamingPcmResampler.ts";
 
 test("桂芬儿关键词使用明确的模型词表 token", () => {
   assert.equal(GUIFEN_KEYWORD.label, "桂芬儿");
