@@ -68,6 +68,9 @@ const microphoneProcessingStatus = ref("麦克风音频处理状态尚未读取"
 const microphoneInputLevelDbfs = ref<number | null>(null);
 const prePlaybackLevelDbfs = ref<number | null>(null);
 const playbackInputLevelDbfs = ref<number | null>(null);
+const playbackSpeechCandidateCount = ref(0);
+const playbackSpeechConfirmedCount = ref(0);
+const playbackSpeechPresenceStatus = ref("播报期间尚无人声检测结果");
 const aecDiagnosticEnabled = ref(true);
 const aecDiagnosticBusy = ref(false);
 const aecDiagnosticSampleRate = ref<number | null>(null);
@@ -128,7 +131,7 @@ const continuousListeningStateLabel = computed(() => {
     stopped: "已关闭",
     "requesting-permission": "正在请求麦克风权限",
     calibrating: "正在校准环境噪声",
-    paused: "播报期间暂停",
+    paused: "播报期间本地检测",
     listening: "正在监听",
     speech: "检测到语音",
   };
@@ -168,6 +171,13 @@ const continuousListening = new ContinuousListeningService({
   },
   onStatus: (message) => {
     continuousListeningStatus.value = message;
+  },
+  onPlaybackSpeechPresence: (observation) => {
+    if (observation.candidateAccepted) playbackSpeechCandidateCount.value += 1;
+    if (observation.speechDetected) playbackSpeechConfirmedCount.value += 1;
+    playbackSpeechPresenceStatus.value = observation.speechDetected
+      ? `Sherpa 检测到语音活动（${(observation.durationMs / 1000).toFixed(1)} 秒）；可能来自用户，也可能是扬声器回灌`
+      : `检测到候选声音（${(observation.durationMs / 1000).toFixed(1)} 秒），未通过 Sherpa 人声确认`;
   },
   onAudioFrame: (samples, sampleRate) => {
     wakeWord.feedAudio(samples, sampleRate);
@@ -275,6 +285,9 @@ const terminal: TerminalCapabilities = createBrowserTerminalCapabilities({
     },
     onPlayback: (value) => {
       if (value && !playbackActive.value) {
+        playbackSpeechCandidateCount.value = 0;
+        playbackSpeechConfirmedCount.value = 0;
+        playbackSpeechPresenceStatus.value = "正在本地观察播报期间的人声活动";
         prePlaybackLevelDbfs.value = baselinePower > 0 ? 10 * Math.log10(Math.max(baselinePower, 1e-10)) : null;
         // Never leave the previous playback result visible during a new playback.
         playbackInputLevelDbfs.value = null;
@@ -699,7 +712,11 @@ onUnmounted(() => {
         <small>{{ microphoneProcessingStatus }}</small>
         <small v-if="continuousListeningEnabled">本地回声诊断（浏览器处理后的麦克风输入）：实时 {{ formatDbfs(microphoneInputLevelDbfs) }}；本轮播报前基线 {{ formatDbfs(prePlaybackLevelDbfs) }}；本轮播报期间平均 {{ playbackActive ? "正在采集，播报结束后显示" : formatDbfs(playbackInputLevelDbfs) }}</small>
         <small v-if="continuousListeningEnabled">诊断数据仅在浏览器本地计算，不录音、不上传 ASR；dBFS 受自动增益影响，不能单独视为 AEC 消除量</small>
-        <small v-if="continuousListeningState === 'paused'">桂芬儿实际播放语音期间，人声门控暂时暂停；本地唤醒检测仍在运行</small>
+        <small v-if="continuousListeningState === 'paused' || (continuousListeningEnabled && (playbackSpeechCandidateCount > 0 || playbackActive))">
+          播报期间本地检测：候选片段 {{ playbackSpeechCandidateCount }} 次；Sherpa 确认 {{ playbackSpeechConfirmedCount }} 次
+        </small>
+        <small v-if="continuousListeningState === 'paused' || playbackSpeechCandidateCount > 0">{{ playbackSpeechPresenceStatus }}</small>
+        <small v-if="continuousListeningState === 'paused'">播报期间只做本地检测，不缓存录音、不调用 ASR、不上传音频；Sherpa VAD 不识别说话者身份</small>
       </div>
       <button
         type="button"
