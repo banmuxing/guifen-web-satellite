@@ -5,6 +5,14 @@
 
 export type WakeWordProviderState = "disabled" | "loading" | "ready" | "error";
 
+export interface WakeWordProviderCallbacks {
+  onStateChange?(state: WakeWordProviderState): void;
+  onWake?(): void;
+  onError?(error: unknown): void;
+}
+
+export type WakeWordProviderFactory = (callbacks: WakeWordProviderCallbacks) => WakeWordProvider;
+
 export interface WakeWordProvider {
   readonly currentState: WakeWordProviderState;
   /** Absolute 16 kHz sample position at the end of the most recent wake phrase. */
