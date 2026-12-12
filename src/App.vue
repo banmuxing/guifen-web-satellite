@@ -283,7 +283,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  audioController.dispose();
+  void audioController.dispose();
   conversationController.dispose();
 });
 </script>
