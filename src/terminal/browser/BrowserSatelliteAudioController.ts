@@ -95,7 +95,7 @@ export function createBrowserSatelliteAudioState(): BrowserSatelliteAudioState {
     aecDiagnosticEnabled: null,
     aecDiagnosticBusy: false,
     aecDiagnosticSampleRate: null,
-    aecDiagnosticStatus: "AEC 对照：开启；降噪与自动增益保持开启",
+    aecDiagnosticStatus: "AEC 状态尚未读取",
     continuousLastSegmentDurationMs: 0,
     wakeWordState: "disabled",
     wakeSessionActive: false,
