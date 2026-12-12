@@ -21,11 +21,11 @@
 
 - 开发分支：`feature/v0.5.4-speech-gate`
 - Draft PR：[#7](https://github.com/banmuxing/guifen-web-satellite/pull/7)，open、Draft、未合并；base 为 `feature/v0.5.3-vad-sensitivity`。
-- PR #7 当前 head 为 `ca551ab239d70997c58d72a82e40bcef621fb370`（最新提交为文档同步）；本分支代码尚未合并到 `main`。
+- PR #7 仍为 open、Draft、未合并，base 为 `feature/v0.5.3-vad-sensitivity`；本分支代码尚未合并到 `main`。
 - 历史稳定备份：`backup/v0.5.7-c-stable-2026-12-12`，提交 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`。
 - v0.5.6 Release / Tag 保持原样，指向 `6f6474decb1bf4c5e2533035efb37206a00c1a24`。
 - 阶段 6.5 最终代码与文档基准已具备创建独立 Pre-release 快照的条件；Release 是否已由用户发布，以 GitHub Releases 页面实际状态为准，不在此预设。
-- 阶段 7.2 提交 `dc43624` 的主测试 158/158、VAD 测试 81/81、架构检查、TypeScript、Vite 生产构建及 Docker 构建推送均通过。阶段 7.3 在提交 `a763fc3` 修正测试导入路径后，主测试 159/159、VAD 测试 42/42、架构检查、TypeScript 和 Vite 生产构建均通过；对应 Docker 镜像构建/推送仍在进行中，完成后再记录镜像标签与 digest。此前 151/152 的失败原因已排除。
+- 阶段 7.2 提交 `dc43624` 的主测试 158/158、VAD 测试 81/81、架构检查、TypeScript、Vite 生产构建及 Docker 构建推送均通过。阶段 7.3 在提交 `a763fc3` 修正测试导入路径后，主测试 159/159、VAD 测试 42/42、架构检查、TypeScript、Vite 生产构建及 Docker 构建/推送均通过。镜像标签：`ghcr.io/banmuxing/guifen-web-satellite:sha-a763fc3`；digest：`sha256:fb95d70f82df23dcdd265f4792cb0fbbd0181689e1e52cc01bf388f27926ebcf`。此前 151/152 的失败原因已排除。
 - 当前设备回归：手动录音、自主监听、单句唤醒+指令、播报打断等项目通过；连续交流曾出现一次偶发未自动发送/未回应现象，用户随后复测恢复正常。该问题暂列待查，不判定为 ASR 服务端拥堵，也不影响继续开展独立的架构审查。
 - 本次 README 更新记录已知异常与当前进度，不修改 `main`，不合并 PR，不发布 Release。
 
@@ -481,7 +481,7 @@ BackendAdapter（稳定的中枢通信契约）
 
 ### 阶段 7.3：浏览器专属实现归位
 
-**状态：代码结构调整及自动化验证已完成；提交 `a763fc3` 的主测试 159/159、VAD 42/42、架构检查、TypeScript 和 Vite 生产构建通过，Docker 构建/推送待完成。未改变音频行为和业务规则。**
+**状态：代码结构调整、自动化验证及 Docker 构建/推送已完成；提交 `a763fc3` 的主测试 159/159、VAD 42/42、架构检查、TypeScript 和 Vite 生产构建通过。未改变音频行为和业务规则。**
 
 已归位的浏览器实现：
 
@@ -565,7 +565,7 @@ BackendAdapter（稳定的中枢通信契约）
 7. **文档封存：** 更新本节状态、提交 SHA、测试结果、设备结果和未解决问题。
 8. **保留控制权：** 不未经用户确认合并 PR、修改 main 或发布 Release。
 
-**当前进度：阶段 0 文档基准收敛已完成；阶段 7.1、7.2 已完成代码和 CI 验证；阶段 7.3 浏览器专属实现归位的代码、主测试、VAD、架构检查、TypeScript 与生产构建均已通过，Docker 构建/推送待完成。7.2 连续交流偶发异常继续保留为待查项，未定性、未关闭。阶段 6.5 已封存；暂不启动 0.5.8 功能开发。**
+**当前进度：阶段 0 文档基准收敛已完成；阶段 7.1、7.2 已完成代码和 CI 验证；阶段 7.3 浏览器专属实现归位的代码、主测试、VAD、架构检查、TypeScript、生产构建及 Docker 镜像推送均已通过。7.2 连续交流偶发异常继续保留为待查项，未定性、未关闭。阶段 6.5 已封存；暂不启动 0.5.8 功能开发。**
 
 ## Docker 镜像与部署
 
