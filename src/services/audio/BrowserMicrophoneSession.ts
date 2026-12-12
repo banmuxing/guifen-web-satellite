@@ -23,6 +23,8 @@ export interface MicrophoneAudioProcessingDiagnostics {
 export class BrowserMicrophoneSession {
   private stream: MediaStream | null = null;
   private pending: Promise<MediaStream> | null = null;
+  private pendingGeneration: number | null = null;
+  private generation = 0;
   private leases = 0;
   private readonly getUserMedia: (constraints: MicrophoneConstraints) => Promise<MediaStream>;
   private constraints: MicrophoneConstraints;
@@ -92,18 +94,37 @@ export class BrowserMicrophoneSession {
       return this.stream;
     }
 
-    if (!this.pending) {
-      this.pending = this.getUserMedia(this.constraints)
+    let request = this.pending;
+    let requestGeneration = this.pendingGeneration;
+    if (!request) {
+      requestGeneration = this.generation;
+      const generation = requestGeneration;
+      const created = this.getUserMedia(this.constraints)
         .then((stream) => {
+          if (generation !== this.generation) {
+            stream.getTracks().forEach((track) => track.stop());
+            throw new Error("麦克风申请已取消");
+          }
           this.stream = stream;
           return stream;
         })
         .finally(() => {
-          this.pending = null;
+          // An older request must never clear a newer request created after dispose().
+          if (this.pending === created) {
+            this.pending = null;
+            this.pendingGeneration = null;
+          }
         });
+      this.pending = created;
+      this.pendingGeneration = generation;
+      request = created;
     }
 
-    const stream = await this.pending;
+    const stream = await request;
+    if (requestGeneration !== this.generation || this.stream !== stream
+      || !stream.getAudioTracks().some((track) => track.readyState !== "ended")) {
+      throw new Error("麦克风会话已释放");
+    }
     this.leases += 1;
     return stream;
   }
@@ -119,6 +140,9 @@ export class BrowserMicrophoneSession {
 
   /** 强制释放所有使用者，仅用于终端销毁或权限撤销。 */
   dispose(): void {
+    this.generation += 1;
+    this.pending = null;
+    this.pendingGeneration = null;
     this.leases = 0;
     this.stopStream();
   }
