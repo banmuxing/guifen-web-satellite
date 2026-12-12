@@ -1,7 +1,7 @@
 import type { ASRResult } from "../services/asr/ASRProvider";
-import { trimMonoPcm16Wav } from "../services/vad/encodePcmWav";
-import { WakeWordCommandGate } from "../services/wake-word/WakeWordCommandGate";
-import { WAKE_ACKNOWLEDGEMENT_DELAY_MS, shouldRequestWakeAcknowledgement } from "../services/wake-word/WakeAcknowledgement";
+import { trimMonoPcm16Wav } from "../services/vad/encodePcmWav.ts";
+import { WakeWordCommandGate } from "../services/wake-word/WakeWordCommandGate.ts";
+import { WAKE_ACKNOWLEDGEMENT_DELAY_MS, shouldRequestWakeAcknowledgement } from "../services/wake-word/WakeAcknowledgement.ts";
 
 export interface WakeWordSessionPort {
   flush(): Promise<void>;
