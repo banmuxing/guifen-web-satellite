@@ -1,4 +1,5 @@
 import { createVad, initVADModule, type VadInstance } from "@sherpaw/vad";
+import type { SpeechPresenceDetectionResult, SpeechPresenceDetector } from "../../core/AudioDetectionProviders.ts";
 
 export const SHERPA_VAD_SAMPLE_RATE = 16000;
 export const SHERPA_VAD_WINDOW_SIZE = 512;
@@ -13,11 +14,7 @@ export interface SpeechPresenceRuntime {
   free(): void;
 }
 
-export interface SpeechPresenceResult {
-  speechDetected: boolean;
-  processedFrames: number;
-  inferenceDurationMs: number;
-}
+export type SpeechPresenceResult = SpeechPresenceDetectionResult;
 
 export interface SherpaSpeechPresenceOptions {
   modelUrl?: string;
@@ -82,7 +79,7 @@ async function createOfficialRuntime(
  * required 512-sample (32 ms) windows. This class does not access a microphone,
  * upload audio, or alter the existing RMS VAD pipeline.
  */
-export class SherpaSpeechPresenceDetector {
+export class SherpaSpeechPresenceDetector implements SpeechPresenceDetector {
   private runtime: SpeechPresenceRuntime | null = null;
   private loading: Promise<void> | null = null;
   private pending = new Float32Array(0);
