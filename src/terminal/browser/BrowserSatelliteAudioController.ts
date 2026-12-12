@@ -188,7 +188,7 @@ export class BrowserSatelliteAudioController {
       onPlaybackSpeechCaptureFinished: (captured) => this.playbackInterruption.handleCaptureFinished(captured),
       onAudioFrame: (samples, sampleRate) => {
         this.wakeWord.feedAudio(samples, sampleRate);
-        this.audioDiagnostics.observeFrame(samples, this.state.playbackActive);
+        this.audioDiagnostics.observeFrame(samples, this.terminal.speech.isPlaybackActive);
       },
       onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample) => {
         await this.sessionCoordinator.handleSpeechSegment(
@@ -225,11 +225,11 @@ export class BrowserSatelliteAudioController {
       this.speechInteraction,
       {
         isBusy: () => this.callbacks.isMessageSending()
-          || this.state.speaking
+          || this.terminal.speech.isSpeaking
           || this.speechInteraction.isProcessing
           || this.playbackInterruption.isInterrupting,
         isConnected: () => this.callbacks.isBackendConnected(),
-        isSpeaking: () => this.state.speaking,
+        isSpeaking: () => this.terminal.speech.isSpeaking,
         interruptPlayback: () => this.terminal.speech.interrupt(),
         sendRecognizedText: (text) => this.callbacks.onRecognizedText(text),
         onWakeDetected: () => { this.state.wakeSessionActive = true; },
@@ -297,7 +297,7 @@ export class BrowserSatelliteAudioController {
         await this.wakeWord.start();
         await this.continuousListening.start();
         this.audioDiagnostics.refreshMicrophoneSettings();
-        if (this.state.speaking) await this.continuousListening.suspend();
+        if (this.terminal.speech.isSpeaking) await this.continuousListening.suspend();
       }
     } catch (error) {
       if (!this.continuousListening.isActive && this.wakeWord.currentState !== "error") this.wakeWord.stop();
@@ -306,7 +306,10 @@ export class BrowserSatelliteAudioController {
   }
 
   async toggleAecDiagnostic(): Promise<void> {
-    await this.audioDiagnostics.toggleAec(this.state.speaking, this.state.playbackActive);
+    await this.audioDiagnostics.toggleAec(
+      this.terminal.speech.isSpeaking,
+      this.terminal.speech.isPlaybackActive,
+    );
   }
 
   async toggleRecordingPlayback(): Promise<void> {
