@@ -228,6 +228,28 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 `BrowserSatelliteAudioController.test.mjs` 通过注入测试替身覆盖手动录音交接、连续监听启停、播报暂停/恢复及幂等销毁；无需启动 Vue 页面或真实麦克风。为兼容 Node 22 原生 TypeScript 测试运行器，控制器模块只保留类型依赖，具体运行时实现由浏览器组合根导入。
 
 `App.vue` 已从 866 行缩减到约 450 行（含模板），不再直接创建音频服务、持有 WakeWordCommandGate、处理音频片段状态机或实例化 Nestor SDK。
+**阶段 6.4 自主监听与唤醒装配（已封存）：**
+
+- KWS 推理结果采用运行代次隔离。stop/restart/dispose 使旧推理结果失效；旧结果即使迟到也不能重新打开已关闭的唤醒会话。
+- KWS 模型 reset 与音频推理进入同一异步队列，避免 Worker 同时执行推理和重置。
+- 自主监听启停使用单一 in-flight 转换；dispose 等待正在进行的启动收尾，销毁后不再继续申请麦克风。
+- 麦克风进入 device-lost、permission-denied 或 unavailable 时，控制器同步停止 KWS，避免无有效输入时唤醒引擎仍显示 ready。
+- 自动化：主测试 137/137、VAD 81/81；TypeScript、Vite 生产构建、官方唤醒词 Token 校验通过。Docker 镜像 ghcr.io/banmuxing/guifen-web-satellite:sha-aa2a5c7，摘要 sha256:4ab3ef8858ffbfa5c266836c0eedefe269d4d94c0902dcd2cb58b9bc7c9dc14a。
+- 用户于 2026-12-12 完成当前设备回归，正常唤醒、拔麦停止、重连后主动恢复和播报期间唤醒打断全部通过。该结论仅适用于本次实际设备与浏览器。
+
+**阶段 6.5 控制器职责收敛（审查进行中，首轮只读审查）：**
+
+BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运行时端口契约/状态投影、服务事件装配、用户动作编排和资源销毁协调。当前不能据此直接认定它是新的“大单体”：AEC 诊断、播报插话、唤醒授权、ASR 交互和连续监听已经由独立模块拥有各自的业务规则与状态机。
+
+首轮确认的边界：
+
+1. TerminalCapabilities 是麦克风、录音回放和语音输出资源状态的事实来源；控制器只能发起动作和转发状态。
+2. ContinuousListeningService 拥有自主监听生命周期；WakeWordProvider 拥有 KWS 引擎生命周期；WakeWordSessionCoordinator 拥有唤醒授权和会话超时。
+3. SpeechInteraction 拥有 ASR 处理/排队状态；BrowserAudioDiagnostics 拥有 AEC 切换锁与诊断采样；BrowserPlaybackInterruptionCoordinator 拥有播报插话捕获状态。
+4. 控制器保留跨能力协调和页面展示投影，不应重复实现上述模块内部规则。
+5. 需要进一步验证并发 dispose、销毁期间用户动作、启停交错和销毁后迟到回调；随后才决定是否抽取最小生命周期/装配辅助模块。
+
+本轮尚未修改运行时代码。阶段 6.5 采用“测试先行、按真实职责最小拆分”的方式，不以减少行数为目标，不改变已验收语音行为。
 
 **阶段 6.1 自动化与设备验收：** 提交 `b743b14` 的主测试 112/112、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。用户随后在当前设备完成 1–5 项回归：语音输出、手动录音/ASR、自主监听唤醒与回答、播报期间唤醒打断及恢复、关闭/刷新/重新开启后的麦克风资源状态均正常。该验收只覆盖本次实际测试设备和浏览器。
 
