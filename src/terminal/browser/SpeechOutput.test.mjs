@@ -76,6 +76,13 @@ test("interrupt during AudioContext resume prevents stale speech from starting",
   let playbackStarted = false;
 
   class DelayedResumeAudioContext extends FakeAudioContext {
+    static instance;
+
+    constructor() {
+      super();
+      DelayedResumeAudioContext.instance = this;
+    }
+
     async resume() {
       resumeCalls += 1;
       if (resumeCalls === 2) {
@@ -113,6 +120,7 @@ test("interrupt during AudioContext resume prevents stale speech from starting",
 
     const output = new SpeechOutput(provider, callbacks);
     await output.enable();
+    DelayedResumeAudioContext.instance.state = "suspended";
     output.speak("等待恢复期间被打断");
 
     // 等待合成完成并进入第二次 resume()。
