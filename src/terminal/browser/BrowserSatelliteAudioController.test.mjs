@@ -200,4 +200,13 @@ test("dispose is idempotent and releases every owned runtime component", async (
   assert.equal(fixture.calls.sessionStart, 1);
 });
 
-test("session busy checks use SpeechInteraction processing ownership, not the UI projection", () => {\n  const fixture = createFixture();\n  fixture.state.asrProcessing = false;\n  fixture.setRecognitionProcessing(true);\n  assert.equal(fixture.sessionCallbacks.isBusy(), true);\n\n  fixture.setRecognitionProcessing(false);\n  fixture.state.asrProcessing = true;\n  assert.equal(fixture.sessionCallbacks.isBusy(), false);\n});\n
+test("session busy checks use SpeechInteraction processing ownership, not the UI projection", () => {
+  const fixture = createFixture();
+  fixture.state.asrProcessing = false;
+  fixture.setRecognitionProcessing(true);
+  assert.equal(fixture.sessionCallbacks.isBusy(), true);
+
+  fixture.setRecognitionProcessing(false);
+  fixture.state.asrProcessing = true;
+  assert.equal(fixture.sessionCallbacks.isBusy(), false);
+});
