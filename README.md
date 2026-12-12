@@ -335,11 +335,19 @@ BackendAdapter（稳定的中枢通信契约）
 - 这一步只建立依赖注入与测试边界，没有改变语音业务规则、音频阈值、唤醒时序、ASR队列或TTS策略。
 - 本次组合根迁移已通过当前用户设备回归；该结论仅覆盖本次实际测试设备和浏览器，不代表跨设备全面兼容。
 
-6.2 当前自动化检查：主测试 113/113、VAD 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查通过；代码提交 `34f4f07`。镜像摘要：`sha256:3ad8f82c8a9009e0a04c4b34feb8259d0551f8fe85e968914e458a3643aa3e57`。
+6.2 当前自动化检查：最终代码提交 `a7778f7` 的主测试 115/115、VAD 测试 79/79、TypeScript 检查、Vite 生产构建、Docker 构建/推送，以及 PR 事件 Web/VAD 检查全部成功。Docker 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-a7778f7`；镜像摘要：`sha256:0da16d5505e82416b9830cdd0d6f7b52827e85d8229da14f10810b94a2ee843c`。
+
+6.2 本轮已完成的状态审查与修正：
+
+- **ASR 忙碌状态：** `SpeechInteraction.isProcessing` 是业务判断来源，包含当前识别任务和排队任务；`asrProcessing` 仅用于页面忙碌提示与按钮展示。唤醒会话超时判断不再读取页面投影，而是直接读取 `SpeechInteraction.isProcessing`。
+- **唤醒状态：** `wakeWordState` 表示 KWS 引擎生命周期（disabled/loading/ready/error）；`wakeSessionActive` 表示唤醒授权会话是否有效。二者不是同一状态，页面提示也已按“唤醒会话已激活”表达。
+- **录音回放与播报：** `recordingPlaying` 是手动录音回放的 UI 投影；TTS 的 `speaking` 与实际播放 `playbackActive` 语义不同，不能合并。后续还要继续检查语音输出状态是否有页面投影参与业务判断。
+- **状态提示：** `microphoneStatus` 与 `continuousListeningStatus` 是不同交互通道的最近状态提示，不是资源生命周期状态。它们存在多个事件写入方，暂不为追求“单一写入者”而强行合并；后续检查提示覆盖顺序和错误可见性。
+- **测试覆盖：** 新增测试验证 ASR 忙碌判断不受 UI 投影影响，以及唤醒授权会话在唤醒/过期时的展示投影变化。
 
 后续四步：
 
-1. **6.2 状态所有权（进行中）：** 手动录音状态已改由 `SpeechInteraction` 提供唯一业务状态，页面通过 `speechState === "recording"` 派生展示；自主监听状态由 `ContinuousListeningService` 提供，页面通过 `continuousListeningState !== "stopped"` 派生开关展示。控制器的启停判断直接读取终端/监听服务状态，不再读取页面布尔镜像。下一步继续审查回放、ASR忙碌状态、唤醒状态和多来源提示字段。
+1. **6.2 状态所有权（进行中）：** 已完成手动录音、自主监听、录音回放、ASR忙碌与唤醒状态的边界审查。继续审查语音输出状态、AEC诊断字段和状态提示的写入顺序，确认没有展示投影反向控制业务的问题。
 2. **6.3 手动录音工作流：** 审查录音、ASR和回放的协调边界；保留 `SpeechInteraction` 串行识别队列及已验收的中断收尾。
 3. **6.4 自主监听与唤醒装配：** 整理 KWS、VAD、人声门控、会话协调的构造次序与回调方向，避免新的循环依赖。
 4. **6.5 控制器收敛：** 基于前面结果判断哪些职责确实需要独立模块，避免为了减行数制造抽象。
