@@ -413,6 +413,22 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 重构验收标准不是文件行数，而是：依赖方向清晰、控制层不依赖 Vue 或具体平台、中枢不依赖终端、Provider 可替换、资源可释放、自动化测试覆盖关键状态机、现有真实设备行为不回退。
 
+### 阶段 7.1：依赖规则与架构测试（实施中）
+
+阶段 7.1 将已审计确认的依赖边界固化为自动化检查。当前规则刻意只约束已经成立、且不会要求本阶段重写业务逻辑的边界：
+
+- `core` 只能依赖 `core`，不得直接访问浏览器运行时全局对象。
+- `services` 不得依赖终端实现、后台适配器或 App 组合根。
+- `interaction` 不得依赖终端实现、后台适配器或 App 组合根。
+- `interaction -> services` 仅暂时允许审计时记录的六条既有依赖边；新增边必须先通过端口抽象或明确审查，不得默默扩大例外。
+- `terminal` 不得依赖后台适配器或 App 组合根。
+- `adapters` 只能依赖 `core` 契约和自身适配器实现。
+- Nestor SDK 只能在 `adapters` 层导入。
+
+检查入口为 `npm run check:architecture`，脚本位于 `scripts/check-architecture.mjs`，架构规则回归测试位于 `scripts/check-architecture.test.mjs`。GitHub Actions 的 Web CI 在单元测试前运行该检查。
+
+**边界说明：** 这是一套渐进式依赖护栏，不代表阶段 7.2/7.3 的依赖倒置与浏览器实现迁移已经完成。当前 interaction 对 services 的六条显式例外是待治理债务；音频载荷中的 Blob、TTS 播放实现位置和 Nestor 协议通用性仍分别留待后续阶段审查。
+
 ## 13. 分支与发布约定
 
 - `main` 是稳定主线；本文件记录的功能不代表已经进入 main。
