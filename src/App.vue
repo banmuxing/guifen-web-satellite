@@ -231,7 +231,7 @@ function downloadLastRecording() {
     : audioState.lastRecordingMimeType.includes("mp4")
       ? "m4a"
       : "webm";
-  const url = URL.createObjectURL(audio);
+  const url = URL.createObjectURL(new Blob([audio.bytes], { type: audio.mimeType }));
   const link = document.createElement("a");
   link.href = url;
   link.download = `guifen-recording-${new Date().toISOString().replace(/[:.]/g, "-")}.${extension}`;

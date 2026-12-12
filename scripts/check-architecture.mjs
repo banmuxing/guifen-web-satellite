@@ -64,6 +64,14 @@ export function checkArchitecture(sourceFiles) {
       }
     }
 
+    const browserBinaryTypes = /\b(?:Blob|BlobPart|File|FormData)\b/;
+    if (["core", "interaction"].includes(layer) && browserBinaryTypes.test(source)) {
+      violations.push(`${filePath}: platform-neutral contracts must use AudioPayload, not browser binary types`);
+    }
+    if (layer === "services" && filePath !== "src/services/asr/providers/OpenAICompatibleASRProvider.ts" && browserBinaryTypes.test(source)) {
+      violations.push(`${filePath}: service contracts and algorithms must use AudioPayload; browser binary conversion is allowed only at the concrete ASR HTTP transport boundary`);
+    }
+
     for (const specifier of importedSpecifiers(source)) {
       const target = resolveLocalImport(filePath, specifier, sourcePaths);
       if (target) {

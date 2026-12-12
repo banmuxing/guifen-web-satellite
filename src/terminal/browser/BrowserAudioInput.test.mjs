@@ -244,8 +244,9 @@ test("concurrent stop requests share one completion and capture the recording on
     assert.equal(recorder.stopCalls, 1);
     const audio = await firstStop;
 
-    assert.ok(audio instanceof Blob);
-    assert.ok(audio.size > 0);
+    assert.ok(audio.bytes instanceof ArrayBuffer);
+    assert.ok(audio.bytes.byteLength > 0);
+    assert.equal(audio.mimeType, "audio/webm");
     assert.equal(events.captured.length, 1);
     assert.equal(events.recording.at(-1), false);
     assert.equal(input.isRecording, false);
@@ -419,7 +420,7 @@ test("a late playback promise cannot restore playback after it was stopped", asy
     });
 
     try {
-      const playing = input.playRecording(new Blob(["recording"]));
+      const playing = input.playRecording({ bytes: new TextEncoder().encode("recording").buffer, mimeType: "audio/wav" });
       input.stopPlayback();
       resolvePlay();
       await playing;

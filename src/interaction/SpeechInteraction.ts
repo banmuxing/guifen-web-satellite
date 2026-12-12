@@ -1,4 +1,5 @@
 import { SerialTaskQueue } from "./SerialTaskQueue.ts";
+import type { AudioPayload } from "../core/AudioPayload.ts";
 import type { ASRTranscriptionPort, SpeechRecognitionResult } from "./SpeechRecognitionPort.ts";
 
 export type SpeechInteractionState =
@@ -53,8 +54,8 @@ export class SpeechInteraction {
     this.callbacks.onStateChange(state);
   }
 
-  async recognize(audio: Blob, durationMs?: number): Promise<SpeechRecognitionResult | null> {
-    if (!audio.size) {
+  async recognize(audio: AudioPayload, durationMs?: number): Promise<SpeechRecognitionResult | null> {
+    if (!audio.bytes.byteLength) {
       if (!this.isProcessing) this.setState("idle");
       this.callbacks.onStatus("录音为空，无法识别");
       return null;

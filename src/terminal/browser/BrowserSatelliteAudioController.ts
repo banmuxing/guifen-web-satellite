@@ -1,4 +1,5 @@
 import type { TerminalCapabilities } from "../../core/TerminalCapabilities";
+import type { AudioPayload } from "../../core/AudioPayload.ts";
 import type { BrowserTerminalOptions } from "./createBrowserTerminalCapabilities";
 import type { WakeWordProvider, WakeWordProviderCallbacks, WakeWordProviderState, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
 import type { SpeechInteraction, SpeechInteractionState, SpeechInteractionCallbacks } from "../../interaction/SpeechInteraction";
@@ -21,7 +22,7 @@ export interface BrowserSatelliteAudioState {
   speechState: SpeechInteractionState;
   lastRecordingBytes: number;
   lastRecordingDurationMs: number;
-  lastRecordingAudio: Blob | null;
+  lastRecordingAudio: AudioPayload | null;
   lastRecordingMimeType: string;
   lastRecordingSource: "manual" | "playback-interruption" | null;
   /** UI-only projection of ListeningCapability.isPlaying. */
@@ -120,7 +121,7 @@ export class BrowserSatelliteAudioController {
   private readonly terminal: TerminalCapabilities;
   private readonly sessionCoordinator: BrowserWakeWordSessionPort;
   private continuousListeningTransition: Promise<void> | null = null;
-  private microphoneResourceTransition: Promise<Blob | null> | null = null;
+  private microphoneResourceTransition: Promise<AudioPayload | null> | null = null;
   private audioDiagnosticsTransition: Promise<void> | null = null;
   private disposePromise: Promise<void> | null = null;
   private disposed = false;
@@ -169,8 +170,8 @@ export class BrowserSatelliteAudioController {
           if (this.disposed) return;
           this.state.lastRecordingAudio = audio;
           this.state.lastRecordingDurationMs = durationMs;
-          this.state.lastRecordingBytes = audio.size;
-          this.state.lastRecordingMimeType = audio.type || "未知";
+          this.state.lastRecordingBytes = audio.bytes.byteLength;
+          this.state.lastRecordingMimeType = audio.mimeType || "未知";
           this.state.lastRecordingSource = "manual";
         },
         onError: (error) => {
@@ -321,7 +322,7 @@ export class BrowserSatelliteAudioController {
 
     const transition = this.performMicrophoneResourceToggle();
     this.microphoneResourceTransition = transition;
-    let audio: Blob | null = null;
+    let audio: AudioPayload | null = null;
     try {
       audio = await transition;
     } catch (error) {
@@ -339,7 +340,7 @@ export class BrowserSatelliteAudioController {
     }
   }
 
-  private async performMicrophoneResourceToggle(): Promise<Blob | null> {
+  private async performMicrophoneResourceToggle(): Promise<AudioPayload | null> {
     if (this.terminal.listening.isRecording) {
       return await this.terminal.listening.stopRecording();
     }
@@ -461,7 +462,7 @@ export class BrowserSatelliteAudioController {
     return this.disposePromise;
   }
 
-  private async transcribeAudio(audio: Blob, durationMs?: number): Promise<void> {
+  private async transcribeAudio(audio: AudioPayload, durationMs?: number): Promise<void> {
     let result;
     try {
       result = await this.speechInteraction.recognize(audio, durationMs);

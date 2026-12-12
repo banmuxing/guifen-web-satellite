@@ -1,7 +1,8 @@
 /** Speech recognition contracts owned by the interaction layer. */
+import type { AudioPayload } from "../core/AudioPayload.ts";
 
 export interface SpeechRecognitionRequest {
-  audio: Blob;
+  audio: AudioPayload;
   language?: string;
   signal?: AbortSignal;
 }
@@ -20,5 +21,5 @@ export interface ASRTranscriptionPort {
 
 /** Contract consumed by wake-session coordination after recognition completes. */
 export interface SpeechRecognitionPort {
-  recognize(audio: Blob, durationMs?: number): Promise<SpeechRecognitionResult | null>;
+  recognize(audio: AudioPayload, durationMs?: number): Promise<SpeechRecognitionResult | null>;
 }

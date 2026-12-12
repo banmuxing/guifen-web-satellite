@@ -64,7 +64,7 @@ export class ASRManager {
       throw new Error(`未注册的 ASR 服务：${providerId}`);
     }
 
-    if (!request.audio.size) {
+    if (!request.audio.bytes.byteLength) {
       throw new Error("录音文件为空，无法识别");
     }
 

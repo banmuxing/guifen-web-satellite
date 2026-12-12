@@ -30,7 +30,8 @@ function createFixture(options = {}) {
   let speechPlaybackActive = false;
   let recordingPlaybackActive = false;
   let sessionCallbacks;
-  const audio = new Blob(["valid audio payload"]);
+  const createAudioPayload = (value = "valid audio payload") => ({ bytes: new TextEncoder().encode(value).buffer, mimeType: "audio/wav" });
+  const audio = createAudioPayload();
   const terminal = {
     audioInput: {
       getDiagnostics: () => ({
@@ -260,7 +261,7 @@ test("AEC decisions read actual speech and playback capability state", async () 
 
 test("manual recording stops an existing recording playback before acquiring the microphone", async () => {
   const fixture = createFixture();
-  fixture.state.lastRecordingAudio = new Blob(["previous recording"]);
+  fixture.state.lastRecordingAudio = createAudioPayload("previous recording");
   await fixture.controller.toggleRecordingPlayback();
   assert.equal(fixture.calls.playRecording, 1);
 
@@ -272,11 +273,11 @@ test("manual recording stops an existing recording playback before acquiring the
 
 test("recording playback is refused while manual microphone recording is active", async () => {
   const fixture = createFixture();
-  fixture.state.lastRecordingAudio = new Blob(["previous recording"]);
+  fixture.state.lastRecordingAudio = createAudioPayload("previous recording");
   await fixture.controller.toggleMicrophone();
   // Simulate a previously retained local recording becoming available while
   // the microphone state is active (the controller normally clears it on start).
-  fixture.state.lastRecordingAudio = new Blob(["previous recording"]);
+  fixture.state.lastRecordingAudio = createAudioPayload("previous recording");
 
   await fixture.controller.toggleRecordingPlayback();
 
@@ -362,7 +363,7 @@ test("concurrent dispose calls wait for the same resource teardown", async () =>
 
 test("user actions cannot reacquire audio resources after controller disposal", async () => {
   const fixture = createFixture();
-  fixture.state.lastRecordingAudio = new Blob(["previous recording"]);
+  fixture.state.lastRecordingAudio = createAudioPayload("previous recording");
 
   await fixture.controller.dispose();
   await fixture.controller.toggleMicrophone();

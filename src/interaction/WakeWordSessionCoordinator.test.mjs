@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { WakeWordSessionCoordinator } from "./WakeWordSessionCoordinator.ts";
 
+const createAudioPayload = () => ({ bytes: new TextEncoder().encode("audio").buffer, mimeType: "audio/wav" });
+
 function createHarness() {
   const scheduled = [];
   const cancelled = new Set();
@@ -90,7 +92,7 @@ test("wake opens a session and enables session-aware endpointing", () => {
 
 test("unwoken speech stays local and never reaches ASR", async () => {
   const { coordinator, calls } = createHarness();
-  await coordinator.handleSpeechSegment(new Blob(["audio"]), 800, Date.now(), true, 0);
+  await coordinator.handleSpeechSegment(createAudioPayload(), 800, Date.now(), true, 0);
   assert.equal(calls.recognized.length, 0);
   assert.equal(calls.uploaded.length, 0);
   assert.equal(coordinator.pendingSpeechSegments, 0);
@@ -105,7 +107,7 @@ test("authorized speech is recognized and handed off in order", async () => {
   try {
     coordinator.handleWake();
     now = 1001;
-    await coordinator.handleSpeechSegment(new Blob(["audio"]), 800, now, true, 0);
+    await coordinator.handleSpeechSegment(createAudioPayload(), 800, now, true, 0);
     assert.equal(calls.recognized.length, 1);
     assert.deepEqual(calls.uploaded, ["你好"]);
     assert.equal(coordinator.pendingSpeechSegments, 0);
@@ -141,7 +143,7 @@ test("dispose while waiting for KWS flush prevents later ASR submission", async 
   let resolveFlush;
   harness.wakeWord.flush = () => new Promise((resolve) => { resolveFlush = resolve; });
   harness.coordinator.handleWake();
-  const pending = harness.coordinator.handleSpeechSegment(new Blob(["audio"]), 800, Date.now(), true, 0);
+  const pending = harness.coordinator.handleSpeechSegment(createAudioPayload(), 800, Date.now(), true, 0);
 
   harness.coordinator.dispose();
   resolveFlush();
@@ -163,7 +165,7 @@ test("dispose while ASR is pending prevents a late transcript from reaching the 
   try {
     harness.coordinator.handleWake();
     now = 1001;
-    const pending = harness.coordinator.handleSpeechSegment(new Blob(["audio"]), 800, now, true, 0);
+    const pending = harness.coordinator.handleSpeechSegment(createAudioPayload(), 800, now, true, 0);
     await new Promise((resolve) => setImmediate(resolve));
 
     assert.equal(typeof resolveRecognition, "function");
@@ -187,7 +189,7 @@ test("wake phrase trimming is delegated through the injected interaction port", 
     harness.coordinator.handleWake();
     harness.wakeWord.lastDetectionEndSample = 8000;
     now = 1001;
-    await harness.coordinator.handleSpeechSegment(new Blob(["audio"]), 1200, 999, true, 0);
+    await harness.coordinator.handleSpeechSegment(createAudioPayload(), 1200, 999, true, 0);
     assert.equal(harness.audioProcessor.trimmed.length, 1);
     assert.equal(harness.audioProcessor.trimmed[0].offsetMs, 620);
     assert.equal(harness.audioProcessor.trimmed[0].minRemainingMs, 300);

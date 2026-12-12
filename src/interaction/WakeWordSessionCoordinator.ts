@@ -1,4 +1,5 @@
 import { WakeWordCommandGate } from "./WakeWordCommandGate.ts";
+import type { AudioPayload } from "../core/AudioPayload.ts";
 import { WAKE_ACKNOWLEDGEMENT_DELAY_MS, shouldRequestWakeAcknowledgement } from "./WakeAcknowledgement.ts";
 import type { SpeechRecognitionPort } from "./SpeechRecognitionPort.ts";
 import type { WakePhraseAudioProcessor } from "./WakePhraseAudioProcessor.ts";
@@ -131,7 +132,7 @@ export class WakeWordSessionCoordinator {
   }
 
   async handleSpeechSegment(
-    audio: Blob,
+    audio: AudioPayload,
     durationMs: number,
     segmentStartedAt: number,
     speechPresenceConfirmed: boolean,

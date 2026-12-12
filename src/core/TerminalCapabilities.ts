@@ -3,6 +3,7 @@
  * 这里只描述终端自身能做什么，不包含 Nestor 或其他中枢的通信协议。
  */
 import type { AudioInputCapability } from "./AudioInputCapability.ts";
+import type { AudioPayload } from "./AudioPayload.ts";
 
 export interface TerminalSpeechCallbacks {
   onStatus(message: string): void;
@@ -30,14 +31,14 @@ export interface TerminalListeningCallbacks {
   onStatus(message: string): void;
   onRecording(recording: boolean): void;
   onPlayback(playing: boolean): void;
-  onAudioCaptured(audio: Blob, durationMs: number): void;
+  onAudioCaptured(audio: AudioPayload, durationMs: number): void;
   onError(error: unknown): void;
 }
 
 export interface ListeningCapability {
   startRecording(): Promise<void>;
-  stopRecording(): Promise<Blob | null>;
-  playRecording(audio: Blob): Promise<void>;
+  stopRecording(): Promise<AudioPayload | null>;
+  playRecording(audio: AudioPayload): Promise<void>;
   stopPlayback(): void;
   readonly isRecording: boolean;
   readonly isPlaying: boolean;

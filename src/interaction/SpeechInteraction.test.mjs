@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SpeechInteraction } from "./SpeechInteraction.ts";
 
+const createAudioPayload = (size = 512, mimeType = "audio/wav") => ({ bytes: new ArrayBuffer(size), mimeType });
+
 function createHarness(transcribe, language = "zh") {
   const calls = { requests: [], states: [], processing: [], statuses: [] };
   const port = {
@@ -22,7 +24,7 @@ function createHarness(transcribe, language = "zh") {
 }
 
 test("speech interaction uses only the injected ASR port and forwards its request", async () => {
-  const audio = new Blob([new Uint8Array(512)], { type: "audio/wav" });
+  const audio = createAudioPayload(512, "audio/wav");
   const harness = createHarness(async () => ({
     text: "你好",
     language: "zh",
@@ -46,7 +48,7 @@ test("speech interaction uses only the injected ASR port and forwards its reques
 test("speech recognition requests remain serialized through the injected port", async () => {
   const resolvers = [];
   const harness = createHarness(() => new Promise((resolve) => resolvers.push(resolve)));
-  const firstAudio = new Blob([new Uint8Array(512)]);
+  const firstAudio = createAudioPayload(512);
   const secondAudio = new Blob([new Uint8Array(512)]);
 
   const first = harness.interaction.recognize(firstAudio, 500);
@@ -92,8 +94,8 @@ test("empty and nearly empty recordings are rejected before reaching the ASR por
     throw new Error("ASR port should not be called");
   });
 
-  assert.equal(await harness.interaction.recognize(new Blob([])), null);
-  assert.equal(await harness.interaction.recognize(new Blob([new Uint8Array(100)])), null);
+  assert.equal(await harness.interaction.recognize(createAudioPayload(0)), null);
+  assert.equal(await harness.interaction.recognize(createAudioPayload(100)), null);
   assert.equal(harness.calls.requests.length, 0);
   assert.equal(harness.interaction.isProcessing, false);
 });

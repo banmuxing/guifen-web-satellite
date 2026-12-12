@@ -68,3 +68,21 @@ test("services cannot own browser-only runtime APIs", () => {
   });
   assert.ok(violations.some((item) => item.includes("browser runtime APIs must live in a terminal platform adapter")));
 });
+
+
+test("platform-neutral contracts cannot expose Blob, File, or FormData", () => {
+  const violations = checkArchitecture({
+    "src/core/BadAudioContract.ts": "export interface BadAudioContract { audio: Blob; }",
+    "src/interaction/BadSpeechPort.ts": "export type BadSpeechPort = File;",
+  });
+  assert.equal(violations.length, 2);
+  assert.ok(violations.every((item) => item.includes("platform-neutral contracts must use AudioPayload")));
+});
+
+test("service algorithms cannot expose browser binary types", () => {
+  const violations = checkArchitecture({
+    "src/services/vad/BadAudioCodec.ts": "export function encode(): Blob { return new Blob(); }",
+  });
+  assert.equal(violations.length, 1);
+  assert.ok(violations[0].includes("service contracts and algorithms must use AudioPayload"));
+});

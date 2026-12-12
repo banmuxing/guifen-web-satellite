@@ -1,4 +1,5 @@
 import type { AudioInputCapability, AudioInputLease, AudioInputProcessingOptions, AudioInputStateChange } from "../../core/AudioInputCapability.ts";
+import type { AudioPayload } from "../../core/AudioPayload.ts";
 import { VoiceActivityMonitor } from "./VoiceActivityMonitor";
 import type { VoiceActivityDetectorOptions } from "./VoiceActivityDetector";
 import type { VoiceActivityFrameResult } from "./VoiceActivityDetector";
@@ -22,7 +23,7 @@ export type ContinuousListeningState =
 export interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
   onStatus?(message: string): void;
-  onSegment?(audio: Blob, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean, segmentAudioStartSample: number): void;
+  onSegment?(audio: AudioPayload, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean, segmentAudioStartSample: number): void;
   onPlaybackSpeechPresence?(observation: PlaybackSpeechPresenceObservation): void;
   onPlaybackSpeechStart?(): void;
   onPlaybackSpeechSegment?(audio: Blob, durationMs: number, segmentStartedAt: number, segmentAudioStartSample: number): void;
@@ -44,7 +45,7 @@ export interface ContinuousListeningOptions {
 /**
  * Captures one shared microphone stream. RMS VAD finds candidate utterances;
  * an injected local speech-presence gate must also confirm speech before
- * an audio Blob can leave this service through onSegment.
+ * an AudioPayload can leave this service through onSegment.
  */
 export class ContinuousListeningService {
   private inputLease: AudioInputLease | null = null;
@@ -316,7 +317,7 @@ export class ContinuousListeningService {
             segment.segmentAudioStartSample,
           );
           // Reuse the existing wake-word authorization and ASR gate. Without a
-          // wake phrase, App keeps this Blob locally and does not upload it.
+          // wake phrase, App keeps this AudioPayload locally and does not upload it.
           this.callbacks.onSegment?.(
             audio,
             segment.durationMs,

@@ -1,3 +1,5 @@
+import type { AudioPayload } from "../../core/AudioPayload.ts";
+
 /**
  * 将单声道 Float32 PCM 帧编码为 16-bit PCM WAV。
  * 仅在本地内存中编码，不涉及网络请求。
@@ -5,7 +7,7 @@
 export function encodeMonoPcm16Wav(
   frames: readonly Float32Array[],
   sampleRate: number,
-): Blob {
+): AudioPayload {
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
     throw new Error("WAV sampleRate 必须是大于 0 的有限数值");
   }
@@ -52,7 +54,7 @@ export function encodeMonoPcm16Wav(
     }
   }
 
-  return new Blob([buffer], { type: "audio/wav" });
+  return { bytes: buffer, mimeType: "audio/wav", durationMs: totalSamples / sampleRate * 1000, sampleRate, channels: 1 };
 }
 
 
@@ -62,15 +64,15 @@ export function encodeMonoPcm16Wav(
  * Returns null when less than minRemainingMs of command audio remains.
  */
 export async function trimMonoPcm16Wav(
-  audio: Blob,
+  audio: AudioPayload,
   offsetMs: number,
   minRemainingMs = 250,
-): Promise<Blob | null> {
+): Promise<AudioPayload | null> {
   if (!Number.isFinite(offsetMs) || offsetMs < 0 || !Number.isFinite(minRemainingMs) || minRemainingMs < 0) {
     throw new RangeError("WAV 裁剪时间必须是非负有限数值");
   }
 
-  const source = await audio.arrayBuffer();
+  const source = audio.bytes;
   const view = new DataView(source);
   const ascii = (offset: number, length: number) =>
     String.fromCharCode(...new Uint8Array(source, offset, length));
@@ -121,5 +123,5 @@ export async function trimMonoPcm16Wav(
   new Uint8Array(output, 44).set(new Uint8Array(source, dataOffset + skipBytes, remainingBytes));
   outputView.setUint32(4, 36 + remainingBytes, true);
   outputView.setUint32(40, remainingBytes, true);
-  return new Blob([output], { type: "audio/wav" });
+  return { bytes: output, mimeType: "audio/wav", durationMs: remainingBytes / bytesPerSample / sampleRate * 1000, sampleRate, channels: 1 };
 }

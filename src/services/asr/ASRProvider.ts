@@ -1,6 +1,7 @@
 /** ASR 请求与结果契约。终端和交互层只依赖此接口，不依赖具体识别服务。 */
+import type { AudioPayload } from "../../core/AudioPayload.ts";
 export interface ASRRequest {
-  audio: Blob;
+  audio: AudioPayload;
   language?: string;
   signal?: AbortSignal;
 }

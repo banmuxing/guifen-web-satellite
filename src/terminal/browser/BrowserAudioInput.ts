@@ -1,4 +1,5 @@
 import type { BrowserMicrophoneSession } from "./BrowserMicrophoneSession.ts";
+import type { AudioPayload } from "../../core/AudioPayload.ts";
 import type {
   ListeningCapability,
   TerminalListeningCallbacks,
@@ -9,7 +10,7 @@ export class BrowserAudioInput implements ListeningCapability {
   private stream: MediaStream | null = null;
   private recorder: MediaRecorder | null = null;
   private chunks: BlobPart[] = [];
-  private stopResolver: ((audio: Blob | null) => void) | null = null;
+  private stopResolver: ((audio: AudioPayload | null) => void) | null = null;
   private stopRejecter: ((error: unknown) => void) | null = null;
   private recordingStartedAt: number | null = null;
   private recordingInterrupted = false;
@@ -22,7 +23,7 @@ export class BrowserAudioInput implements ListeningCapability {
   private playbackUrl: string | null = null;
   private playbackGeneration = 0;
   private startPromise: Promise<void> | null = null;
-  private stopPromise: Promise<Blob | null> | null = null;
+  private stopPromise: Promise<AudioPayload | null> | null = null;
   private recorderFinalization: Promise<void> | null = null;
   private resolveRecorderFinalization: (() => void) | null = null;
   private disposed = false;
@@ -132,7 +133,7 @@ export class BrowserAudioInput implements ListeningCapability {
         // stop request exists. The finalization gate prevents early reacquire.
       };
 
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         if (this.recorder !== recorder) {
           recorder.ondataavailable = null;
           recorder.onerror = null;
@@ -145,7 +146,7 @@ export class BrowserAudioInput implements ListeningCapability {
             : Math.max(0, Math.round(performance.now() - this.recordingStartedAt));
           this.recordingStartedAt = null;
           const type = recorder.mimeType || "audio/webm";
-          const audio = !this.disposed && !this.recordingInterrupted && this.chunks.length
+          const capturedBlob = !this.disposed && !this.recordingInterrupted && this.chunks.length
             ? new Blob(this.chunks, { type })
             : null;
           const interrupted = this.recordingInterrupted;
@@ -167,15 +168,32 @@ export class BrowserAudioInput implements ListeningCapability {
               this.callbacks.onStatus(error.message);
             }
             this.stopRejecter?.(error);
-          } else if (audio) {
-            this.callbacks.onAudioCaptured(audio, durationMs);
-            this.callbacks.onStatus("录音采集完成，音频保存在当前页面");
+          } else if (capturedBlob) {
+            const audio: AudioPayload = {
+              bytes: await capturedBlob.arrayBuffer(),
+              mimeType: type,
+              durationMs,
+            };
+            if (!this.disposed) {
+              this.callbacks.onAudioCaptured(audio, durationMs);
+              this.callbacks.onStatus("录音采集完成，音频保存在当前页面");
+            }
+            this.stopResolver?.(this.disposed ? null : audio);
           } else {
-            this.callbacks.onStatus("没有采集到有效音频");
+            if (!this.disposed) this.callbacks.onStatus("没有采集到有效音频");
+            this.stopResolver?.(null);
           }
 
           this.recordingErrorReported = false;
-          this.stopResolver?.(audio);
+          this.stopResolver = null;
+          this.stopRejecter = null;
+        } catch (error) {
+          if (!this.disposed) {
+            this.callbacks.onError(error);
+            this.callbacks.onStatus("录音音频读取失败");
+          }
+          this.stopRejecter?.(error);
+          this.stopResolver?.(null);
           this.stopResolver = null;
           this.stopRejecter = null;
         } finally {
@@ -203,19 +221,19 @@ export class BrowserAudioInput implements ListeningCapability {
     }
   }
 
-  stopRecording(): Promise<Blob | null> {
+  stopRecording(): Promise<AudioPayload | null> {
     if (this.stopPromise) return this.stopPromise;
     if (!this.recorder || this.recorder.state !== "recording") {
       return Promise.resolve(null);
     }
 
-    let resolvePending!: (audio: Blob | null) => void;
+    let resolvePending!: (audio: AudioPayload | null) => void;
     let rejectPending!: (error: unknown) => void;
-    const pending = new Promise<Blob | null>((resolve, reject) => {
+    const pending = new Promise<AudioPayload | null>((resolve, reject) => {
       resolvePending = resolve;
       rejectPending = reject;
     });
-    let tracked!: Promise<Blob | null>;
+    let tracked!: Promise<AudioPayload | null>;
     tracked = pending.finally(() => {
       if (this.stopPromise === tracked) this.stopPromise = null;
     });
@@ -247,14 +265,14 @@ export class BrowserAudioInput implements ListeningCapability {
     return tracked;
   }
 
-  async playRecording(audio: Blob): Promise<void> {
-    if (!audio.size) {
+  async playRecording(audio: AudioPayload): Promise<void> {
+    if (!audio.bytes.byteLength) {
       throw new Error("录音文件为空，无法播放");
     }
 
     this.stopPlayback();
     const generation = ++this.playbackGeneration;
-    this.playbackUrl = URL.createObjectURL(audio);
+    this.playbackUrl = URL.createObjectURL(new Blob([audio.bytes], { type: audio.mimeType }));
     const player = new Audio(this.playbackUrl);
     this.playback = player;
 

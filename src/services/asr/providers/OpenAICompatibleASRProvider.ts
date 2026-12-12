@@ -23,10 +23,21 @@ export class OpenAICompatibleASRProvider implements ASRProvider {
   }
 
   async transcribe(request: ASRRequest): Promise<ASRResult> {
-    const extension = request.audio.type.includes("mp4") ? "m4a" : "webm";
+    const mimeType = request.audio.mimeType || "application/octet-stream";
+    const extension = mimeType.includes("wav")
+      ? "wav"
+      : mimeType.includes("mp4")
+        ? "m4a"
+        : mimeType.includes("mpeg")
+          ? "mp3"
+          : mimeType.includes("ogg")
+            ? "ogg"
+            : "webm";
     const formData = new FormData();
 
-    formData.append("file", request.audio, `guifen-recording.${extension}`);
+    // Blob is created only at this concrete multipart HTTP transport boundary.
+    const audioFile = new Blob([request.audio.bytes], { type: mimeType });
+    formData.append("file", audioFile, `guifen-recording.${extension}`);
     formData.append("language", request.language || "zh");
     formData.append("response_format", "json");
 
