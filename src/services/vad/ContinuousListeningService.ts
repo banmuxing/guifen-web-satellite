@@ -188,8 +188,9 @@ export class ContinuousListeningService {
 
   /**
    * TTS 播报期间进入本地观察模式：
-   * KWS 与 Sherpa 人声检测继续处理同一条 PCM 流。只有 Sherpa 确认持续人声后，
-   * 才短暂缓存有上限的 PCM；打断后保留完整片段，但仍受唤醒授权门控保护。
+   * KWS 与 Sherpa 人声检测继续处理同一条 PCM 流。播报期间仅维护最多 4 帧滚动预缓存；
+   * RMS 候选开始后缓存有上限的片段，Sherpa 确认且持续达到阈值后才触发打断。
+   * 打断后保留完整片段，但仍受唤醒授权门控保护。
    */
   async suspend(): Promise<void> {
     if (!this.active || this.suspended) return;
