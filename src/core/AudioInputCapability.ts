@@ -28,12 +28,24 @@ export interface AudioInputLease {
   release(): Promise<void>;
 }
 
+export type AudioInputState = "idle" | "requesting" | "live" | "device-lost" | "permission-denied" | "unavailable" | "disposed";
+
+export interface AudioInputStateChange {
+  readonly state: AudioInputState;
+  /** Stable, platform-neutral reason; never contains device identifiers. */
+  readonly reason?: "permission-denied" | "device-disconnected" | "track-ended" | "unsupported" | "unknown";
+  readonly recoverable: boolean;
+  readonly message?: string;
+}
+
 /**
  * Terminal-owned audio input capability. It exposes lifecycle and processed
  * PCM, never browser objects such as MediaStream, MediaStreamTrack or AudioContext.
  */
 export interface AudioInputCapability {
   acquire(): Promise<AudioInputLease>;
+  getState(): AudioInputStateChange;
+  subscribe(listener: (change: AudioInputStateChange) => void): () => void;
   getDiagnostics(): AudioInputDiagnostics | null;
   configureProcessing(options: AudioInputProcessingOptions): void;
   dispose(): Promise<void>;
