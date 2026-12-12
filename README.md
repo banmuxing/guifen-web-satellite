@@ -15,9 +15,7 @@
 
 ## 当前版本与状态（2026-12-12）
 
-**当前文档基准：阶段 6.5 已完成并封存；阶段 7.1–7.5 已完成代码与自动化验证，阶段 7.4/7.5 真实设备回归待验收。** 本分支当前已知代码基准为：
-
-`4b66ae49da0d0f4657d0262caef6f2b300757dab`（阶段 7.5 BackendAdapter 边界收敛代码基准；163/163 主测试、42/42 VAD、架构检查、TypeScript、生产构建及 Docker 推送通过）
+**当前文档基准：阶段 6.5 已完成并封存；阶段 7.1–7.5 的代码与自动化验证已完成，阶段 7.6 最终只读审查已完成并同步文档。** 本轮阶段 7.6 审查以代码提交 `ccd613a297f6a920edd93faae4088e285b1348e6` 为基准；Nestor 初始化修复提交为 `48d40e3cba797862855bf852148d1159dd89035c`。
 
 - 开发分支：`feature/v0.5.4-speech-gate`
 - Draft PR：[#7](https://github.com/banmuxing/guifen-web-satellite/pull/7)，open、Draft、未合并；base 为 `feature/v0.5.3-vad-sensitivity`。
@@ -26,8 +24,8 @@
 - 阶段 6.5 最终代码与文档基准已具备创建独立 Pre-release 快照的条件；Release 是否已由用户发布，以 GitHub Releases 页面实际状态为准，不在此预设。
 - 阶段 7.2 提交 `dc43624` 的主测试 158/158、VAD 测试 81/81、架构检查、TypeScript、Vite 生产构建及 Docker 构建推送均通过。阶段 7.3 在提交 `a763fc3` 修正测试导入路径后，主测试 159/159、VAD 测试 42/42、架构检查、TypeScript、Vite 生产构建及 Docker 构建/推送均通过。镜像标签：`ghcr.io/banmuxing/guifen-web-satellite:sha-a763fc3`；digest：`sha256:fb95d70f82df23dcdd265f4792cb0fbbd0181689e1e52cc01bf388f27926ebcf`。此前 151/152 的失败原因已排除。
 - 当前设备回归：手动录音、自主监听、单句唤醒+指令、播报打断等项目通过；连续交流曾出现一次偶发未自动发送/未回应现象，用户随后复测恢复正常。该问题暂列待查，不判定为 ASR 服务端拥堵，也不影响继续开展独立的架构审查。
-- 阶段 7.4 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-72a1a9d`；digest：`sha256:eb9d6fa932c12981637baa1f41a437783262332c03259ae43c5e8440bb6a6bb4`。代码与 CI 已通过，真实设备回归尚未执行。
-- 阶段 7.5 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-4b66ae4`；digest：`sha256:19b0311feec6d41fa98c9a817f80aa4349494090bf500e7ef6c17e1f81bf887b`。主测试 163/163、VAD 42/42、架构检查、TypeScript、生产构建和 Docker 推送通过；真实设备连接回归待执行。
+- 阶段 7.4 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-72a1a9d`；digest：`sha256:eb9d6fa932c12981637baa1f41a437783262332c03259ae43c5e8440bb6a6bb4`。代码与 CI 已通过。用户随后在修复后的整条语音链路中确认能够正常交流，说明 AudioPayload 的正常识别/交互路径已实际运行；但手动录音回放/下载、异常拔麦等 7.4 专项清单没有独立完整验收，记为部分覆盖。
+- 阶段 7.5 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-4b66ae4`；digest：`sha256:19b0311feec6d41fa98c9a817f80aa4349494090bf500e7ef6c17e1f81bf887b`。主测试 163/163、VAD 42/42、架构检查、TypeScript、生产构建和 Docker 推送通过。随后 Nestor Manifest 未实现 `IDENTIFY` 能力声明已在 `48d40e3` 修复，用户确认卫星连接正常并可正常交流。
 - 连续交流偶发未回应问题继续保留为待查项；本轮不修改 `main`，不合并 PR，不发布 Release。
 
 ### 当前状态判定规则
@@ -444,7 +442,7 @@ BackendAdapter（稳定的中枢通信契约）
 
 ### 阶段 7：Core 纯净度与依赖方向审查
 
-**状态：进行中；7.1、7.2 已完成代码实现与 CI 验证，整体阶段尚未封存。**
+**状态：7.1–7.5 代码与自动化验证完成；7.6 最终只读审查完成，文档已同步。阶段 7 整体已封存。**
 
 目标：`src/core/` 只定义平台无关的能力契约、数据结构和核心规则，不承载浏览器实现或供应商 SDK。
 
@@ -458,7 +456,9 @@ BackendAdapter（稳定的中枢通信契约）
 - [x] 为当前已成立的关键依赖方向建立自动化约束与架构测试，防止后续回退。
 - [x] 阶段 7.2：移除 Interaction 对 Services 的直接依赖，以交互层端口注入 ASR 与唤醒音频处理能力。
 - [x] 阶段 7.3：将浏览器麦克风会话、Web Audio 播放、AudioWorklet 与 IndexedDB/Sherpaw KWS 实现归入 `terminal/browser/`，并增加 `services` 禁止直接依赖浏览器运行时 API 的架构检查。
-- [x] 阶段 7.4：完成音频载荷与中枢协议边界审查；真实设备回归待验收。
+- [x] 阶段 7.4：完成音频载荷与中枢协议边界审查；正常语音交互链路已随 7.5 修复后设备验收得到部分覆盖，完整专项清单未全部独立验收。
+- [x] 阶段 7.5：完成 BackendAdapter 通用性审查；Nestor 修复后连接及正常交流已通过当前设备验收。
+- [x] 阶段 7.6：完成 Core/Interaction/Services/Terminal/Adapters 依赖复核、契约边界审查、架构检查器局限评估与文档收敛。
 
 通过标准：
 
@@ -498,7 +498,7 @@ BackendAdapter（稳定的中枢通信契约）
 
 ### 阶段 7.4：平台无关音频载荷与中枢协议边界
 
-**状态：代码与自动化验证已完成；真实设备回归待用户验收。**
+**状态：代码与自动化验证已完成；正常语音交互路径获得当前设备部分验收，完整专项回归未全部独立执行。**
 
 - 新增 `src/core/AudioPayload.ts`，以 `ArrayBuffer` 承载音频字节，以 `mimeType` 描述编码格式，并可携带 `durationMs`、`sampleRate`、`channels` 元数据。
 - `TerminalCapabilities`、`SpeechRecognitionPort`、`WakePhraseAudioProcessor`、`ASRProvider`、`SpeechInteraction`、`WakeWordSessionCoordinator` 和 VAD WAV 编码服务均使用 `AudioPayload`，不再把浏览器 `Blob` 当作跨层契约。
@@ -508,12 +508,12 @@ BackendAdapter（稳定的中枢通信契约）
 - TTS 服务原本就使用 `ArrayBuffer`，保持不变。`BackendAdapter` 仍只传递文本与唤醒事件；本阶段没有将音频直接发送给 Nestor，也没有改变唤醒授权、ASR 串行队列和片段交接规则。
 - 自动化结果：主测试 **161/161**、VAD **42/42**、架构检查、TypeScript、Vite 生产构建、Docker 构建与推送全部通过。
 - 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-72a1a9d`；digest：`sha256:eb9d6fa932c12981637baa1f41a437783262332c03259ae43c5e8440bb6a6bb4`。
-- **尚待真实设备回归：** 手动录音/ASR/发送、录音回放与下载、自主监听唤醒、唤醒词加指令、播报期间插话和未授权音频不上传 ASR、麦克风中断后的资源收尾。CI 通过不代替设备验收。
+- **设备验收范围说明：** 用户在 Nestor 初始化修复后确认卫星连接正常并可正常交流，覆盖了当前 ASR/AudioPayload/后台交互的正常路径；但手动录音回放与下载、麦克风异常中断等 7.4 专项清单未逐项独立回归。因此本阶段设备状态记为“部分覆盖”，不写成完整专项验收通过。
 
 
 ### 阶段 7.5：BackendAdapter 通用性审查
 
-**状态：代码与自动化验证已完成；真实设备连接回归待验收。**
+**状态：代码、自动化验证和当前设备连接/正常交流验收已完成；第二种中枢替换验证仍待后续阶段。**
 
 - `ConversationController` 不再接收 Nestor 专属的 `core`、`room` 参数；工厂契约只接收通用 `deviceId` 和回调。
 - Nestor 的服务地址与房间配置由 `App.vue` 组合根闭包注入 `createNestorBackendAdapter`，不再进入 Interaction 控制器。
@@ -523,7 +523,20 @@ BackendAdapter（稳定的中枢通信契约）
 - 当前接口仍是轻量文本/事件通信契约；没有宣称已经通过第二种中枢的替换验证，也没有为了假想的异步后端提前引入复杂状态机。
 - 自动化结果：主测试 **163/163**、VAD **42/42**、架构检查、TypeScript、Vite 生产构建、Docker 构建与推送全部通过。
 - 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-4b66ae4`；digest：`sha256:19b0311feec6d41fa98c9a817f80aa4349494090bf500e7ef6c17e1f81bf887b`。
-- **尚待真实设备回归：** 页面能否正常连接 Nestor、配对状态能否恢复、手动文本消息能否往返、唤醒词单独触发的反馈事件能否正常发送。
+- **当前设备验收：** 用户在移除未实现的 `IDENTIFY` 声明后确认卫星连接正常、可以正常交流。该结果关闭了本次 Nestor 初始化故障；不代表第二种中枢替换验证已完成。
+
+### 阶段 7.6：最终只读审查与文档封存
+
+**状态：已完成。** 本阶段只审查和收敛文档，没有修改语音行为或扩大功能范围。
+
+- 以代码提交 `ccd613a297f6a920edd93faae4088e285b1348e6` 为审查基准；Nestor 初始化能力声明修复位于 `48d40e3cba797862855bf852148d1159dd89035c`。
+- 复核 `core` 只依赖 `core`；`interaction` 依赖交互层/核心契约；`services` 依赖服务内部与核心契约；Nestor SDK 仅由 `src/adapters/nestor/` 导入；浏览器实现位于 `src/terminal/browser/`，由浏览器组合根装配。
+- `AudioPayload` 使用 `ArrayBuffer` 与 MIME 元数据；浏览器 `Blob` 留在录音/播放/下载边界，ASR HTTP Provider 仅在 multipart 传输边界转换为 `Blob`。
+- `BackendAdapter` 保持文本与唤醒事件的通用契约；Nestor 服务地址、房间、SDK 和唤醒事件文本协议仍留在 Nestor 适配器边界。当前没有第二种中枢实现，故不宣称已验证跨中枢替换。
+- 当前架构检查是源码级启发式扫描，不是 TypeScript AST 分析器；它主要识别静态相对路径导入和若干关键 API/类型名，不覆盖所有间接依赖、运行时依赖、循环依赖或所有动态导入形式。当前 `tsconfig` 没有路径别名；未来若引入别名或新的模块加载方式，应同步增强检查器。
+- 连续交流偶发 ASR 排队/识别后未自动发送仍作为独立待查项；不得推断为 ASR 服务端拥堵，也不因阶段 7 封存而关闭。
+- 阶段 7.4 的正常语音交互路径已在当前设备运行，但其手动录音回放/下载、异常拔麦等专项清单未全部独立验收，保留为部分覆盖。
+- 未修改 `main`、未合并 PR #7、未发布 Release。
 
 ### 阶段 8：音频输出、视觉与其他终端能力边界
 
@@ -595,7 +608,7 @@ BackendAdapter（稳定的中枢通信契约）
 7. **文档封存：** 更新本节状态、提交 SHA、测试结果、设备结果和未解决问题。
 8. **保留控制权：** 不未经用户确认合并 PR、修改 main 或发布 Release。
 
-**当前进度：阶段 0 文档基准收敛已完成；阶段 7.1–7.5 的代码与自动化验证已完成。阶段 7.4 音频链路和阶段 7.5 Nestor 连接回归待验收；阶段 7.2 连续交流偶发未回应问题仍保留为待查项，未定性、未关闭。阶段 6.5 已封存；阶段 7.6 最终审查与封存待开展。**
+**当前进度：阶段 0 文档基准收敛、阶段 6.5 封存、阶段 7.1–7.6 架构治理均已完成。7.5 修复后 Nestor 连接与正常交流已通过当前设备验收；7.4 专项设备回归为部分覆盖。连续交流偶发 ASR 排队/识别后未自动发送仍保留为待查项，未定性、未关闭。阶段 8 尚未启动。**
 
 ## Docker 镜像与部署
 
@@ -753,11 +766,11 @@ MIT
 - 未发现需要再拆出的第二个通用管理器或事件总线。控制器保留少量跨能力流程编排是其职责，不以行数为目标继续拆分；当前结构达到本阶段收敛目标。
 - 阶段 6.5 整体完成。未启动 0.5.8，未合并 PR，未修改 main。Release 是否已由用户创建，以 GitHub Releases 页面为准。
 
-### 2026-12-12：Nestor 卫星初始化异常待修复验证
+### 2026-12-12：Nestor 卫星初始化异常修复并通过设备验证
 
 - 当前设备回归发现：`卫星运行异常：device.identify is declared but the body has no identify()`。
 - 原因已定位：`src/adapters/nestor/NestorAdapter.ts` 在 `Manifest.of(..., IDENTIFY)` 中声明了 `device.identify`，但实际 `body` 未实现 `identify()`；SDK 因能力声明与实现不一致，在卫星初始化阶段拒绝启动。
 - 修正方向：网页卫星目前没有设备识别动画或硬件反馈实现，因此不应声明 `IDENTIFY`。已从 Manifest 移除未实现的能力声明，不使用空函数伪装能力，也不改变文字输入/输出、配对或语音链路。
 - 修复提交：`48d40e3cba797862855bf852148d1159dd89035c`。
-- **当前状态：代码修正已提交，自动化 CI 与真实设备回归待验证。** 用户需要更新修复后的镜像后确认卫星能够正常初始化、配对并连接 Nestor；ASR 识别结果应能正常发送。
+- **验收结果：自动化 CI 已通过；用户更新修复版本后确认卫星连接正常并可正常交流。Nestor 初始化异常关闭。**
 - 此项属于 Nestor 适配器初始化契约问题，与此前连续交流偶发 ASR 排队/未自动发送现象分开追踪；后者仍保留为待查项。
