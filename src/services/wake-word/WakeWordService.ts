@@ -27,6 +27,8 @@ export interface WakeWordOptions {
   modelCache?: WakeWordModelCache;
   threshold?: number;
   cooldownMs?: number;
+  /** Test seam for deterministic queue and lifecycle race coverage. */
+  createSpotter?: typeof createKeywordSpotter;
 }
 
 const MODEL_CACHE_DB = "guifen-wake-word-models";
@@ -123,6 +125,8 @@ export class WakeWordService implements WakeWordProvider {
   private readonly modelBaseUrl: string;
   private readonly cooldownMs: number;
   private readonly threshold: number;
+  private readonly createSpotter: typeof createKeywordSpotter;
+  private runGeneration = 0;
 
   constructor(
     callbacks: WakeWordCallbacks = {},
@@ -135,6 +139,7 @@ export class WakeWordService implements WakeWordProvider {
     this.modelBaseUrl = options.modelBaseUrl ?? MODEL_BASE_URL;
     this.cooldownMs = options.cooldownMs ?? 1800;
     this.threshold = options.threshold ?? 0.35;
+    this.createSpotter = options.createSpotter ?? createKeywordSpotter;
   }
 
   get currentState(): WakeWordState {
@@ -148,17 +153,20 @@ export class WakeWordService implements WakeWordProvider {
 
   async start(): Promise<void> {
     if (this.enabled && this.spotter) return;
+    const generation = ++this.runGeneration;
     this.enabled = true;
     try {
       await this.ensureLoaded();
-      if (!this.enabled) return;
+      if (!this.enabled || generation !== this.runGeneration) return;
       await this.spotter?.reset();
+      if (!this.enabled || generation !== this.runGeneration) return;
       this.resampler.reset();
       this.totalSamplesFed = 0;
       this.streamBaseSample = 0;
       this.lastWakeEndSample = 0;
       this.setState("ready");
     } catch (error) {
+      if (generation !== this.runGeneration) return;
       this.enabled = false;
       this.setState("error");
       this.callbacks.onError?.(error);
@@ -171,13 +179,17 @@ export class WakeWordService implements WakeWordProvider {
   }
 
   stop(): void {
+    const generation = ++this.runGeneration;
     this.enabled = false;
     this.resampler.reset();
     this.totalSamplesFed = 0;
     this.streamBaseSample = 0;
     this.lastWakeEndSample = 0;
     this.setState("disabled");
-    void this.audioQueue.then(() => this.spotter?.reset()).catch((error) => {
+    void this.audioQueue.then(() => {
+      if (!this.enabled && generation === this.runGeneration) return this.spotter?.reset();
+      return undefined;
+    }).catch((error) => {
       this.callbacks.onError?.(error);
     });
   }
@@ -196,10 +208,14 @@ export class WakeWordService implements WakeWordProvider {
     if (pcm.length === 0) return;
 
     const snapshot = new Float32Array(pcm);
+    const generation = this.runGeneration;
     this.audioQueue = this.audioQueue.then(async () => {
-      if (!this.enabled || !this.spotter) return;
+      if (!this.enabled || !this.spotter || generation !== this.runGeneration) return;
       const streamBaseSample = this.streamBaseSample;
       const detections = await this.spotter.processAudio(snapshot, 16000);
+      // stop/restart/dispose may occur while the Worker is processing this frame.
+      // A result from an earlier run must never reopen an expired wake session.
+      if (!this.enabled || generation !== this.runGeneration) return;
       this.totalSamplesFed += snapshot.length;
       const now = Date.now();
       for (const detection of detections) {
@@ -226,6 +242,7 @@ export class WakeWordService implements WakeWordProvider {
   }
 
   async dispose(): Promise<void> {
+    this.runGeneration += 1;
     this.enabled = false;
     await this.loading?.catch(() => {});
     await this.audioQueue.catch(() => {});
@@ -283,7 +300,7 @@ export class WakeWordService implements WakeWordProvider {
         }
       }
 
-      this.spotter = await createKeywordSpotter({
+      this.spotter = await this.createSpotter({
         model: {
           data,
           metadata: metadata as never,
