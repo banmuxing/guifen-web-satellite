@@ -37,11 +37,13 @@ export class BrowserAudioDiagnostics {
   private baselinePower = 0;
   private playbackPowerSum = 0;
   private playbackSampleCount = 0;
+  private readonly state: BrowserAudioDiagnosticsState;
+  private readonly dependencies: BrowserAudioDiagnosticsDependencies;
 
-  constructor(
-    private readonly state: BrowserAudioDiagnosticsState,
-    private readonly dependencies: BrowserAudioDiagnosticsDependencies,
-  ) {}
+  constructor(state: BrowserAudioDiagnosticsState, dependencies: BrowserAudioDiagnosticsDependencies) {
+    this.state = state;
+    this.dependencies = dependencies;
+  }
 
   observeFrame(samples: Float32Array, playbackActive: boolean): void {
     const frameDbfs = calculateRmsDbfs(samples);
