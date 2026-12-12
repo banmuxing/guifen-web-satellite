@@ -31,13 +31,13 @@
 
 稳定备份之后，功能分支继续进行架构拆分，当前提交：
 
-`8b11caca4d8b1002f7c3ee1737c4479f550d47b2`
+`42a18293647154744597867fb8a8a27699cbf6a1`
 
 - `App.vue` 从 866 行缩减到约 450 行，页面不再装配音频服务、管理唤醒会话或直接实例化 Nestor。
-- `BrowserSatelliteAudioController`：浏览器音频运行时与服务装配。
+- `BrowserSatelliteAudioController`：浏览器音频运行时的组合根与协调入口，不再直接承担所有诊断和插话状态。\n- `BrowserAudioDiagnostics`：独立负责本地输入电平统计、浏览器实际音轨设置读取和 AEC 对照切换；不保存或上传 PCM。\n- `BrowserPlaybackInterruptionCoordinator`：独立管理播报插话状态、TTS 中断触发和插话音频交接；不负责唤醒授权或 ASR 决策。
 - `WakeWordSessionCoordinator`：平台无关的唤醒授权、片段交接与会话生命周期。
 - `ConversationController`：依赖 `BackendAdapter` 契约管理后台连接、消息发送和生命周期；Nestor SDK 通过独立工厂注入。
-- 自动化：主测试 80/80、VAD 检查 69/69；TypeScript 检查与生产构建成功。
+- 上一轮 `8b11cac` 的自动化：主测试 80/80、VAD 检查 69/69；TypeScript 检查与生产构建成功。\n- 本轮进一步拆分已提交，当前分支提交 `42a1829`；对应 GitHub Actions 已排队，尚未报告最终结果。新增音频诊断与插话协调单元测试。
 - 这轮属于架构重构，不是新版本 Release；当前设备尚未对重构后的页面进行完整真实语音回归，不能直接把 CI 通过视为真实设备验收。
 - 稳定回滚锚点仍是 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`，未被覆盖。
 
@@ -101,7 +101,7 @@ v0.5.7-C 三阶段在当前用户测试设备上的结果：
 - 完整的 KWS / VAD Provider 替换机制。
 - ASR / TTS 的运行时配置切换与健康检查；当前工厂仍选择固定默认 Provider。
 - 终端能力契约尚未完整覆盖自主监听、唤醒、持续人声检测和插话捕获。
-- `App.vue` 已退回页面与 Nestor 连接入口；浏览器音频服务装配已迁入 `BrowserSatelliteAudioController`，唤醒会话与片段交接已迁入 `WakeWordSessionCoordinator`。后续仍需抽离中枢连接/消息控制，并补齐完整终端能力契约。
+- `App.vue` 已退回页面展示与用户交互入口；浏览器音频服务装配由 `BrowserSatelliteAudioController` 协调，唤醒会话由 `WakeWordSessionCoordinator` 管理，后台连接由 `ConversationController` 管理。AEC 诊断与播报插话交接已进一步拆成独立模块。
 - 麦克风权限申请与销毁并发、ASR 队列背压等资源与压力边界仍需专门验证。
 - Nestor 之外的中枢适配器和迁移验证。
 - 独立身份、长期记忆、规划、权限策略和工具执行系统。
