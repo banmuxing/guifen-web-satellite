@@ -211,8 +211,9 @@ export class BrowserAudioInput implements ListeningCapability {
 
   private releaseStream(): void {
     if (this.stream) {
+      const stream = this.stream;
       this.stream = null;
-      this.microphoneSession.release();
+      this.microphoneSession.release(stream);
     }
   }
 }
