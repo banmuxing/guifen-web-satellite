@@ -69,6 +69,7 @@ export class ContinuousListeningService {
   private readonly speechPresenceGate: LocalSpeechPresenceGate;
   private readonly playbackSpeechBuffer: PlaybackSpeechBuffer;
   private playbackInterruptionSignaled = false;
+  private conversationSessionActive = false;
 
   constructor(
     private readonly callbacks: ContinuousListeningCallbacks = {},
@@ -91,6 +92,12 @@ export class ContinuousListeningService {
 
   get currentState(): ContinuousListeningState {
     return this.state;
+  }
+
+  /** Switch to the longer, Sherpa-evidence-driven endpoint only inside an authorized wake session. */
+  setConversationSessionActive(active: boolean): void {
+    this.conversationSessionActive = active;
+    this.monitor?.setSpeechEvidenceEndpointing(active && !this.suspended);
   }
 
   async start(): Promise<void> {
@@ -139,6 +146,7 @@ export class ContinuousListeningService {
     const wasSuspended = this.suspended;
     this.reconfiguring = true;
     this.suspended = true;
+    this.monitor?.setSpeechEvidenceEndpointing(false);
     this.clearBuffers();
     this.speechPresenceGate.reset();
     await this.stopMonitor();
@@ -208,6 +216,7 @@ export class ContinuousListeningService {
   async resume(): Promise<void> {
     if (!this.active || !this.suspended || !this.stream) return;
     this.suspended = false;
+    this.monitor?.setSpeechEvidenceEndpointing(this.conversationSessionActive);
     this.speechPresenceGate.reset();
     this.playbackSpeechBuffer.reset();
     this.playbackInterruptionSignaled = false;
@@ -239,11 +248,12 @@ export class ContinuousListeningService {
 
     this.monitor = monitor;
     await monitor.start(this.stream);
+    monitor.setSpeechEvidenceEndpointing(this.conversationSessionActive && !this.suspended);
     this.sampleRate = monitor.sampleRate ?? 48000;
     this.setState("calibrating");
   }
 
-  private handleAudioFrame(samples: Float32Array, result: VoiceActivityFrameResult): void {
+  private handleAudioFrame(samples: Float32Array, result: VoiceActivityFrameResult): boolean | void {
     if (!this.active) return;
 
     const sampleRate = this.monitor?.sampleRate ?? this.sampleRate;
@@ -313,6 +323,7 @@ export class ContinuousListeningService {
 
         this.playbackInterruptionSignaled = false;
         this.suspended = false;
+        this.monitor?.setSpeechEvidenceEndpointing(this.conversationSessionActive);
         this.speechPresenceGate.reset();
         this.playbackSpeechBuffer.reset();
         this.monitor?.reset({ recalibrate: false });
@@ -392,6 +403,8 @@ export class ContinuousListeningService {
       this.preRoll.length = 0;
       this.setState("listening");
     }
+
+    return this.conversationSessionActive ? this.speechPresenceGate.isSpeechActive : undefined;
   }
 
   private rememberPreRoll(samples: Float32Array): void {
@@ -409,6 +422,7 @@ export class ContinuousListeningService {
   private async cleanup(): Promise<void> {
     this.active = false;
     this.suspended = false;
+    this.conversationSessionActive = false;
 
     if (this.monitor) {
       const monitor = this.monitor;
