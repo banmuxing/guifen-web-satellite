@@ -108,7 +108,7 @@ export class BrowserAudioDiagnostics {
       });
       await this.dependencies.wakeWord.flush();
 
-      const actual = this.dependencies.microphone.getAudioTrackDiagnostics();
+      const actual = this.dependencies.audioInput.getDiagnostics();
       if (!actual) throw new Error("新麦克风音轨未能读取实际设置");
 
       this.state.microphoneProcessingStatus = `浏览器实际音频设置：AEC ${this.formatSetting(actual.echoCancellation)}；降噪 ${this.formatSetting(actual.noiseSuppression)}；自动增益 ${this.formatSetting(actual.autoGainControl)}`;
