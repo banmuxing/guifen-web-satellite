@@ -3,15 +3,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".mjs", ".vue"]);
-const KNOWN_INTERACTION_SERVICE_EDGES = new Set([
-  "src/interaction/SpeechInteraction.ts -> src/services/asr/ASRManager.ts",
-  "src/interaction/SpeechInteraction.ts -> src/services/asr/ASRProvider.ts",
-  "src/interaction/WakeWordSessionCoordinator.ts -> src/services/asr/ASRProvider.ts",
-  "src/interaction/WakeWordSessionCoordinator.ts -> src/services/vad/encodePcmWav.ts",
-  "src/interaction/WakeWordSessionCoordinator.ts -> src/services/wake-word/WakeWordCommandGate.ts",
-  "src/interaction/WakeWordSessionCoordinator.ts -> src/services/wake-word/WakeAcknowledgement.ts",
-]);
-
 function normalizeSourcePath(value) {
   return value.replaceAll("\\", "/").replace(/^\.\//, "");
 }
@@ -46,9 +37,8 @@ function resolveLocalImport(from, specifier, sourcePaths) {
 }
 
 /**
- * Enforces the architecture boundaries that are already true today.
- * Known interaction -> service edges are explicit migration exceptions, not
- * general permission for interaction code to depend on arbitrary services.
+ * Enforces inward dependency direction. Interaction owns its ports and
+ * policies; concrete services are supplied by the composition root.
  */
 export function checkArchitecture(sourceFiles) {
   const files = new Map(Object.entries(sourceFiles).map(([key, value]) => [normalizeSourcePath(key), value]));
@@ -80,9 +70,8 @@ export function checkArchitecture(sourceFiles) {
         if (layer === "interaction" && ["terminal", "adapters", "composition"].includes(targetLayer)) {
           violations.push(`${filePath} -> ${target}: interaction must not depend on terminal, adapters, or composition`);
         }
-        if (layer === "interaction" && targetLayer === "services"
-          && !KNOWN_INTERACTION_SERVICE_EDGES.has(`${filePath} -> ${target}`)) {
-          violations.push(`${filePath} -> ${target}: new interaction -> services dependency; use a core/interaction port or explicitly review the migration exception`);
+        if (layer === "interaction" && targetLayer === "services") {
+          violations.push(`${filePath} -> ${target}: interaction must depend on interaction/core ports, not concrete services`);
         }
         if (layer === "terminal" && ["adapters", "composition"].includes(targetLayer)) {
           violations.push(`${filePath} -> ${target}: terminal implementations must not depend on backend adapters or the app composition root`);
@@ -129,6 +118,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exitCode = 1;
   } else {
     console.log("Architecture boundary check passed.");
-    console.log("Enforced: core isolation, inward dependency direction, adapter isolation, and reviewed interaction migration exceptions.");
+    console.log("Enforced: core isolation, inward dependency direction, adapter isolation, and zero interaction-to-service dependencies.");
   }
 }
