@@ -109,13 +109,13 @@ export function createBrowserSatelliteAudioState(): BrowserSatelliteAudioState {
 export class BrowserSatelliteAudioController {
   private readonly state: BrowserSatelliteAudioState;
   private readonly callbacks: BrowserSatelliteAudioCallbacks;
-  private readonly audioDiagnostics: BrowserAudioDiagnostics;
-  private readonly playbackInterruption: BrowserPlaybackInterruptionCoordinator;
+  private readonly audioDiagnostics: BrowserAudioDiagnosticsPort;
+  private readonly playbackInterruption: BrowserPlaybackInterruptionPort;
   private readonly speechInteraction: BrowserSpeechInteractionPort;
   private readonly wakeWord: WakeWordProvider;
   private readonly continuousListening: BrowserContinuousListeningPort;
   private readonly terminal: TerminalCapabilities;
-  private readonly sessionCoordinator: WakeWordSessionCoordinator;
+  private readonly sessionCoordinator: BrowserWakeWordSessionPort;
   private disposed = false;
 
   constructor(
