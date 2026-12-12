@@ -81,7 +81,7 @@ export class VoiceActivityMonitor {
     const result = this.detector.processFrame(samples, timestampMs);
     const speechEvidenceActive = this.callbacks.onAudioFrame?.(samples, sampleRate, result);
     if (typeof speechEvidenceActive === "boolean") {
-      this.detector.updateSpeechEvidence(speechEvidenceActive, performance.now());
+      this.detector.updateSpeechEvidence(speechEvidenceActive, timestampMs);
     }
     if (result.speechStarted) this.callbacks.onSpeechStart?.();
     if (result.speechEnded) this.callbacks.onSpeechEnd?.(result);
