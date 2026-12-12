@@ -1,4 +1,5 @@
 import type { TerminalCapabilities } from "../../core/TerminalCapabilities";
+import type { WakeWordProvider, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
 import { createASRManager } from "../../services/asr/createASRManager";
 import { SpeechInteraction, type SpeechInteractionState } from "../../interaction/SpeechInteraction";
 import { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoordinator";
@@ -6,7 +7,8 @@ import { ContinuousListeningService, type ContinuousListeningState } from "../..
 import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
 import { BrowserAudioDiagnostics } from "./BrowserAudioDiagnostics";
 import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator";
-import { WakeWordService, type WakeWordState } from "../../services/wake-word/WakeWordService";
+import { WakeWordService, type WakeWordState, type WakeWordCallbacks } from "../../services/wake-word/WakeWordService";
+import { LocalSpeechPresenceGate } from "../../services/vad/LocalSpeechPresenceGate";
 import { createBrowserTerminalCapabilities } from "./createBrowserTerminalCapabilities";
 
 export interface BrowserSatelliteAudioState {
@@ -41,6 +43,11 @@ export interface BrowserSatelliteAudioState {
   continuousLastSegmentDurationMs: number;
   wakeWordState: WakeWordState;
   wakeWordDetected: boolean;
+}
+
+export interface BrowserSatelliteAudioDependencies {
+  createWakeWordProvider?(callbacks: WakeWordCallbacks): WakeWordProvider;
+  createSpeechPresenceGate?(): SpeechPresenceGate;
 }
 
 export interface BrowserSatelliteAudioCallbacks {
@@ -96,7 +103,7 @@ export class BrowserSatelliteAudioController {
   private readonly audioDiagnostics: BrowserAudioDiagnostics;
   private readonly playbackInterruption: BrowserPlaybackInterruptionCoordinator;
   private readonly speechInteraction: SpeechInteraction;
-  private readonly wakeWord: WakeWordService;
+  private readonly wakeWord: WakeWordProvider;
   private readonly continuousListening: ContinuousListeningService;
   private readonly terminal: TerminalCapabilities;
   private readonly sessionCoordinator: WakeWordSessionCoordinator;
@@ -105,6 +112,7 @@ export class BrowserSatelliteAudioController {
   constructor(
     private readonly state: BrowserSatelliteAudioState,
     private readonly callbacks: BrowserSatelliteAudioCallbacks,
+    dependencies: BrowserSatelliteAudioDependencies = {},
   ) {
     this.microphoneSession = new BrowserMicrophoneSession();
     this.playbackInterruption = new BrowserPlaybackInterruptionCoordinator(
@@ -117,7 +125,7 @@ export class BrowserSatelliteAudioController {
       onStatus: (message) => { this.state.microphoneStatus = message; },
     });
 
-    this.wakeWord = new WakeWordService({
+    const wakeWordCallbacks: WakeWordCallbacks = {
       onStateChange: (value) => {
         this.state.wakeWordState = value;
         if (value === "disabled") this.sessionCoordinator?.handleWakeWordState(value);
@@ -127,7 +135,9 @@ export class BrowserSatelliteAudioController {
         console.error("本地唤醒词识别失败：", error);
         this.state.continuousListeningStatus = error instanceof Error ? error.message : "本地唤醒词识别失败";
       },
-    });
+    };
+    this.wakeWord = dependencies.createWakeWordProvider?.(wakeWordCallbacks)
+      ?? new WakeWordService(wakeWordCallbacks);
 
     this.continuousListening = new ContinuousListeningService({
       onStateChange: (value) => {
@@ -158,7 +168,10 @@ export class BrowserSatelliteAudioController {
         this.state.continuousListeningStatus = error instanceof Error ? error.message : "自主监听发生错误";
         console.error("自主监听失败：", error);
       },
-    }, { microphoneSession: this.microphoneSession });
+    }, {
+      microphoneSession: this.microphoneSession,
+      speechPresenceGate: dependencies.createSpeechPresenceGate?.() ?? new LocalSpeechPresenceGate(),
+    });
 
     this.audioDiagnostics = new BrowserAudioDiagnostics(this.state, {
       microphone: this.microphoneSession,
