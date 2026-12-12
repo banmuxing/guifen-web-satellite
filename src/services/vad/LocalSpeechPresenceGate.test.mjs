@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { LocalSpeechPresenceGate } from "./LocalSpeechPresenceGate.ts";
 import { SherpaSpeechPresenceDetector } from "./SherpaSpeechPresenceDetector.ts";
-import { resolvePlaybackSpeechPresence } from "./ContinuousListeningService.ts";
+import { resolvePlaybackSpeechPresence } from "./PlaybackSpeechPresence.ts";
 
 function createRuntime() {
   let detected = false;
