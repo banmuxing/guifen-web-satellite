@@ -228,3 +228,32 @@ test("reports devicechange and unregisters the listener on dispose", () => {
   session.dispose();
   assert.equal(listeners.has("devicechange"), false);
 });
+
+
+test("releasing an ended stream lease cannot decrement or stop a newer stream", async () => {
+  const fixtures = [createStream(), createStream()];
+  const listeners = [new Map(), new Map()];
+  for (let index = 0; index < fixtures.length; index += 1) {
+    fixtures[index].tracks[0].addEventListener = (name, listener) => listeners[index].set(name, listener);
+    fixtures[index].tracks[0].removeEventListener = (name) => listeners[index].delete(name);
+  }
+  let requests = 0;
+  const session = new BrowserMicrophoneSession(async () => fixtures[requests++].stream);
+
+  const oldStream = await session.acquire();
+  fixtures[0].tracks[0].readyState = "ended";
+  listeners[0].get("ended")?.();
+
+  const newStream = await session.acquire();
+  assert.notEqual(oldStream, newStream);
+  assert.equal(session.activeUsers, 2);
+
+  session.release(oldStream);
+  assert.equal(session.activeUsers, 1);
+  assert.equal(fixtures[1].tracks[0].stopCalls, 0);
+  assert.equal(session.isActive, true);
+
+  session.release(newStream);
+  assert.equal(session.activeUsers, 0);
+  assert.equal(fixtures[1].tracks[0].stopCalls, 1);
+});
