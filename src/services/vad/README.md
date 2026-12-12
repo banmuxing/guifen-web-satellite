@@ -199,8 +199,8 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 ## 13. 后续架构治理
 
 1. 先将本文件、根 README 和架构文档的进度统一封存。
-2. 将跨模块协调从 `App.vue` 抽离到平台无关控制层；VAD 服务不直接依赖 Vue 或 Nestor。
-3. 补齐终端能力契约与 KWS / VAD Provider 边界。
+2. 语音会话交接已迁入 `WakeWordSessionCoordinator`；浏览器音频服务装配已迁入 `BrowserSatelliteAudioController`，两者都不依赖 Vue 页面。
+3. 后续将后台连接/消息控制从 `App.vue` 抽离，再补齐终端能力契约与 KWS / VAD Provider 边界。
 4. 增加 ASR 队列背压和麦克风异步生命周期测试。
 5. 保持现有本地隐私门控、唤醒体验和已验收插话行为不回退。
 

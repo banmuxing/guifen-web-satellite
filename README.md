@@ -87,7 +87,7 @@ v0.5.7-C 三阶段在当前用户测试设备上的结果：
 - 完整的 KWS / VAD Provider 替换机制。
 - ASR / TTS 的运行时配置切换与健康检查；当前工厂仍选择固定默认 Provider。
 - 终端能力契约尚未完整覆盖自主监听、唤醒、持续人声检测和插话捕获。
-- `App.vue` 仍承担过多应用协调职责，尚未抽离独立的终端控制器。
+- `App.vue` 已退回页面与 Nestor 连接入口；浏览器音频服务装配已迁入 `BrowserSatelliteAudioController`，唤醒会话与片段交接已迁入 `WakeWordSessionCoordinator`。后续仍需抽离中枢连接/消息控制，并补齐完整终端能力契约。
 - 麦克风权限申请与销毁并发、ASR 队列背压等资源与压力边界仍需专门验证。
 - Nestor 之外的中枢适配器和迁移验证。
 - 独立身份、长期记忆、规划、权限策略和工具执行系统。
@@ -112,30 +112,30 @@ BackendAdapter（稳定的中枢通信契约）
 任务执行层（MCP / 工具 / 自动化 / 结果验证）
 ```
 
-**当前实现并未完全达到目标架构。** `BackendAdapter` 已隔离 Nestor；ASR/TTS 有 Provider / Manager，但默认 Provider 仍由工厂固定选择；KWS/VAD 尚未形成对等的 Provider 契约；终端能力接口目前主要覆盖语音输出与手动录音；`App.vue` 仍是主要协调器。
+**当前实现并未完全达到目标架构。** `BackendAdapter` 已隔离 Nestor；ASR/TTS 有 Provider / Manager，但默认 Provider 仍由工厂固定选择；KWS/VAD 尚未形成对等的 Provider 契约；终端能力接口目前主要覆盖语音输出与手动录音。`BrowserSatelliteAudioController` 是浏览器平台运行时，不是跨平台终端契约；`App.vue` 仍保留聊天消息与 Nestor 连接协调。
 
 ## 主要代码边界（现状）
 
 | 路径 | 当前职责 | 后续治理方向 |
 |---|---|---|
 | `src/core/` | 中枢通信和部分终端能力契约 | 明确完整、平台无关的终端能力接口 |
-| `src/terminal/browser/` | 浏览器麦克风、播放与终端能力实现 | 保持平台实现，不放业务决策 |
+| `src/terminal/browser/` | 浏览器麦克风、播放与 `BrowserSatelliteAudioController` 音频运行时 | 保持浏览器实现；未来由平台无关终端契约约束 |
 | `src/services/audio/` | 共享麦克风与音频诊断 | 补强异步申请、销毁和资源租约边界 |
 | `src/services/vad/` | RMS、Sherpa 人声门控、连续监听和插话缓存 | 逐步隔离 VAD Provider 与会话策略 |
 | `src/services/wake-word/` | KWS、唤醒授权、会话生命周期 | 隔离 KWS 引擎实现 |
 | `src/services/asr/` | ASR Provider / Manager | 配置化选择、超时、取消与背压 |
 | `src/services/tts/` | TTS Provider / Manager、播放与队列 | 配置化 Provider 与平台播放边界 |
-| `src/interaction/` | ASR 交互和串行任务队列 | 将跨模块会话协调移入控制层 |
+| `src/interaction/` | ASR 交互、串行队列、`WakeWordSessionCoordinator` | 保持平台无关；继续隔离语音会话策略 |
 | `src/adapters/nestor/` | Nestor SDK 适配 | 保持为可替换后台实现 |
-| `src/App.vue` | 当前 UI 与大量业务协调 | 逐步缩减为展示和用户操作入口 |
+| `src/App.vue` | Vue 页面、状态绑定、聊天消息和当前 Nestor 连接入口 | 继续缩减；将连接与消息控制迁入独立 ConversationController |
 
 ## 架构治理顺序
 
 本分支接下来的工作不是立即进入新功能版本，而是先做架构治理：
 
 1. 完成 v0.5.7-C 与当前稳定提交的文档封存。
-2. 将 `App.vue` 中的连接、语音交互、唤醒会话、监听协调、播报打断和资源生命周期逐步迁入独立控制层。
-3. 让页面只负责展示状态、接收用户操作和绑定控制层状态。
+2. 已将浏览器音频服务装配、麦克风/VAD/KWS/ASR/TTS 协调和资源生命周期迁入 `BrowserSatelliteAudioController`；将唤醒授权、片段交接和会话计时迁入 `WakeWordSessionCoordinator`。
+3. 下一步将 Nestor 连接和聊天消息控制迁入独立 ConversationController，让 `App.vue` 进一步退回页面层。
 4. 在不改变当前已验收行为的前提下，补齐 KWS / VAD 与终端能力契约。
 5. 为 ASR 队列增加可观测的排队状态与背压策略，并验证麦克风异步申请和销毁边界。
 6. 每次重构都执行测试、类型检查、生产构建和必要的真实设备回归。
