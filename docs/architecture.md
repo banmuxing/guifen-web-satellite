@@ -287,13 +287,14 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 | 完整实时双工 | 部分能力 | 不代表整体完成 | 当前设备部分链路通过 | 未完成 |
 | 页面/运行时/后台连接职责拆分 | 已实现 | `8b11cac` 主测试 80/80、VAD 69/69；TS/生产构建成功 | 重构后需再做真实设备回归 | 未全面验收 |
 | AEC 诊断与播报插话协调拆分 | 已实现，待 CI | 新增独立单元测试；主测试 91/91、VAD 69/69、TS/生产构建和 Docker 推送均通过 | 重构后需再做真实设备回归 | 未全面验收 |
-| KWS / VAD Provider 替换 | 未完成 | — | — | — |
-| 平台无关 PCM 帧流契约 | 第一阶段已实现 | 新增帧源注入与监视器测试；最新 CI 待确认 | 浏览器真实采集回归待进行 | 未全面验收 |
+| KWS / VAD Provider 契约与注入 | 第一阶段已实现 | 主测试 92/92、VAD 72/72、TS/生产构建和 Docker 推送通过 | 重构后待真实设备回归 | 尚未全面验收 |
+| 第二套 KWS / VAD 引擎与运行时切换 | 未完成 | — | — | — |
+| 平台无关 PCM 帧流契约与浏览器采集/VAD 解耦 | 第一阶段已实现 | 主测试 95/95、VAD 75/75、TS/生产构建、Docker 推送及 PR 检查通过 | 浏览器真实采集回归待进行 | 未全面验收 |
 | 完整 AudioInputCapability（设备授权/选择/恢复） | 未完成 | — | — | — |
 | 浏览器共享麦克风资源所有权 | 已实现 | 主测试 92/92、VAD 72/72、TS/生产构建、Docker 推送和 PR 检查通过 | 重构后待真实设备回归 | 未全面验收 |
 | 独立核心身份、记忆、规划和执行 | 未开始 | — | — | — |
 
-稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 GitHub Actions：Web 测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。进一步拆分提交 `12f13df` 的 Web、VAD 和 Docker push 工作流全部成功；主测试 91/91、VAD 69/69。KWS/VAD Provider 提交 `92dae758` 的主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 推送和 PR 检查全部成功。最新浏览器资源所有权整理代码提交 `ce7064be` 的主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。上述状态不代表 PR 已合并或代码进入 main。
+稳定备份提交 `8342725` 的 GitHub Actions：Web 测试 71/71、VAD 测试 69/69，TypeScript/生产构建成功。后续架构拆分提交 `8b11cac` 的 GitHub Actions：Web 测试 80/80、VAD 测试 69/69，TypeScript/生产构建成功。进一步拆分提交 `12f13df` 的 Web、VAD 和 Docker push 工作流全部成功；主测试 91/91、VAD 69/69。KWS/VAD Provider 提交 `92dae758` 的主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 推送和 PR 检查全部成功。浏览器资源所有权整理代码提交 `ce7064be` 的主测试 92/92、VAD 72/72、TypeScript/生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。最新 PCM 帧源解耦代码提交 `d9152c7` 的主测试 95/95、VAD 75/75、TypeScript/生产构建、Docker 构建/推送及 PR 事件 Web/VAD 检查全部成功。上述状态不代表 PR 已合并或代码进入 main。
 
 ## 12. 架构治理顺序
 
