@@ -125,9 +125,9 @@ BackendAdapter（稳定的中枢通信契约）
 | `src/services/wake-word/` | KWS、唤醒授权、会话生命周期 | 隔离 KWS 引擎实现 |
 | `src/services/asr/` | ASR Provider / Manager | 配置化选择、超时、取消与背压 |
 | `src/services/tts/` | TTS Provider / Manager、播放与队列 | 配置化 Provider 与平台播放边界 |
-| `src/interaction/` | ASR 交互、串行队列、`WakeWordSessionCoordinator` | 保持平台无关；继续隔离语音会话策略 |
-| `src/adapters/nestor/` | Nestor SDK 适配 | 保持为可替换后台实现 |
-| `src/App.vue` | Vue 页面、状态绑定、聊天消息和当前 Nestor 连接入口 | 继续缩减；将连接与消息控制迁入独立 ConversationController |
+| `src/interaction/` | ASR 交互、串行队列、`WakeWordSessionCoordinator`、`ConversationController` | 保持平台无关；协调语音会话和中枢消息契约 |
+| `src/adapters/nestor/` | Nestor SDK 适配与适配器工厂 | 保持 SDK 依赖仅存在于该目录 |
+| `src/App.vue` | Vue 页面、状态绑定、聊天展示和用户操作转发 | 只保留展示与交互入口，不放业务状态机或平台服务装配 |
 
 ## 架构治理顺序
 
@@ -135,8 +135,8 @@ BackendAdapter（稳定的中枢通信契约）
 
 1. 完成 v0.5.7-C 与当前稳定提交的文档封存。
 2. 已将浏览器音频服务装配、麦克风/VAD/KWS/ASR/TTS 协调和资源生命周期迁入 `BrowserSatelliteAudioController`；将唤醒授权、片段交接和会话计时迁入 `WakeWordSessionCoordinator`。
-3. 下一步将 Nestor 连接和聊天消息控制迁入独立 ConversationController，让 `App.vue` 进一步退回页面层。
-4. 在不改变当前已验收行为的前提下，补齐 KWS / VAD 与终端能力契约。
+3. 下一步优先补齐平台无关的终端能力契约，避免 BrowserSatelliteAudioController 成为新的单体控制器。
+4. 定义 KWS / VAD Provider 边界，保持 Sherpaw/Sherpa 仅作为默认实现。
 5. 为 ASR 队列增加可观测的排队状态与背压策略，并验证麦克风异步申请和销毁边界。
 6. 每次重构都执行测试、类型检查、生产构建和必要的真实设备回归。
 
