@@ -2,6 +2,7 @@ import { createASRManager } from "../../services/asr/createASRManager";
 import { SpeechInteraction } from "../../interaction/SpeechInteraction";
 import { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoordinator";
 import { ContinuousListeningService } from "../../services/vad/ContinuousListeningService";
+import { trimMonoPcm16Wav } from "../../services/vad/encodePcmWav";
 import { BrowserAudioDiagnostics } from "./BrowserAudioDiagnostics";
 import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator";
 import { createBrowserWakeWordProvider } from "./providers/createBrowserWakeWordProvider";
@@ -19,6 +20,7 @@ export function createBrowserSatelliteAudioDependencies(): BrowserSatelliteAudio
     createSpeechInteraction: (callbacks) => new SpeechInteraction(createASRManager(), callbacks),
     createContinuousListening: (callbacks, options) => new ContinuousListeningService(callbacks, options),
     createSessionCoordinator: (...args) => new WakeWordSessionCoordinator(...args),
+    createWakePhraseAudioProcessor: () => ({ trimLeadingWakePhrase: trimMonoPcm16Wav }),
     createAudioDiagnostics: (...args) => new BrowserAudioDiagnostics(...args),
     createPlaybackInterruption: (...args) => new BrowserPlaybackInterruptionCoordinator(...args),
     createWakeWordProvider: createBrowserWakeWordProvider,
