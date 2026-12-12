@@ -12,13 +12,23 @@ export class BrowserAudioInput implements ListeningCapability {
   private stopResolver: ((audio: Blob | null) => void) | null = null;
   private stopRejecter: ((error: unknown) => void) | null = null;
   private recordingStartedAt: number | null = null;
+  private recordingInterrupted = false;
+  private readonly unsubscribeMicrophone: () => void;
   private playback: HTMLAudioElement | null = null;
   private playbackUrl: string | null = null;
 
   constructor(
     private readonly callbacks: TerminalListeningCallbacks,
     private readonly microphoneSession: BrowserMicrophoneSession,
-  ) {}
+  ) {
+    this.unsubscribeMicrophone = this.microphoneSession.subscribe((event) => {
+      if (event.reason === "device-change") {
+        if (this.isRecording) this.callbacks.onStatus(event.message);
+        return;
+      }
+      if (event.reason === "track-ended" && this.stream) this.interruptRecording(event.message);
+    });
+  }
 
   get isRecording(): boolean {
     return this.recorder?.state === "recording";
@@ -52,6 +62,7 @@ export class BrowserAudioInput implements ListeningCapability {
         ? new MediaRecorder(this.stream, { mimeType })
         : new MediaRecorder(this.stream);
       this.chunks = [];
+      this.recordingInterrupted = false;
 
       this.recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data.size > 0) this.chunks.push(event.data);
@@ -77,16 +88,23 @@ export class BrowserAudioInput implements ListeningCapability {
           : Math.max(0, Math.round(performance.now() - this.recordingStartedAt));
         this.recordingStartedAt = null;
         const type = this.recorder?.mimeType || "audio/webm";
-        const audio = this.chunks.length
+        const audio = !this.recordingInterrupted && this.chunks.length
           ? new Blob(this.chunks, { type })
           : null;
+        const interrupted = this.recordingInterrupted;
+        this.recordingInterrupted = false;
 
         this.chunks = [];
         this.releaseStream();
         this.recorder = null;
         this.callbacks.onRecording(false);
 
-        if (audio) {
+        if (interrupted) {
+          const error = new Error("麦克风输入中断，当前手动录音已丢弃；请检查设备或权限后重新录音");
+          this.callbacks.onError(error);
+          this.callbacks.onStatus(error.message);
+          this.stopRejecter?.(error);
+        } else if (audio) {
           this.callbacks.onAudioCaptured(audio, durationMs);
           this.callbacks.onStatus("录音采集完成，音频保存在当前页面");
         } else {
@@ -178,12 +196,40 @@ export class BrowserAudioInput implements ListeningCapability {
   }
 
   async dispose(): Promise<void> {
+    this.unsubscribeMicrophone();
     this.stopPlayback();
     if (this.isRecording) {
       await this.stopRecording();
     } else {
       this.releaseStream();
     }
+  }
+
+
+  private interruptRecording(message: string): void {
+    if (!this.stream) return;
+    this.recordingInterrupted = true;
+    this.chunks = [];
+    const error = new Error(message || "麦克风输入已中断");
+    this.callbacks.onError(error);
+    this.callbacks.onStatus("麦克风已中断，手动录音已停止且不会提交不完整音频");
+    if (this.recorder && this.recorder.state === "recording") {
+      try {
+        this.recorder.stop();
+        return;
+      } catch {
+        // Fall through to deterministic cleanup if the browser recorder cannot stop.
+      }
+    }
+    this.stopRejecter?.(error);
+    this.stopResolver = null;
+    this.stopRejecter = null;
+    this.recordingStartedAt = null;
+    this.chunks = [];
+    this.releaseStream();
+    this.recorder = null;
+    this.recordingInterrupted = false;
+    this.callbacks.onRecording(false);
   }
 
   private getSupportedMimeType(): string | undefined {
