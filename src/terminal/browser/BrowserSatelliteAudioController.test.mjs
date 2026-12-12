@@ -210,3 +210,14 @@ test("session busy checks use SpeechInteraction processing ownership, not the UI
   fixture.state.asrProcessing = true;
   assert.equal(fixture.sessionCallbacks.isBusy(), false);
 });
+
+test("wake session projection follows authorization lifecycle, not provider readiness", () => {
+  const fixture = createFixture();
+  assert.equal(fixture.state.wakeSessionActive, false);
+
+  fixture.sessionCallbacks.onWakeDetected();
+  assert.equal(fixture.state.wakeSessionActive, true);
+
+  fixture.sessionCallbacks.onSessionExpired();
+  assert.equal(fixture.state.wakeSessionActive, false);
+});
