@@ -597,7 +597,7 @@ function sendMessage() {
 onMounted(() => {
   conversationIdleTimer = window.setInterval(() => {
     // Assistant processing/playback and ASR work are not user-idle time.
-    if (sending.value || speaking.value || asrProcessing.value || playbackInterruptionInProgress) return;
+    if (sending.value || speaking.value || asrProcessing.value || playbackInterruptionInProgress || continuousListeningState.value === "speech") return;
 
     if (wakeWordCommandGate.hasSession && !wakeWordCommandGate.isActiveAt(Date.now())) {
       wakeWordCommandGate.reset();
