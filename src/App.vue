@@ -50,7 +50,7 @@ const {
   aecDiagnosticStatus,
   continuousLastSegmentDurationMs,
   wakeWordState,
-  wakeWordDetected,
+  wakeSessionActive,
 } = toRefs(audioState);
 
 // These are display projections, not separately maintained state.
@@ -343,7 +343,7 @@ onUnmounted(() => {
         <small>监听状态：{{ continuousListeningStateLabel }}</small>
         <small>唤醒引擎：{{ wakeWordStateLabel }}</small>
         <small>唤醒词“桂芬儿”由本地 Sherpaw 模型识别；未唤醒前不上传环境音</small>
-        <small v-if="wakeWordDetected">已检测到唤醒词（仅通过本地人声门控的指令才进入 ASR）</small>
+        <small v-if="wakeSessionActive">唤醒会话已激活（仅通过本地人声门控的指令才进入 ASR）</small>
         <small v-if="continuousLastSegmentDurationMs > 0">最近检测到语音：{{ (continuousLastSegmentDurationMs / 1000).toFixed(1) }} 秒</small>
         <small>自主监听与手动录音共用同一条麦克风音频流</small>
         <small>{{ microphoneProcessingStatus }}</small>
