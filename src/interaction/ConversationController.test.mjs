@@ -27,10 +27,11 @@ function createHarness() {
 }
 
 test("connect creates one backend adapter and reflects pairing/connection state", () => {
-  const { controller, state, calls, adapterCallbacks } = createHarness();
+  const harness = createHarness();
+  const { controller, state, calls } = harness;
   controller.connect("https://example.test", "study", "device-1");
-  adapterCallbacks.onPaired(true);
-  adapterCallbacks.onConnectionChange(true);
+  harness.adapterCallbacks.onPaired(true);
+  harness.adapterCallbacks.onConnectionChange(true);
   assert.equal(state.paired, true);
   assert.equal(state.connected, true);
   assert.deepEqual(calls.paired, [true]);
@@ -39,9 +40,10 @@ test("connect creates one backend adapter and reflects pairing/connection state"
 });
 
 test("messages and text commands are passed through the backend contract", () => {
-  const { controller, calls, adapterCallbacks } = createHarness();
+  const harness = createHarness();
+  const { controller, calls } = harness;
   controller.connect("https://example.test", "study", "device-1");
-  adapterCallbacks.onMessage("你好");
+  harness.adapterCallbacks.onMessage("你好");
   assert.equal(controller.sendText("测试消息"), true);
   assert.equal(controller.notifyWakeWithoutCommand(), true);
   assert.deepEqual(calls.messages, ["你好"]);
@@ -51,11 +53,12 @@ test("messages and text commands are passed through the backend contract", () =>
 });
 
 test("disconnect clears sending state and dispose aborts the connection", () => {
-  const { controller, state, calls, adapterCallbacks } = createHarness();
+  const harness = createHarness();
+  const { controller, state, calls } = harness;
   controller.connect("https://example.test", "study", "device-1");
   state.paired = true;
   state.sending = true;
-  adapterCallbacks.onConnectionChange(false);
+  harness.adapterCallbacks.onConnectionChange(false);
   assert.equal(state.connected, false);
   assert.equal(state.sending, false);
   controller.dispose();
