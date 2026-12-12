@@ -176,3 +176,34 @@ test("dispose cancels an active manual recording instead of saving its partial a
     await input.dispose();
   });
 });
+
+test("recorder errors discard partial chunks and report the failure only once", async () => {
+  await withBrowserGlobals(async () => {
+    const stream = { id: "errored-stream" };
+    let released = 0;
+    const events = { captured: [], errors: [], statuses: [] };
+    const session = {
+      async acquire() { return stream; },
+      release(value) { assert.equal(value, stream); released += 1; },
+      subscribe() { return () => {}; },
+    };
+    const input = new BrowserAudioInput({
+      onStatus: value => events.statuses.push(value),
+      onRecording() {}, onPlayback() {},
+      onAudioCaptured: audio => events.captured.push(audio),
+      onError: error => events.errors.push(error),
+    }, session);
+
+    await input.startRecording();
+    const recorder = input.recorder;
+    recorder.onerror?.({});
+    recorder.onstop?.();
+
+    assert.equal(events.captured.length, 0);
+    assert.equal(events.errors.length, 1);
+    assert.equal(released, 1);
+    assert.equal(input.isRecording, false);
+    assert.equal(events.statuses.filter(value => value === "录音失败").length, 1);
+    await input.dispose();
+  });
+});
