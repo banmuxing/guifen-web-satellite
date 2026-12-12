@@ -119,6 +119,7 @@ export class BrowserSatelliteAudioController {
   private readonly sessionCoordinator: BrowserWakeWordSessionPort;
   private continuousListeningTransition: Promise<void> | null = null;
   private microphoneResourceTransition: Promise<Blob | null> | null = null;
+  private audioDiagnosticsTransition: Promise<void> | null = null;
   private disposePromise: Promise<void> | null = null;
   private disposed = false;
   private initializing = true;
@@ -389,11 +390,19 @@ export class BrowserSatelliteAudioController {
   }
 
   async toggleAecDiagnostic(): Promise<void> {
-    if (this.disposed) return;
-    await this.audioDiagnostics.toggleAec(
+    if (this.disposed || this.audioDiagnosticsTransition) return;
+    const transition = this.audioDiagnostics.toggleAec(
       this.terminal.speech.isSpeaking,
       this.terminal.speech.isPlaybackActive,
     );
+    this.audioDiagnosticsTransition = transition;
+    try {
+      await transition;
+    } finally {
+      if (this.audioDiagnosticsTransition === transition) {
+        this.audioDiagnosticsTransition = null;
+      }
+    }
   }
 
   async toggleRecordingPlayback(): Promise<void> {
@@ -437,6 +446,7 @@ export class BrowserSatelliteAudioController {
         this.sessionCoordinator.dispose();
         await this.continuousListeningTransition?.catch(() => {});
         await this.microphoneResourceTransition?.catch(() => {});
+        await this.audioDiagnosticsTransition?.catch(() => {});
         await Promise.all([
           this.continuousListening.dispose(),
           this.wakeWord.dispose(),
