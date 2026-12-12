@@ -156,9 +156,26 @@ export class SpeechOutput {
             await this.audioContext.resume();
           }
 
+          // resume() 会让出执行权；等待期间可能已经发生唤醒打断或语音关闭。
+          // 必须在创建播放节点前再次确认本次播报仍然有效。
+          if (
+            operationId !== this.operationId
+            || controller.signal.aborted
+            || !this.enabled
+            || !this.audioContext
+            || this.audioContext.state !== "running"
+          ) {
+            continue;
+          }
+
           const audioBuffer = await this.audioContext.decodeAudioData(audioData);
 
-          if (operationId !== this.operationId || !this.enabled || !this.audioContext) {
+          if (
+            operationId !== this.operationId
+            || controller.signal.aborted
+            || !this.enabled
+            || !this.audioContext
+          ) {
             continue;
           }
 
