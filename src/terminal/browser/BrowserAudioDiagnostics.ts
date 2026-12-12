@@ -7,7 +7,9 @@ export interface BrowserAudioDiagnosticsState {
   prePlaybackLevelDbfs: number | null;
   playbackInputLevelDbfs: number | null;
   microphoneProcessingStatus: string;
-  aecDiagnosticEnabled: boolean;
+  /** UI projection of the browser-reported AEC setting; null means unknown. */
+  aecDiagnosticEnabled: boolean | null;
+  /** UI projection of the private reconfiguration guard. */
   aecDiagnosticBusy: boolean;
   aecDiagnosticSampleRate: number | null;
   aecDiagnosticStatus: string;
@@ -33,6 +35,7 @@ export class BrowserAudioDiagnostics {
   private baselinePower = 0;
   private playbackPowerSum = 0;
   private playbackSampleCount = 0;
+  private busy = false;
   private readonly state: BrowserAudioDiagnosticsState;
   private readonly dependencies: BrowserAudioDiagnosticsDependencies;
 
@@ -77,7 +80,7 @@ export class BrowserAudioDiagnostics {
     this.state.microphoneProcessingStatus = actual
       ? `浏览器实际音频设置：AEC ${this.formatSetting(actual.echoCancellation)}；降噪 ${this.formatSetting(actual.noiseSuppression)}；自动增益 ${this.formatSetting(actual.autoGainControl)}`
       : "浏览器未提供麦克风音频处理状态";
-    this.state.aecDiagnosticEnabled = actual?.echoCancellation ?? true;
+    this.state.aecDiagnosticEnabled = actual?.echoCancellation ?? null;
     this.state.aecDiagnosticSampleRate = actual?.sampleRate ?? null;
     this.state.aecDiagnosticStatus = actual?.echoCancellation === undefined
       ? "AEC 对照：浏览器未报告实际状态"
@@ -87,13 +90,21 @@ export class BrowserAudioDiagnostics {
   }
 
   async toggleAec(speaking: boolean, playbackActive: boolean): Promise<void> {
-    if (this.state.aecDiagnosticBusy) return;
+    if (this.busy) return;
     if (speaking || playbackActive) {
       this.state.aecDiagnosticStatus = "请等桂芬儿播报结束后再切换 AEC";
       return;
     }
 
-    const requestedEchoCancellation = !this.state.aecDiagnosticEnabled;
+    const current = this.dependencies.audioInput.getDiagnostics();
+    if (!current || current.echoCancellation === undefined) {
+      this.state.aecDiagnosticEnabled = null;
+      this.state.aecDiagnosticStatus = "浏览器未报告当前 AEC 状态，无法可靠切换或比较";
+      return;
+    }
+
+    const requestedEchoCancellation = !current.echoCancellation;
+    this.busy = true;
     this.state.aecDiagnosticBusy = true;
     this.state.aecDiagnosticStatus = "正在重新申请麦克风音轨……";
     try {
@@ -102,7 +113,7 @@ export class BrowserAudioDiagnostics {
         echoCancellation: requestedEchoCancellation,
         noiseSuppression: true,
         autoGainControl: true,
-        sampleRate: this.state.aecDiagnosticSampleRate ?? undefined,
+        sampleRate: current.sampleRate,
       });
       await this.dependencies.wakeWord.flush();
 
@@ -110,12 +121,12 @@ export class BrowserAudioDiagnostics {
       if (!actual) throw new Error("新麦克风音轨未能读取实际设置");
 
       this.state.microphoneProcessingStatus = `浏览器实际音频设置：AEC ${this.formatSetting(actual.echoCancellation)}；降噪 ${this.formatSetting(actual.noiseSuppression)}；自动增益 ${this.formatSetting(actual.autoGainControl)}`;
-      if (actual.echoCancellation !== undefined) this.state.aecDiagnosticEnabled = actual.echoCancellation;
+      this.state.aecDiagnosticEnabled = actual.echoCancellation ?? null;
 
       const processingStable = actual.noiseSuppression === true
         && actual.autoGainControl === true
-        && this.state.aecDiagnosticSampleRate !== null
-        && actual.sampleRate === this.state.aecDiagnosticSampleRate;
+        && current.sampleRate !== undefined
+        && actual.sampleRate === current.sampleRate;
       if (actual.echoCancellation === undefined) {
         this.state.aecDiagnosticStatus = "AEC 对照：浏览器未报告实际状态，本轮结果不能用于比较";
       } else if (actual.echoCancellation !== requestedEchoCancellation || !processingStable) {
@@ -132,6 +143,7 @@ export class BrowserAudioDiagnostics {
         ? `AEC 切换失败：${error.message}`
         : "AEC 切换失败";
     } finally {
+      this.busy = false;
       this.state.aecDiagnosticBusy = false;
     }
   }
