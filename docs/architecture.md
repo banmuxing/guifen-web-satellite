@@ -1,7 +1,7 @@
 # 桂芬儿 Web Satellite 架构说明
-本文记录当前功能分支的真实架构状态，当前文档基准为阶段 6.5 最终提交 `0bab08f0161a3949510d11091df58a12b17fdc3c`。历史稳定回滚锚点为 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`（`backup/v0.5.7-c-stable-2026-12-12`）。当前开发分支为 `feature/v0.5.4-speech-gate`；PR #7 仍为 Draft、未合并，main 未修改。
+本文记录当前功能分支的真实架构状态。阶段 7.6 最终只读审查以代码提交 `ccd613a297f6a920edd93faae4088e285b1348e6` 为基准；Nestor 初始化能力声明修复提交为 `48d40e3cba797862855bf852148d1159dd89035c`。历史稳定回滚锚点为 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`（`backup/v0.5.7-c-stable-2026-12-12`）。当前开发分支为 `feature/v0.5.4-speech-gate`；PR #7 仍为 Draft、未合并，main 未修改。
 
-**当前阶段结论：** 阶段 6.1–6.5 已完成代码、自动化检查和当前设备真实验收；阶段 7.1–7.5 已完成代码与自动化验证。阶段 7.5 最新代码基准为 `4b66ae4`：主测试 163/163、VAD 42/42、架构检查、TypeScript、Vite 生产构建及 Docker 构建/推送通过；阶段 7.4 音频链路和阶段 7.5 Nestor 连接真实设备回归仍待验收。7.2 连续交流偶发未回应问题仍为待查项，不能据此认定 ASR 服务端拥堵。真实设备结论仅适用于本次实际测试设备与浏览器，不代表跨设备全面兼容。
+**当前阶段结论：** 阶段 6.1–6.5 已完成代码、自动化检查和当前设备真实验收；阶段 7.1–7.6 的代码治理、自动化验证、最终只读审查与文档同步已完成。阶段 7.5 的 Nestor 初始化修复后，用户确认卫星连接正常并可正常交流。阶段 7.4 正常语音交互路径获得当前设备部分覆盖，但手动录音回放/下载、异常拔麦等专项清单未全部独立验收。7.2 连续交流偶发未回应问题仍为待查项，不能据此认定 ASR 服务端拥堵。真实设备结论仅适用于本次实际测试设备与浏览器，不代表跨设备全面兼容。
 
 **文档状态规则：** 本文后续按章节保留实现细节和历史验证记录；若旧记录中的“进行中 / 待验收 / 未迁移”与本文当前状态摘要冲突，以当前摘要和各阶段最终封存结论为准。代码完成、自动化通过、当前设备验收、Release 发布和 PR 合并是不同状态，不得互相替代。Release 是否已发布，以 GitHub Releases 页面实际 Tag 与目标提交为准。
 
@@ -49,9 +49,9 @@ BackendAdapter（稳定的中枢通信契约）
 | `src/adapters/nestor/` | Nestor SDK 适配与工厂 | 当前唯一后台适配实现；SDK 依赖留在该目录 |
 | `src/core/TerminalCapabilities.ts` | 平台无关的基础终端能力契约 | 录音采集、停止与回放统一使用 `AudioPayload`；浏览器专属共享麦克风会话由 `BrowserTerminalCapabilities` 扩展提供 |
 | `src/terminal/browser/` | 浏览器平台能力 | `BrowserAudioFrameSource` 将共享 MediaStream 转为 PCM 帧；终端工厂拥有共享麦克风会话；`BrowserSatelliteAudioController` 组合运行时；不负责后台中枢实现 |
-| `src/services/audio/` | 麦克风共享会话、音频诊断、流式 PCM 重采样 | 使用引用计数共享 MediaStream；重采样工具不归属于 KWS 或 VAD |
+| `src/services/audio/` | 平台无关音频诊断与流式 PCM 重采样工具 | 不拥有浏览器麦克风会话或页面运行时资源；共享麦克风会话与浏览器音频诊断位于 `src/terminal/browser/` |
 | `src/terminal/browser/providers/` | 浏览器默认 KWS/VAD Provider 工厂 | 当前选择 Sherpaw KWS + Sherpa Silero；可由控制器注入替代工厂 |
-| `src/services/wake-word/` | KWS 引擎实现、唤醒会话门控、唤醒反馈 | `WakeWordService` 实现 `WakeWordProvider`；引擎由浏览器 Provider 工厂装配 |
+| `src/terminal/browser/providers/` | 浏览器默认 KWS/VAD Provider 工厂与 Sherpaw 实现 | `WakeWordService` 实现 `WakeWordProvider`；具体浏览器 Worker、IndexedDB 模型缓存和 Sherpaw 引擎归属浏览器终端 |
 | `src/services/vad/` | PCM 帧消费、RMS 候选分段、语音活动检测、人声门控和插话缓存 | `VoiceActivityMonitor` 只消费 `AudioFrameSource`；`ContinuousListeningService` 接收帧源工厂与抽象 Gate，不创建 AudioContext |
 | `src/services/asr/` | ASR Provider / Manager | Provider 契约使用 `AudioPayload`；具体 multipart HTTP Provider 仅在传输边界转换为 Blob；默认选择仍由工厂固定 |
 | `src/services/tts/` | TTS Provider / Manager、播放队列 | 已有 Provider 契约，但默认选择由工厂固定 |
@@ -444,7 +444,7 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 
 
-### 阶段 7.2：Interaction 依赖倒置（代码与 CI 已完成，待当前设备回归）
+### 阶段 7.2：Interaction 依赖倒置（代码与 CI 已完成；设备回归基本通过，连续交流偶发异常仍待查）
 
 本阶段将交互层对具体语音服务的依赖改为由交互层拥有的端口契约，并由浏览器组合根注入实现：
 
@@ -459,7 +459,7 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 **设备回归遗留观察（2026-12-12）：** 连续交流过程中曾偶发出现“上一段语音正在识别，当前语音已排队等待处理”，随后桂芬儿没有自动回应；最近录音曾显示 `audio/wav`、约 `0.38 秒`，用户随后复测恢复正常。原因尚未确认，暂不定性为 ASR 服务端拥堵，保留为待查项。
 
-### 阶段 7.4：平台无关音频载荷与中枢边界（代码与 CI 已完成，设备回归待验收）
+### 阶段 7.4：平台无关音频载荷与中枢边界（代码与 CI 已完成；当前设备正常语音路径部分覆盖）
 
 - 新增 `AudioPayload`，使用 `ArrayBuffer` + `mimeType` + 可选音频元数据。
 - TerminalCapabilities、Interaction 端口、ASR 契约、VAD 编码和唤醒片段交接均已迁移到 AudioPayload。
@@ -467,9 +467,9 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 - TTS 继续使用 ArrayBuffer；BackendAdapter 继续只传文本与唤醒事件，未把原始音频发送给 Nestor。
 - 架构测试禁止 Core / Interaction 与服务契约/算法暴露浏览器二进制类型。
 - 主测试 161/161、VAD 42/42、架构检查、TypeScript、生产构建和 Docker 推送均通过。镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-72a1a9d`，digest：`sha256:eb9d6fa932c12981637baa1f41a437783262332c03259ae43c5e8440bb6a6bb4`。
-- 当前尚未进行真实设备回归；不得把自动化通过写成设备验收通过。
+- 用户在 Nestor 初始化修复后确认卫星连接正常并可正常交流，实际运行了包含 AudioPayload 的正常 ASR/后台交互路径。但手动录音回放/下载、麦克风异常中断等 7.4 专项清单未全部独立回归，因此设备验收记为部分覆盖，不宣称完整专项验收通过。
 
-### 阶段 7.5：BackendAdapter 通用性审查（代码与 CI 已完成，设备回归待验收）
+### 阶段 7.5：BackendAdapter 通用性审查（代码、CI 与当前设备连接/正常交流验收已完成）
 
 - `ConversationController.connect()` 只接收通用 `deviceId`；其 BackendAdapter 工厂参数不再包含 Nestor 专属 `core` 与 `room`。
 - `App.vue` 作为组合根闭包注入 Nestor 的服务地址和房间配置；`NestorAdapter` 仍是唯一理解这些参数的实现。
@@ -478,7 +478,22 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 - `sendText()` / `notifyWakeWithoutCommand()` 返回 `true` 表示适配器本地接受，不等于远端已确认送达；`connect(signal)` 使用 AbortSignal 管理事件驱动连接生命周期。
 - 当前没有第二种中枢实现，因此本阶段只证明 Nestor 依赖边界收敛，不宣称完成跨中枢替换验证；异步发送等未来需求留待真实第二适配器出现时再设计。
 - 主测试 163/163、VAD 42/42、架构检查、TypeScript、生产构建和 Docker 推送通过。镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-4b66ae4`，digest：`sha256:19b0311feec6d41fa98c9a817f80aa4349494090bf500e7ef6c17e1f81bf887b`。
-- 真实设备连接回归尚未执行。
+- Nestor 初始化时曾因 Manifest 声明未实现的 `IDENTIFY` 能力而失败；修复提交 `48d40e3cba797862855bf852148d1159dd89035c` 移除了未实现声明。用户随后确认卫星连接正常并可正常交流，该初始化问题关闭。此验收不代表第二种中枢适配器替换验证已完成。
+
+### 阶段 7.6：最终只读审查与文档封存（已完成）
+
+本阶段以 `ccd613a297f6a920edd93faae4088e285b1348e6` 为代码审查基准，仅做只读审查和文档收敛，没有修改语音行为或扩大功能范围。
+
+审查结论：
+
+- **依赖方向：** 当前生产源码依赖复核未发现 `core` 向外依赖、`interaction` 直接依赖具体 `services`、`services` 依赖浏览器终端/适配器/组合根、或 Nestor SDK 泄漏到适配器之外的情况。`core` 只依赖 `core`；`interaction` 使用交互层与核心契约；`services` 使用自身实现与核心契约；Nestor SDK 仅由 `src/adapters/nestor/` 导入；浏览器实现位于 `src/terminal/browser/`。
+- **AudioPayload：** 跨层音频数据使用 `ArrayBuffer`、MIME 类型及可选元数据。浏览器 `Blob` 保留在录音、回放、下载边界；ASR HTTP Provider 仅在 multipart 传输边界将 payload 转为 `Blob`。没有把原始音频交给 BackendAdapter/Nestor。
+- **BackendAdapter：** 通用契约只描述连接生命周期、文本发送接受和唤醒事件；Nestor 服务地址、房间、SDK 及唤醒事件文本协议仍由 Nestor 适配器封装。当前只有 Nestor 一个实现，因此尚未证明第二种中枢可以无痛替换。
+- **架构检查器限制：** `scripts/check-architecture.mjs` 是源码级启发式扫描，不是 TypeScript AST 分析器。它主要识别静态相对路径导入与部分关键 API/类型名称；不完整覆盖间接依赖、循环依赖、运行时依赖、所有动态导入形式或字符串/注释中的误匹配。当前 `tsconfig` 未配置路径别名；未来引入别名或新的模块加载方式时，应同步增强检查器。CI 检查是关键边界的防回退网，不是形式化架构证明。
+- **自动化：** 阶段 7.5/Nestor 修复对应代码提交及文档提交的 Push 工作流均通过；PR #7 的 Web 与 VAD 检查也通过。主测试 163/163、VAD 42/42、架构检查、TypeScript、生产构建和 Docker 推送已有阶段验证记录。
+- **设备与遗留：** Nestor 初始化修复后，用户确认连接正常并可正常交流；7.4 专项设备回归仍为部分覆盖。连续交流偶发 ASR 排队/识别后未自动发送继续独立追踪，不定性为 ASR 服务端拥堵。
+
+**阶段结论：** 阶段 7.1–7.6 架构治理完成并封存。后续阶段应以真实替换验证为目标，而不是继续无目的地拆文件或增加抽象。未修改 `main`、未合并 PR #7、未发布 Release。
 
 ## 13. 分支与发布约定
 
