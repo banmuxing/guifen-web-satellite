@@ -399,7 +399,7 @@ BackendAdapter（稳定的中枢通信契约）
 - `5d63704daaeff7ccd18b8fc89d0984e83a8a6c31`：麦克风输入进入 device-lost / permission-denied / unavailable 时，控制器同步停止 KWS，避免没有有效音频源时唤醒引擎仍显示 ready。
 - `aa2a5c7fab7e9aaeafa2fe76b5473c9ea0df23fc`：新增麦克风异常时停止 KWS 的控制器测试。
 
-**自动化验证：通过。** 最新 PR Web 检查主测试 **137/137**、TypeScript、Vite 生产构建成功；PR VAD 检查 **81/81**、官方唤醒词 token 校验、TypeScript、生产构建成功。对应运行：Web `48974874550` / push `48974870480`；VAD `48974874515` / push `48974870545`。Docker 构建与推送 `48974870610` 正在进行；完成前没有可供部署的新镜像。真实设备回归尚未进行。
+**自动化验证：通过。** 最新 PR Web 检查主测试 **137/137**、TypeScript、Vite 生产构建成功；PR VAD 检查 **81/81**、官方唤醒词 token 校验、TypeScript、生产构建成功。对应运行：Web `48974874550` / push `48974870480`；VAD `48974874515` / push `48974870545`。Docker 构建与推送 `48974870610` 成功。固定镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-aa2a5c7`，摘要 `sha256:4ab3ef8858ffbfa5c266836c0eedefe269d4d94c0902dcd2cb58b9bc7c9dc14a`，对应代码提交 `aa2a5c7fab7e9aaeafa2fe76b5473c9ea0df23fc`。真实设备回归尚未进行。
 
 **接下来继续审查：**
 
