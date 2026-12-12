@@ -5,7 +5,6 @@ import {
 } from "./BrowserVoiceActivityMonitor";
 import type { VoiceActivityFrameResult } from "./VoiceActivityDetector";
 import { encodeMonoPcm16Wav } from "./encodePcmWav";
-import { LocalSpeechPresenceGate } from "./LocalSpeechPresenceGate";
 import type { SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
 import {
   PlaybackSpeechBuffer,
