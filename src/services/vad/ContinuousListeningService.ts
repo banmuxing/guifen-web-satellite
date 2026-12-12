@@ -1,5 +1,4 @@
-import { type BrowserMicrophoneSession, type MicrophoneAudioProcessingOptions } from "../audio/BrowserMicrophoneSession";
-import type { AudioFrameSource } from "../../core/AudioFrameSource.ts";
+import type { AudioInputCapability, AudioInputLease, AudioInputProcessingOptions } from "../../core/AudioInputCapability.ts";
 import { VoiceActivityMonitor } from "./VoiceActivityMonitor";
 import type { VoiceActivityDetectorOptions } from "./VoiceActivityDetector";
 import type { VoiceActivityFrameResult } from "./VoiceActivityDetector";
@@ -34,9 +33,7 @@ export interface ContinuousListeningCallbacks {
 
 export interface ContinuousListeningOptions {
   monitor?: VoiceActivityDetectorOptions;
-  /** Browser composition supplies the platform-specific PCM frame source. */
-  audioFrameSourceFactory(stream: MediaStream): AudioFrameSource;
-  microphoneSession: BrowserMicrophoneSession;
+  audioInput: AudioInputCapability;
   preRollFrames?: number;
   maxSpeechDurationMs?: number;
   /** Required local speech gate; the browser composition factory supplies the current Sherpa implementation. */
@@ -49,7 +46,7 @@ export interface ContinuousListeningOptions {
  * an audio Blob can leave this service through onSegment.
  */
 export class ContinuousListeningService {
-  private stream: MediaStream | null = null;
+  private inputLease: AudioInputLease | null = null;
   private monitor: VoiceActivityMonitor | null = null;
   private active = false;
   private suspended = false;
@@ -66,7 +63,7 @@ export class ContinuousListeningService {
   private sampleRate = 48000;
   private readonly preRollFrames: number;
   private readonly maxSpeechDurationMs: number;
-  private readonly microphoneSession: BrowserMicrophoneSession;
+  private readonly audioInput: AudioInputCapability;
   private readonly speechPresenceGate: SpeechPresenceGate;
   private readonly playbackSpeechBuffer: PlaybackSpeechBuffer;
   private playbackInterruptionSignaled = false;
@@ -76,10 +73,10 @@ export class ContinuousListeningService {
     private readonly callbacks: ContinuousListeningCallbacks = {},
     private readonly options: ContinuousListeningOptions,
   ) {
-    if (!options.microphoneSession) {
-      throw new Error("ContinuousListeningService 必须使用终端提供的共享麦克风会话");
+    if (!options.audioInput) {
+      throw new Error("ContinuousListeningService 必须注入终端音频输入能力");
     }
-    this.microphoneSession = options.microphoneSession;
+    this.audioInput = options.audioInput;
     this.preRollFrames = Math.max(0, Math.floor(options.preRollFrames ?? 4));
     this.maxSpeechDurationMs = options.maxSpeechDurationMs ?? 20000;
     if (!options.speechPresenceGate) {
@@ -110,24 +107,12 @@ export class ContinuousListeningService {
   async start(): Promise<void> {
     if (this.active) return;
 
-    if (!window.isSecureContext) {
-      const error = new Error("持续监听需要通过 HTTPS 页面访问");
-      this.callbacks.onError?.(error);
-      throw error;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      const error = new Error("当前浏览器不支持麦克风采集");
-      this.callbacks.onError?.(error);
-      throw error;
-    }
-
     this.setState("requesting-permission");
     this.callbacks.onStatus?.("正在请求麦克风权限……");
     this.lastMonitorError = null;
 
     try {
-      this.stream = await this.microphoneSession.acquire();
+      this.inputLease = await this.audioInput.acquire();
       this.active = true;
       await this.startMonitor();
       this.callbacks.onStatus?.("麦克风已开启，本地人声过滤模型已就绪，正在校准环境噪声……");
@@ -141,11 +126,9 @@ export class ContinuousListeningService {
   }
 
   /** Re-open the shared microphone with new browser processing constraints. */
-  async reconfigureAudioProcessing(options: MicrophoneAudioProcessingOptions): Promise<void> {
-    if (!this.active || !this.stream) throw new Error("自主监听尚未启动，无法切换音频处理");
-    if (this.microphoneSession.activeUsers !== 1) throw new Error("当前麦克风还有其他使用者，暂时不能切换音频处理");
-
-    const previous = this.microphoneSession.getAudioTrackDiagnostics();
+  async reconfigureAudioProcessing(options: AudioInputProcessingOptions): Promise<void> {
+    if (!this.active || !this.inputLease) throw new Error("自主监听尚未启动，无法切换音频处理");
+    const previous = this.audioInput.getDiagnostics();
     if (!previous || previous.echoCancellation === undefined || previous.noiseSuppression === undefined || previous.autoGainControl === undefined) {
       throw new Error("浏览器未提供完整音频处理状态，无法进行可靠的 AEC 对照");
     }
@@ -157,12 +140,13 @@ export class ContinuousListeningService {
     this.clearBuffers();
     this.speechPresenceGate.reset();
     await this.stopMonitor();
-    this.stream = null;
-    this.microphoneSession.release();
+    const previousLease = this.inputLease;
+    this.inputLease = null;
+    await previousLease?.release();
 
     try {
-      this.microphoneSession.setAudioProcessingOptions(options);
-      this.stream = await this.microphoneSession.acquire();
+      this.audioInput.configureProcessing(options);
+      this.inputLease = await this.audioInput.acquire();
       await this.startMonitor(false);
       this.suspended = wasSuspended;
       this.monitor?.setSpeechEvidenceEndpointing(this.conversationSessionActive && !this.suspended);
@@ -171,17 +155,18 @@ export class ContinuousListeningService {
     } catch (error) {
       try {
         await this.stopMonitor();
-        if (this.stream) {
-          this.stream = null;
-          this.microphoneSession.release();
+        if (this.inputLease) {
+          const failedLease = this.inputLease;
+          this.inputLease = null;
+          await failedLease.release();
         }
-        this.microphoneSession.setAudioProcessingOptions({
+        this.audioInput.configureProcessing({
           echoCancellation: previous.echoCancellation,
           noiseSuppression: previous.noiseSuppression,
           autoGainControl: previous.autoGainControl,
           ...(previous.sampleRate ? { sampleRate: previous.sampleRate } : {}),
         });
-        this.stream = await this.microphoneSession.acquire();
+        this.inputLease = await this.audioInput.acquire();
         await this.startMonitor(false);
         this.suspended = wasSuspended;
         this.monitor?.setSpeechEvidenceEndpointing(this.conversationSessionActive && !this.suspended);
@@ -224,7 +209,7 @@ export class ContinuousListeningService {
 
   /** TTS 播报结束后恢复检测，不重启麦克风或音频采集链路。 */
   async resume(): Promise<void> {
-    if (!this.active || !this.suspended || !this.stream) return;
+    if (!this.active || !this.suspended || !this.inputLease) return;
     this.suspended = false;
     this.monitor?.setSpeechEvidenceEndpointing(this.conversationSessionActive);
     this.speechPresenceGate.reset();
@@ -241,13 +226,13 @@ export class ContinuousListeningService {
   }
 
   private async startMonitor(resetSampleClock = true): Promise<void> {
-    if (!this.stream) throw new Error("麦克风音轨尚未准备好");
+    if (!this.inputLease) throw new Error("音频输入租约尚未准备好");
 
     if (resetSampleClock) this.totalInputSamples16k = 0;
     this.clearBuffers();
     await this.speechPresenceGate.load();
 
-    const monitor = new VoiceActivityMonitor(this.options.audioFrameSourceFactory(this.stream), {
+    const monitor = new VoiceActivityMonitor(this.inputLease.frames, {
       onAudioFrame: (samples, sampleRate, result) => this.handleAudioFrame(samples, result, sampleRate),
       onError: (error) => {
         this.lastMonitorError = error;
@@ -438,9 +423,10 @@ export class ContinuousListeningService {
       await monitor.stop();
     }
 
-    if (this.stream) {
-      this.stream = null;
-      this.microphoneSession.release();
+    if (this.inputLease) {
+      const lease = this.inputLease;
+      this.inputLease = null;
+      await lease.release();
     }
 
     this.speechPresenceGate.reset();
