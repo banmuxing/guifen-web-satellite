@@ -33,6 +33,7 @@ export function createBrowserTerminalCapabilities(
 
   return {
     microphoneSession,
+    audioInput,
     speech,
     listening,
     async dispose() {
