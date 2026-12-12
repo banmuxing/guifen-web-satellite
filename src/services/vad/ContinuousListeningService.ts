@@ -158,6 +158,7 @@ export class ContinuousListeningService {
       this.stream = await this.microphoneSession.acquire();
       await this.startMonitor(false);
       this.suspended = wasSuspended;
+      this.monitor?.setSpeechEvidenceEndpointing(this.conversationSessionActive && !this.suspended);
       if (wasSuspended) this.setState("paused");
       this.callbacks.onStatus?.("麦克风音轨已重新申请；请检查浏览器实际应用的音频设置");
     } catch (error) {
@@ -176,6 +177,7 @@ export class ContinuousListeningService {
         this.stream = await this.microphoneSession.acquire();
         await this.startMonitor(false);
         this.suspended = wasSuspended;
+        this.monitor?.setSpeechEvidenceEndpointing(this.conversationSessionActive && !this.suspended);
         if (wasSuspended) this.setState("paused");
       } catch (restoreError) {
         await this.cleanup();
@@ -203,6 +205,7 @@ export class ContinuousListeningService {
   async suspend(): Promise<void> {
     if (!this.active || this.suspended) return;
     this.suspended = true;
+    this.monitor?.setSpeechEvidenceEndpointing(false);
     this.clearBuffers();
     this.speechPresenceGate.reset();
     this.playbackSpeechBuffer.reset();
