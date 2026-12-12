@@ -4,6 +4,7 @@ import { BrowserAudioInput } from "./BrowserAudioInput.ts";
 
 class FakeMediaRecorder {
   static created = 0;
+  static deferStop = false;
   static isTypeSupported() { return false; }
   constructor() { FakeMediaRecorder.created += 1; }
   state = "inactive";
@@ -19,8 +20,9 @@ class FakeMediaRecorder {
   stop() {
     this.stopCalls += 1;
     this.state = "inactive";
-    this.onstop?.();
+    if (!FakeMediaRecorder.deferStop) this.finishStop();
   }
+  finishStop() { this.onstop?.(); }
 }
 
 function withBrowserGlobals(run) {
@@ -269,5 +271,56 @@ test("a stopped recording with no audio resolves without submitting an empty blo
     assert.equal(audio, null);
     assert.ok(statuses.includes("没有采集到有效音频"));
     await input.dispose();
+  });
+});
+
+
+test("a new recording waits for the previous recorder stop event and stream cleanup", async () => {
+  await withBrowserGlobals(async () => {
+    FakeMediaRecorder.deferStop = true;
+    const streams = [{ id: "first-stream" }, { id: "second-stream" }];
+    let acquisitions = 0;
+    const released = [];
+    const captured = [];
+    const session = {
+      async acquire() { return streams[acquisitions++]; },
+      release(stream) { released.push(stream); },
+      subscribe() { return () => {}; },
+    };
+    const input = new BrowserAudioInput({
+      onStatus() {},
+      onRecording() {},
+      onPlayback() {},
+      onAudioCaptured: audio => captured.push(audio),
+      onError(error) { throw error; },
+    }, session);
+
+    await input.startRecording();
+    const oldRecorder = input.recorder;
+    const stopping = input.stopRecording();
+    assert.equal(oldRecorder.state, "inactive");
+
+    let restarted = false;
+    const restarting = input.startRecording().then(() => { restarted = true; });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    assert.equal(restarted, false);
+    assert.equal(acquisitions, 1);
+    assert.equal(released.length, 0);
+
+    oldRecorder.finishStop();
+    await stopping;
+    await restarting;
+
+    assert.equal(acquisitions, 2);
+    assert.deepEqual(released, [streams[0]]);
+    assert.equal(input.isRecording, true);
+    assert.equal(captured.length, 1);
+
+    FakeMediaRecorder.deferStop = false;
+    await input.dispose();
+    assert.equal(released.length, 2);
+    assert.deepEqual(released[1], streams[1]);
   });
 });
