@@ -1,4 +1,4 @@
-import type { AudioInputCapability, AudioInputLease, AudioInputProcessingOptions } from "../../core/AudioInputCapability.ts";
+import type { AudioInputCapability, AudioInputLease, AudioInputProcessingOptions, AudioInputStateChange } from "../../core/AudioInputCapability.ts";
 import { VoiceActivityMonitor } from "./VoiceActivityMonitor";
 import type { VoiceActivityDetectorOptions } from "./VoiceActivityDetector";
 import type { VoiceActivityFrameResult } from "./VoiceActivityDetector";
@@ -29,6 +29,7 @@ export interface ContinuousListeningCallbacks {
   onPlaybackSpeechCaptureFinished?(captured: boolean): void;
   onAudioFrame?(samples: Float32Array, sampleRate: number): void;
   onError?(error: unknown): void;
+  onInputStateChange?(change: AudioInputStateChange): void;
 }
 
 export interface ContinuousListeningOptions {
@@ -64,6 +65,7 @@ export class ContinuousListeningService {
   private readonly preRollFrames: number;
   private readonly maxSpeechDurationMs: number;
   private readonly audioInput: AudioInputCapability;
+  private readonly unsubscribeInputState: () => void;
   private readonly speechPresenceGate: SpeechPresenceGate;
   private readonly playbackSpeechBuffer: PlaybackSpeechBuffer;
   private playbackInterruptionSignaled = false;
@@ -77,6 +79,15 @@ export class ContinuousListeningService {
       throw new Error("ContinuousListeningService 必须注入终端音频输入能力");
     }
     this.audioInput = options.audioInput;
+    this.unsubscribeInputState = this.audioInput.subscribe((change) => {
+      this.callbacks.onInputStateChange?.(change);
+      if (change.state === "device-lost" || change.state === "permission-denied" || change.state === "unavailable") {
+        this.callbacks.onStatus?.(change.message ?? "麦克风输入已中断");
+        if (this.active) {
+          void this.cleanup().finally(() => this.setState("stopped"));
+        }
+      }
+    });
     this.preRollFrames = Math.max(0, Math.floor(options.preRollFrames ?? 4));
     this.maxSpeechDurationMs = options.maxSpeechDurationMs ?? 20000;
     if (!options.speechPresenceGate) {
@@ -222,6 +233,7 @@ export class ContinuousListeningService {
 
   async dispose(): Promise<void> {
     await this.stop();
+    this.unsubscribeInputState();
     this.speechPresenceGate.dispose();
   }
 
