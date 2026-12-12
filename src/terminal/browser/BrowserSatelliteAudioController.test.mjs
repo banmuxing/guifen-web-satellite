@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { BrowserSatelliteAudioController, createBrowserSatelliteAudioState } from "./BrowserSatelliteAudioController.ts";
+
+function createFixture() {
+  const state = createBrowserSatelliteAudioState();
+  const calls = {
+    startRecording: 0,
+    stopRecording: 0,
+    wakeStart: 0,
+    wakeStop: 0,
+    wakeDispose: 0,
+    listeningStart: 0,
+    listeningStop: 0,
+    listeningSuspend: 0,
+    listeningResume: 0,
+    listeningDispose: 0,
+    terminalDispose: 0,
+    sessionStart: 0,
+    sessionDispose: 0,
+    recognized: [],
+  };
+  let terminalOptions;
+  const audio = new Blob(["valid audio payload"]);
+  const terminal = {
+    audioInput: {
+      getDiagnostics: () => ({
+        state: "live",
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        sampleRate: 48000,
+      }),
+      async configureProcessing() {},
+      async acquire() { throw new Error("not used by controller unit test"); },
+      subscribe() { return () => {}; },
+      async dispose() {},
+    },
+    speech: {
+      speak() {},
+      toggle() {},
+      interrupt() {},
+      async enable() {},
+      disable() {},
+    },
+    listening: {
+      isRecording: false,
+      isPlaying: false,
+      async startRecording() { calls.startRecording += 1; },
+      async stopRecording() { calls.stopRecording += 1; return audio; },
+      async playRecording() {},
+      stopPlayback() {},
+    },
+    async dispose() { calls.terminalDispose += 1; },
+  };
+  const wakeWord = {
+    currentState: "ready",
+    lastDetectionEndSample: 0,
+    async start() { calls.wakeStart += 1; },
+    async flush() {},
+    stop() { calls.wakeStop += 1; },
+    feedAudio() {},
+    async dispose() { calls.wakeDispose += 1; },
+  };
+  const continuous = {
+    isActive: false,
+    currentState: "stopped",
+    async start() { calls.listeningStart += 1; this.isActive = true; this.currentState = "listening"; },
+    async stop() { calls.listeningStop += 1; this.isActive = false; this.currentState = "stopped"; },
+    async suspend() { calls.listeningSuspend += 1; },
+    async resume() { calls.listeningResume += 1; },
+    async dispose() { calls.listeningDispose += 1; this.isActive = false; },
+    setConversationSessionActive() {},
+    async reconfigureAudioProcessing() {},
+  };
+  const session = {
+    start() { calls.sessionStart += 1; },
+    markAssistantActivity() {},
+    handleWakeWordState() {},
+    handleWake() {},
+    handleSpeechStarted() {},
+    async handleSpeechSegment() {},
+    cancelPendingWakeAcknowledgement() {},
+    dispose() { calls.sessionDispose += 1; },
+  };
+  const controller = new BrowserSatelliteAudioController(state, {
+    isBackendConnected: () => true,
+    isMessageSending: () => false,
+    async onRecognizedText(text) { calls.recognized.push(text); },
+    onWakeAcknowledgementDue() {},
+  }, {
+    createTerminal(options) { terminalOptions = options; return terminal; },
+    createSpeechInteraction() {
+      return {
+        setState(value) { state.speechState = value; },
+        async recognize() { return { text: "测试指令", provider: "fake-asr" }; },
+      };
+    },
+    createContinuousListening() { return continuous; },
+    createWakeWordProvider() { return wakeWord; },
+    createSpeechPresenceGate() {
+      return {
+        isSpeechActive: false,
+        async load() {},
+        processFrame() { return false; },
+        consumeSegment() { return false; },
+        reset() {},
+        dispose() {},
+      };
+    },
+    createSessionCoordinator() { return session; },
+  });
+  return { controller, state, calls, terminalOptions, terminal, continuous, wakeWord };
+}
+
+test("manual recording is delegated to the terminal and recognized text is forwarded", async () => {
+  const fixture = createFixture();
+  await fixture.controller.toggleMicrophone();
+  assert.equal(fixture.calls.startRecording, 1);
+
+  fixture.terminalOptions.listeningCallbacks.onRecording(true);
+  await fixture.controller.toggleMicrophone();
+
+  assert.equal(fixture.calls.stopRecording, 1);
+  assert.deepEqual(fixture.calls.recognized, ["测试指令"]);
+  assert.equal(fixture.state.microphoneRecording, false);
+});
+
+test("continuous listening starts and stops through injected providers", async () => {
+  const fixture = createFixture();
+  await fixture.controller.toggleContinuousListening();
+  assert.equal(fixture.calls.wakeStart, 1);
+  assert.equal(fixture.calls.listeningStart, 1);
+  assert.equal(fixture.state.continuousListeningEnabled, true);
+
+  await fixture.controller.toggleContinuousListening();
+  assert.equal(fixture.calls.listeningStop, 1);
+  assert.equal(fixture.calls.wakeStop, 1);
+  assert.equal(fixture.state.continuousListeningEnabled, false);
+});
+
+test("playback callbacks suspend and resume continuous listening", async () => {
+  const fixture = createFixture();
+  fixture.terminalOptions.speechCallbacks.onPlayback(true);
+  await Promise.resolve();
+  assert.equal(fixture.calls.listeningSuspend, 1);
+
+  fixture.terminalOptions.speechCallbacks.onPlayback(false);
+  await Promise.resolve();
+  assert.equal(fixture.calls.listeningResume, 1);
+});
+
+test("dispose is idempotent and releases every owned runtime component", async () => {
+  const fixture = createFixture();
+  fixture.controller.start();
+  assert.equal(fixture.calls.sessionStart, 1);
+
+  await fixture.controller.dispose();
+  await fixture.controller.dispose();
+
+  assert.equal(fixture.calls.sessionDispose, 1);
+  assert.equal(fixture.calls.listeningDispose, 1);
+  assert.equal(fixture.calls.wakeDispose, 1);
+  assert.equal(fixture.calls.terminalDispose, 1);
+  fixture.controller.start();
+  assert.equal(fixture.calls.sessionStart, 1);
+});
