@@ -327,3 +327,45 @@ test("microphone loss stops the wake provider and reports the input failure", ()
   assert.equal(fixture.calls.wakeStop, 1);
   assert.match(fixture.state.continuousListeningStatus, /麦克风输入已中断/);
 });
+
+test("concurrent dispose calls wait for the same resource teardown", async () => {
+  const fixture = createFixture();
+  let resolveTerminalDispose;
+  fixture.terminal.dispose = () => {
+    fixture.calls.terminalDispose += 1;
+    return new Promise((resolve) => { resolveTerminalDispose = resolve; });
+  };
+
+  const first = fixture.controller.dispose();
+  await new Promise((resolve) => setImmediate(resolve));
+  let secondFinished = false;
+  const second = fixture.controller.dispose().then(() => { secondFinished = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(fixture.calls.terminalDispose, 1);
+  assert.equal(secondFinished, false);
+
+  resolveTerminalDispose();
+  await Promise.all([first, second]);
+  assert.equal(secondFinished, true);
+  assert.equal(fixture.calls.terminalDispose, 1);
+});
+
+test("user actions cannot reacquire audio resources after controller disposal", async () => {
+  const fixture = createFixture();
+  fixture.state.lastRecordingAudio = new Blob(["previous recording"]);
+
+  await fixture.controller.dispose();
+  await fixture.controller.toggleMicrophone();
+  await fixture.controller.toggleContinuousListening();
+  await fixture.controller.toggleAecDiagnostic();
+  await fixture.controller.toggleRecordingPlayback();
+  fixture.controller.toggleVoice();
+  fixture.controller.speak("销毁后的迟到调用");
+
+  assert.equal(fixture.calls.startRecording, 0);
+  assert.equal(fixture.calls.wakeStart, 0);
+  assert.equal(fixture.calls.listeningStart, 0);
+  assert.equal(fixture.calls.playRecording, 0);
+  assert.equal(fixture.calls.aecArgs, null);
+});
