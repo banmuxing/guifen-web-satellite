@@ -21,6 +21,16 @@ export class SpeechOutput {
     this.callbacks = callbacks;
   }
 
+  /** True while the output queue is being processed, including synthesis waits. */
+  get isSpeaking(): boolean {
+    return this.processing || this.queue.length > 0;
+  }
+
+  /** True only while a decoded audio source is actively playing. */
+  get isPlaybackActive(): boolean {
+    return this.playbackActive;
+  }
+
   async enable(): Promise<void> {
     try {
       if (!this.audioContext) {
