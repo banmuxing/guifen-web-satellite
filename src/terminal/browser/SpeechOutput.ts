@@ -9,6 +9,7 @@ export class SpeechOutput {
   private currentSource: AudioBufferSourceNode | null = null;
   private synthesisController: AbortController | null = null;
   private operationId = 0;
+  private enableOperationId = 0;
   private readonly queue: string[] = [];
   private processing = false;
   private enabled = false;
@@ -32,14 +33,26 @@ export class SpeechOutput {
   }
 
   async enable(): Promise<void> {
+    const enableOperationId = ++this.enableOperationId;
+
     try {
       if (!this.audioContext) {
         this.audioContext = new AudioContext();
       }
 
-      await this.audioContext.resume();
+      const context = this.audioContext;
+      await context.resume();
 
-      if (this.audioContext.state !== "running") {
+      // resume() 是异步操作；等待期间可能已经关闭语音或销毁终端。
+      // 过期的开启请求不得重新启用输出，也不得操作已替换的 AudioContext。
+      if (
+        enableOperationId !== this.enableOperationId
+        || this.audioContext !== context
+      ) {
+        return;
+      }
+
+      if (context.state !== "running") {
         throw new Error("浏览器音频环境尚未启动");
       }
 
@@ -48,12 +61,14 @@ export class SpeechOutput {
       this.callbacks.onStatus("语音已开启，桂芬儿可以说话了");
       void this.processQueue();
     } catch (error) {
+      if (enableOperationId !== this.enableOperationId) return;
       console.error("开启语音失败：", error);
       this.callbacks.onStatus("无法开启语音，请检查浏览器权限");
     }
   }
 
   disable(): void {
+    this.enableOperationId += 1;
     this.enabled = false;
     this.queue.length = 0;
     this.cancelCurrentSpeech();
