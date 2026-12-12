@@ -15,6 +15,8 @@ export class SpeechOutput {
   private processing = false;
   private enabled = false;
   private playbackActive = false;
+  private disposed = false;
+  private disposePromise: Promise<void> | null = null;
   private readonly provider: TTSProvider;
   private readonly callbacks: SpeechOutputCallbacks;
 
@@ -34,6 +36,7 @@ export class SpeechOutput {
   }
 
   async enable(): Promise<void> {
+    if (this.disposed) return;
     const enableOperationId = ++this.enableOperationId;
 
     try {
@@ -80,6 +83,7 @@ export class SpeechOutput {
   }
 
   toggle(): void {
+    if (this.disposed) return;
     if (this.enabled) {
       this.disable();
     } else {
@@ -88,6 +92,7 @@ export class SpeechOutput {
   }
 
   speak(text: string): void {
+    if (this.disposed) return;
     const normalized = text.trim();
 
     if (!this.enabled || !normalized) {
@@ -100,6 +105,7 @@ export class SpeechOutput {
 
   /** 用户唤醒桂芬儿时调用：取消网络合成、停止当前音频并丢弃待播队列。 */
   interrupt(): void {
+    if (this.disposed) return;
     this.queue.length = 0;
     this.cancelCurrentSpeech();
     this.setPlaybackActive(false);
@@ -107,13 +113,24 @@ export class SpeechOutput {
     this.callbacks.onStatus("检测到唤醒词，已停止桂芬儿播报，请说出指令");
   }
 
-  async dispose(): Promise<void> {
-    this.disable();
+  dispose(): Promise<void> {
+    if (this.disposePromise) return this.disposePromise;
 
-    if (this.audioContext) {
-      await this.audioContext.close();
-      this.audioContext = null;
-    }
+    this.disposed = true;
+    this.disable();
+    const context = this.audioContext;
+
+    this.disposePromise = (async () => {
+      try {
+        if (context) await context.close();
+      } finally {
+        if (this.audioContext === context) {
+          this.audioContext = null;
+        }
+      }
+    })();
+
+    return this.disposePromise;
   }
 
   private setPlaybackActive(active: boolean): void {
