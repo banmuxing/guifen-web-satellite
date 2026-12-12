@@ -5,6 +5,7 @@ import { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoo
 import { ContinuousListeningService, type ContinuousListeningState } from "../../services/vad/ContinuousListeningService";
 import { BrowserMicrophoneSession } from "../../services/audio/BrowserMicrophoneSession";
 import { BrowserAudioDiagnostics } from "./BrowserAudioDiagnostics";
+import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator";
 import { WakeWordService, type WakeWordState } from "../../services/wake-word/WakeWordService";
 import { createBrowserTerminalCapabilities } from "./createBrowserTerminalCapabilities";
 
@@ -93,12 +94,12 @@ export function createBrowserSatelliteAudioState(): BrowserSatelliteAudioState {
 export class BrowserSatelliteAudioController {
   private readonly microphoneSession: BrowserMicrophoneSession;
   private readonly audioDiagnostics: BrowserAudioDiagnostics;
+  private readonly playbackInterruption: BrowserPlaybackInterruptionCoordinator;
   private readonly speechInteraction: SpeechInteraction;
   private readonly wakeWord: WakeWordService;
   private readonly continuousListening: ContinuousListeningService;
   private readonly terminal: TerminalCapabilities;
   private readonly sessionCoordinator: WakeWordSessionCoordinator;
-  private playbackInterruptionInProgress = false;
   private disposed = false;
 
   constructor(
@@ -106,6 +107,10 @@ export class BrowserSatelliteAudioController {
     private readonly callbacks: BrowserSatelliteAudioCallbacks,
   ) {
     this.microphoneSession = new BrowserMicrophoneSession();
+    this.playbackInterruption = new BrowserPlaybackInterruptionCoordinator(
+      this.state,
+      () => this.terminal.speech.interrupt(),
+    );
     this.speechInteraction = new SpeechInteraction(createASRManager(), {
       onStateChange: (value) => { this.state.speechState = value; },
       onProcessingChange: (value) => { this.state.asrProcessing = value; },
@@ -128,37 +133,14 @@ export class BrowserSatelliteAudioController {
       onStateChange: (value) => {
         this.state.continuousListeningState = value;
         this.state.continuousListeningEnabled = value !== "stopped";
-        if (value === "stopped") this.playbackInterruptionInProgress = false;
+        if (value === "stopped") this.playbackInterruption.reset();
         if (value === "speech") this.sessionCoordinator?.handleSpeechStarted();
       },
       onStatus: (message) => { this.state.continuousListeningStatus = message; },
-      onPlaybackSpeechPresence: (observation) => {
-        if (observation.candidateAccepted) this.state.playbackSpeechCandidateCount += 1;
-        if (observation.speechDetected) this.state.playbackSpeechConfirmedCount += 1;
-        this.state.playbackSpeechPresenceStatus = observation.speechDetected
-          ? `Sherpa 检测到语音活动（${(observation.durationMs / 1000).toFixed(1)} 秒）；可能来自用户，也可能是扬声器回灌`
-          : `检测到候选声音（${(observation.durationMs / 1000).toFixed(1)} 秒），未通过 Sherpa 人声确认`;
-      },
-      onPlaybackSpeechStart: () => {
-        if (this.playbackInterruptionInProgress) return;
-        this.playbackInterruptionInProgress = true;
-        this.state.continuousListeningStatus = "检测到播报期间的人声，正在停止桂芬儿播报并保留插话音频";
-        this.terminal.speech.interrupt();
-      },
-      onPlaybackSpeechSegment: (audio, durationMs) => {
-        this.state.lastRecordingAudio = audio;
-        this.state.lastRecordingDurationMs = durationMs;
-        this.state.lastRecordingBytes = audio.size;
-        this.state.lastRecordingMimeType = audio.type || "audio/wav";
-        this.state.lastRecordingSource = "playback-interruption";
-        this.state.microphoneStatus = "播报期间的插话音频已保留在本地；未通过唤醒授权不会上传 ASR";
-      },
-      onPlaybackSpeechCaptureFinished: (captured) => {
-        this.playbackInterruptionInProgress = false;
-        this.state.continuousListeningStatus = captured
-          ? "已停止播报并保留你的插话音频；当前仍按唤醒授权规则决定是否进入 ASR"
-          : "播报已停止，但本段未形成有效音频；已恢复自主监听";
-      },
+      onPlaybackSpeechPresence: (observation) => this.playbackInterruption.observePresence(observation),
+      onPlaybackSpeechStart: () => this.playbackInterruption.handleSpeechStart(),
+      onPlaybackSpeechSegment: (audio, durationMs) => this.playbackInterruption.handleCapturedSegment(audio, durationMs),
+      onPlaybackSpeechCaptureFinished: (captured) => this.playbackInterruption.handleCaptureFinished(captured),
       onAudioFrame: (samples, sampleRate) => {
         this.wakeWord.feedAudio(samples, sampleRate);
         this.audioDiagnostics.observeFrame(samples, this.state.playbackActive);
@@ -224,7 +206,7 @@ export class BrowserSatelliteAudioController {
         isBusy: () => this.callbacks.isMessageSending()
           || this.state.speaking
           || this.state.asrProcessing
-          || this.playbackInterruptionInProgress,
+          || this.playbackInterruption.isInterrupting,
         isConnected: () => this.callbacks.isBackendConnected(),
         isSpeaking: () => this.state.speaking,
         interruptPlayback: () => this.terminal.speech.interrupt(),
@@ -363,7 +345,7 @@ export class BrowserSatelliteAudioController {
       void this.continuousListening.suspend().catch((error) => {
         console.error("播报期间暂停监听失败：", error);
       });
-    } else if (!this.playbackInterruptionInProgress) {
+    } else if (!this.playbackInterruption.isInterrupting) {
       void this.continuousListening.resume().catch((error) => {
         console.error("播报结束后恢复监听失败：", error);
       });
