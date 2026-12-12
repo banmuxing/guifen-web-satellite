@@ -49,6 +49,17 @@ export class BrowserAudioInput implements ListeningCapability {
 
   async startRecording(): Promise<void> {
     if (this.disposed) throw new Error("录音能力已释放");
+    // A MediaRecorder may become inactive before its asynchronous stop event
+    // releases the old stream and finalizes the captured Blob. Never let a new
+    // recording overlap that cleanup window.
+    if (this.stopPromise) {
+      try {
+        await this.stopPromise;
+      } catch {
+        // A failed previous recording is finalized before a fresh attempt.
+      }
+    }
+    if (this.disposed) throw new Error("录音能力已释放");
     if (this.isRecording) return;
     if (this.startPromise) return this.startPromise;
 
@@ -261,12 +272,13 @@ export class BrowserAudioInput implements ListeningCapability {
     // Do not wait for a browser permission prompt: the pending acquire will
     // observe disposed and release its lease if the user eventually responds.
 
-    if (this.isRecording) {
+    if (this.isRecording || this.stopPromise) {
       this.recordingInterrupted = true;
       this.recordingInterruptionMessage = "页面已关闭，当前录音已取消";
       this.chunks = [];
       try {
-        await this.stopRecording();
+        if (this.isRecording) await this.stopRecording();
+        else await this.stopPromise;
       } catch {
         // Disposal intentionally discards the recording.
       }
