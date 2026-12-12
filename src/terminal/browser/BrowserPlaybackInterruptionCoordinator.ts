@@ -20,11 +20,13 @@ export interface BrowserPlaybackInterruptionState {
  */
 export class BrowserPlaybackInterruptionCoordinator {
   private interrupting = false;
+  private readonly state: BrowserPlaybackInterruptionState;
+  private readonly interruptPlayback: () => void;
 
-  constructor(
-    private readonly state: BrowserPlaybackInterruptionState,
-    private readonly interruptPlayback: () => void,
-  ) {}
+  constructor(state: BrowserPlaybackInterruptionState, interruptPlayback: () => void) {
+    this.state = state;
+    this.interruptPlayback = interruptPlayback;
+  }
 
   get isInterrupting(): boolean {
     return this.interrupting;
