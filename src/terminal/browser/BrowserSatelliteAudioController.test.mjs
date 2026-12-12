@@ -65,8 +65,8 @@ function createFixture() {
   const continuous = {
     isActive: false,
     currentState: "stopped",
-    async start() { calls.listeningStart += 1; this.isActive = true; this.currentState = "listening"; },
-    async stop() { calls.listeningStop += 1; this.isActive = false; this.currentState = "stopped"; },
+    async start() { calls.listeningStart += 1; this.isActive = true; this.currentState = "listening"; this.callbacks?.onStateChange("listening"); },
+    async stop() { calls.listeningStop += 1; this.isActive = false; this.currentState = "stopped"; this.callbacks?.onStateChange("stopped"); },
     async suspend() { calls.listeningSuspend += 1; },
     async resume() { calls.listeningResume += 1; },
     async dispose() { calls.listeningDispose += 1; this.isActive = false; },
@@ -96,7 +96,7 @@ function createFixture() {
         async recognize() { return { text: "测试指令", provider: "fake-asr" }; },
       };
     },
-    createContinuousListening() { return continuous; },
+    createContinuousListening(callbacks) { continuous.callbacks = callbacks; return continuous; },
     createWakeWordProvider() { return wakeWord; },
     createSpeechPresenceGate() {
       return {
