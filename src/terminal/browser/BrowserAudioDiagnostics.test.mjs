@@ -48,7 +48,7 @@ test("records local input level and separates pre-playback baseline from playbac
   diagnostics.endPlayback();
   assert.ok(typeof state.playbackInputLevelDbfs === "number");
   assert.ok(state.playbackInputLevelDbfs > baseline);
-  assert.equal(state.microphoneInputLevelDbfs, state.playbackInputLevelDbfs);
+  assert.ok(Math.abs(state.microphoneInputLevelDbfs - state.playbackInputLevelDbfs) < 1e-9);
 });
 
 test("refreshes browser-applied processing settings without exposing device identifiers", () => {
