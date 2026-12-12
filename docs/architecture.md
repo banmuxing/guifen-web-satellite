@@ -315,3 +315,17 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 - Draft PR 仅用于审查；不自动合并。
 - Tag / Release 可以作为功能分支快照和回滚点；不代表合并。
 - 不未经用户授权修改 main、合并 PR 或发布 Release。
+
+
+### 8.5 AudioInputCapability 第一阶段
+
+新增 `src/core/AudioInputCapability.ts`，并将 `audioInput` 纳入平台无关的 `TerminalCapabilities`。核心契约只包含：
+
+- `acquire()`：取得一个音频输入租约，返回平台无关的 `AudioFrameSource` 与幂等 `release()`。
+- `getDiagnostics()`：返回不含设备标识的输入状态、AEC/降噪/AGC 和采样率等诊断。
+- `configureProcessing()`：在设备约束允许时修改处理选项。
+- `dispose()`：释放该能力持有的所有租约。
+
+浏览器实现 `BrowserAudioInputCapability` 将 `MediaStream` 保留在 `src/terminal/browser/`，通过现有唯一 `BrowserMicrophoneSession` acquire/release；帧源停止完成后才释放对应麦克风 lease。工厂仍是物理麦克风资源的最终所有者，终端销毁时先销毁各能力，再强制释放共享会话。
+
+这是**契约与适配器第一阶段**，不是完整迁移：`ContinuousListeningService` 当前仍由浏览器组合层注入 `BrowserMicrophoneSession` 和帧源工厂，AEC诊断也仍通过既有浏览器诊断协调。下一步将连续监听和诊断消费者迁移到 `AudioInputCapability`，删除业务服务对 `BrowserMicrophoneSession` 的直接依赖。权限查询、设备枚举/选择、设备断开与恢复策略尚未纳入当前契约，需在真实平台行为明确后再扩展，避免提前设计无法兑现的接口。
