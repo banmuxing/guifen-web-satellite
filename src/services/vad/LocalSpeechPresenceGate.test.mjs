@@ -113,3 +113,70 @@ test("playback observation never confirms short candidates or candidates rejecte
     durationMs: 120,
   });
 });
+
+
+import {
+  PlaybackSpeechBuffer,
+  shouldInterruptPlaybackSpeech,
+} from "./PlaybackSpeechPresence.ts";
+
+test("playback buffer preserves pre-roll and the complete confirmed candidate", () => {
+  const buffer = new PlaybackSpeechBuffer(2, 20000);
+  const silence = {
+    phase: "silence", rms: 0, noiseFloor: 0.01, startThreshold: 0.02,
+    endThreshold: 0.01, speechStarted: false, speechEnded: false,
+    accepted: false, speechDurationMs: 0,
+  };
+  buffer.pushFrame(new Float32Array([0.1, 0.2]), silence, 16000, 100);
+  const started = buffer.pushFrame(new Float32Array([0.3, 0.4]), {
+    ...silence, phase: "speech", speechStarted: true, speechDurationMs: 32,
+  }, 16000, 102, 1234);
+  assert.equal(started.capturing, true);
+
+  buffer.pushFrame(new Float32Array([0.5, 0.6]), {
+    ...silence, phase: "speech", speechDurationMs: 64,
+  }, 16000, 104);
+
+  const completed = buffer.pushFrame(new Float32Array([0.7, 0.8]), {
+    ...silence, speechEnded: true, accepted: true, speechDurationMs: 500,
+  }, 16000, 106);
+
+  assert.equal(completed.capturing, false);
+  assert.ok(completed.segment);
+  assert.equal(completed.segment.segmentStartedAt, 1234);
+  assert.equal(completed.segment.segmentAudioStartSample, 100);
+  assert.equal(completed.segment.durationMs, 500);
+  assert.deepEqual(
+    completed.segment.frames.map((frame) => [...frame]),
+    [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6], [0.7, 0.8]],
+  );
+});
+
+test("playback buffer drops overlong candidates and waits for their end before rearming", () => {
+  const buffer = new PlaybackSpeechBuffer(0, 10);
+  const start = {
+    phase: "speech", rms: 0.1, noiseFloor: 0.01, startThreshold: 0.02,
+    endThreshold: 0.01, speechStarted: true, speechEnded: false,
+    accepted: false, speechDurationMs: 1,
+  };
+  buffer.pushFrame(new Float32Array(6), start, 1000, 0);
+  const overflow = buffer.pushFrame(new Float32Array(6), {
+    ...start, speechStarted: false, speechDurationMs: 12,
+  }, 1000, 6);
+  assert.equal(overflow.tooLong, true);
+  assert.equal(overflow.capturing, false);
+
+  const ended = buffer.pushFrame(new Float32Array(2), {
+    ...start, phase: "silence", speechStarted: false, speechEnded: true,
+    accepted: true, speechDurationMs: 12,
+  }, 1000, 12);
+  assert.equal(ended.segment, null);
+  assert.equal(buffer.isCapturing, false);
+});
+
+test("playback interruption requires Sherpa confirmation and a sustained active candidate", () => {
+  assert.equal(shouldInterruptPlaybackSpeech(false, "speech", 900), false);
+  assert.equal(shouldInterruptPlaybackSpeech(true, "silence", 900), false);
+  assert.equal(shouldInterruptPlaybackSpeech(true, "speech", 349), false);
+  assert.equal(shouldInterruptPlaybackSpeech(true, "speech", 350), true);
+});
