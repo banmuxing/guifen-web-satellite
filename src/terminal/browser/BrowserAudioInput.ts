@@ -228,7 +228,6 @@ export class BrowserAudioInput implements ListeningCapability {
         // Fall through to deterministic cleanup if the browser recorder cannot stop.
       }
     }
-    this.callbacks.onError(error);
     this.stopRejecter?.(error);
     this.stopResolver = null;
     this.stopRejecter = null;
