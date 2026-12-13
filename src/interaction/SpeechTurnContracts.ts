@@ -159,6 +159,16 @@ export type UncertainMessageResolution =
  * Local delivery contract. With the current backend protocol, uncertain outcomes
  * must block automatic dispatch/retry until explicitly resolved.
  */
+export interface MessageDeliveryManagerOptions {
+  /** Maximum number of queued, sending, waiting or uncertain messages. */
+  readonly maxPendingMessages: number;
+  /** Wall-clock source used only for diagnostics and display timestamps. */
+  readonly now: () => number;
+  /** One transport attempt. true means locally accepted, not remotely acknowledged. */
+  readonly send: (message: DeliveryMessage) => boolean;
+  readonly onFault?: (fault: { readonly code: string; readonly message: string }) => void;
+}
+
 export interface MessageDeliveryManager {
   enqueue(message: NewDeliveryMessage): string | null;
   setConnectionState(connected: boolean): void;
