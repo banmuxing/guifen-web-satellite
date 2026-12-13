@@ -288,6 +288,7 @@ export class DefaultUserTurnManager implements UserTurnManager {
 
     this.turns.delete(turn.turnId);
     for (const entry of entries) {
+      this.segmentIndex.delete(entry.metadata.segmentId);
       this.cancelHandle(entry.timeoutHandle);
       entry.timeoutHandle = null;
     }
