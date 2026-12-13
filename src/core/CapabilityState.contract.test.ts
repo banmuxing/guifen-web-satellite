@@ -10,6 +10,9 @@ import type {
 } from "./CapabilityState.ts";
 import type { AudioInputState, AudioInputStateChange } from "./AudioInputCapability.ts";
 import type { SpeechOutputState } from "./TerminalCapabilities.ts";
+import type { SpeechInteraction, SpeechInteractionState } from "../interaction/SpeechInteraction.ts";
+import type { ContinuousListeningService, ContinuousListeningState } from "../services/vad/ContinuousListeningService.ts";
+import type { WakeWordService, WakeWordState } from "../terminal/browser/providers/WakeWordService.ts";
 
 // Capability-specific states remain independent: microphone uses its existing
 // state union while TTS keeps multiple orthogonal booleans.
@@ -63,3 +66,12 @@ export const observableMicrophoneFixture: ObservableCapability<AudioInputState> 
   getSnapshot: () => microphoneSnapshotFixture,
   subscribeEvents: (_listener) => () => undefined,
 };
+
+// The three independent speech capabilities implement the same observation surface.
+declare const speechInteraction: SpeechInteraction;
+declare const continuousListening: ContinuousListeningService;
+declare const wakeWordService: WakeWordService;
+
+export const observableSpeechInteractionFixture: ObservableCapability<SpeechInteractionState> = speechInteraction;
+export const observableContinuousListeningFixture: ObservableCapability<ContinuousListeningState> = continuousListening;
+export const observableWakeWordFixture: ObservableCapability<WakeWordState> = wakeWordService;
