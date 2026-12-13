@@ -1,5 +1,5 @@
 import { createKeywordSpotter, type Detection, type KeywordSpotter } from "@sherpaw/kws";
-import type { WakeWordProvider } from "../../../core/AudioDetectionProviders.ts";
+import type { ObservableWakeWordProvider } from "../../../core/AudioDetectionProviders.ts";
 import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../../../core/CapabilityState.ts";
 import { StreamingPcmResampler } from "../../../services/audio/StreamingPcmResampler.ts";
 export { StreamingPcmResampler } from "../../../services/audio/StreamingPcmResampler.ts";
@@ -111,7 +111,7 @@ export const GUIFEN_KEYWORD = {
  * Browser-local wake-word detector. Audio is processed in a dedicated Sherpaw Worker;
  * this service never uploads microphone samples or contacts Nestor.
  */
-export class WakeWordService implements WakeWordProvider {
+export class WakeWordService implements ObservableWakeWordProvider {
   private spotter: KeywordSpotter | null = null;
   private loading: Promise<void> | null = null;
   private enabled = false;
