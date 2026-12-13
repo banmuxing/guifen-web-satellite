@@ -414,7 +414,7 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
       this.segmentFrames.push(samples.slice());
       this.segmentSampleCount += samples.length;
     } else {
-      this.rememberPreRoll(samples);
+      this.rememberPreRoll(samples, timestampMs);
     }
 
     if (this.segmentFrames && !this.discardCurrentSpeech) {
