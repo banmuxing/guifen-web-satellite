@@ -279,3 +279,81 @@ test("concurrent dispose calls share completion and wait for frame cleanup", asy
   await firstDispose;
   assert.equal(capability.getState().state, "disposed");
 });
+
+
+test("exposes a generic snapshot while preserving the legacy microphone state API", async () => {
+  const h = createHarness();
+  assert.deepEqual(h.capability.getSnapshot(), { state: "idle", fault: null });
+
+  const legacy = [];
+  const events = [];
+  h.capability.subscribe((change) => legacy.push(change));
+  h.capability.subscribeEvents((event) => events.push(event));
+
+  const lease = await h.capability.acquire();
+  assert.deepEqual(h.capability.getSnapshot(), { state: "live", fault: null });
+  assert.equal(legacy.at(-1).state, "live");
+  assert.deepEqual(events, [
+    { type: "state-changed", previousState: "idle", currentState: "requesting" },
+    { type: "state-changed", previousState: "requesting", currentState: "live" },
+  ]);
+
+  await lease.release();
+  assert.equal(h.capability.getSnapshot().state, "idle");
+  assert.equal(events.at(-1).type, "state-changed");
+});
+
+test("raises and clears a structured microphone fault across device recovery", async () => {
+  const h = createHarness();
+  const events = [];
+  h.capability.subscribeEvents((event) => events.push(event));
+  const first = await h.capability.acquire();
+
+  h.emitMicrophoneEvent({ reason: "track-ended", message: "麦克风音轨意外结束" });
+  await Promise.resolve();
+
+  assert.deepEqual(h.capability.getSnapshot(), {
+    state: "device-lost",
+    fault: {
+      code: "microphone.track-ended",
+      message: "麦克风音轨意外结束",
+      recoverable: true,
+    },
+  });
+  assert.ok(events.some((event) => event.type === "fault-raised"
+    && event.fault.code === "microphone.track-ended"));
+
+  await first.release();
+  const second = await h.capability.acquire();
+  assert.equal(h.capability.getSnapshot().fault, null);
+  assert.ok(events.some((event) => event.type === "fault-cleared"
+    && event.currentState === "requesting"));
+  await second.release();
+});
+
+test("device-list changes preserve the live state and do not fabricate a fault", async () => {
+  const h = createHarness();
+  const events = [];
+  h.capability.subscribeEvents((event) => events.push(event));
+  const lease = await h.capability.acquire();
+  const eventCount = events.length;
+
+  h.emitMicrophoneEvent({ reason: "device-change", message: "音频设备列表已变化" });
+
+  assert.equal(h.capability.getSnapshot().state, "live");
+  assert.equal(h.capability.getSnapshot().fault, null);
+  assert.equal(events.length, eventCount);
+  assert.equal(h.capability.getState().reason, "device-change");
+  await lease.release();
+});
+
+test("event unsubscription prevents further notifications", async () => {
+  const h = createHarness();
+  const events = [];
+  const unsubscribe = h.capability.subscribeEvents((event) => events.push(event));
+  unsubscribe();
+
+  const lease = await h.capability.acquire();
+  await lease.release();
+  assert.deepEqual(events, []);
+});
