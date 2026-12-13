@@ -1,7 +1,7 @@
 import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot, ObservableCapability } from "../../core/CapabilityState.ts";
 import type { AudioInputCapability, AudioInputLease, AudioInputProcessingOptions, AudioInputStateChange } from "../../core/AudioInputCapability.ts";
 import type { AudioPayload } from "../../core/AudioPayload.ts";
-import type { SpeechSegmentMetadata } from "../../interaction/SpeechTurnContracts.ts";
+import type { SpeechSegmentMetadata } from "../../core/SpeechSegmentMetadata.ts";
 import { VoiceActivityMonitor } from "./VoiceActivityMonitor.ts";
 import type { VoiceActivityDetectorOptions } from "./VoiceActivityDetector.ts";
 import type { VoiceActivityFrameResult } from "./VoiceActivityDetector.ts";
