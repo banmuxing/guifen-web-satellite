@@ -1,4 +1,5 @@
 import type {
+  ObservableSpeechOutputCapability,
   TerminalCapabilities,
   TerminalListeningCallbacks,
   TerminalSpeechCallbacks,
@@ -9,9 +10,12 @@ import { SpeechOutput } from "./SpeechOutput.ts";
 import { BrowserAudioInput } from "./BrowserAudioInput";
 import { BrowserMicrophoneSession } from "./BrowserMicrophoneSession.ts";
 import { BrowserAudioInputCapability } from "./BrowserAudioInputCapability";
+import type { ObservableAudioInputCapability } from "../../core/AudioInputCapability.ts";
 import { BrowserAudioFrameSource } from "./BrowserAudioFrameSource";
 
 export interface BrowserTerminalCapabilities extends TerminalCapabilities {
+  readonly speech: ObservableSpeechOutputCapability;
+  readonly audioInput: ObservableAudioInputCapability;
   /** Browser-owned shared microphone session used by every browser audio consumer. */
   readonly microphoneSession: BrowserMicrophoneSession;
 }
