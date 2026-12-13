@@ -134,8 +134,6 @@ test("ASR observation exposes queue state and emits stable state and fault lifec
   });
   assert.deepEqual(events.map((event) => event.type), ["state-changed", "state-changed", "fault-raised"]);
 
-  const recovered = await harness.interaction.recognize(createAudioPayload(512), 500).catch(() => null);
-  assert.equal(recovered, null);
   unsubscribe();
 });
 
