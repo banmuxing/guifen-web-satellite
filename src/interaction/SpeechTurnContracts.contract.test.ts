@@ -35,6 +35,8 @@ const audio: AudioPayload = {
 export const capturedSegmentFixture: CapturedSpeechSegment = {
   metadata,
   audio,
+  segmentStartedAtWallClock: 1_800_000_000_000,
+  segmentAudioStartSample: 0,
 };
 
 export const recognizedSegmentFixture: SpeechSegment = {
