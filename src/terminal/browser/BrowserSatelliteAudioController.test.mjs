@@ -82,7 +82,7 @@ function createFixture(options = {}) {
     isActive: false,
     currentState: "stopped",
     async start() { calls.listeningStart += 1; this.isActive = true; this.currentState = "listening"; this.callbacks?.onStateChange("listening"); },
-    async stop() { calls.listeningStop += 1; this.isActive = false; this.currentState = "stopped"; this.callbacks?.onStateChange("stopped"); },
+    async stop() { calls.listeningStop += 1; await options.stopListening?.(); this.isActive = false; this.currentState = "stopped"; this.callbacks?.onStateChange("stopped"); },
     async suspend() { calls.listeningSuspend += 1; },
     async resume() { calls.listeningResume += 1; },
     async dispose() { calls.listeningDispose += 1; this.isActive = false; },
@@ -354,6 +354,26 @@ test("microphone loss stops the wake provider and reports the input failure", ()
 
   assert.equal(fixture.calls.wakeStop, 1);
   assert.match(fixture.state.continuousListeningStatus, /麦克风输入已中断/);
+});
+
+test("disposing during autonomous-listening stop prevents stale UI updates", async () => {
+  let resolveStop;
+  const fixture = createFixture({
+    stopListening: () => new Promise((resolve) => { resolveStop = resolve; }),
+  });
+  fixture.continuous.isActive = true;
+  fixture.continuous.currentState = "listening";
+  fixture.state.microphoneProcessingStatus = "保持原有诊断状态";
+
+  const transition = fixture.controller.toggleContinuousListening();
+  await Promise.resolve();
+  const disposal = fixture.controller.dispose();
+  resolveStop();
+  await Promise.all([transition, disposal]);
+
+  assert.equal(fixture.state.microphoneProcessingStatus, "保持原有诊断状态");
+  assert.equal(fixture.calls.wakeStop, 0);
+  assert.equal(fixture.calls.wakeDispose, 1);
 });
 
 test("concurrent dispose calls wait for the same resource teardown", async () => {
