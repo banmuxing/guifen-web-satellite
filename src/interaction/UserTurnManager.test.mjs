@@ -206,19 +206,35 @@ test("an empty recognition is a valid terminal result but produces no transcript
   manager.dispose();
 });
 
-test("closing a capture session finalizes pending segments as explicitly incomplete", () => {
-  const { manager, turns } = createHarness();
+test("closing a capture session seals the turn but still accepts its in-flight ASR result", () => {
+  const { manager, scheduler, turns } = createHarness();
   const first = metadata("segment-1", 1, 0, 100);
   manager.registerSegment(first);
   manager.closeCaptureSession("capture-1");
 
+  assert.equal(turns.length, 0);
+  manager.completeSegment(recognized(first, "会话结束前已采集的语音"));
   assert.equal(turns.length, 1);
-  assert.equal(turns[0].state, "incomplete");
-  assert.equal(turns[0].failures[0].code, "speech.capture-session-closed");
+  assert.equal(turns[0].state, "finalized");
+  assert.equal(turns[0].text, "会话结束前已采集的语音");
   assert.throws(
     () => manager.registerSegment(metadata("segment-2", 2, 200, 300)),
     /会话已关闭/,
   );
+  scheduler.advance(3000);
+  assert.equal(turns.length, 1);
+  manager.dispose();
+});
+
+test("a closed capture session converts a missing ASR result to an explicit timeout failure", () => {
+  const { manager, scheduler, turns } = createHarness();
+  manager.registerSegment(metadata("segment-1", 1, 0, 100));
+  manager.closeCaptureSession("capture-1");
+  scheduler.advance(2000);
+
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].state, "incomplete");
+  assert.equal(turns[0].failures[0].code, "asr.recognition-timeout");
   manager.dispose();
 });
 
