@@ -349,9 +349,11 @@ export class WakeWordService implements WakeWordProvider {
 
   private raiseFault(code: string, error: unknown): void {
     if (this.disposed) return;
+    const message = error instanceof Error ? error.message : "本地唤醒引擎发生故障";
+    if (this.fault?.code === code && this.fault.message === message) return;
     const fault: CapabilityFault = {
       code,
-      message: error instanceof Error ? error.message : "本地唤醒引擎发生故障",
+      message,
       recoverable: true,
     };
     this.fault = fault;
