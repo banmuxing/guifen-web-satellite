@@ -228,7 +228,7 @@ export class BrowserSatelliteAudioController {
         this.wakeWord.feedAudio(samples, sampleRate);
         this.audioDiagnostics.observeFrame(samples, this.terminal.speech.isPlaybackActive);
       },
-      onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample) => {
+      onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample, _metadata) => {
         if (this.disposed) return;
         await this.sessionCoordinator.handleSpeechSegment(
           audio,
