@@ -9,7 +9,7 @@ import type {
   ObservableCapability,
 } from "./CapabilityState.ts";
 import type { AudioInputState, AudioInputStateChange } from "./AudioInputCapability.ts";
-import type { SpeechOutputState } from "../terminal/browser/SpeechOutput.ts";
+import type { SpeechOutputState } from "./TerminalCapabilities.ts";
 
 // Capability-specific states remain independent: microphone uses its existing
 // state union while TTS keeps multiple orthogonal booleans.
