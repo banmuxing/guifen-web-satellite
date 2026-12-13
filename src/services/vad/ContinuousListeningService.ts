@@ -21,10 +21,7 @@ export type ContinuousListeningState =
   | "listening"
   | "speech";
 
-export interface ContinuousListeningSnapshot extends CapabilitySnapshot<ContinuousListeningState> {
-  readonly isActive: boolean;
-  readonly suspended: boolean;
-}
+export type ContinuousListeningSnapshot = CapabilitySnapshot<ContinuousListeningState>;
 
 export interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
@@ -124,7 +121,7 @@ export class ContinuousListeningService {
   }
 
   getSnapshot(): ContinuousListeningSnapshot {
-    return { state: this.state, fault: this.fault, isActive: this.active, suspended: this.suspended };
+    return { state: this.state, fault: this.fault };
   }
 
   subscribeEvents(listener: (event: CapabilityEvent<ContinuousListeningState>) => void): () => void {
