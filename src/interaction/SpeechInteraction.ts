@@ -1,4 +1,4 @@
-import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../core/CapabilityState.ts";
+import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot, ObservableCapability } from "../core/CapabilityState.ts";
 import { SerialTaskQueue } from "./SerialTaskQueue.ts";
 import type { AudioPayload } from "../core/AudioPayload.ts";
 import type { ASRTranscriptionPort, SpeechRecognitionResult } from "./SpeechRecognitionPort.ts";
@@ -24,7 +24,7 @@ export interface SpeechInteractionCallbacks {
  * 语音识别交互流程。
  * 负责识别任务的生命周期和状态，不直接操作麦克风、聊天页面或具体中枢。
  */
-export class SpeechInteraction {
+export class SpeechInteraction implements ObservableCapability<SpeechInteractionState> {
   private processing = false;
   private pendingRecognitions = 0;
   private readonly recognitionQueue = new SerialTaskQueue();
