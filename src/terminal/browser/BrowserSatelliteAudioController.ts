@@ -202,7 +202,7 @@ export class BrowserSatelliteAudioController {
         this.state.wakeWordState = value;
         if (value === "disabled") this.sessionCoordinator?.handleWakeWordState(value);
       },
-      onWake: () => this.sessionCoordinator?.handleWake(),
+      onWake: () => { if (!this.disposed) this.sessionCoordinator?.handleWake(); },
       onError: (error) => {
         if (this.disposed) return;
         console.error("本地唤醒词识别失败：", error);
@@ -281,16 +281,17 @@ export class BrowserSatelliteAudioController {
         isConnected: () => this.callbacks.isBackendConnected(),
         isSpeaking: () => this.terminal.speech.isSpeaking,
         interruptPlayback: () => this.terminal.speech.interrupt(),
-        sendRecognizedText: (text) => this.callbacks.onRecognizedText(text),
-        onWakeDetected: () => { this.state.wakeSessionActive = true; },
-        onWakeWordDisabled: () => { this.state.wakeSessionActive = false; },
-        onWakeAcknowledgementDue: () => this.callbacks.onWakeAcknowledgementDue(),
-        onContinuousStatus: (message) => { this.state.continuousListeningStatus = message; },
+        sendRecognizedText: (text) => this.disposed ? Promise.resolve() : this.callbacks.onRecognizedText(text),
+        onWakeDetected: () => { if (!this.disposed) this.state.wakeSessionActive = true; },
+        onWakeWordDisabled: () => { if (!this.disposed) this.state.wakeSessionActive = false; },
+        onWakeAcknowledgementDue: () => { if (!this.disposed) this.callbacks.onWakeAcknowledgementDue(); },
+        onContinuousStatus: (message) => { if (!this.disposed) this.state.continuousListeningStatus = message; },
         onSessionExpired: () => {
+          if (this.disposed) return;
           this.state.wakeSessionActive = false;
           this.state.continuousListeningStatus = "30 秒没有有效人声交流，已回到待机；再次说“桂芬儿”即可唤醒";
         },
-        onError: (error) => { console.error("唤醒会话协调失败：", error); },
+        onError: (error) => { if (!this.disposed) console.error("唤醒会话协调失败：", error); },
       },
       dependencies.createWakePhraseAudioProcessor(),
     );
@@ -399,7 +400,7 @@ export class BrowserSatelliteAudioController {
       }
     } catch (error) {
       if (!this.continuousListening.isActive && this.wakeWord.currentState !== "error") this.wakeWord.stop();
-      this.state.continuousListeningStatus = error instanceof Error ? error.message : "无法切换自主监听";
+      if (!this.disposed) this.state.continuousListeningStatus = error instanceof Error ? error.message : "无法切换自主监听";
     }
   }
 
@@ -433,7 +434,7 @@ export class BrowserSatelliteAudioController {
         await this.terminal.listening.playRecording(this.state.lastRecordingAudio);
       }
     } catch (error) {
-      this.state.microphoneStatus = error instanceof Error ? error.message : "录音回放失败";
+      if (!this.disposed) this.state.microphoneStatus = error instanceof Error ? error.message : "录音回放失败";
     }
   }
 
