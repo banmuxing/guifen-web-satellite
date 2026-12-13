@@ -47,5 +47,5 @@ export type CapabilityEvent<TState> =
 export interface ObservableCapability<TState> {
   getSnapshot(): CapabilitySnapshot<TState>;
   /** Returns an unsubscribe function; disposing a capability must release its listeners. */
-  subscribe(listener: (event: CapabilityEvent<TState>) => void): () => void;
+  subscribeEvents(listener: (event: CapabilityEvent<TState>) => void): () => void;
 }
