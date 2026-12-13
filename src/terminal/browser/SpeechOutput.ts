@@ -1,6 +1,6 @@
 import type { TTSProvider } from "../../services/tts/TTSProvider";
 import type { TerminalSpeechCallbacks } from "../../core/TerminalCapabilities";
-import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../../core/CapabilityState.ts";
+import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot, ObservableCapability } from "../../core/CapabilityState.ts";
 
 export interface SpeechOutputState {
   readonly enabled: boolean;
@@ -11,7 +11,7 @@ export interface SpeechOutputState {
 export type SpeechOutputCallbacks = TerminalSpeechCallbacks;
 
 /** 浏览器音频输出与播报队列。支持取消合成请求、停止当前播放和清空后续队列。 */
-export class SpeechOutput {
+export class SpeechOutput implements ObservableCapability<SpeechOutputState> {
   private audioContext: AudioContext | null = null;
   private currentSource: AudioBufferSourceNode | null = null;
   private finishCurrentPlayback: (() => void) | null = null;
