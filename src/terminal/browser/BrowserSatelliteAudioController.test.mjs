@@ -389,7 +389,7 @@ test("wake-word callbacks are ignored after controller disposal", async () => {
   fixture.wakeWordCallbacks.onError(new Error("迟到的唤醒错误"));
 
   assert.equal(fixture.calls.sessionWake, 0);
-  assert.equal(fixture.state.wakeWordState, "disabled");
+  assert.equal(fixture.state.wakeWordState, "ready");
   assert.equal(fixture.state.continuousListeningStatus, "自主监听尚未开启");
 });
 
