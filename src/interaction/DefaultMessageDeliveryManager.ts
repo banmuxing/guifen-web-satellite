@@ -15,16 +15,10 @@ function createMessageId(): string {
 }
 
 function isPending(state: DeliveryMessage["state"]): boolean {
-  return state === "queued"
-    || state === "sending"
-    || state === "waiting-reply"
-    || state === "uncertain";
+  return state === "queued" || state === "sending" || state === "waiting-reply" || state === "uncertain";
 }
 
-/**
- * Conservative single-flight delivery for backends without request IDs.
- * It never retries an uncertain message automatically.
- */
+/** Conservative single-flight delivery for backends without request IDs. */
 export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
   private readonly messages: DeliveryMessage[] = [];
   private readonly listeners = new Set<(snapshot: MessageDeliverySnapshot) => void>();
@@ -48,8 +42,8 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
 
   enqueue(message: NewDeliveryMessage): string | null {
     this.assertActive();
-    const text = message.text.trim();
-    if (!text) return null;
+    const text = message.source === "wake-notification" ? undefined : message.text.trim();
+    if (message.source !== "wake-notification" && !text) return null;
 
     const pendingCount = this.messages.filter((entry) => isPending(entry.state)).length;
     if (pendingCount >= this.options.maxPendingMessages) {
@@ -60,11 +54,11 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
     const record: DeliveryMessage = Object.freeze({
       messageId: createMessageId(),
       source: message.source,
-      ...(message.turnId ? { turnId: message.turnId } : {}),
-      text,
+      ...("turnId" in message && message.turnId ? { turnId: message.turnId } : {}),
+      ...(text !== undefined ? { text } : {}),
       state: "queued",
       createdAt: this.options.now(),
-    });
+    }) as DeliveryMessage;
     this.messages.push(record);
     this.trimTerminalHistory();
     this.emit();
@@ -76,10 +70,7 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
     if (this.disposed) return;
     this.connected = connected;
     if (!connected && this.activeMessageId) {
-      this.markActiveUncertain(
-        "delivery.connection-lost",
-        "消息发送后连接中断，无法确认后台是否已处理",
-      );
+      this.markActiveUncertain("delivery.connection-lost", "消息发送后连接中断，无法确认后台是否已处理");
       return;
     }
     this.emit();
@@ -97,7 +88,7 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
       state: "completed",
       completedAt: this.options.now(),
       failure: undefined,
-    });
+    } as DeliveryMessage);
     this.activeMessageId = null;
     this.emit();
     if (!this.dispatching) this.pump();
@@ -131,18 +122,17 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
         state: "completed",
         completedAt: this.options.now(),
         failure: undefined,
-      });
+      } as DeliveryMessage);
     } else {
-      // Retry is allowed only after explicit confirmation that the backend
-      // did not accept/process the previous attempt.
-      this.replaceMessage(messageId, {
+      const queued = {
         messageId: message.messageId,
         source: message.source,
-        ...(message.turnId ? { turnId: message.turnId } : {}),
-        text: message.text,
-        state: "queued",
+        ...("turnId" in message && message.turnId ? { turnId: message.turnId } : {}),
+        ...("text" in message ? { text: message.text } : {}),
+        state: "queued" as const,
         createdAt: message.createdAt,
-      });
+      } as DeliveryMessage;
+      this.replaceMessage(messageId, queued);
     }
 
     this.emit();
@@ -178,23 +168,13 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
   }
 
   private pump(): void {
-    if (
-      this.disposed
-      || this.dispatching
-      || !this.connected
-      || this.activeMessageId !== null
-      || this.blockedByUncertainMessageId !== null
-    ) return;
-
+    if (this.disposed || this.dispatching || !this.connected || this.activeMessageId !== null
+      || this.blockedByUncertainMessageId !== null) return;
     const queued = this.messages.find((message) => message.state === "queued");
     if (!queued) return;
 
     this.activeMessageId = queued.messageId;
-    const sending: DeliveryMessage = Object.freeze({
-      ...queued,
-      state: "sending",
-      attemptedAt: this.options.now(),
-    });
+    const sending = Object.freeze({ ...queued, state: "sending" as const, attemptedAt: this.options.now() }) as DeliveryMessage;
     this.replaceMessage(queued.messageId, sending);
     this.emit();
 
@@ -212,8 +192,6 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
     }
     this.dispatching = false;
 
-    // The transport may synchronously report a final message or disconnect while
-    // send() is on the stack. Never overwrite that more authoritative transition.
     const current = this.findMessage(queued.messageId);
     if (this.activeMessageId !== queued.messageId || current?.state !== "sending") {
       if (this.activeMessageId === null) this.pump();
@@ -224,11 +202,8 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
       this.replaceMessage(queued.messageId, {
         ...current,
         state: "failed",
-        failure: {
-          code: "delivery.not-accepted",
-          message: "后台适配器未接受这条消息",
-        },
-      });
+        failure: { code: "delivery.not-accepted", message: "后台适配器未接受这条消息" },
+      } as DeliveryMessage);
       this.activeMessageId = null;
       this.trimTerminalHistory();
       this.emit();
@@ -240,19 +215,13 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
       ...current,
       state: "waiting-reply",
       locallyAcceptedAt: this.options.now(),
-    });
-    this.activeTimeoutHandle = this.options.scheduler.schedule(
-      () => {
-        this.activeTimeoutHandle = null;
-        if (this.activeMessageId === queued.messageId) {
-          this.markActiveUncertain(
-            "delivery.reply-timeout",
-            "等待后台回复超时，无法确认这条消息是否已处理",
-          );
-        }
-      },
-      this.options.replyTimeoutMs,
-    );
+    } as DeliveryMessage);
+    this.activeTimeoutHandle = this.options.scheduler.schedule(() => {
+      this.activeTimeoutHandle = null;
+      if (this.activeMessageId === queued.messageId) {
+        this.markActiveUncertain("delivery.reply-timeout", "等待后台回复超时，无法确认这条消息是否已处理");
+      }
+    }, this.options.replyTimeoutMs);
     this.emit();
   }
 
@@ -266,12 +235,7 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
       this.reportFault(code, message);
       return;
     }
-
-    this.replaceMessage(activeId, {
-      ...active,
-      state: "uncertain",
-      failure: { code, message },
-    });
+    this.replaceMessage(activeId, { ...active, state: "uncertain", failure: { code, message } } as DeliveryMessage);
     this.activeMessageId = null;
     this.blockedByUncertainMessageId = activeId;
     this.emit();
@@ -294,16 +258,12 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
   }
 
   private trimTerminalHistory(): void {
-    let terminalCount = this.messages.filter(
-      (message) => message.state === "completed" || message.state === "failed",
-    ).length;
-    while (terminalCount > MAX_TERMINAL_HISTORY) {
-      const index = this.messages.findIndex(
-        (message) => message.state === "completed" || message.state === "failed",
-      );
+    let count = this.messages.filter((message) => message.state === "completed" || message.state === "failed").length;
+    while (count > MAX_TERMINAL_HISTORY) {
+      const index = this.messages.findIndex((message) => message.state === "completed" || message.state === "failed");
       if (index < 0) return;
       this.messages.splice(index, 1);
-      terminalCount -= 1;
+      count -= 1;
     }
   }
 
@@ -311,20 +271,12 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
     if (this.disposed) return;
     const snapshot = this.getSnapshot();
     for (const listener of this.listeners) {
-      try {
-        listener(snapshot);
-      } catch {
-        // A UI observer must not interrupt message dispatch.
-      }
+      try { listener(snapshot); } catch { /* UI observers cannot interrupt dispatch. */ }
     }
   }
 
   private reportFault(code: string, message: string): void {
-    try {
-      this.options.onFault?.({ code, message });
-    } catch {
-      // Diagnostics are isolated from delivery state transitions.
-    }
+    try { this.options.onFault?.({ code, message }); } catch { /* Diagnostics are isolated. */ }
   }
 
   private assertActive(): void {
