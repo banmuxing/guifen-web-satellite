@@ -1165,11 +1165,11 @@ type BackendCorrelationCapability =
 严格管理器现在要求注入 `recoverRequest(requestId, afterEventId)`：
 
 - 适配器按已协商能力执行权威 `request.status(requestId)` 查询，或从 `afterEventId` 续传事件。
-- 适配器必须把查询/续传结果归一化为协议 v1 的 `BackendEvent[]`；终端不根据模糊的状态字符串猜测请求结果。
-- `afterEventId` 是 Tracker 最近一次接受的事件 ID，事件恢复适配器负责遵守后台定义的游标语义。
+- 适配器必须把查询/续传结果归一化为协议 v1 的 `BackendEvent[]`；事件的 `eventId` 用于去重，`streamCursor` 用于有序续传，二者不能混用。终端不根据模糊的状态字符串猜测请求结果。
+- `streamCursor` 是后台提供的有序事件流游标，与用于去重的 `eventId` 是两种不同身份；恢复适配器从最近接受的 `streamCursor` 继续续传。
 - “处理中”或空事件数组只表示当前仍无法确认，不能推导为未执行。
 - 后台只有明确返回匹配 requestId 的完整 `request.completed` 或 `request.failed` 终态，才能解除阻塞；若状态查询确认未执行，适配器必须映射为协议定义的明确失败事件，并保留 `outcome="not-executed"`。
-- 恢复事件中的其他 requestId 会被隔离；无效事件被拒绝。恢复失败、仍在处理或只收到 accepted/部分输出时，消息继续保持 `uncertain`，FIFO 不会继续派发。
+- 恢复事件中的其他 requestId 会被隔离；无效事件被拒绝。支持事件续传的后台必须在事件中提供稳定的有序 `streamCursor`。恢复失败、仍在处理或只收到 accepted/部分输出时，消息继续保持 `uncertain`，FIFO 不会继续派发。
 - 超时/提交结果不明时尝试一次恢复；重连后可再次调用恢复。恢复只查询/续传，不会重新提交用户请求。
 
 ### 22.3 助手回复有正式输出出口

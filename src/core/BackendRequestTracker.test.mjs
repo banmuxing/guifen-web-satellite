@@ -209,18 +209,22 @@ test("only explicitly unsubmitted requests can be discarded after local transpor
 });
 
 
-test("exposes the latest accepted event ID as a resume cursor and clears it on dispose", () => {
+test("tracks the ordered stream cursor separately from eventId and clears it on dispose", () => {
   const { tracker } = createTracker();
-  assert.equal(tracker.getLastSeenEventId(), null);
+  assert.equal(tracker.getLastSeenStreamCursor(), null);
   tracker.registerRequest("r1");
-  tracker.handleEvent(event("request.accepted", "cursor-1", { requestId: "r1" }));
-  assert.equal(tracker.getLastSeenEventId(), "cursor-1");
-  tracker.handleEvent(event("request.accepted", "cursor-1", { requestId: "r1" }));
-  assert.equal(tracker.getLastSeenEventId(), "cursor-1");
-  tracker.handleEvent(event("assistant.output.delta", "cursor-2", {
-    requestId: "r1", sequence: 0, text: "x",
+  tracker.handleEvent(event("request.accepted", "event-uuid-1", {
+    requestId: "r1", streamCursor: "cursor-0001",
   }));
-  assert.equal(tracker.getLastSeenEventId(), "cursor-2");
+  assert.equal(tracker.getLastSeenStreamCursor(), "cursor-0001");
+  tracker.handleEvent(event("request.accepted", "event-uuid-1", {
+    requestId: "r1", streamCursor: "cursor-0001",
+  }));
+  assert.equal(tracker.getLastSeenStreamCursor(), "cursor-0001");
+  tracker.handleEvent(event("assistant.output.delta", "event-uuid-2", {
+    requestId: "r1", sequence: 0, text: "x", streamCursor: "cursor-0002",
+  }));
+  assert.equal(tracker.getLastSeenStreamCursor(), "cursor-0002");
   tracker.dispose();
-  assert.equal(tracker.getLastSeenEventId(), null);
+  assert.equal(tracker.getLastSeenStreamCursor(), null);
 });

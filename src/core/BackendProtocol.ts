@@ -24,6 +24,8 @@ export interface BackendEventBase {
   readonly protocolVersion: 1;
   /** Unique identity of this individual event, used for duplicate suppression. */
   readonly eventId: string;
+  /** Opaque ordered event-stream cursor; distinct from eventId deduplication identity. */
+  readonly streamCursor?: string;
 }
 
 export type BackendEvent =
@@ -104,7 +106,8 @@ export function isBackendRequest(value: unknown): value is BackendRequest {
 }
 
 export function isBackendEvent(value: unknown): value is BackendEvent {
-  if (!isRecord(value) || value.protocolVersion !== 1 || !isNonEmptyString(value.eventId)) {
+  if (!isRecord(value) || value.protocolVersion !== 1 || !isNonEmptyString(value.eventId)
+    || (value.streamCursor !== undefined && !isNonEmptyString(value.streamCursor))) {
     return false;
   }
 

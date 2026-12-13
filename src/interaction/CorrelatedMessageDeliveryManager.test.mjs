@@ -47,8 +47,8 @@ function createHarness(overrides = {}) {
     scheduler: clock,
     createRequestId: () => `request-${nextRequest++}`,
     submit: (request) => { submitted.push(request); return true; },
-    recoverRequest: async (requestId, afterEventId) => {
-      recoveryCalls.push({ requestId, afterEventId });
+    recoverRequest: async (requestId, afterStreamCursor) => {
+      recoveryCalls.push({ requestId, afterStreamCursor });
       return [];
     },
     onRequestUpdate: (request) => requestUpdates.push(request),
@@ -309,9 +309,9 @@ test("accepted and partial recovery events do not release an uncertain FIFO bloc
 
 test("recovery resolves the original request with matching replayed events and never resubmits it", async () => {
   const h = createHarness({
-    recoverRequest: async (requestId, afterEventId) => {
+    recoverRequest: async (requestId, afterStreamCursor) => {
       assert.equal(requestId, "request-1");
-      assert.equal(afterEventId, null);
+      assert.equal(afterStreamCursor, null);
       return [
         event("request.completed", "replay-done", { requestId, finalSequence: 0 }),
         event("assistant.output.delta", "replay-delta", {
@@ -377,5 +377,23 @@ test("accepted acknowledgement after uncertainty never changes the message to wa
   assert.equal(snapshot.messages[0].state, "uncertain");
   assert.equal(snapshot.blockedByUncertainMessageId, first);
   assert.equal(snapshot.activeMessageId, null);
+  h.manager.dispose();
+});
+
+
+test("passes the backend stream cursor, not the event deduplication ID, to recovery", async () => {
+  let receivedCursor = "not-called";
+  const h = createHarness({
+    recoverRequest: async (_requestId, cursor) => { receivedCursor = cursor; return []; },
+  });
+  h.manager.setConnectionState(true);
+  h.manager.enqueue({ source: "user-text", text: "请求" });
+  h.manager.handleBackendEvent(event("request.accepted", "event-id-opaque", {
+    requestId: "request-1", streamCursor: "ordered-cursor-42",
+  }));
+  h.manager.setConnectionState(false);
+  h.manager.setConnectionState(true);
+  await h.manager.recoverUncertain();
+  assert.equal(receivedCursor, "ordered-cursor-42");
   h.manager.dispose();
 });

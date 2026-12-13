@@ -17,9 +17,10 @@ export interface CorrelatedMessageDeliveryOptions {
   /**
    * Query authoritative request status or resume backend events. The adapter must
    * normalize the result to protocol-v1 events; an empty list means "still unknown/
-   * processing", never "not executed". afterEventId is the last accepted stream cursor.
+   * processing", never "not executed". afterStreamCursor is the last backend-defined
+   * ordered stream cursor, not an eventId.
    */
-  readonly recoverRequest: (requestId: string, afterEventId: string | null) => Promise<readonly BackendEvent[]>;
+  readonly recoverRequest: (requestId: string, afterStreamCursor: string | null) => Promise<readonly BackendEvent[]>;
   /** Full ordered request snapshot; consumers replace the rendered reply for this requestId. */
   readonly onRequestUpdate?: (request: TrackedBackendRequest) => void;
   readonly onUnsolicited?: (event: Extract<BackendEvent, { type: "assistant.unsolicited" }>) => void;
@@ -144,7 +145,7 @@ export class CorrelatedMessageDeliveryManager {
 
   private async performRecovery(requestId: string, messageId: string): Promise<void> {
     try {
-      const events = await this.options.recoverRequest(requestId, this.tracker.getLastSeenEventId());
+      const events = await this.options.recoverRequest(requestId, this.tracker.getLastSeenStreamCursor());
       if (!Array.isArray(events)) {
         this.reportFault({ code: "delivery.recovery-invalid-result", message: "后台恢复接口未返回事件数组", requestId });
         return;

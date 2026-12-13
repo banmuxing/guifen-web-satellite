@@ -67,7 +67,7 @@ export class BackendRequestTracker {
   private readonly requests = new Map<string, MutableRequest>();
   private readonly seenEventIds = new Set<string>();
   private readonly eventIdOrder: string[] = [];
-  private lastSeenEventId: string | null = null;
+  private lastSeenStreamCursor: string | null = null;
   private disposed = false;
   private readonly options: BackendRequestTrackerOptions;
 
@@ -98,14 +98,14 @@ export class BackendRequestTracker {
 
     if (event.type === "assistant.unsolicited") {
       if (this.isDuplicate(event.eventId)) return "duplicate";
-      this.rememberEvent(event.eventId);
+      this.rememberEvent(event.eventId, event.streamCursor);
       this.options.onUnsolicited(event);
       return "applied";
     }
 
     if (event.type === "notification.accepted") {
       if (this.isDuplicate(event.eventId)) return "duplicate";
-      this.rememberEvent(event.eventId);
+      this.rememberEvent(event.eventId, event.streamCursor);
       this.options.onNotificationAccepted(event.notificationId);
       return "applied";
     }
@@ -114,13 +114,13 @@ export class BackendRequestTracker {
     if (!request) return "unknown-request";
     if (this.isDuplicate(event.eventId)) return "duplicate";
     if (request.status === "completed" || request.status === "failed") {
-      this.rememberEvent(event.eventId);
+      this.rememberEvent(event.eventId, event.streamCursor);
       return "terminal-request";
     }
 
     switch (event.type) {
       case "request.accepted": {
-        this.rememberEvent(event.eventId);
+        this.rememberEvent(event.eventId, event.streamCursor);
         if (request.status === "submitted") request.status = "accepted";
         this.emit(request);
         return "applied";
@@ -129,16 +129,16 @@ export class BackendRequestTracker {
       case "assistant.output.delta": {
         if (request.finalSequence !== null && event.sequence > request.finalSequence) {
           this.fault("output-after-final", "Output sequence exceeds the declared finalSequence", request.requestId);
-          this.rememberEvent(event.eventId);
+          this.rememberEvent(event.eventId, event.streamCursor);
           return "invalid";
         }
         const existing = request.outputs.get(event.sequence);
         if (existing !== undefined) {
           this.fault("duplicate-output-sequence", "Different events claimed the same output sequence", request.requestId);
-          this.rememberEvent(event.eventId);
+          this.rememberEvent(event.eventId, event.streamCursor);
           return "invalid";
         }
-        this.rememberEvent(event.eventId);
+        this.rememberEvent(event.eventId, event.streamCursor);
         request.outputs.set(event.sequence, event.text);
         const completed = this.tryComplete(request);
         if (!completed) this.emit(request);
@@ -148,17 +148,17 @@ export class BackendRequestTracker {
       case "request.completed": {
         if (request.finalSequence !== null && request.finalSequence !== event.finalSequence) {
           this.fault("conflicting-completion", "Request received conflicting finalSequence values", request.requestId);
-          this.rememberEvent(event.eventId);
+          this.rememberEvent(event.eventId, event.streamCursor);
           return "invalid";
         }
         for (const sequence of request.outputs.keys()) {
           if (sequence > event.finalSequence) {
             this.fault("completion-before-output-boundary", "Existing output exceeds the declared finalSequence", request.requestId);
-            this.rememberEvent(event.eventId);
+            this.rememberEvent(event.eventId, event.streamCursor);
             return "invalid";
           }
         }
-        this.rememberEvent(event.eventId);
+        this.rememberEvent(event.eventId, event.streamCursor);
         request.finalSequence = event.finalSequence;
         const completed = this.tryComplete(request);
         if (!completed) {
@@ -171,10 +171,10 @@ export class BackendRequestTracker {
       case "request.failed": {
         if (request.finalSequence !== null) {
           this.fault("conflicting-terminal-event", "Request failed after a completion boundary was declared", request.requestId);
-          this.rememberEvent(event.eventId);
+          this.rememberEvent(event.eventId, event.streamCursor);
           return "invalid";
         }
-        this.rememberEvent(event.eventId);
+        this.rememberEvent(event.eventId, event.streamCursor);
         request.status = "failed";
         request.failure = {
           code: event.code,
@@ -194,9 +194,9 @@ export class BackendRequestTracker {
     return request ? this.snapshot(request) : null;
   }
 
-  /** Last accepted event ID in arrival order; adapters may use it as a resume cursor. */
-  getLastSeenEventId(): string | null {
-    return this.lastSeenEventId;
+  /** Last backend-defined ordered stream cursor; eventId remains only a deduplication identity. */
+  getLastSeenStreamCursor(): string | null {
+    return this.lastSeenStreamCursor;
   }
 
   /** Discard a request only when the local transport explicitly rejected it before remote acceptance. */
@@ -220,7 +220,7 @@ export class BackendRequestTracker {
     this.requests.clear();
     this.seenEventIds.clear();
     this.eventIdOrder.length = 0;
-    this.lastSeenEventId = null;
+    this.lastSeenStreamCursor = null;
   }
 
   private tryComplete(request: MutableRequest): boolean {
@@ -262,8 +262,8 @@ export class BackendRequestTracker {
     return this.seenEventIds.has(eventId);
   }
 
-  private rememberEvent(eventId: string): void {
-    this.lastSeenEventId = eventId;
+  private rememberEvent(eventId: string, streamCursor?: string): void {
+    if (streamCursor) this.lastSeenStreamCursor = streamCursor;
     this.seenEventIds.add(eventId);
     this.eventIdOrder.push(eventId);
     while (this.eventIdOrder.length > this.options.maxSeenEventIds) {
