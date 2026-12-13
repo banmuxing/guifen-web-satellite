@@ -110,8 +110,10 @@ test("wake notifications use a separate channel and cannot complete user request
 });
 
 test("reconnect invokes request recovery and releases FIFO only on the matching terminal event", async () => {
+  let recoveryCount = 0;
   const h = createHarness({
     async recoverRequest(requestId, afterStreamCursor) {
+      recoveryCount += 1;
       return [
         event("request.completed", "recovered-done", { requestId, finalSequence: -1 }),
       ];
@@ -127,7 +129,7 @@ test("reconnect invokes request recovery and releases FIFO only on the matching 
   assert.equal(h.coordinator.getSnapshot().messages[0].state, "completed");
   assert.equal(h.coordinator.getSnapshot().blockedByUncertainMessageId, null);
   assert.equal(h.submitted.length, 2);
-  assert.equal(h.recoveryCalls.length, 1);
+  assert.equal(recoveryCount, 1);
   h.coordinator.dispose();
 });
 
