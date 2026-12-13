@@ -12,10 +12,7 @@ export type SpeechInteractionState =
   | "waiting-reply"
   | "error";
 
-export interface SpeechInteractionSnapshot extends CapabilitySnapshot<SpeechInteractionState> {
-  readonly isProcessing: boolean;
-  readonly pendingRecognitions: number;
-}
+export type SpeechInteractionSnapshot = CapabilitySnapshot<SpeechInteractionState>;
 
 export interface SpeechInteractionCallbacks {
   onStateChange(state: SpeechInteractionState): void;
@@ -58,12 +55,7 @@ export class SpeechInteraction {
   }
 
   getSnapshot(): SpeechInteractionSnapshot {
-    return {
-      state: this.state,
-      fault: this.fault,
-      isProcessing: this.isProcessing,
-      pendingRecognitions: this.pendingRecognitions,
-    };
+    return { state: this.state, fault: this.fault };
   }
 
   subscribeEvents(listener: (event: CapabilityEvent<SpeechInteractionState>) => void): () => void {
