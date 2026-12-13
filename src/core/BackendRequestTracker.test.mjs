@@ -196,3 +196,14 @@ test("snapshots are immutable and disposal rejects further work", () => {
 test("rejects invalid tracker capacity", () => {
   assert.throws(() => createTracker({ maxTrackedRequests: 0 }), /positive integers/);
 });
+
+test("only explicitly unsubmitted requests can be discarded after local transport rejection", () => {
+  const { tracker } = createTracker({ maxTrackedRequests: 1 });
+  tracker.registerRequest("not-sent");
+  assert.equal(tracker.discardUnsubmittedRequest("not-sent"), true);
+  assert.equal(tracker.getRequest("not-sent"), null);
+  tracker.registerRequest("accepted");
+  tracker.handleEvent(event("request.accepted", "accepted-event", { requestId: "accepted" }));
+  assert.equal(tracker.discardUnsubmittedRequest("accepted"), false);
+  assert.equal(tracker.getRequest("accepted")?.status, "accepted");
+});
