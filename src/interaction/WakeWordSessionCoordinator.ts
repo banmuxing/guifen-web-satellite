@@ -1,5 +1,6 @@
 import { WakeWordCommandGate } from "./WakeWordCommandGate.ts";
 import type { AudioPayload } from "../core/AudioPayload.ts";
+import type { SpeechRecognitionResult } from "./SpeechTurnContracts.ts";
 import { WAKE_ACKNOWLEDGEMENT_DELAY_MS, shouldRequestWakeAcknowledgement } from "./WakeAcknowledgement.ts";
 import type { SpeechRecognitionPort } from "./SpeechRecognitionPort.ts";
 import type { WakePhraseAudioProcessor } from "./WakePhraseAudioProcessor.ts";
@@ -138,14 +139,37 @@ export class WakeWordSessionCoordinator {
     speechPresenceConfirmed: boolean,
     segmentAudioStartSample: number,
   ): Promise<void> {
-    if (this.disposed) return;
+    const result = await this.processSpeechSegment(
+      audio,
+      durationMs,
+      segmentStartedAt,
+      speechPresenceConfirmed,
+      segmentAudioStartSample,
+    );
+    if (result.status === "recognized" && !this.disposed) {
+      await this.callbacks.sendRecognizedText(result.text);
+    }
+  }
+
+  /**
+   * Runs wake authorization and ASR for one captured segment.
+   * Message delivery is intentionally left to the finalized UserTurn.
+   */
+  async processSpeechSegment(
+    audio: AudioPayload,
+    durationMs: number,
+    segmentStartedAt: number,
+    speechPresenceConfirmed: boolean,
+    segmentAudioStartSample: number,
+  ): Promise<SpeechRecognitionResult> {
+    if (this.disposed) return { status: "empty" };
     this.pendingSegments += 1;
 
     try {
       // The frame is queued into KWS before VAD reports speechEnded. Wait for
       // KWS so a same-utterance "桂芬儿 + command" cannot miss its wake result.
       await this.wakeWord.flush();
-      if (this.disposed) return;
+      if (this.disposed) return { status: "empty" };
 
       const endedAt = Date.now();
       const wakeInThisUtterance = this.commandGate.wasWakeDetectedDuringUtterance(segmentStartedAt, endedAt);
@@ -164,12 +188,12 @@ export class WakeWordSessionCoordinator {
         this.callbacks.onContinuousStatus(speechPresenceConfirmed
           ? `本地检测到有效人声（${(durationMs / 1000).toFixed(1)} 秒）；尚未唤醒，音频留在本地`
           : `本地检测到环境声音（${(durationMs / 1000).toFixed(1)} 秒）；未通过人声门控，音频未上传`);
-        return;
+        return { status: "empty" };
       }
 
       if (!speechPresenceConfirmed && !wakeInThisUtterance) {
         this.callbacks.onContinuousStatus("唤醒后的候选声音未通过本地人声检测；音频留在本地，未上传 ASR");
-        return;
+        return { status: "empty" };
       }
 
       if (wakeInThisUtterance) {
@@ -178,16 +202,16 @@ export class WakeWordSessionCoordinator {
         if (!Number.isFinite(samplesAfterWake) || samplesAfterWake <= 0) {
           if (shouldRequestWakeAcknowledgement(wakeInThisUtterance, false)) this.scheduleWakeAcknowledgement();
           this.callbacks.onContinuousStatus("已唤醒桂芬儿，等待下一句话；唤醒词本身不会上传 ASR");
-          return;
+          return { status: "empty" };
         }
 
         const wakeOffsetMs = samplesAfterWake * 1000 / 16000 + 120;
         const commandAudio = await this.audioProcessor.trimLeadingWakePhrase(audio, wakeOffsetMs, 300);
-        if (this.disposed) return;
+        if (this.disposed) return { status: "empty" };
         if (!commandAudio) {
           if (shouldRequestWakeAcknowledgement(wakeInThisUtterance, false)) this.scheduleWakeAcknowledgement();
           this.callbacks.onContinuousStatus("已唤醒桂芬儿，等待你的指令；唤醒词本身不会上传 ASR");
-          return;
+          return { status: "empty" };
         }
 
         audio = commandAudio;
@@ -196,25 +220,29 @@ export class WakeWordSessionCoordinator {
 
       this.callbacks.onContinuousStatus("本地人声已通过门控，正在识别……");
       const result = await this.speechInteraction.recognize(audio, durationMs);
-      if (this.disposed || !result) return;
+      if (this.disposed || !result) return { status: "empty" };
 
       const command = this.commandGate.resolveTranscript(result.text, Date.now());
       if (!command) {
         this.callbacks.onContinuousStatus("已唤醒，等待你的下一句话；30 秒无有效人声将自动待机");
-        return;
+        return { status: "empty", provider: result.provider };
       }
 
-      await this.callbacks.sendRecognizedText(command);
-      if (this.disposed) return;
-      this.callbacks.onContinuousStatus(this.callbacks.isConnected()
-        ? "这一轮已发送，桂芬儿继续聆听；30 秒无有效人声将自动待机"
-        : "指令已识别；后台未连接，文字已放入输入框");
+      this.callbacks.onContinuousStatus("语音片段识别完成，等待完整表达整理……");
+      return { status: "recognized", text: command, provider: result.provider };
     } catch (error) {
-      if (this.disposed) return;
+      if (this.disposed) return { status: "empty" };
       this.callbacks.onContinuousStatus(error instanceof Error
         ? `唤醒后的语音识别失败：${error.message}`
         : "唤醒后的语音识别失败，请再说一次");
       this.callbacks.onError(error);
+      return {
+        status: "failed",
+        error: {
+          code: "speech.wake-or-recognition-failed",
+          message: error instanceof Error ? error.message : "唤醒后的语音识别失败",
+        },
+      };
     } finally {
       this.pendingSegments = Math.max(0, this.pendingSegments - 1);
     }
