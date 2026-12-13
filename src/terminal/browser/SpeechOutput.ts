@@ -279,17 +279,17 @@ export class SpeechOutput {
 
       // dispose() 已经通过 disable() 发布最终状态；销毁后的异步队列
       // 收尾不得再次触碰 UI/终端回调，也不得重新启动队列。
-      if (this.disposed) return;
+      if (!this.disposed) {
+        this.setPlaybackActive(false);
+        this.callbacks.onSpeaking(false);
 
-      this.setPlaybackActive(false);
-      this.callbacks.onSpeaking(false);
+        if (this.enabled && this.queue.length === 0) {
+          this.callbacks.onStatus("语音已开启，等待桂芬儿回复");
+        }
 
-      if (this.enabled && this.queue.length === 0) {
-        this.callbacks.onStatus("语音已开启，等待桂芬儿回复");
-      }
-
-      if (this.enabled && this.queue.length > 0) {
-        void this.processQueue();
+        if (this.enabled && this.queue.length > 0) {
+          void this.processQueue();
+        }
       }
     }
   }
