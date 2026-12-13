@@ -11,6 +11,7 @@ on:
       - feature/v0.5.3-audio-enhancement-lab
       - feature/v0.5.3-vad-sensitivity
       - feature/v0.5.4-speech-gate
+      - feature/v0.8.2-tts-interruption-race
     tags:
       - "v*"
   workflow_dispatch:
