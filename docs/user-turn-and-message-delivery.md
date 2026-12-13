@@ -924,7 +924,7 @@ v1 目标：
 | `requestId` | 桂芬儿终端 | 一次逻辑请求，重试时保持不变 | 端到端请求/回复关联与幂等去重 |
 | `eventId` | 事件发送方 | 单个协议事件 | 重复事件去重 |
 
-`requestId` 在同一逻辑请求的重试中必须保持不变。若将来需要区分每次网络发送尝试，可另加 `attemptId`，但它不能替代 `requestId`，也不能改变请求的幂等身份。
+`requestId` 在同一逻辑请求的重试中必须保持不变，并由后台直接作为幂等键使用。若将来需要区分每次网络发送尝试，可另加 `attemptId`，但它不能替代 `requestId`，也不能改变请求的幂等身份。
 
 ### 19.3 请求类型
 
@@ -938,7 +938,6 @@ type BackendRequest =
       requestId: string;
       kind: "user-message";
       text: string;
-      idempotencyKey: string;
     }
   | {
       type: "notification.wake";
@@ -1004,7 +1003,7 @@ type BackendEvent =
 
 1. `request.accepted` 仅表示后台已接收该请求，不表示模型已完成。
 2. `assistant.output.delta` 是流式展示内容，必须按同一 request 的 `sequence` 排序；它不能完成消息。
-3. `request.completed` 是唯一成功终态，且必须携带原始 `requestId`。终端确认已收到截至 `finalSequence` 的所有输出后，才能将消息置为 completed。
+3. `request.completed` 是唯一成功终态，且必须携带原始 `requestId`。终端确认已收到截至 `finalSequence` 的所有输出后，才能将消息置为 completed；无文本回复时 `finalSequence` 使用 `-1`。
 4. `request.failed` 是后台明确给出的终态。只有 `outcome="not-executed"` 且服务端保证幂等语义时，才允许安全重试；`execution-failed` 不代表此前没有副作用，不能自动重试。
 5. `assistant.unsolicited` 没有 requestId，永远不能完成或失败任何用户请求。
 6. 唤醒通知只由 `notification.accepted` 确认接收；它可能引发一条独立的 `assistant.unsolicited`，但不与普通用户消息的请求槽位竞争。
@@ -1052,10 +1051,10 @@ interface BackendAdapter {
 ```ts
 type BackendCorrelationCapability =
   | { mode: "request-id"; version: 1 }
-  | { mode: "legacy-un correlated"; reason: string };
+  | { mode: "legacy-uncorrelated"; reason: string };
 ```
 
-实现时应将第二个联合成员的字符串修正为合法标识 `"legacy-uncorrelated"`；这里的语义是：旧协议输出没有可验证的请求关联身份。
+第二个联合成员 `"legacy-uncorrelated"` 表示旧协议输出没有可验证的请求关联身份。
 
 旧模式约束：
 
