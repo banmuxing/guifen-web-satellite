@@ -693,12 +693,50 @@ export interface MessageDeliveryManager {
 
 ### 13.3 当前边界与下一步
 
-本次只完成独立调度器，不改变运行时链路：
+独立调度器仍未接入运行时 KWS/ASR 链路，但采集层元数据已补齐：
 
-- `ContinuousListeningService.onSegment` 仍保持现有同步回调契约。
-- `BrowserSatelliteAudioController` 尚未在采集回调中同步生成完整元数据并登记 scheduler。
+- `ContinuousListeningService.onSegment` 保持同步 `void` 回调语义，并在回调发生前同步生成不可变元数据。
+- `BrowserSatelliteAudioController` 已接收该元数据；当前仍按原路径调用 `WakeWordSessionCoordinator`，尚未登记 scheduler。
 - `WakeWordSessionCoordinator` 尚未改为由 scheduler 串行驱动完整 KWS/ASR 流程。
 - `UserTurnManager` 尚未与 scheduler 连接。
 - 手动录音尚未进入同一轮次入口。
 
-因此本次 Docker 镜像构建成功不代表新调度器已在设备运行；无需现在更新镜像或做设备验收。下一步先审查采集层如何生成稳定的 captureSessionId、segmentId、sequence 和 monotonic 时间，再设计最小接入改动，避免改变已验收的麦克风、VAD、KWS 与 TTS 行为。
+因此 Docker 镜像构建成功不代表新调度器已在设备运行；无需现在更新镜像或做设备验收。下一步把采集回调同步登记、轮次登记和有序 KWS/ASR 处理连接起来，同时保持既有授权和本地隐私门控。
+
+
+## 14. 采集层片段身份与单调时间（已实现，尚未接入调度器）
+
+### 14.1 元数据来源
+
+新增平台无关类型 `src/core/SpeechSegmentMetadata.ts`，由采集层、交互层共同引用，避免 service 反向依赖 interaction。
+
+每个实际交付给 `onSegment` 的片段，在同步回调前生成：
+
+- `captureSessionId`：一次自主监听生命周期一个 ID。
+- `segmentId`：由 `captureSessionId` 与该会话内序号组成。
+- `sequence`：从 0 开始，仅在片段实际交付时递增。
+- `startedAtMonotonic / endedAtMonotonic`：来自 `AudioFrame.timestampMs` 的同一单调时钟域。
+- `capturedAtWallClock`：片段交付时的墙上时钟时间。
+- `speechPresenceConfirmed` 与 `durationMs`：沿用现有本地人声门控和 VAD 时长语义。
+
+### 14.2 生命周期规则
+
+- 自主监听 start 创建新采集会话；stop、设备丢失或完整清理结束该会话。
+- AEC 音频处理重新配置会重启 Monitor，但不创建新采集会话，也不重置序号。
+- TTS 播报期间插话与普通自主监听共用同一会话 ID 和序号。
+- 带有 pre-roll 的音频片段，其单调起点取实际进入音频载荷的第一帧时间；VAD 语音时长仍单独保留。
+- 原有 `segmentStartedAt` 墙上时钟参数没有改变，继续用于唤醒窗口判断；不以单调时间替代它。
+- 手动录音仍是独立路径，尚未纳入此采集会话身份。
+
+### 14.3 自动化验证
+
+新增或扩展测试覆盖：
+
+- VAD Monitor 原样传递音频帧单调时间戳；
+- 普通连续监听片段具有稳定会话 ID、递增序号和正确起止时间；
+- AEC Monitor 重启后会话 ID 与序号连续；
+- stop/start 创建新会话并将序号重置为 0；
+- 播报期间插话也生成相同元数据契约；
+- PlaybackSpeechBuffer 的 pre-roll 起点保留第一帧单调时间。
+
+本阶段不改变 VAD 阈值、分段策略、KWS 授权、ASR 提交方式或 TTS 播放行为。
