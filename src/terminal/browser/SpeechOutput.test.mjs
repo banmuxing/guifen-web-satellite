@@ -507,11 +507,13 @@ test("dispose during playback is idempotent and ignores late playback events", a
   try {
     const playbackStates = [];
     const enabledStates = [];
+    const speakingStates = [];
+    const statuses = [];
     const output = new SpeechOutput(
       { id: "test", name: "test", async synthesize() { return new ArrayBuffer(8); } },
       {
-        onStatus() {},
-        onSpeaking() {},
+        onStatus(value) { statuses.push(value); },
+        onSpeaking(value) { speakingStates.push(value); },
         onEnabled(value) { enabledStates.push(value); },
         onPlayback(value) { playbackStates.push(value); },
       },
@@ -550,6 +552,9 @@ test("dispose during playback is idempotent and ignores late playback events", a
 
     assert.equal(closeCalls, 1);
     assert.deepEqual(playbackStates, [true, false]);
+    // disable() 发布一次最终状态；队列的迟到 finally 不应重复回调。
+    assert.deepEqual(speakingStates, [true, false]);
+    assert.equal(statuses.at(-1), "语音已关闭");
   } finally {
     if (originalAudioContext === undefined) {
       delete globalThis.AudioContext;
