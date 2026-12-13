@@ -16,6 +16,7 @@ export interface PlaybackSpeechBufferSegment {
   frames: Float32Array[];
   durationMs: number;
   segmentStartedAt: number;
+  startedAtMonotonic: number;
   segmentAudioStartSample: number;
 }
 
@@ -31,10 +32,11 @@ export interface PlaybackSpeechBufferUpdate {
  * is not lost. This helper never creates a Blob or performs network work.
  */
 export class PlaybackSpeechBuffer {
-  private readonly preRoll: Float32Array[] = [];
+  private readonly preRoll: { readonly samples: Float32Array; readonly timestampMs: number }[] = [];
   private frames: Float32Array[] | null = null;
   private sampleCount = 0;
   private startedAt = 0;
+  private startedAtMonotonic = 0;
   private startSample = 0;
   private discarding = false;
   private readonly preRollFrames: number;
@@ -64,21 +66,23 @@ export class PlaybackSpeechBuffer {
     sampleRate: number,
     frameStartSample: number,
     now = Date.now(),
+    timestampMs = now,
   ): PlaybackSpeechBufferUpdate {
     let tooLong = false;
 
     if (result.speechStarted) {
-      const preRollSampleCount = this.preRoll.reduce((total, frame) => total + frame.length, 0);
+      const preRollSampleCount = this.preRoll.reduce((total, frame) => total + frame.samples.length, 0);
       this.startSample = Math.max(
         0,
         frameStartSample - Math.round(preRollSampleCount * 16000 / sampleRate),
       );
       this.frames = [
-        ...this.preRoll.map((frame) => frame.slice()),
+        ...this.preRoll.map((frame) => frame.samples.slice()),
         samples.slice(),
       ];
       this.sampleCount = preRollSampleCount + samples.length;
       this.startedAt = now;
+      this.startedAtMonotonic = this.preRoll[0]?.timestampMs ?? timestampMs;
       this.preRoll.length = 0;
       this.discarding = false;
     } else if (this.frames) {
@@ -104,6 +108,7 @@ export class PlaybackSpeechBuffer {
           frames: this.frames,
           durationMs: result.speechDurationMs,
           segmentStartedAt: this.startedAt,
+          startedAtMonotonic: this.startedAtMonotonic,
           segmentAudioStartSample: this.startSample,
         };
       }
@@ -123,9 +128,9 @@ export class PlaybackSpeechBuffer {
     this.preRoll.length = 0;
   }
 
-  private rememberPreRoll(samples: Float32Array): void {
+  private rememberPreRoll(samples: Float32Array, timestampMs: number): void {
     if (this.preRollFrames === 0) return;
-    this.preRoll.push(samples.slice());
+    this.preRoll.push({ samples: samples.slice(), timestampMs });
     while (this.preRoll.length > this.preRollFrames) this.preRoll.shift();
   }
 
@@ -133,6 +138,7 @@ export class PlaybackSpeechBuffer {
     this.frames = null;
     this.sampleCount = 0;
     this.startedAt = 0;
+    this.startedAtMonotonic = 0;
     this.startSample = 0;
     this.discarding = false;
   }
