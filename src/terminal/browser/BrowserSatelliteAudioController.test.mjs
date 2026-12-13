@@ -168,6 +168,20 @@ test("manual recording is delegated to the terminal and recognized text is forwa
   assert.equal(fixture.state.speechState, "idle");
 });
 
+test("manual recording stop does not overwrite an active ASR state", () => {
+  const fixture = createFixture();
+  fixture.state.speechState = "transcribing";
+  fixture.setRecognitionProcessing(true);
+
+  fixture.terminalOptions.listeningCallbacks.onRecording(false);
+
+  assert.equal(fixture.state.speechState, "transcribing");
+
+  fixture.setRecognitionProcessing(false);
+  fixture.terminalOptions.listeningCallbacks.onRecording(false);
+  assert.equal(fixture.state.speechState, "idle");
+});
+
 test("continuous listening starts and stops through injected providers", async () => {
   const fixture = createFixture();
   await fixture.controller.toggleContinuousListening();
