@@ -1,5 +1,12 @@
 import type { TTSProvider } from "../../services/tts/TTSProvider";
 import type { TerminalSpeechCallbacks } from "../../core/TerminalCapabilities";
+import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../../core/CapabilityState.ts";
+
+export interface SpeechOutputState {
+  readonly enabled: boolean;
+  readonly speaking: boolean;
+  readonly playbackActive: boolean;
+}
 
 export type SpeechOutputCallbacks = TerminalSpeechCallbacks;
 
@@ -19,6 +26,8 @@ export class SpeechOutput {
   private disposePromise: Promise<void> | null = null;
   private readonly provider: TTSProvider;
   private readonly callbacks: SpeechOutputCallbacks;
+  private fault: CapabilityFault | null = null;
+  private readonly eventListeners = new Set<(event: CapabilityEvent<SpeechOutputState>) => void>();
 
   constructor(provider: TTSProvider, callbacks: SpeechOutputCallbacks) {
     this.provider = provider;
@@ -33,6 +42,40 @@ export class SpeechOutput {
   /** True only while a decoded audio source is actively playing. */
   get isPlaybackActive(): boolean {
     return this.playbackActive;
+  }
+
+  /** A snapshot keeps synthesis activity distinct from actual audio playback. */
+  getSnapshot(): CapabilitySnapshot<SpeechOutputState> {
+    return {
+      state: { enabled: this.enabled, speaking: this.isSpeaking, playbackActive: this.playbackActive },
+      fault: this.fault,
+    };
+  }
+
+  subscribeEvents(listener: (event: CapabilityEvent<SpeechOutputState>) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
+  private emitStateChange(previousState: SpeechOutputState): void {
+    const currentState = this.getSnapshot().state;
+    if (previousState.enabled === currentState.enabled
+      && previousState.speaking === currentState.speaking
+      && previousState.playbackActive === currentState.playbackActive) return;
+    const event: CapabilityEvent<SpeechOutputState> = { type: "state-changed", previousState, currentState };
+    for (const listener of this.eventListeners) listener(event);
+  }
+
+  private setFault(fault: CapabilityFault | null): void {
+    const previous = this.fault;
+    if (previous === fault || (previous && fault
+      && previous.code === fault.code && previous.message === fault.message
+      && previous.recoverable === fault.recoverable)) return;
+    this.fault = fault;
+    const event: CapabilityEvent<SpeechOutputState> = fault
+      ? { type: "fault-raised", currentState: this.getSnapshot().state, fault }
+      : { type: "fault-cleared", currentState: this.getSnapshot().state };
+    for (const listener of this.eventListeners) listener(event);
   }
 
   async enable(): Promise<void> {
@@ -60,20 +103,26 @@ export class SpeechOutput {
         throw new Error("浏览器音频环境尚未启动");
       }
 
+      const previousState = this.getSnapshot().state;
       this.enabled = true;
+      this.emitStateChange(previousState);
+      this.setFault(null);
       this.callbacks.onEnabled(true);
       this.callbacks.onStatus("语音已开启，桂芬儿可以说话了");
       void this.processQueue();
     } catch (error) {
       if (enableOperationId !== this.enableOperationId) return;
       console.error("开启语音失败：", error);
+      this.setFault({ code: "tts.enable-failed", message: error instanceof Error ? error.message : "无法开启语音", recoverable: true });
       this.callbacks.onStatus("无法开启语音，请检查浏览器权限");
     }
   }
 
   disable(): void {
     this.enableOperationId += 1;
+    const previousState = this.getSnapshot().state;
     this.enabled = false;
+    this.emitStateChange(previousState);
     this.queue.length = 0;
     this.cancelCurrentSpeech();
     this.setPlaybackActive(false);
@@ -99,16 +148,20 @@ export class SpeechOutput {
       return;
     }
 
+    const previousState = this.getSnapshot().state;
     this.queue.push(normalized);
+    this.emitStateChange(previousState);
     void this.processQueue();
   }
 
   /** 用户唤醒桂芬儿时调用：取消网络合成、停止当前音频并丢弃待播队列。 */
   interrupt(): void {
     if (this.disposed) return;
+    const previousState = this.getSnapshot().state;
     this.queue.length = 0;
     this.cancelCurrentSpeech();
     this.setPlaybackActive(false);
+    this.emitStateChange(previousState);
     this.callbacks.onSpeaking(false);
     this.callbacks.onStatus("检测到唤醒词，已停止桂芬儿播报，请说出指令");
   }
@@ -127,6 +180,7 @@ export class SpeechOutput {
         if (this.audioContext === context) {
           this.audioContext = null;
         }
+        this.eventListeners.clear();
       }
     })();
 
@@ -135,7 +189,9 @@ export class SpeechOutput {
 
   private setPlaybackActive(active: boolean): void {
     if (this.playbackActive === active) return;
+    const previousState = this.getSnapshot().state;
     this.playbackActive = active;
+    this.emitStateChange(previousState);
     this.callbacks.onPlayback?.(active);
   }
 
@@ -166,7 +222,9 @@ export class SpeechOutput {
       return;
     }
 
+    const previousState = this.getSnapshot().state;
     this.processing = true;
+    this.emitStateChange(previousState);
 
     try {
       while (this.queue.length > 0 && this.enabled) {
@@ -252,6 +310,7 @@ export class SpeechOutput {
 
             try {
               source.start(0);
+              this.setFault(null);
               this.setPlaybackActive(true);
               this.callbacks.onStatus("桂芬儿正在播报……");
             } catch (error) {
@@ -266,6 +325,7 @@ export class SpeechOutput {
           const wasCancelled = controller.signal.aborted || operationId !== this.operationId;
           if (!wasCancelled) {
             console.error("语音播放失败：", error);
+            this.setFault({ code: "tts.playback-failed", message: error instanceof Error ? error.message : "语音合成或播放失败", recoverable: true });
             this.callbacks.onStatus("语音合成或播放失败，请检查当前 TTS 服务");
           }
         } finally {
@@ -275,7 +335,9 @@ export class SpeechOutput {
         }
       }
     } finally {
+      const previousState = this.getSnapshot().state;
       this.processing = false;
+      this.emitStateChange(previousState);
 
       // dispose() 已经通过 disable() 发布最终状态；销毁后的异步队列
       // 收尾不得再次触碰 UI/终端回调，也不得重新启动队列。
