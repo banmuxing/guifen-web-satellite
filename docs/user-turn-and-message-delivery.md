@@ -42,6 +42,8 @@
 
 因此，当前信息足以完成唤醒授权和 ASR，但不足以在 ASR 异步完成后可靠地重建多个片段的采集顺序与时间间隔。设计实现时必须补充片段元数据，不得用 ASR 完成时间替代采集时间。
 
+此外，当前 `ContinuousListeningService` 的 `onSegment` 回调契约是同步 `void`，控制器虽然用 async 回调调用 `WakeWordSessionCoordinator.handleSpeechSegment()`，但采集服务不会等待该 Promise。多个片段的协调任务因此可能并行运行；每个任务又会先独立等待 `wakeWord.flush()`，之后才调用 `SpeechInteraction.recognize()` 入队。也就是说，现有 ASR 队列只能保证“进入队列后的调用顺序”，不能保证它天然等于采集顺序。实现时必须在进入 ASR 队列之前按采集序号协调，或由有序片段调度器确保 enqueue 顺序；不能只在 ASR 返回后排序文本。
+
 ### 2.2 ASR 队列
 
 `SpeechInteraction` 使用 `SerialTaskQueue` 串行调用 ASR。失败任务会以 rejected Promise 返回调用方，但队列尾部会被恢复为可继续执行的状态，因此一次 ASR 失败不会永久阻塞后续识别。
