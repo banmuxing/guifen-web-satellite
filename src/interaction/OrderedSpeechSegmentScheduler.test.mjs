@@ -35,7 +35,7 @@ function captured(segmentId, sequence, captureSessionId = "capture-1") {
   };
 }
 
-function createHarness({ maxPendingSegments = 8, processCaptured } = {}) {
+function createHarness({ maxPendingSegments = 8, processCaptured, onRecognitionCompleted } = {}) {
   const registered = [];
   const completed = [];
   const faults = [];
@@ -47,7 +47,10 @@ function createHarness({ maxPendingSegments = 8, processCaptured } = {}) {
       text: segment.metadata.segmentId,
       provider: "test",
     })),
-    onRecognitionCompleted: (segmentId, result) => completed.push({ segmentId, result }),
+    onRecognitionCompleted: (segmentId, result) => {
+      completed.push({ segmentId, result });
+      onRecognitionCompleted?.(segmentId, result);
+    },
     onFault: (fault) => faults.push(fault),
   });
   return { scheduler, registered, completed, faults };
@@ -84,11 +87,10 @@ test("serializes the complete asynchronous pipeline in capture order", async () 
       else secondStarted.resolve();
       return { status: "recognized", text: segment.metadata.segmentId };
     },
+    onRecognitionCompleted: () => {
+      if (completed.length === 2) completedBoth.resolve();
+    },
   });
-  scheduler["options"].onRecognitionCompleted = (segmentId, result) => {
-    completed.push({ segmentId, result });
-    if (completed.length === 2) completedBoth.resolve();
-  };
 
   scheduler.registerCaptured(captured("segment-1", 1));
   scheduler.registerCaptured(captured("segment-2", 2));
@@ -110,11 +112,10 @@ test("a failed segment becomes an explicit result and does not block later segme
       if (segment.metadata.segmentId === "segment-1") throw new Error("KWS unavailable");
       return { status: "recognized", text: "后续片段" };
     },
+    onRecognitionCompleted: () => {
+      if (completed.length === 2) completedBoth.resolve();
+    },
   });
-  scheduler["options"].onRecognitionCompleted = (segmentId, result) => {
-    completed.push({ segmentId, result });
-    if (completed.length === 2) completedBoth.resolve();
-  };
 
   scheduler.registerCaptured(captured("segment-1", 1));
   scheduler.registerCaptured(captured("segment-2", 2));
@@ -171,11 +172,10 @@ test("different capture sessions maintain independent sequence counters", async 
   const completedBoth = deferred();
   const { scheduler, completed } = createHarness({
     processCaptured: async (segment) => ({ status: "empty", provider: segment.metadata.captureSessionId }),
+    onRecognitionCompleted: () => {
+      if (completed.length === 2) completedBoth.resolve();
+    },
   });
-  scheduler["options"].onRecognitionCompleted = (segmentId, result) => {
-    completed.push({ segmentId, result });
-    if (completed.length === 2) completedBoth.resolve();
-  };
 
   scheduler.registerCaptured(captured("segment-a", 1, "capture-a"));
   scheduler.registerCaptured(captured("segment-b", 1, "capture-b"));
