@@ -143,3 +143,139 @@ test("device change is reported without marking a live microphone as lost", asyn
   assert.equal(h.activeUsers, 1);
   await lease.release();
 });
+
+
+test("publishes idle after the final audio input lease is released", async () => {
+  const h = createHarness();
+  const lease = await h.capability.acquire();
+  assert.equal(h.capability.getState().state, "live");
+
+  await lease.release();
+
+  assert.equal(h.activeUsers, 0);
+  assert.equal(h.capability.getState().state, "idle");
+});
+
+test("keeps the input live until every concurrent lease is released", async () => {
+  const h = createHarness();
+  const first = await h.capability.acquire();
+  const second = await h.capability.acquire();
+
+  await first.release();
+  assert.equal(h.activeUsers, 1);
+  assert.equal(h.capability.getState().state, "live");
+
+  await second.release();
+  assert.equal(h.activeUsers, 0);
+  assert.equal(h.capability.getState().state, "idle");
+});
+
+test("does not publish idle while a replacement acquisition is pending", async () => {
+  let resolveSecondAcquire;
+  let acquisitions = 0;
+  let activeUsers = 0;
+  const stream = { marker: "shared-stream" };
+  const microphone = {
+    subscribe() { return () => {}; },
+    async acquire() {
+      acquisitions += 1;
+      if (acquisitions === 1) {
+        activeUsers += 1;
+        return stream;
+      }
+      return new Promise((resolve) => {
+        resolveSecondAcquire = () => {
+          activeUsers += 1;
+          resolve(stream);
+        };
+      });
+    },
+    release() { activeUsers = Math.max(0, activeUsers - 1); },
+    getAudioTrackDiagnostics() { return null; },
+    setAudioProcessingOptions() {},
+  };
+  const capability = new BrowserAudioInputCapability(microphone, () => ({
+    isRunning: false,
+    sampleRate: 48000,
+    async start() {},
+    async stop() {},
+  }));
+
+  const first = await capability.acquire();
+  const replacementPromise = capability.acquire();
+  await Promise.resolve();
+  assert.equal(acquisitions, 2);
+
+  await first.release();
+  assert.equal(capability.getState().state, "live");
+  assert.equal(activeUsers, 0);
+
+  resolveSecondAcquire();
+  const replacement = await replacementPromise;
+  assert.equal(capability.getState().state, "live");
+  assert.equal(activeUsers, 1);
+
+  await replacement.release();
+  assert.equal(capability.getState().state, "idle");
+  assert.equal(activeUsers, 0);
+});
+
+test("does not create a frame source when microphone acquisition resolves after dispose", async () => {
+  let resolveAcquire;
+  let releases = 0;
+  let frameSourcesCreated = 0;
+  const stream = { marker: "late-stream" };
+  const microphone = {
+    subscribe() { return () => {}; },
+    acquire() { return new Promise((resolve) => { resolveAcquire = resolve; }); },
+    release(received) {
+      assert.equal(received, stream);
+      releases += 1;
+    },
+    getAudioTrackDiagnostics() { return null; },
+    setAudioProcessingOptions() {},
+  };
+  const capability = new BrowserAudioInputCapability(microphone, () => {
+    frameSourcesCreated += 1;
+    return { isRunning: false, sampleRate: 48000, async start() {}, async stop() {} };
+  });
+
+  const acquiring = capability.acquire();
+  await Promise.resolve();
+  const disposing = capability.dispose();
+  resolveAcquire(stream);
+
+  await assert.rejects(acquiring, /已释放/);
+  await disposing;
+  assert.equal(frameSourcesCreated, 0);
+  assert.equal(releases, 1);
+  assert.equal(capability.getState().state, "disposed");
+});
+
+test("concurrent dispose calls share completion and wait for frame cleanup", async () => {
+  let finishStop;
+  const microphone = {
+    subscribe() { return () => {}; },
+    async acquire() { return { marker: "stream" }; },
+    release() {},
+    getAudioTrackDiagnostics() { return null; },
+    setAudioProcessingOptions() {},
+  };
+  const capability = new BrowserAudioInputCapability(microphone, () => ({
+    isRunning: false,
+    sampleRate: 48000,
+    async start() {},
+    stop() { return new Promise((resolve) => { finishStop = resolve; }); },
+  }));
+  await capability.acquire();
+
+  const firstDispose = capability.dispose();
+  const secondDispose = capability.dispose();
+  assert.equal(firstDispose, secondDispose);
+  await Promise.resolve();
+  assert.equal(capability.getState().state, "live");
+
+  finishStop();
+  await firstDispose;
+  assert.equal(capability.getState().state, "disposed");
+});
