@@ -53,6 +53,24 @@ export interface SpeechSegment {
   readonly recognition: SpeechRecognitionResult;
 }
 
+/**
+ * Runs the complete post-capture pipeline in capture order. The processor should
+ * include asynchronous KWS flush/authorization and ASR so those awaits cannot
+ * reorder segments before they reach recognition.
+ */
+export interface SpeechSegmentSchedulerOptions {
+  /** Hard backpressure limit across queued and currently processing segments. */
+  readonly maxPendingSegments: number;
+  /** Called synchronously before any asynchronous processing begins. */
+  readonly onSegmentRegistered: (metadata: SpeechSegmentMetadata) => void;
+  /** Runs KWS/authorization/ASR for one captured segment. */
+  readonly processCaptured: (segment: CapturedSpeechSegment) => Promise<SpeechRecognitionResult>;
+  /** Joins the terminal recognition result back to the registered segment ID. */
+  readonly onRecognitionCompleted: (segmentId: string, result: SpeechRecognitionResult) => void;
+  /** Reports callback/registration faults without breaking later queued work. */
+  readonly onFault?: (fault: { readonly code: string; readonly message: string }) => void;
+}
+
 /** Two-phase registration prevents async KWS/ASR completion order from changing capture order. */
 export interface SpeechSegmentScheduler {
   registerCaptured(segment: CapturedSpeechSegment): void;
