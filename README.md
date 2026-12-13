@@ -17,7 +17,7 @@
 
 **当前文档基准：阶段 6.5 已封存；阶段 7.1–7.6 已完成；阶段 8.1 只读审查已完成；阶段 8.2 音频输出可靠性已完成代码、CI 与当前设备验收；阶段 8.3 麦克风输入生命周期已完成代码与 CI，真实设备验收待进行。** 阶段 8 当前工作分支为 `feature/v0.8.2-tts-interruption-race`，基于阶段 7.6 文档基准 `ffe4747f11c9a14e5d5364dff7c09b2beac16fd8` 独立创建；旧开发分支及 PR #7 保持不动。
 
-- 当前开发分支：`feature/v0.8.2-tts-interruption-race`；阶段 8.3 输入生命周期代码提交：`eb9825ee2af435962fbc5d8dbea6fee4cdd02d18`；测试提交：`968c5eb7a8730f6e6f69a7ecd4b3a922a9d7f046`；README 文档同步提交：`45db6402d74eca8c3214033c3023246a384cf1bb`；架构文档同步提交：`b9f28bfc68abc11d9ee4fa4c150dfcb605308829`。
+- 当前开发分支：`feature/v0.8.2-tts-interruption-race`；阶段 8.3 输入生命周期代码提交：`eb9825ee2af435962fbc5d8dbea6fee4cdd02d18`；测试与 CI 验证提交：`968c5eb7a8730f6e6f69a7ecd4b3a922a9d7f046`。随后已同步 README 与架构文档。
 - Draft PR：[#7](https://github.com/banmuxing/guifen-web-satellite/pull/7)，open、Draft、未合并；base 为 `feature/v0.5.3-vad-sensitivity`。
 - 阶段 8.2 固定候选版：`v0.8.2-rc1` Pre-release，指向 `9badc3a77fc454dd36a99c8d705fcddf7b1c348e`；Docker 镜像 `ghcr.io/banmuxing/guifen-web-satellite:v0.8.2-rc1` 已由 Actions run #535 成功构建。用户已完成六组真实设备测试；咳嗽、短促“嗯”可能误触发打断，作为后续独立优化项保留。
 - 历史稳定备份：`backup/v0.5.7-c-stable-2026-12-12`，提交 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`。
