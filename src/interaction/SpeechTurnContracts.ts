@@ -1,8 +1,8 @@
 /**
  * Stable contracts for captured speech, user expression turns and message delivery.
  *
- * These are data contracts only. Runtime scheduling and lifecycle policies belong
- * to their managers and are introduced in later implementation stages.
+ * Runtime scheduling and lifecycle policies are implemented by the corresponding
+ * managers; concrete policy values are always injected at composition boundaries.
  */
 import type { AudioPayload } from "../core/AudioPayload.ts";
 
