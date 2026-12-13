@@ -8,14 +8,15 @@ import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterru
 import { createBrowserWakeWordProvider } from "./providers/createBrowserWakeWordProvider";
 import { createBrowserSpeechPresenceGate } from "./providers/createBrowserSpeechPresenceGate";
 import { createBrowserTerminalCapabilities } from "./createBrowserTerminalCapabilities";
-import type { BrowserSatelliteAudioDependencies } from "./BrowserSatelliteAudioController";
+import type { BrowserSatelliteAudioDependencies, BrowserSpeechTurnPolicy } from "./BrowserSatelliteAudioController";
 
 /**
  * Browser composition root. Concrete browser services and model providers are
  * assembled here; BrowserSatelliteAudioController only coordinates contracts.
  */
-export function createBrowserSatelliteAudioDependencies(): BrowserSatelliteAudioDependencies {
+export function createBrowserSatelliteAudioDependencies(speechTurnPolicy?: BrowserSpeechTurnPolicy): BrowserSatelliteAudioDependencies {
   return {
+    speechTurnPolicy,
     createTerminal: createBrowserTerminalCapabilities,
     createSpeechInteraction: (callbacks) => new SpeechInteraction(createASRManager(), callbacks),
     createContinuousListening: (callbacks, options) => new ContinuousListeningService(callbacks, options),
