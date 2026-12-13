@@ -577,4 +577,14 @@ export interface MessageDeliveryManager {
 
 暂不冻结 settling 毫秒值、队列容量数值、ASR 等待超时数值、唤醒通知优先级，以及 Nestor final 的完成判定规则；这些必须由设备观察或参数化测试确定。
 
-本节完成后，下一阶段才允许新增核心类型文件与对应单元测试；仍不接入 Vue 页面，也不改现有音频采集行为。
+本节接口契约已落实到 `src/interaction/SpeechTurnContracts.ts`，并由 `SpeechTurnContracts.contract.test.ts` 提供编译期正反向类型样例。CI 已验证架构检查、现有单元测试、TypeScript 类型检查与 Vite 构建通过。下一阶段才开始实现有状态的片段调度与轮次管理器；本阶段仍不接入 Vue 页面，也不改现有音频采集行为。
+
+
+## 12. 第一阶段进度记录
+
+- 核心契约文件：`src/interaction/SpeechTurnContracts.ts`。
+- 编译期契约样例：`src/interaction/SpeechTurnContracts.contract.test.ts`，覆盖有效识别、空识别、失败识别、未完成 Turn、消息来源联合类型和只读序号约束。
+- 类型文件与契约样例均已进入当前功能分支。
+- GitHub Actions Validate Web Satellite：成功；架构边界检查、既有 Node 单元测试、TypeScript 类型检查及 Vite 构建全部通过。
+- Docker 镜像构建工作流：成功。此次仅增加类型契约，不要求部署新镜像进行设备验收。
+- 当前仅完成类型契约与编译期测试；尚未实现 scheduler、UserTurnManager 或 MessageDeliveryManager，也没有改变运行时行为。
