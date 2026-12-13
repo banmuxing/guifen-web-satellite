@@ -206,8 +206,11 @@ export class BackendRequestTracker {
 
   private tryComplete(request: MutableRequest): void {
     if (request.finalSequence === null) return;
-    for (let sequence = 0; sequence <= request.finalSequence; sequence += 1) {
-      if (!request.outputs.has(sequence)) return;
+    if (request.outputs.size !== request.finalSequence + 1) return;
+    let expectedSequence = 0;
+    for (const sequence of [...request.outputs.keys()].sort((left, right) => left - right)) {
+      if (sequence !== expectedSequence) return;
+      expectedSequence += 1;
     }
     request.status = "completed";
     request.failure = null;
