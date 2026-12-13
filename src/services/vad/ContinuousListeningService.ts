@@ -21,7 +21,12 @@ export type ContinuousListeningState =
   | "listening"
   | "speech";
 
-export interface ContinuousListeningSnapshot extends CapabilitySnapshot<ContinuousListeningState> {\n  readonly isActive: boolean;\n  readonly suspended: boolean;\n}\n\nexport interface ContinuousListeningCallbacks {
+export interface ContinuousListeningSnapshot extends CapabilitySnapshot<ContinuousListeningState> {
+  readonly isActive: boolean;
+  readonly suspended: boolean;
+}
+
+export interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
   onStatus?(message: string): void;
   onSegment?(audio: AudioPayload, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean, segmentAudioStartSample: number): void;
@@ -55,7 +60,10 @@ export class ContinuousListeningService {
   private suspended = false;
   private reconfiguring = false;
   private lastMonitorError: unknown = null;
-  private state: ContinuousListeningState = "stopped";\n  private fault: CapabilityFault | null = null;\n  private readonly eventListeners = new Set<(event: CapabilityEvent<ContinuousListeningState>) => void>();\n  private disposed = false;
+  private state: ContinuousListeningState = "stopped";
+  private fault: CapabilityFault | null = null;
+  private readonly eventListeners = new Set<(event: CapabilityEvent<ContinuousListeningState>) => void>();
+  private disposed = false;
   private readonly preRoll: Float32Array[] = [];
   private segmentFrames: Float32Array[] | null = null;
   private segmentSampleCount = 0;
@@ -84,6 +92,10 @@ export class ContinuousListeningService {
     this.unsubscribeInputState = this.audioInput.subscribe((change) => {
       this.callbacks.onInputStateChange?.(change);
       if (change.state === "device-lost" || change.state === "permission-denied" || change.state === "unavailable") {
+        const code = change.state === "device-lost" ? "listening.microphone-device-lost"
+          : change.state === "permission-denied" ? "listening.microphone-permission-denied"
+          : "listening.microphone-unavailable";
+        this.raiseFault(code, change.message ?? "麦克风输入已中断", true);
         this.callbacks.onStatus?.(change.message ?? "麦克风输入已中断");
         if (this.active) {
           void this.cleanup().finally(() => this.setState("stopped"));
@@ -111,7 +123,17 @@ export class ContinuousListeningService {
     return this.state;
   }
 
-  getSnapshot(): ContinuousListeningSnapshot {\n    return { state: this.state, fault: this.fault, isActive: this.active, suspended: this.suspended };\n  }\n\n  subscribeEvents(listener: (event: CapabilityEvent<ContinuousListeningState>) => void): () => void {\n    if (this.disposed) return () => {};\n    this.eventListeners.add(listener);\n    return () => this.eventListeners.delete(listener);\n  }\n\n  /** Switch to the longer, Sherpa-evidence-driven endpoint only inside an authorized wake session. */
+  getSnapshot(): ContinuousListeningSnapshot {
+    return { state: this.state, fault: this.fault, isActive: this.active, suspended: this.suspended };
+  }
+
+  subscribeEvents(listener: (event: CapabilityEvent<ContinuousListeningState>) => void): () => void {
+    if (this.disposed) return () => {};
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
+  /** Switch to the longer, Sherpa-evidence-driven endpoint only inside an authorized wake session. */
   setConversationSessionActive(active: boolean): void {
     this.conversationSessionActive = active;
     this.monitor?.setSpeechEvidenceEndpointing(active && !this.suspended);
