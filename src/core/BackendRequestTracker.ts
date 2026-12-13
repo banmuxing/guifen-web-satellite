@@ -193,6 +193,14 @@ export class BackendRequestTracker {
     return request ? this.snapshot(request) : null;
   }
 
+  /** Discard a request only when the local transport explicitly rejected it before remote acceptance. */
+  discardUnsubmittedRequest(requestId: string): boolean {
+    const request = this.requests.get(requestId);
+    if (!request || request.status !== "submitted" || request.outputs.size > 0 || request.finalSequence !== null) return false;
+    this.requests.delete(requestId);
+    return true;
+  }
+
   /** Release only a terminal record; request IDs must never be reused. */
   releaseRequest(requestId: string): boolean {
     const request = this.requests.get(requestId);
