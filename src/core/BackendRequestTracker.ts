@@ -67,6 +67,7 @@ export class BackendRequestTracker {
   private readonly requests = new Map<string, MutableRequest>();
   private readonly seenEventIds = new Set<string>();
   private readonly eventIdOrder: string[] = [];
+  private lastSeenEventId: string | null = null;
   private disposed = false;
   private readonly options: BackendRequestTrackerOptions;
 
@@ -193,6 +194,11 @@ export class BackendRequestTracker {
     return request ? this.snapshot(request) : null;
   }
 
+  /** Last accepted event ID in arrival order; adapters may use it as a resume cursor. */
+  getLastSeenEventId(): string | null {
+    return this.lastSeenEventId;
+  }
+
   /** Discard a request only when the local transport explicitly rejected it before remote acceptance. */
   discardUnsubmittedRequest(requestId: string): boolean {
     const request = this.requests.get(requestId);
@@ -214,6 +220,7 @@ export class BackendRequestTracker {
     this.requests.clear();
     this.seenEventIds.clear();
     this.eventIdOrder.length = 0;
+    this.lastSeenEventId = null;
   }
 
   private tryComplete(request: MutableRequest): boolean {
@@ -256,6 +263,7 @@ export class BackendRequestTracker {
   }
 
   private rememberEvent(eventId: string): void {
+    this.lastSeenEventId = eventId;
     this.seenEventIds.add(eventId);
     this.eventIdOrder.push(eventId);
     while (this.eventIdOrder.length > this.options.maxSeenEventIds) {

@@ -207,3 +207,20 @@ test("only explicitly unsubmitted requests can be discarded after local transpor
   assert.equal(tracker.discardUnsubmittedRequest("accepted"), false);
   assert.equal(tracker.getRequest("accepted")?.status, "accepted");
 });
+
+
+test("exposes the latest accepted event ID as a resume cursor and clears it on dispose", () => {
+  const { tracker } = createTracker();
+  assert.equal(tracker.getLastSeenEventId(), null);
+  tracker.registerRequest("r1");
+  tracker.handleEvent(event("request.accepted", "cursor-1", { requestId: "r1" }));
+  assert.equal(tracker.getLastSeenEventId(), "cursor-1");
+  tracker.handleEvent(event("request.accepted", "cursor-1", { requestId: "r1" }));
+  assert.equal(tracker.getLastSeenEventId(), "cursor-1");
+  tracker.handleEvent(event("assistant.output.delta", "cursor-2", {
+    requestId: "r1", sequence: 0, text: "x",
+  }));
+  assert.equal(tracker.getLastSeenEventId(), "cursor-2");
+  tracker.dispose();
+  assert.equal(tracker.getLastSeenEventId(), null);
+});

@@ -1158,22 +1158,33 @@ type BackendCorrelationCapability =
 
 ### 22.1 与旧交付路径隔离
 
-新增 `src/interaction/CorrelatedMessageDeliveryManager.ts`，作为严格 requestId 模式的独立实现，不替换或改变 `DefaultMessageDeliveryManager`。构造时必须提供 `BackendCorrelationCapability`，并且只有 `mode="request-id"`、协议版本 1、服务端幂等保证为 true，且至少提供 request status query 或 event resume 其中一种恢复能力时才能创建。Nestor 0.7.0 的 `legacy-uncorrelated` 能力会被拒绝。
+新增 `src/interaction/CorrelatedMessageDeliveryManager.ts`，作为严格 requestId 模式的独立实现，不替换或改变 `DefaultMessageDeliveryManager`。构造时必须提供 `BackendCorrelationCapability`，并且只有 `mode="request-id"`、协议版本 1、服务端幂等保证为 true，且声明支持 request status query 或 event resume 至少一种恢复能力时才能创建。Nestor 0.7.0 的 `legacy-uncorrelated` 能力会被拒绝。
 
-### 22.2 交付规则
+### 22.2 恢复操作真正经过适配器
 
-- 每条用户文本/语音消息在提交前生成独立且不复用的 requestId，并先登记到 `BackendRequestTracker`，再调用传输层，避免同步回调抢在登记之前抵达。
-- delivery snapshot 在发送后记录该消息的 `requestId`，便于诊断和后续 UI 展示；传输层返回 true 仅代表本地接受提交，后台 `request.accepted` 仍只是接收确认。
-- 只有同一 requestId 的 `request.completed`，且 tracker 已收到 0 到 finalSequence 的全部输出片段，才将消息标记为 completed。
-- `request.failed` 是明确失败终态，结束该请求并允许 FIFO 下一项；失败 outcome 与 retryable 保留在 tracker 事件处理层，不触发自动重试。
-- 未知 requestId、重复事件、迟到事件、无 requestId 的旧文本不会完成当前请求。
-- `assistant.unsolicited` 与 `notification.accepted` 走独立回调，不改变用户请求状态。
-- 超时或断线进入 uncertain 并阻塞后续派发；如果迟到的匹配 requestId 终态到达，可以安全解除该请求的阻塞。重连本身不会重发请求。
-- 本地传输明确返回 false 时，消息标记 failed，并仅丢弃尚未被远端接受的本地 tracker 记录；该 requestId 仍禁止复用。
-- 严格队列不接收 wake-notification；唤醒通知必须走独立通知通道，不能占用用户请求回复槽位。
+严格管理器现在要求注入 `recoverRequest(requestId, afterEventId)`：
 
-### 22.3 当前边界
+- 适配器按已协商能力执行权威 `request.status(requestId)` 查询，或从 `afterEventId` 续传事件。
+- 适配器必须把查询/续传结果归一化为协议 v1 的 `BackendEvent[]`；终端不根据模糊的状态字符串猜测请求结果。
+- `afterEventId` 是 Tracker 最近一次接受的事件 ID，事件恢复适配器负责遵守后台定义的游标语义。
+- “处理中”或空事件数组只表示当前仍无法确认，不能推导为未执行。
+- 后台只有明确返回匹配 requestId 的完整 `request.completed` 或 `request.failed` 终态，才能解除阻塞；若状态查询确认未执行，适配器必须映射为协议定义的明确失败事件，并保留 `outcome="not-executed"`。
+- 恢复事件中的其他 requestId 会被隔离；无效事件被拒绝。恢复失败、仍在处理或只收到 accepted/部分输出时，消息继续保持 `uncertain`，FIFO 不会继续派发。
+- 超时/提交结果不明时尝试一次恢复；重连后可再次调用恢复。恢复只查询/续传，不会重新提交用户请求。
 
-该管理器尚未接入 `ConversationDeliveryCoordinator`、`BackendAdapter`、Nestor 或 `App.vue`。它不实现状态查询、事件恢复、重试、持久化或跨重启恢复；uncertain 只能由之后到达的匹配事件解除。严格模式的队列参数必须由组合根显式注入，仍需未来服务端 conformance tests 和设备验收。
+### 22.3 助手回复有正式输出出口
 
-旧 `DefaultMessageDeliveryManager` 与 Nestor 生产路径保持不变，不需要更新镜像或设备测试。
+新增可选 `onRequestUpdate` 回调，向会话层提供不可变的完整请求快照，包括按 sequence 排序的全部输出片段及当前状态。上层应按 `requestId` 替换该请求的展示内容，而不是把每次快照重复追加。这样即使输出片段乱序抵达，也能保持最终展示顺序；完成事件仍必须等所有片段齐全后才能将请求置为 completed。
+
+### 22.4 uncertain 状态一致性
+
+- uncertain 请求收到 `request.accepted` 或部分输出时，仍保持 `uncertain`，并继续占据唯一阻塞槽。
+- 只有匹配请求的完整终态可以清除 `blockedMessageId`。
+- 恢复中再次断线时，恢复结果不会被用于放行队列；重连后可重新查询/续传。
+- 连接恢复本身、accepted、部分文本、无关联 final 均不能解除不确定状态。
+
+### 22.5 当前边界
+
+该管理器尚未接入 `ConversationDeliveryCoordinator`、`BackendAdapter`、Nestor 或 `App.vue`。恢复接口是适配器契约，当前没有真实后台实现可供端到端验证；Nestor 0.7.0 仍不支持 requestId。该管理器不实现自动重试、持久化或跨页面/跨重启恢复。生产接线前仍需后台 conformance tests、适配器集成测试、UI uncertain 决议和真实设备验收。
+
+本轮代码只完善严格模式核心接口与自动化测试，不改变当前设备运行行为，不需要更新镜像或设备验收。

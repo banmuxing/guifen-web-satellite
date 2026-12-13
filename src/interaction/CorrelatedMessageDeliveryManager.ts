@@ -14,6 +14,14 @@ export interface CorrelatedMessageDeliveryOptions {
   readonly createRequestId: () => string;
   /** true means locally accepted only; remote acceptance arrives as request.accepted. */
   readonly submit: (request: Extract<BackendRequest, { type: "request.submit" }>) => boolean;
+  /**
+   * Query authoritative request status or resume backend events. The adapter must
+   * normalize the result to protocol-v1 events; an empty list means "still unknown/
+   * processing", never "not executed". afterEventId is the last accepted stream cursor.
+   */
+  readonly recoverRequest: (requestId: string, afterEventId: string | null) => Promise<readonly BackendEvent[]>;
+  /** Full ordered request snapshot; consumers replace the rendered reply for this requestId. */
+  readonly onRequestUpdate?: (request: TrackedBackendRequest) => void;
   readonly onUnsolicited?: (event: Extract<BackendEvent, { type: "assistant.unsolicited" }>) => void;
   readonly onNotificationAccepted?: (notificationId: string) => void;
   readonly onFault?: (fault: { readonly code: string; readonly message: string; readonly requestId?: string }) => void;
@@ -33,6 +41,7 @@ export class CorrelatedMessageDeliveryManager {
   private activeMessageId: string | null = null;
   private blockedMessageId: string | null = null;
   private timeoutHandle: unknown | null = null;
+  private recoveryPromise: Promise<void> | null = null;
   private disposed = false;
   private dispatching = false;
   private readonly options: CorrelatedMessageDeliveryOptions;
@@ -58,7 +67,11 @@ export class CorrelatedMessageDeliveryManager {
     this.tracker = new BackendRequestTracker({
       maxTrackedRequests: options.maxTrackedRequests,
       maxSeenEventIds: options.maxSeenEventIds,
-      onRequestUpdate: (request) => this.onRequestUpdate(request),
+      onRequestUpdate: (request) => {
+        try { options.onRequestUpdate?.(request); }
+        catch { this.reportFault({ code: "delivery.output-observer-failed", message: "助手回复观察器发生异常" }); }
+        this.onRequestUpdate(request);
+      },
       onUnsolicited: (event) => options.onUnsolicited?.(event),
       onNotificationAccepted: (id) => options.onNotificationAccepted?.(id),
       onProtocolFault: (fault) => this.reportFault(fault),
@@ -101,7 +114,65 @@ export class CorrelatedMessageDeliveryManager {
       return;
     }
     this.emit();
-    if (connected) this.pump();
+    if (connected) {
+      if (this.blockedMessageId) void this.recoverUncertain();
+      else this.pump();
+    }
+  }
+
+  /**
+   * Recover the one uncertain request without resubmitting it. A query/replay
+   * adapter must return canonical events carrying the original requestId.
+   */
+  async recoverUncertain(): Promise<void> {
+    if (this.disposed || !this.connected || !this.blockedMessageId) return;
+    if (this.recoveryPromise) return this.recoveryPromise;
+
+    const messageId = this.blockedMessageId;
+    const message = this.find(messageId);
+    const requestId = message?.requestId;
+    if (!requestId) {
+      this.reportFault({ code: "delivery.recovery-missing-request-id", message: "不确定消息缺少 requestId" });
+      return;
+    }
+
+    const task = this.performRecovery(requestId, messageId);
+    this.recoveryPromise = task;
+    try { await task; }
+    finally { if (this.recoveryPromise === task) this.recoveryPromise = null; }
+  }
+
+  private async performRecovery(requestId: string, messageId: string): Promise<void> {
+    try {
+      const events = await this.options.recoverRequest(requestId, this.tracker.getLastSeenEventId());
+      if (!Array.isArray(events)) {
+        this.reportFault({ code: "delivery.recovery-invalid-result", message: "后台恢复接口未返回事件数组", requestId });
+        return;
+      }
+      if (this.disposed || !this.connected || this.blockedMessageId !== messageId) return;
+
+      for (const event of events) {
+        if (!isBackendEvent(event)) {
+          this.reportFault({ code: "delivery.recovery-invalid-event", message: "恢复结果包含无效后台事件", requestId });
+          continue;
+        }
+        if ("requestId" in event && event.requestId !== requestId) {
+          this.reportFault({ code: "delivery.recovery-request-mismatch", message: "恢复结果包含其他请求的事件，已隔离", requestId });
+          continue;
+        }
+        this.handleBackendEvent(event);
+        if (this.disposed || !this.connected || this.blockedMessageId !== messageId) break;
+      }
+      // No event, or only request.accepted/output deltas, deliberately leaves
+      // the request uncertain and the FIFO blocked. A later reconnect/manual
+      // recovery can query again; this method never retries request.submit.
+    } catch (error) {
+      this.reportFault({
+        code: "delivery.recovery-failed",
+        message: error instanceof Error ? error.message : "请求状态恢复失败，仍保持不确定状态",
+        requestId,
+      });
+    }
   }
 
   /** Plain, uncorrelated text is deliberately ignored in request-id mode. */
@@ -243,7 +314,9 @@ export class CorrelatedMessageDeliveryManager {
         failure: { code: failure.code, message: failure.message } } as DeliveryMessage);
       this.finishRequest(request.requestId, messageId);
     } else if (request.status === "accepted" || request.status === "awaiting-output") {
-      if (message.state === "sending" || message.state === "uncertain") {
+      // Acknowledgement/output progress is not a terminal resolution. In
+      // particular, never clear an uncertainty block on accepted/partial data.
+      if (message.state === "sending") {
         this.replace(messageId, { ...message, state: "waiting-reply",
           locallyAcceptedAt: message.locallyAcceptedAt ?? this.options.now() } as DeliveryMessage);
       }
@@ -270,6 +343,7 @@ export class CorrelatedMessageDeliveryManager {
     this.blockedMessageId = id;
     this.reportFault({ code, message });
     this.emit();
+    if (this.connected) void this.recoverUncertain();
   }
 
   private createMessageId(): string {

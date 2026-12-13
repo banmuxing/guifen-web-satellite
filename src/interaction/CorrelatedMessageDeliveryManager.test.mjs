@@ -34,6 +34,8 @@ function createHarness(overrides = {}) {
   const faults = [];
   const unsolicited = [];
   const notifications = [];
+  const requestUpdates = [];
+  const recoveryCalls = [];
   let nextRequest = 1;
   const manager = new CorrelatedMessageDeliveryManager({
     capability,
@@ -45,12 +47,17 @@ function createHarness(overrides = {}) {
     scheduler: clock,
     createRequestId: () => `request-${nextRequest++}`,
     submit: (request) => { submitted.push(request); return true; },
+    recoverRequest: async (requestId, afterEventId) => {
+      recoveryCalls.push({ requestId, afterEventId });
+      return [];
+    },
+    onRequestUpdate: (request) => requestUpdates.push(request),
     onFault: (fault) => faults.push(fault),
     onUnsolicited: (event) => unsolicited.push(event),
     onNotificationAccepted: (id) => notifications.push(id),
     ...overrides,
   });
-  return { manager, clock, submitted, faults, unsolicited, notifications };
+  return { manager, clock, submitted, faults, unsolicited, notifications, requestUpdates, recoveryCalls };
 }
 
 const event = (type, eventId, fields = {}) => ({
@@ -255,4 +262,120 @@ test("never reuses a requestId after its previous request has completed", () => 
   assert.equal(submitCount, 1);
   assert.equal(manager.getSnapshot().messages[1].state, "queued");
   manager.dispose();
+});
+
+
+test("publishes complete ordered assistant output snapshots to the conversation layer", () => {
+  const h = createHarness();
+  h.manager.setConnectionState(true);
+  h.manager.enqueue({ source: "user-text", text: "请回答" });
+  h.manager.handleBackendEvent(event("assistant.output.delta", "out-1", {
+    requestId: "request-1", sequence: 1, text: "世界",
+  }));
+  h.manager.handleBackendEvent(event("assistant.output.delta", "out-0", {
+    requestId: "request-1", sequence: 0, text: "你好",
+  }));
+  const latest = h.requestUpdates.at(-1);
+  assert.equal(latest.requestId, "request-1");
+  assert.deepEqual(latest.outputs, [
+    { sequence: 0, text: "你好" },
+    { sequence: 1, text: "世界" },
+  ]);
+  h.manager.dispose();
+});
+
+test("accepted and partial recovery events do not release an uncertain FIFO block", async () => {
+  const h = createHarness({
+    recoverRequest: async () => [
+      event("request.accepted", "recovered-accepted", { requestId: "request-1" }),
+      event("assistant.output.delta", "recovered-delta", {
+        requestId: "request-1", sequence: 0, text: "部分内容",
+      }),
+    ],
+  });
+  h.manager.setConnectionState(true);
+  const first = h.manager.enqueue({ source: "user-text", text: "第一条" });
+  h.manager.enqueue({ source: "user-text", text: "第二条" });
+  h.manager.setConnectionState(false);
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, first);
+  h.manager.setConnectionState(true);
+  await h.manager.recoverUncertain();
+  const snapshot = h.manager.getSnapshot();
+  assert.equal(snapshot.messages[0].state, "uncertain");
+  assert.equal(snapshot.blockedByUncertainMessageId, first);
+  assert.equal(h.submitted.length, 1);
+  h.manager.dispose();
+});
+
+test("recovery resolves the original request with matching replayed events and never resubmits it", async () => {
+  const h = createHarness({
+    recoverRequest: async (requestId, afterEventId) => {
+      assert.equal(requestId, "request-1");
+      assert.equal(afterEventId, null);
+      return [
+        event("request.completed", "replay-done", { requestId, finalSequence: 0 }),
+        event("assistant.output.delta", "replay-delta", {
+          requestId, sequence: 0, text: "恢复后的完整回复",
+        }),
+      ];
+    },
+  });
+  h.manager.setConnectionState(true);
+  const first = h.manager.enqueue({ source: "user-text", text: "第一条" });
+  h.manager.enqueue({ source: "user-text", text: "第二条" });
+  h.manager.setConnectionState(false);
+  h.manager.setConnectionState(true);
+  await h.manager.recoverUncertain();
+  const snapshot = h.manager.getSnapshot();
+  assert.equal(snapshot.messages[0].messageId, first);
+  assert.equal(snapshot.messages[0].state, "completed");
+  assert.equal(snapshot.blockedByUncertainMessageId, null);
+  assert.equal(h.submitted.length, 2);
+  assert.equal(h.submitted[1].requestId, "request-2");
+  h.manager.dispose();
+});
+
+test("recovery failure preserves uncertainty and blocks later requests", async () => {
+  const h = createHarness({ recoverRequest: async () => { throw new Error("status endpoint offline"); } });
+  h.manager.setConnectionState(true);
+  const first = h.manager.enqueue({ source: "user-text", text: "第一条" });
+  h.manager.enqueue({ source: "user-text", text: "第二条" });
+  h.manager.setConnectionState(false);
+  h.manager.setConnectionState(true);
+  await h.manager.recoverUncertain();
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, first);
+  assert.equal(h.manager.getSnapshot().messages[0].state, "uncertain");
+  assert.equal(h.submitted.length, 1);
+  assert.equal(h.faults.some((fault) => fault.code === "delivery.recovery-failed"), true);
+  h.manager.dispose();
+});
+
+test("recovery rejects events for another request and retains the uncertainty block", async () => {
+  const h = createHarness({
+    recoverRequest: async () => [
+      event("request.completed", "wrong-request", { requestId: "some-other-request", finalSequence: -1 }),
+    ],
+  });
+  h.manager.setConnectionState(true);
+  const first = h.manager.enqueue({ source: "user-text", text: "第一条" });
+  h.manager.setConnectionState(false);
+  h.manager.setConnectionState(true);
+  await h.manager.recoverUncertain();
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, first);
+  assert.equal(h.manager.getSnapshot().messages[0].state, "uncertain");
+  assert.equal(h.faults.at(-1).code, "delivery.recovery-request-mismatch");
+  h.manager.dispose();
+});
+
+test("accepted acknowledgement after uncertainty never changes the message to waiting-reply", () => {
+  const h = createHarness();
+  h.manager.setConnectionState(true);
+  const first = h.manager.enqueue({ source: "user-text", text: "等待确认" });
+  h.manager.setConnectionState(false);
+  h.manager.handleBackendEvent(event("request.accepted", "late-accepted", { requestId: "request-1" }));
+  const snapshot = h.manager.getSnapshot();
+  assert.equal(snapshot.messages[0].state, "uncertain");
+  assert.equal(snapshot.blockedByUncertainMessageId, first);
+  assert.equal(snapshot.activeMessageId, null);
+  h.manager.dispose();
 });
