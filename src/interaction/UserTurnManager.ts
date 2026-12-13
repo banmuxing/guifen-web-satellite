@@ -183,19 +183,9 @@ export class DefaultUserTurnManager implements UserTurnManager {
       turn.sealed = true;
       this.cancelHandle(turn.settlingHandle);
       turn.settlingHandle = null;
-      for (const segment of turn.segments.values()) {
-        if (segment.recognition !== null) continue;
-        segment.recognition = {
-          status: "failed",
-          error: {
-            code: "speech.capture-session-closed",
-            message: "采集会话已结束，识别结果未能及时返回",
-          },
-        };
-        this.pendingSegmentCount = Math.max(0, this.pendingSegmentCount - 1);
-        this.cancelHandle(segment.timeoutHandle);
-        segment.timeoutHandle = null;
-      }
+      // Closing capture seals the turn but does not cancel in-flight KWS/ASR.
+      // Pending results may still complete for this old session; their own timeout
+      // converts them to explicit failures if they never return.
       this.finalizeIfReady(turn);
     }
   }
