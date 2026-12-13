@@ -7,6 +7,7 @@ import type {
   BackendAdapter,
   BackendAdapterCallbacks,
 } from "../../core/BackendAdapter";
+import { NestorTextTurnBuffer } from "./NestorTextTurnBuffer";
 
 /**
  * Nestor currently exposes text input rather than a typed wake-event API.
@@ -34,8 +35,13 @@ export interface NestorAdapterOptions {
 export class NestorAdapter implements BackendAdapter {
   private satellite: Satellite | null = null;
   private started = false;
+  private readonly textTurnBuffer: NestorTextTurnBuffer;
 
-  constructor(private readonly options: NestorAdapterOptions) {}
+  constructor(private readonly options: NestorAdapterOptions) {
+    this.textTurnBuffer = new NestorTextTurnBuffer((text) => {
+      this.options.callbacks.onMessage(text);
+    });
+  }
 
   connect(signal: AbortSignal): void {
     if (this.started || signal.aborted) {
@@ -67,9 +73,7 @@ export class NestorAdapter implements BackendAdapter {
         tokens: tokenStore,
         text: {
           display: (text, final) => {
-            if (final) {
-              callbacks.onMessage(text);
-            }
+            this.textTurnBuffer.push(text, final);
           },
           input: true,
         },
@@ -87,6 +91,7 @@ export class NestorAdapter implements BackendAdapter {
         },
         body: {
           connected: (connected) => {
+            if (!connected) this.textTurnBuffer.reset();
             callbacks.onConnectionChange(connected);
 
             if (connected) {
@@ -101,9 +106,11 @@ export class NestorAdapter implements BackendAdapter {
           return;
         }
 
+        this.textTurnBuffer.reset();
         callbacks.onError(error);
       });
     } catch (error) {
+      this.textTurnBuffer.reset();
       this.options.callbacks.onError(error);
     }
   }
