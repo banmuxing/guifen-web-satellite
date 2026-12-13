@@ -133,7 +133,8 @@ export function isBackendEvent(value: unknown): value is BackendEvent {
       return isNonEmptyString(value.notificationId);
 
     case "assistant.unsolicited":
-      return isSequence(value.sequence)
+      return !("requestId" in value)
+        && isSequence(value.sequence)
         && typeof value.text === "string"
         && (value.causedByNotificationId === undefined
           || isNonEmptyString(value.causedByNotificationId));
