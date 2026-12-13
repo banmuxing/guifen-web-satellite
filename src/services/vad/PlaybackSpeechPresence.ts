@@ -89,7 +89,7 @@ export class PlaybackSpeechBuffer {
       this.frames.push(samples.slice());
       this.sampleCount += samples.length;
     } else if (!this.discarding) {
-      this.rememberPreRoll(samples);
+      this.rememberPreRoll(samples, timestampMs);
     }
 
     if (this.frames && (this.sampleCount / sampleRate) * 1000 > this.maxSpeechDurationMs) {
