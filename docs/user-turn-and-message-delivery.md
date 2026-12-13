@@ -1153,3 +1153,27 @@ type BackendCorrelationCapability =
 测试覆盖请求登记和容量、accepted 非终态、输出乱序组装、完成先到与缺片段等待、无文本完成、eventId 去重、sequence 冲突、未知请求与迟到事件隔离、输出越界、冲突终态、失败 outcome、主动输出/唤醒确认隔离、有界去重、显式释放、不可变快照和 dispose。
 
 本组件目前仍是独立核心能力，尚未接入 `DefaultMessageDeliveryManager`、`ConversationDeliveryCoordinator`、`BackendAdapter`、Nestor 适配器或 `App.vue`。Nestor 0.7.0 仍为 `legacy-uncorrelated`，当前设备运行行为没有变化，不需要更新镜像或进行设备验收。
+
+## 22. CorrelatedMessageDeliveryManager（requestId 严格交付模式，未接线）
+
+### 22.1 与旧交付路径隔离
+
+新增 `src/interaction/CorrelatedMessageDeliveryManager.ts`，作为严格 requestId 模式的独立实现，不替换或改变 `DefaultMessageDeliveryManager`。构造时必须提供 `BackendCorrelationCapability`，并且只有 `mode="request-id"`、协议版本 1、服务端幂等保证为 true 时才能创建。Nestor 0.7.0 的 `legacy-uncorrelated` 能力会被拒绝。
+
+### 22.2 交付规则
+
+- 每条用户文本/语音消息在提交前生成独立 requestId，并先登记到 `BackendRequestTracker`，再调用传输层，避免同步回调抢在登记之前抵达。
+- 传输层返回 true 仅代表本地接受提交；后台 `request.accepted` 仍只是接收确认。
+- 只有同一 requestId 的 `request.completed`，且 tracker 已收到 0 到 finalSequence 的全部输出片段，才将消息标记为 completed。
+- `request.failed` 是明确失败终态，结束该请求并允许 FIFO 下一项；失败 outcome 与 retryable 保留在 tracker 事件处理层，不触发自动重试。
+- 未知 requestId、重复事件、迟到事件、无 requestId 的旧文本不会完成当前请求。
+- `assistant.unsolicited` 与 `notification.accepted` 走独立回调，不改变用户请求状态。
+- 超时或断线进入 uncertain 并阻塞后续派发；如果迟到的匹配 requestId 终态到达，可以安全解除该请求的阻塞。重连本身不会重发请求。
+- 本地传输明确返回 false 时，消息标记 failed，并仅丢弃尚未被远端接受的本地 tracker 记录。
+- 严格队列不接收 wake-notification；唤醒通知必须走独立通知通道，不能占用用户请求回复槽位。
+
+### 22.3 当前边界
+
+该管理器尚未接入 `ConversationDeliveryCoordinator`、`BackendAdapter`、Nestor 或 `App.vue`。它不实现状态查询、事件恢复、重试、持久化或跨重启恢复；uncertain 只能由之后到达的匹配事件解除。严格模式的队列参数必须由组合根显式注入，仍需未来服务端 conformance tests 和设备验收。
+
+旧 `DefaultMessageDeliveryManager` 与 Nestor 生产路径保持不变，不需要更新镜像或设备测试。
