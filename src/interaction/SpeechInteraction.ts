@@ -64,7 +64,10 @@ export class SpeechInteraction implements ObservableCapability<SpeechInteraction
   }
 
   setState(state: SpeechInteractionState): void {
-    if (this.state === state) return;
+    if (this.state === state) {
+      this.callbacks.onStateChange(state);
+      return;
+    }
     const previousState = this.state;
     this.state = state;
     this.callbacks.onStateChange(state);
@@ -127,13 +130,13 @@ export class SpeechInteraction implements ObservableCapability<SpeechInteraction
           language: this.language,
         });
 
+        this.clearFault();
         if (!result.text) {
           this.setState("idle");
           this.callbacks.onStatus("没有识别到清晰的语音，请再试一次");
           return null;
         }
 
-        this.clearFault();
         this.setState("recognized");
         this.callbacks.onStatus(`语音识别完成（${result.provider}）`);
         return result;
