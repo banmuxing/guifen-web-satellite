@@ -491,6 +491,8 @@ export class ContinuousListeningService {
   }
 
   private raiseFault(code: string, message: string, recoverable: boolean): void {
+    if (this.disposed) return;
+    if (this.fault?.code === code && this.fault.message === message) return;
     const fault: CapabilityFault = { code, message, recoverable };
     this.fault = fault;
     this.emit({ type: "fault-raised", currentState: this.state, fault });
@@ -503,6 +505,7 @@ export class ContinuousListeningService {
   }
 
   private emit(event: CapabilityEvent<ContinuousListeningState>): void {
+    if (this.disposed) return;
     for (const listener of this.eventListeners) listener(event);
   }
 
