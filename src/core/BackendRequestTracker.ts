@@ -68,8 +68,10 @@ export class BackendRequestTracker {
   private readonly seenEventIds = new Set<string>();
   private readonly eventIdOrder: string[] = [];
   private disposed = false;
+  private readonly options: BackendRequestTrackerOptions;
 
-  constructor(private readonly options: BackendRequestTrackerOptions) {
+  constructor(options: BackendRequestTrackerOptions) {
+    this.options = options;
     if (!isValidLimit(options.maxTrackedRequests) || !isValidLimit(options.maxSeenEventIds)) {
       throw new Error("BackendRequestTracker limits must be positive integers");
     }
