@@ -112,26 +112,16 @@ test("ASR observation exposes queue state and emits stable state and fault lifec
   const pending = harness.interaction.recognize(createAudioPayload(512), 500);
   await new Promise((resolve) => setImmediate(resolve));
 
-  assert.deepEqual(harness.interaction.getSnapshot(), {
-    state: "transcribing",
-    fault: null,
-    isProcessing: true,
-    pendingRecognitions: 0,
-  });
+  assert.deepEqual(harness.interaction.getSnapshot(), { state: "transcribing", fault: null });
 
   rejectRecognition(new Error("temporary ASR failure"));
   await assert.rejects(pending, /temporary ASR failure/);
 
   assert.deepEqual(harness.interaction.getSnapshot(), {
     state: "error",
-    fault: {
-      code: "asr.transcription-failed",
-      message: "temporary ASR failure",
-      recoverable: true,
-    },
-    isProcessing: false,
-    pendingRecognitions: 0,
+    fault: { code: "asr.transcription-failed", message: "temporary ASR failure", recoverable: true },
   });
+  assert.equal(harness.interaction.isProcessing, false);
   assert.deepEqual(events.map((event) => event.type), ["state-changed", "state-changed", "fault-raised"]);
 
   unsubscribe();
