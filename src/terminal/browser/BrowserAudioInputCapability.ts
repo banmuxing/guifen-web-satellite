@@ -1,11 +1,13 @@
 import type {
   AudioInputCapability,
+  AudioInputState,
   AudioInputStateChange,
   AudioInputDiagnostics,
   AudioInputLease,
   AudioInputProcessingOptions,
 } from "../../core/AudioInputCapability.ts";
 import type { AudioFrameSource } from "../../core/AudioFrameSource.ts";
+import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../../core/CapabilityState.ts";
 import type { BrowserMicrophoneSession } from "./BrowserMicrophoneSession.ts";
 
 /**
@@ -19,6 +21,8 @@ export class BrowserAudioInputCapability implements AudioInputCapability {
   private pendingAcquires = 0;
   private state: AudioInputStateChange = { state: "idle", recoverable: true };
   private readonly listeners = new Set<(change: AudioInputStateChange) => void>();
+  private readonly eventListeners = new Set<(event: CapabilityEvent<AudioInputState>) => void>();
+  private fault: CapabilityFault | null = null;
   private readonly unsubscribeMicrophone: () => void;
   private lossCleanup: Promise<void> = Promise.resolve();
   private readonly microphone: BrowserMicrophoneSession;
@@ -51,14 +55,58 @@ export class BrowserAudioInputCapability implements AudioInputCapability {
     return this.state;
   }
 
+  /** Stable point-in-time view for new capability observers. */
+  getSnapshot(): CapabilitySnapshot<AudioInputState> {
+    return { state: this.state.state, fault: this.fault };
+  }
+
+  /** New event channel; the legacy subscribe() payload remains unchanged. */
+  subscribeEvents(listener: (event: CapabilityEvent<AudioInputState>) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
   subscribe(listener: (change: AudioInputStateChange) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
   private publish(change: AudioInputStateChange): void {
+    const previousState = this.state.state;
+    const previousFault = this.fault;
+    const nextFault = this.toFault(change);
     this.state = change;
+    this.fault = nextFault;
+
+    if (previousState !== change.state) {
+      this.emitEvent({ type: "state-changed", previousState, currentState: change.state });
+    }
+    if (nextFault && (!previousFault
+      || previousFault.code !== nextFault.code
+      || previousFault.message !== nextFault.message
+      || previousFault.recoverable !== nextFault.recoverable)) {
+      this.emitEvent({ type: "fault-raised", currentState: change.state, fault: nextFault });
+    } else if (!nextFault && previousFault) {
+      this.emitEvent({ type: "fault-cleared", currentState: change.state });
+    }
+
     for (const listener of this.listeners) listener(change);
+  }
+
+  private toFault(change: AudioInputStateChange): CapabilityFault | null {
+    if (change.state !== "device-lost" && change.state !== "permission-denied" && change.state !== "unavailable") {
+      return null;
+    }
+    const reason = change.reason ?? "unknown";
+    return {
+      code: `microphone.${reason}`,
+      message: change.message ?? "麦克风输入暂时不可用",
+      recoverable: change.recoverable,
+    };
+  }
+
+  private emitEvent(event: CapabilityEvent<AudioInputState>): void {
+    for (const listener of this.eventListeners) listener(event);
   }
 
   private publishAcquireFailure(error: unknown): void {
@@ -178,6 +226,8 @@ export class BrowserAudioInputCapability implements AudioInputCapability {
     this.disposePromise = Promise.resolve().then(async () => {
       await Promise.allSettled([...this.leases].map((lease) => lease.release()));
       this.publish({ state: "disposed", recoverable: false });
+      this.listeners.clear();
+      this.eventListeners.clear();
     });
     return this.disposePromise;
   }
