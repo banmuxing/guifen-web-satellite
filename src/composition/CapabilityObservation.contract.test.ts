@@ -8,10 +8,14 @@ import type { SpeechInteraction, SpeechInteractionState } from "../interaction/S
 import type { ContinuousListeningService, ContinuousListeningState } from "../services/vad/ContinuousListeningService.ts";
 import type { WakeWordService, WakeWordState } from "../terminal/browser/providers/WakeWordService.ts";
 
-declare const speechInteraction: SpeechInteraction;
-declare const continuousListening: ContinuousListeningService;
-declare const wakeWordService: WakeWordService;
+type Assert<T extends true> = T;
 
-export const observableSpeechInteractionFixture: ObservableCapability<SpeechInteractionState> = speechInteraction;
-export const observableContinuousListeningFixture: ObservableCapability<ContinuousListeningState> = continuousListening;
-export const observableWakeWordFixture: ObservableCapability<WakeWordState> = wakeWordService;
+export type SpeechInteractionObservableContract = Assert<
+  SpeechInteraction extends ObservableCapability<SpeechInteractionState> ? true : false
+>;
+export type ContinuousListeningObservableContract = Assert<
+  ContinuousListeningService extends ObservableCapability<ContinuousListeningState> ? true : false
+>;
+export type WakeWordObservableContract = Assert<
+  WakeWordService extends ObservableCapability<WakeWordState> ? true : false
+>;
