@@ -96,6 +96,11 @@ function createFixture(options = {}) {
     handleWake() { calls.sessionWake += 1; },
     handleSpeechStarted() {},
     async handleSpeechSegment() {},
+    async processSpeechSegment() {
+      return options.processSpeechSegment
+        ? options.processSpeechSegment()
+        : { status: "recognized", text: "完整表达" };
+    },
     cancelPendingWakeAcknowledgement() {},
     dispose() { calls.sessionDispose += 1; },
   };
@@ -144,6 +149,7 @@ function createFixture(options = {}) {
         async toggleAec(speaking, playback) { calls.aecArgs = [speaking, playback]; },
       };
     },
+    speechTurnPolicy: options.speechTurnPolicy,
     createPlaybackInterruption() {
       return {
         isInterrupting: false,
@@ -521,4 +527,85 @@ test("dispose waits for an in-flight AEC reconfiguration before releasing audio 
   await Promise.all([changing, disposing]);
 
   assert.equal(fixture.calls.terminalDispose, 1);
+});
+
+
+function createSpeechTurnPolicy(settlingMs = 0) {
+  return {
+    settlingMs,
+    recognitionTimeoutMs: 1000,
+    maxPendingSegments: 4,
+    scheduler: {
+      now: () => performance.now(),
+      schedule: (callback, delayMs) => setTimeout(callback, delayMs),
+      cancel: (handle) => clearTimeout(handle),
+    },
+  };
+}
+
+const createSegmentMetadata = () => {
+  const startedAtMonotonic = performance.now();
+  return {
+    segmentId: "controller-capture:0",
+    captureSessionId: "controller-capture",
+    sequence: 0,
+    startedAtMonotonic,
+    endedAtMonotonic: startedAtMonotonic + 5,
+    capturedAtWallClock: Date.now(),
+    speechPresenceConfirmed: true,
+    durationMs: 5,
+  };
+};
+
+test("configured speech-turn pipeline delivers only after a complete turn is finalized", async () => {
+  const fixture = createFixture({ speechTurnPolicy: createSpeechTurnPolicy(0) });
+  const callback = fixture.continuous.callbacks.onSegment;
+  callback(createAudioPayload(), 5, Date.now(), true, 0, createSegmentMetadata());
+
+  assert.deepEqual(fixture.calls.recognized, []);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.deepEqual(fixture.calls.recognized, ["完整表达"]);
+  assert.match(fixture.state.continuousListeningStatus, /完整语音表达已整理/);
+  await fixture.controller.dispose();
+});
+
+test("configured speech-turn pipeline never delivers an incomplete turn", async () => {
+  const fixture = createFixture({
+    speechTurnPolicy: createSpeechTurnPolicy(0),
+    processSpeechSegment: async () => ({
+      status: "failed",
+      error: { code: "asr.unavailable", message: "识别服务不可用" },
+    }),
+  });
+  fixture.continuous.callbacks.onSegment(
+    createAudioPayload(),
+    5,
+    Date.now(),
+    true,
+    0,
+    createSegmentMetadata(),
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.deepEqual(fixture.calls.recognized, []);
+  assert.match(fixture.state.continuousListeningStatus, /不完整/);
+  await fixture.controller.dispose();
+});
+
+test("without an approved speech-turn policy the compatibility path remains unchanged", async () => {
+  const fixture = createFixture();
+  await fixture.continuous.callbacks.onSegment(
+    createAudioPayload(),
+    5,
+    Date.now(),
+    true,
+    0,
+    createSegmentMetadata(),
+  );
+
+  assert.equal(fixture.calls.recognized.length, 0);
+  assert.equal(typeof fixture.sessionCallbacks, "object");
+  await fixture.controller.dispose();
 });
