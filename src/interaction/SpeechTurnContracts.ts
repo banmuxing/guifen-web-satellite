@@ -6,21 +6,8 @@
  */
 import type { AudioPayload } from "../core/AudioPayload.ts";
 
-/** Capture metadata is assigned when a segment is emitted, before async KWS/ASR work. */
-export interface SpeechSegmentMetadata {
-  readonly segmentId: string;
-  readonly captureSessionId: string;
-  /** Strictly increasing within one capture session; never assigned on ASR completion. */
-  readonly sequence: number;
-  /** Monotonic timestamps from the same capture clock domain, in milliseconds. */
-  readonly startedAtMonotonic: number;
-  readonly endedAtMonotonic: number;
-  /** Wall-clock timestamp retained for existing wake-window/logging semantics. */
-  readonly capturedAtWallClock: number;
-  readonly speechPresenceConfirmed: boolean;
-  /** Existing VAD speech-duration semantics; not necessarily encoded payload duration. */
-  readonly durationMs: number;
-}
+import type { SpeechSegmentMetadata } from "../core/SpeechSegmentMetadata.ts";
+export type { SpeechSegmentMetadata } from "../core/SpeechSegmentMetadata.ts";
 
 /** Short-lived handoff from capture to KWS/ASR. Turn and delivery layers never own audio. */
 export interface CapturedSpeechSegment {
