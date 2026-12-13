@@ -25,7 +25,19 @@ export class CorrelatedConversationCoordinator {
   constructor(options: CorrelatedConversationCoordinatorOptions) {
     this.options = options;
     this.adapter = options.adapter;
-    const { adapter: _adapter, onConnectionChange: _onConnectionChange, onError: _onError, ...managerOptions } = options;
+    const managerOptions: Omit<CorrelatedMessageDeliveryOptions, "capability" | "submit" | "recoverRequest"> = {
+      maxPendingMessages: options.maxPendingMessages,
+      maxTrackedRequests: options.maxTrackedRequests,
+      maxSeenEventIds: options.maxSeenEventIds,
+      replyTimeoutMs: options.replyTimeoutMs,
+      now: options.now,
+      scheduler: options.scheduler,
+      createRequestId: options.createRequestId,
+      onUnsolicited: options.onUnsolicited,
+      onNotificationAccepted: options.onNotificationAccepted,
+      onRequestUpdate: options.onRequestUpdate,
+      onFault: options.onFault,
+    };
     this.manager = new CorrelatedMessageDeliveryManager({
       ...managerOptions,
       capability: this.adapter.capability,

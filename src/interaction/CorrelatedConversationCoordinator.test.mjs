@@ -55,7 +55,6 @@ function createHarness(adapterOverrides = {}, coordinatorOverrides = {}) {
   };
   const clock = new FakeClock();
   const coordinator = new CorrelatedConversationCoordinator({
-    ...coordinatorOverrides,
     adapter,
     maxPendingMessages: 5,
     maxTrackedRequests: 5,
