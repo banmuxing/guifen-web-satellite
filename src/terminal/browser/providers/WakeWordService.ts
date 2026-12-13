@@ -1,9 +1,12 @@
 import { createKeywordSpotter, type Detection, type KeywordSpotter } from "@sherpaw/kws";
 import type { WakeWordProvider } from "../../../core/AudioDetectionProviders.ts";
+import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../../../core/CapabilityState.ts";
 import { StreamingPcmResampler } from "../../../services/audio/StreamingPcmResampler.ts";
 export { StreamingPcmResampler } from "../../../services/audio/StreamingPcmResampler.ts";
 
 export type WakeWordState = "disabled" | "loading" | "ready" | "error";
+
+export type WakeWordSnapshot = CapabilitySnapshot<WakeWordState>;
 
 export interface WakeWordCallbacks {
   onStateChange?(state: WakeWordState): void;
@@ -113,6 +116,9 @@ export class WakeWordService implements WakeWordProvider {
   private loading: Promise<void> | null = null;
   private enabled = false;
   private state: WakeWordState = "disabled";
+  private fault: CapabilityFault | null = null;
+  private readonly eventListeners = new Set<(event: CapabilityEvent<WakeWordState>) => void>();
+  private disposed = false;
   private lastWakeAt = 0;
   private totalSamplesFed = 0;
   private streamBaseSample = 0;
@@ -146,6 +152,16 @@ export class WakeWordService implements WakeWordProvider {
     return this.state;
   }
 
+  getSnapshot(): WakeWordSnapshot {
+    return { state: this.state, fault: this.fault };
+  }
+
+  subscribeEvents(listener: (event: CapabilityEvent<WakeWordState>) => void): () => void {
+    if (this.disposed) return () => {};
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
   /** Absolute 16 kHz sample position at the end of the most recent wake phrase. */
   get lastDetectionEndSample(): number {
     return this.lastWakeEndSample;
@@ -171,11 +187,13 @@ export class WakeWordService implements WakeWordProvider {
       this.totalSamplesFed = 0;
       this.streamBaseSample = 0;
       this.lastWakeEndSample = 0;
+      this.clearFault();
       this.setState("ready");
     } catch (error) {
       if (generation !== this.runGeneration) return;
       this.enabled = false;
       this.setState("error");
+      this.raiseFault("wakeword.start-failed", error);
       this.callbacks.onError?.(error);
       throw error;
     }
@@ -209,6 +227,7 @@ export class WakeWordService implements WakeWordProvider {
     try {
       pcm = this.resampler.process(samples, sampleRate, 16000);
     } catch (error) {
+      this.raiseFault("wakeword.audio-processing-failed", error);
       this.callbacks.onError?.(error);
       return;
     }
@@ -244,6 +263,7 @@ export class WakeWordService implements WakeWordProvider {
       // therefore starts a new timestamp epoch at the end of this processed chunk.
       if (detections.length > 0) this.streamBaseSample = this.totalSamplesFed;
     }).catch((error) => {
+      this.raiseFault("wakeword.worker-failed", error);
       this.callbacks.onError?.(error);
     });
   }
@@ -260,6 +280,8 @@ export class WakeWordService implements WakeWordProvider {
     this.streamBaseSample = 0;
     this.lastWakeEndSample = 0;
     this.setState("disabled");
+    this.disposed = true;
+    this.eventListeners.clear();
   }
 
   private async ensureLoaded(): Promise<void> {
@@ -325,9 +347,33 @@ export class WakeWordService implements WakeWordProvider {
     return this.loading;
   }
 
+  private raiseFault(code: string, error: unknown): void {
+    if (this.disposed) return;
+    const fault: CapabilityFault = {
+      code,
+      message: error instanceof Error ? error.message : "本地唤醒引擎发生故障",
+      recoverable: true,
+    };
+    this.fault = fault;
+    this.emit({ type: "fault-raised", currentState: this.state, fault });
+  }
+
+  private clearFault(): void {
+    if (!this.fault) return;
+    this.fault = null;
+    this.emit({ type: "fault-cleared", currentState: this.state });
+  }
+
+  private emit(event: CapabilityEvent<WakeWordState>): void {
+    if (this.disposed) return;
+    for (const listener of this.eventListeners) listener(event);
+  }
+
   private setState(state: WakeWordState): void {
     if (this.state === state) return;
+    const previousState = this.state;
     this.state = state;
     this.callbacks.onStateChange?.(state);
+    this.emit({ type: "state-changed", previousState, currentState: state });
   }
 }
