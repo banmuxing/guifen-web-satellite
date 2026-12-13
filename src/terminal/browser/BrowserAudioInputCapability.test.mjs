@@ -207,7 +207,7 @@ test("does not publish idle while a replacement acquisition is pending", async (
   assert.equal(acquisitions, 2);
 
   await first.release();
-  assert.equal(capability.getState().state, "live");
+  assert.equal(capability.getState().state, "requesting");
   assert.equal(activeUsers, 0);
 
   resolveSecondAcquire();
