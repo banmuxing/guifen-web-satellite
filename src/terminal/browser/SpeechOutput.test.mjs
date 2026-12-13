@@ -563,3 +563,111 @@ test("dispose during playback is idempotent and ignores late playback events", a
     }
   }
 });
+
+
+test("a TTS synthesis failure does not block the next queued speech", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  let synthesisCalls = 0;
+  class ControlledAudioContext extends FakeAudioContext {
+    sources = [];
+    createBufferSource() {
+      const source = {
+        buffer: null,
+        onended: null,
+        connect() {},
+        start() {},
+        stop() {},
+      };
+      this.sources.push(source);
+      return source;
+    }
+  }
+  globalThis.AudioContext = ControlledAudioContext;
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const output = new SpeechOutput(
+      {
+        id: "test",
+        name: "test",
+        async synthesize() {
+          synthesisCalls += 1;
+          if (synthesisCalls === 1) throw new Error("synthetic failure");
+          return new ArrayBuffer(8);
+        },
+      },
+      { onStatus() {}, onSpeaking() {}, onEnabled() {} },
+    );
+    await output.enable();
+    const context = output["audioContext"];
+    output.speak("第一段合成失败");
+    output.speak("第二段继续播放");
+    for (let i = 0; i < 10 && context.sources.length === 0; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(synthesisCalls, 2);
+    assert.equal(context.sources.length, 1);
+    context.sources[0].onended?.();
+    for (let i = 0; i < 10 && output.isSpeaking; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(output.isSpeaking, false);
+    await output.dispose();
+  } finally {
+    console.error = originalError;
+    if (originalAudioContext === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = originalAudioContext;
+  }
+});
+
+test("an audio decoding failure does not block the next queued speech", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  let decodeCalls = 0;
+  class ControlledDecodeAudioContext extends FakeAudioContext {
+    sources = [];
+    async decodeAudioData() {
+      decodeCalls += 1;
+      if (decodeCalls === 1) throw new Error("decode failure");
+      return {};
+    }
+    createBufferSource() {
+      const source = {
+        buffer: null,
+        onended: null,
+        connect() {},
+        start() {},
+        stop() {},
+      };
+      this.sources.push(source);
+      return source;
+    }
+  }
+  globalThis.AudioContext = ControlledDecodeAudioContext;
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const output = new SpeechOutput(
+      { id: "test", name: "test", async synthesize() { return new ArrayBuffer(8); } },
+      { onStatus() {}, onSpeaking() {}, onEnabled() {} },
+    );
+    await output.enable();
+    const context = output["audioContext"];
+    output.speak("第一段解码失败");
+    output.speak("第二段继续播放");
+    for (let i = 0; i < 10 && context.sources.length === 0; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(decodeCalls, 2);
+    assert.equal(context.sources.length, 1);
+    context.sources[0].onended?.();
+    for (let i = 0; i < 10 && output.isSpeaking; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(output.isSpeaking, false);
+    await output.dispose();
+  } finally {
+    console.error = originalError;
+    if (originalAudioContext === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = originalAudioContext;
+  }
+});
