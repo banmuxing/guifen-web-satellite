@@ -121,6 +121,21 @@ test("rejects conflicting completion boundaries", () => {
   assert.equal(faults.at(-1)?.code, "conflicting-completion");
 });
 
+test("rejects a failure event after a completion boundary has been declared", () => {
+  const { tracker, faults } = createTracker();
+  tracker.registerRequest("r1");
+  tracker.handleEvent(event("request.completed", "done", { requestId: "r1", finalSequence: 1 }));
+  assert.equal(tracker.handleEvent(event("request.failed", "failed", {
+    requestId: "r1",
+    code: "late-failure",
+    message: "late",
+    outcome: "execution-failed",
+    retryable: false,
+  })), "invalid");
+  assert.equal(tracker.getRequest("r1")?.status, "awaiting-output");
+  assert.equal(faults.at(-1)?.code, "conflicting-terminal-event");
+});
+
 test("records explicit failure outcome and prevents later events from changing it", () => {
   const { tracker } = createTracker();
   tracker.registerRequest("r1");
