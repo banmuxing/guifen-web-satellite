@@ -99,3 +99,63 @@ test("empty and nearly empty recordings are rejected before reaching the ASR por
   assert.equal(harness.calls.requests.length, 0);
   assert.equal(harness.interaction.isProcessing, false);
 });
+
+
+test("ASR observation exposes queue state and emits stable state and fault lifecycle events", async () => {
+  let rejectRecognition;
+  const harness = createHarness(() => new Promise((resolve, reject) => {
+    rejectRecognition = reject;
+  }));
+  const events = [];
+  const unsubscribe = harness.interaction.subscribeEvents((event) => events.push(event));
+
+  const pending = harness.interaction.recognize(createAudioPayload(512), 500);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(harness.interaction.getSnapshot(), {
+    state: "transcribing",
+    fault: null,
+    isProcessing: true,
+    pendingRecognitions: 0,
+  });
+
+  rejectRecognition(new Error("temporary ASR failure"));
+  await assert.rejects(pending, /temporary ASR failure/);
+
+  assert.deepEqual(harness.interaction.getSnapshot(), {
+    state: "error",
+    fault: {
+      code: "asr.transcription-failed",
+      message: "temporary ASR failure",
+      recoverable: true,
+    },
+    isProcessing: false,
+    pendingRecognitions: 0,
+  });
+  assert.deepEqual(events.map((event) => event.type), ["state-changed", "state-changed", "fault-raised"]);
+
+  const recovered = await harness.interaction.recognize(createAudioPayload(512), 500).catch(() => null);
+  assert.equal(recovered, null);
+  unsubscribe();
+});
+
+test("ASR observation clears a previous fault after a successful retry", async () => {
+  let attempts = 0;
+  const harness = createHarness(async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error("temporary failure");
+    return { text: "恢复正常", provider: "test-provider" };
+  });
+  const events = [];
+  harness.interaction.subscribeEvents((event) => events.push(event));
+
+  await assert.rejects(harness.interaction.recognize(createAudioPayload(512), 500));
+  const result = await harness.interaction.recognize(createAudioPayload(512), 500);
+
+  assert.equal(result?.text, "恢复正常");
+  assert.equal(harness.interaction.getSnapshot().fault, null);
+  assert.deepEqual(events.filter((event) => event.type.startsWith("fault-")).map((event) => event.type), [
+    "fault-raised",
+    "fault-cleared",
+  ]);
+});
