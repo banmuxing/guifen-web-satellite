@@ -4,6 +4,13 @@
  */
 import type { AudioInputCapability } from "./AudioInputCapability.ts";
 import type { AudioPayload } from "./AudioPayload.ts";
+import type { ObservableCapability } from "./CapabilityState.ts";
+
+export interface SpeechOutputState {
+  readonly enabled: boolean;
+  readonly speaking: boolean;
+  readonly playbackActive: boolean;
+}
 
 export interface TerminalSpeechCallbacks {
   onStatus(message: string): void;
@@ -26,6 +33,8 @@ export interface SpeechOutputCapability {
   /** True only while synthesized audio is actively playing through the output. */
   readonly isPlaybackActive: boolean;
 }
+
+export interface ObservableSpeechOutputCapability extends SpeechOutputCapability, ObservableCapability<SpeechOutputState> {}
 
 export interface TerminalListeningCallbacks {
   onStatus(message: string): void;
