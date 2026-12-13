@@ -691,20 +691,12 @@ export interface MessageDeliveryManager {
 - TypeScript 类型检查与 Vite 生产构建：通过。
 - Docker 镜像构建与推送：通过。
 
-### 13.3 当前边界与下一步
+### 13.3 后续状态
 
-独立调度器仍未接入运行时 KWS/ASR 链路，但采集层元数据已补齐：
-
-- `ContinuousListeningService.onSegment` 保持同步 `void` 回调语义，并在回调发生前同步生成不可变元数据。
-- `BrowserSatelliteAudioController` 已接收该元数据；当前仍按原路径调用 `WakeWordSessionCoordinator`，尚未登记 scheduler。
-- `WakeWordSessionCoordinator` 尚未改为由 scheduler 串行驱动完整 KWS/ASR 流程。
-- `UserTurnManager` 尚未与 scheduler 连接。
-- 手动录音尚未进入同一轮次入口。
-
-因此 Docker 镜像构建成功不代表新调度器已在设备运行；无需现在更新镜像或做设备验收。下一步把采集回调同步登记、轮次登记和有序 KWS/ASR 处理连接起来，同时保持既有授权和本地隐私门控。
+本节记录 scheduler 初版提交时的状态。后续采集元数据与运行时组合接入见第14、15节。手动录音仍是独立路径；MessageDeliveryManager 尚未实现。
 
 
-## 14. 采集层片段身份与单调时间（已实现，尚未接入调度器）
+## 14. 采集层片段身份与单调时间（已实现）
 
 ### 14.1 元数据来源
 
@@ -740,3 +732,43 @@ export interface MessageDeliveryManager {
 - PlaybackSpeechBuffer 的 pre-roll 起点保留第一帧单调时间。
 
 本阶段不改变 VAD 阈值、分段策略、KWS 授权、ASR 提交方式或 TTS 播放行为。
+
+
+## 15. 有序语音轮次管线接入（已实现，策略待校准）
+
+### 15.1 新增组合层
+
+新增 `src/interaction/SpeechTurnPipeline.ts`，将以下三项组合为单一入口：
+
+1. `DefaultUserTurnManager`：采集回调同步登记片段，并按单调时间归并用户表达。
+2. `OrderedSpeechSegmentScheduler`：在同步登记成功后，将完整 KWS/授权/音频裁剪/ASR 流程按采集顺序串行执行。
+3. `SpeechTurnPipeline`：通过 segmentId 将识别终态回填到原始元数据，等待 Turn 结束后只输出一次不可变表达。
+
+`CapturedSpeechSegment` 同时携带既有唤醒授权所需的 `segmentStartedAtWallClock` 与 `segmentAudioStartSample`。这样 scheduler 不需要猜测或重建原有唤醒窗口与样本时钟参数。
+
+### 15.2 运行时接入边界
+
+- `BrowserSatelliteAudioController` 已支持将采集片段同步登记到 `SpeechTurnPipeline`。
+- `WakeWordSessionCoordinator.processSpeechSegment` 负责单段的 KWS flush、唤醒授权、本地人声门控、唤醒词裁剪和 ASR，并返回 `recognized / empty / failed`；它不再负责在新管线模式下逐段发送消息。
+- 只有 `UserTurnManager` 输出 `finalized` 且文本非空时，Controller 才调用既有文本交付回调。
+- `incomplete` Turn 会显示明确状态，不自动发送残缺文本。
+- 轮次 settling 期间也计入唤醒会话 busy 状态，避免 30 秒空闲计时在轮次尚未完成时误触发。
+- 新采集会话到来时，旧会话会被封闭；旧会话已经登记的 ASR 结果仍可完成自己的 Turn，不会混入新会话。
+- 手动录音仍保留原有单段识别和交付路径，尚未纳入自主监听轮次归并。
+
+### 15.3 显式策略门控
+
+`BrowserSatelliteAudioDependencies.speechTurnPolicy` 是显式注入项，包含：
+
+- `settlingMs`
+- `recognitionTimeoutMs`
+- `maxPendingSegments`
+- 与采集帧时间戳同一时钟域的 timer scheduler
+
+当前浏览器组合根尚未注入该策略，因此保留旧路径作为兼容运行方式。没有把测试用参数伪装成生产值。待真实设备数据确定静默合并窗口、识别超时与队列容量后，再由组合根显式启用新管线。
+
+### 15.4 自动化验证
+
+新增 `SpeechTurnPipeline.test.mjs`，覆盖同步登记、异步 KWS/ASR 顺序、逆序/慢任务保护、完整 Turn 输出、不完整 Turn 阻断、采集会话隔离和容量背压。扩展 Controller 测试验证启用策略后的完整表达交付与不完整表达不发送，并保留无策略时的兼容路径；扩展 Coordinator 测试验证识别结果与消息交付职责分离。
+
+本阶段 CI 验证结果以最新提交对应的 GitHub Actions 为准。即使 Docker 镜像构建成功，在生产组合根尚未注入策略前，设备运行行为仍保持旧路径；当前无需用户更新镜像做设备验收。
