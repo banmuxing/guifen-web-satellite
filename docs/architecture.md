@@ -1,5 +1,5 @@
 # 桂芬儿 Web Satellite 架构说明
-本文记录当前功能分支的真实架构状态。阶段 7.6 最终只读审查以代码提交 `ccd613a297f6a920edd93faae4088e285b1348e6` 为基准；Nestor 初始化能力声明修复提交为 `48d40e3cba797862855bf852148d1159dd89035c`。历史稳定回滚锚点为 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`（`backup/v0.5.7-c-stable-2026-12-12`）。当前开发分支为 `feature/v0.8.2-tts-interruption-race`；PR #7 仍为 Draft、未合并，main 未修改。阶段 8.2 已完成真实设备验收；阶段 8.3 麦克风输入生命周期修复已通过 CI，设备专项验收待进行。
+本文记录当前功能分支的真实架构状态。阶段 7.6 最终只读审查以代码提交 `ccd613a297f6a920edd93faae4088e285b1348e6` 为基准；Nestor 初始化能力声明修复提交为 `48d40e3cba797862855bf852148d1159dd89035c`。历史稳定回滚锚点为 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`（`backup/v0.5.7-c-stable-2026-12-12`）。当前开发分支为 `feature/v0.8.2-tts-interruption-race`；PR #7 仍为 Draft、未合并，main 未修改。阶段 8.2 与 8.3 已完成代码、CI 和当前设备验收；阶段 8.4 统一终端状态观察契约已完成代码与 CI，最新提交 `3411fe161217a68791e1b8d4fa7bc03e297c99eb`，200/200 单元测试、架构检查、TypeScript、Vite 构建及 Docker 镜像发布均成功。阶段 8.5 负责统一真实设备回归与封存。
 
 **当前阶段结论：** 阶段 6.1–6.5 已完成代码、自动化检查和当前设备真实验收；阶段 7.1–7.6 的代码治理、自动化验证、最终只读审查与文档同步已完成。阶段 7.5 的 Nestor 初始化修复后，用户确认卫星连接正常并可正常交流。阶段 7.4 正常语音交互路径获得当前设备部分覆盖，但手动录音回放/下载、异常拔麦等专项清单未全部独立验收。7.2 连续交流偶发未回应问题仍为待查项，不能据此认定 ASR 服务端拥堵。真实设备结论仅适用于本次实际测试设备与浏览器，不代表跨设备全面兼容。
 
@@ -364,14 +364,14 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 后续已建立 `AudioInputCapability` 并完成消费者迁移、处理选项配置、诊断、输入异常状态、设备变化通知和显式恢复。仍未完成的是 Windows/Android 等平台适配器、设备选择 UI、跨设备真实验收；不能将浏览器适配器等同于跨平台实现。
 
-#### 阶段 8.3：麦克风输入生命周期状态收敛（代码与 CI 已完成，设备验收待进行）
+#### 阶段 8.3：麦克风输入生命周期状态收敛（代码、CI 与五项设备验收已完成）
 
 - `BrowserAudioInputCapability` 现在在最后一个租约完成帧源停止并释放底层麦克风引用后发布 `idle`；多租约期间只在最后一个租约结束后转为空闲。
 - 最后租约释放时若另一个申请仍在等待，状态转为 `requesting`，避免先前租约的迟到释放将新申请覆盖为 `idle`。
 - 麦克风申请等待期间若能力被销毁，异步申请返回后会再次检查 disposed；迟到的 MediaStream 只归还引用，不创建 AudioFrameSource，也不允许状态复活为 `live`。
 - 租约释放 Promise 幂等；并发 `dispose()` 共用同一 Promise，等待已有帧源停止后再发布 `disposed`。
 - 新增 5 项专项测试；GitHub Actions run #955：架构检查通过、单元测试 177/177、TypeScript 检查通过、Vite 生产构建通过。
-- 真实设备专项验收尚未完成；当前仅证明浏览器适配器代码与自动化行为，不代表 Windows/Android 等跨平台实现。
+- 用户已完成本阶段五项真实设备专项验收并逐项确认通过；结论仅覆盖本次实际测试设备与浏览器，不代表 Windows/Android 等跨平台实现。
 
 ### 8.3 KWS / VAD Provider 边界
 
@@ -387,6 +387,23 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 - TTS 取消、打断和快速连续播报时的旧任务清理。
 
 这些是后续治理与测试目标，不代表已确认存在用户可见故障。阶段 6.5 已完成的并发销毁、初始化回调、迟到事件、麦克风申请和 AEC 重配置边界已由 6.5.1/6.5.2 测试覆盖并完成当前设备回归；此处保留的是更广泛的压力、背压与跨设备验证目标。
+
+
+### 阶段 8.4：统一终端状态观察契约（代码与 CI 已完成）
+
+本阶段建立轻量、能力本地拥有的状态观察契约，不建立全局 EventBus，不强制所有能力使用同一个状态枚举。
+
+- 核心类型位于 `src/core/CapabilityState.ts`：`CapabilitySnapshot<TState>`、`CapabilityEvent<TState>`、`CapabilityFault` 与 `ObservableCapability<TState>`。事件区分状态变化、故障产生和故障清除；原有能力专属状态与兼容回调继续保留。
+- 麦克风和 TTS 保持各自语义。TTS 的 speaking（合成/队列活动）与 playbackActive（实际播放）独立，不能互相替代。
+- `SpeechInteraction`、`ContinuousListeningService` 与 `WakeWordService` 提供快照、事件订阅和结构化故障；自主监听、唤醒引擎与 ASR 仍拥有各自状态枚举。
+- `ConversationController` 将 paired、connected 作为连接观察状态；sending 保留为独立操作状态，不伪装成连接状态。dispose 后的迟到后台回调被忽略。
+- `BrowserSatelliteAudioController` 只组合和投影能力状态，不创建第二套事实来源。ASR 处理中不再被手动录音停止回调覆盖；销毁期间停止自主监听时，异步完成不会再更新已销毁控制器的 UI 状态或重复停止唤醒引擎。
+- `BrowserSatelliteAudioState` 是 Vue 展示投影，包含能力状态的响应式副本、最近事件提示、诊断数据与录音交互数据；业务决策必须读取对应能力/服务本身。诊断采样与播报插话分别由 `BrowserAudioDiagnostics` 和 `BrowserPlaybackInterruptionCoordinator` 负责，不为了减少 Controller 行数而整体搬迁。
+- 本阶段未更改麦克风采集、ASR 算法、VAD/人声门控、KWS 检测算法或 TTS 播放机制。
+
+最新代码提交：`3411fe161217a68791e1b8d4fa7bc03e297c99eb`。GitHub Actions Validate #1016 与 Docker #592 均成功；单元测试 200/200、架构边界检查、TypeScript 类型检查、Vite 生产构建及 Docker 镜像构建/推送全部通过。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-3411fe1`，digest `sha256:1963d894a289cf40dd8231c68aaf3b101e3752f46cdae980bf536c8e70806a3c`。
+
+真实设备验收不由 CI 代替，统一纳入阶段 8.5；当前未因本阶段观察契约调整而要求用户更换运行镜像。阶段 8.4 未合并 PR、未修改 main、未新增 Tag 或 Release。
 
 ## 9. 隐私、权限和安全边界
 
