@@ -166,6 +166,11 @@ export class BackendRequestTracker {
       }
 
       case "request.failed": {
+        if (request.finalSequence !== null) {
+          this.fault("conflicting-terminal-event", "Request failed after a completion boundary was declared", request.requestId);
+          this.rememberEvent(event.eventId);
+          return "invalid";
+        }
         this.rememberEvent(event.eventId);
         request.status = "failed";
         request.failure = {
