@@ -199,3 +199,55 @@ test("wake phrase trimming is delegated through the injected interaction port", 
     harness.coordinator.dispose();
   }
 });
+
+
+test("processSpeechSegment returns a recognition result without delivering a partial segment", async () => {
+  const harness = createHarness();
+  const originalNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    harness.coordinator.handleWake();
+    now = 1001;
+    const result = await harness.coordinator.processSpeechSegment(
+      createAudioPayload(),
+      800,
+      now,
+      true,
+      0,
+    );
+
+    assert.deepEqual(result, {
+      status: "recognized",
+      text: "你好",
+      provider: "test",
+    });
+    assert.deepEqual(harness.calls.uploaded, []);
+    assert.equal(harness.coordinator.pendingSpeechSegments, 0);
+  } finally {
+    Date.now = originalNow;
+    harness.coordinator.dispose();
+  }
+});
+
+test("legacy handleSpeechSegment wrapper still delivers a standalone recognized segment", async () => {
+  const harness = createHarness();
+  const originalNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    harness.coordinator.handleWake();
+    now = 1001;
+    await harness.coordinator.handleSpeechSegment(
+      createAudioPayload(),
+      800,
+      now,
+      true,
+      0,
+    );
+    assert.deepEqual(harness.calls.uploaded, ["你好"]);
+  } finally {
+    Date.now = originalNow;
+    harness.coordinator.dispose();
+  }
+});
