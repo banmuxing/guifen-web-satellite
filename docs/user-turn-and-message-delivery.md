@@ -4,7 +4,7 @@
 >
 > 适用分支：`feature/v0.8.2-tts-interruption-race`
 >
-> 设计基准提交：`510405fe3a33c138523701c359d46e7f264dd396`
+> 设计基准提交：`c72919c1ab75bd9b5230eee61127d33738d1611a`
 >
 > 本文只定义终端侧的用户表达组织与消息交付边界，不改变当前已验收的音频采集、Sherpa/KWS、VAD、TTS 播放及打断机制。
 
@@ -331,3 +331,250 @@ ContinuousListeningService
 6. 唤醒通知与用户消息共用当前 Nestor 文本通道时的顺序规则。
 
 完成上述确认后，才能冻结接口并开始分模块实现。
+
+
+## 11. 核心接口契约（第一版冻结草案）
+
+本节把前述职责描述收敛为可实现、可测试的 TypeScript 契约。它仍是设计文档，不代表代码已创建。
+
+### 11.1 时间、身份与不可变性
+
+- `captureSessionId`：每次连续采集运行唯一；采集服务启动时创建，停止后不复用。
+- `segmentId`：每个采集片段唯一；在片段被采集服务确认结束时创建。
+- `sequence`：从 0 或 1 开始的会话内严格递增整数；只在采集片段产生时分配，绝不按 ASR 开始/完成顺序分配。
+- `startedAtMonotonic` / `endedAtMonotonic`：来自同一采集时钟域，单位毫秒；用于片段排序辅助、间隔计算与 settling。不得与 `Date.now()` 混算。
+- `capturedAtWallClock`：保留当前 `segmentStartedAt = Date.now()` 的墙上时钟语义，用于既有唤醒时间窗与日志兼容；不参与时长计算。
+- 所有身份、序号、时间与识别结果在交付后只读。音频载荷不放入轮次或消息记录。
+
+目前 `ContinuousListeningService` 的回调只传出 `Date.now()` 起始时间和样本位置，没有单调开始/结束时间、会话 ID 或序号。因此第一阶段必须在采集服务内部补齐元数据；单靠现有回调参数无法由上层准确推算。
+
+### 11.2 SpeechSegment 与采集/识别分层
+
+采集事实与 ASR 结果分开，避免轮次管理器持有音频：
+
+```ts
+export interface SpeechSegmentMetadata {
+  readonly segmentId: string;
+  readonly captureSessionId: string;
+  readonly sequence: number;
+  readonly startedAtMonotonic: number;
+  readonly endedAtMonotonic: number;
+  readonly capturedAtWallClock: number;
+  readonly speechPresenceConfirmed: boolean;
+  readonly durationMs: number;
+}
+
+export interface CapturedSpeechSegment {
+  readonly metadata: SpeechSegmentMetadata;
+  readonly audio: AudioPayload;
+}
+
+export type SpeechRecognitionResult =
+  | {
+      readonly status: "recognized";
+      readonly text: string;
+      readonly provider?: string;
+    }
+  | {
+      readonly status: "empty";
+      readonly provider?: string;
+    }
+  | {
+      readonly status: "failed";
+      readonly error: {
+        readonly code: string;
+        readonly message: string;
+      };
+      readonly provider?: string;
+    };
+
+export interface SpeechSegment {
+  readonly metadata: SpeechSegmentMetadata;
+  readonly recognition: SpeechRecognitionResult;
+}
+```
+
+规则：
+
+1. `CapturedSpeechSegment` 只在采集层到 ASR 调度层短暂持有；ASR 完成后将 metadata 与识别结果组合成 `SpeechSegment`。
+2. `durationMs` 继续保留当前 VAD 语音时长统计语义，不宣称等于包含 pre-roll 的 WAV 载荷精确时长。
+3. `empty` 与 `failed` 必须区分；失败不是空文本，空文本也不创建交付消息。
+4. `provider` 是诊断元数据，不参与排序、轮次边界或消息内容判断。
+5. 同一 `segmentId` 的采集注册与识别完成均须幂等；重复完成回调不得覆盖第一次终态结果。
+
+### 11.3 片段调度边界：先登记，再授权/识别
+
+当前 `ContinuousListeningService.onSegment` 的契约是同步 `void`。控制器提供 async 回调并不会让采集服务等待其 Promise；协调器又会先等待 `wakeWord.flush()` 再进入 ASR 队列。因此仅给 ASR 结果排序不足以保证顺序。
+
+第一版必须采用两阶段片段入口：
+
+```ts
+export interface SpeechSegmentScheduler {
+  registerCaptured(segment: CapturedSpeechSegment): void;
+  completeRecognition(
+    segmentId: string,
+    result: SpeechRecognitionResult,
+  ): void;
+  dispose(): void;
+}
+```
+
+- 采集服务每次产生片段时，先同步登记 metadata 与 sequence，再把音频交给 KWS/ASR 路径。
+- KWS flush 可以异步，但不能改变已分配的 sequence。
+- ASR 任务可以按当前串行队列执行；结果按 `segmentId` 回填，不按 Promise 完成顺序追加。
+- scheduler 必须限制未完成片段数量；达到上限时产生明确故障/背压信号，不能静默丢片段。
+- 采集停止或会话失效后，迟到的 KWS/ASR 结果只可完成诊断记录，不得进入新会话或已 finalize 的 Turn。
+- 如果后续证明可以通过一个有序异步队列保证 enqueue 顺序，也仍保留采集时分配的 sequence 作为最终排序依据。
+
+### 11.4 UserTurn 与 UserTurnManager
+
+```ts
+export type UserTurnState =
+  | "collecting"
+  | "settling"
+  | "finalized"
+  | "incomplete";
+
+export interface UserTurnSegmentFailure {
+  readonly segmentId: string;
+  readonly sequence: number;
+  readonly code: string;
+  readonly message: string;
+}
+
+export interface UserTurn {
+  readonly turnId: string;
+  readonly captureSessionId: string;
+  readonly state: "finalized" | "incomplete";
+  readonly segmentIds: readonly string[];
+  readonly text: string;
+  readonly startedAtMonotonic: number;
+  readonly endedAtMonotonic: number;
+  readonly failures: readonly UserTurnSegmentFailure[];
+}
+
+export interface UserTurnManagerSnapshot {
+  readonly state: "idle" | "collecting" | "settling";
+  readonly pendingSegmentCount: number;
+  readonly activeTurnId: string | null;
+}
+
+export interface UserTurnManager {
+  registerSegment(metadata: SpeechSegmentMetadata): void;
+  completeSegment(segment: SpeechSegment): void;
+  closeCaptureSession(captureSessionId: string): void;
+  getSnapshot(): UserTurnManagerSnapshot;
+  subscribe(listener: (turn: UserTurn) => void): () => void;
+  dispose(): void;
+}
+```
+
+说明与约束：
+
+- `registerSegment` 在片段采集结束时调用，确保轮次管理器知道该 sequence 已存在，即使 KWS/ASR 还未完成。
+- `completeSegment` 只回填已登记片段；未知 ID、会话不匹配或重复终态回调不得污染活动 Turn。
+- 同一会话内严格按 sequence 输出。前序片段尚未完成时，后序结果即使先返回，也必须等待；达到明确的识别等待上限后将缺失项转成显式失败，不能越过后假装顺序完整。
+- settling 截止时间以最后一个片段的 `endedAtMonotonic` 为依据，而不是 ASR 完成时间；但 finalize 还必须满足该轮所有已登记片段均已识别终态。
+- 新片段在截止前登记，重置该轮 settling 截止时间。超过截止时间才登记的新片段进入新 Turn，不回写已输出 Turn。
+- `closeCaptureSession` 是停止/设备丢失等明确采集生命周期边界；会话关闭后不得继续向该会话追加片段。仍在识别中的片段按超时/失败策略收束。
+- Turn 只有在所有片段均有终态结果后才能 finalize。若含失败片段，输出 `incomplete`，保留成功文本和逐段失败；UI 必须明确告知不完整，不自动把残缺文本当作完整指令发送。
+- `finalized` 是一次性输出事件，不是可继续修改的长期活动状态。已输出 Turn 不可追加。
+
+轮次管理器必须使用可注入时钟/调度器，不直接依赖真实全局计时器，以便对 settling、超时和边界时刻做确定性测试。settling 的具体毫秒值仍待设备数据确定。
+
+### 11.5 DeliveryMessage 与 MessageDeliveryManager
+
+```ts
+export type DeliveryMessageSource =
+  | "user-text"
+  | "user-speech"
+  | "wake-notification";
+
+export type DeliveryMessageState =
+  | "queued"
+  | "sending"
+  | "waiting-reply"
+  | "completed"
+  | "failed"
+  | "uncertain";
+
+export interface DeliveryMessage {
+  readonly messageId: string;
+  readonly source: DeliveryMessageSource;
+  readonly turnId?: string;
+  readonly text: string;
+  readonly state: DeliveryMessageState;
+  readonly createdAt: number;
+  readonly attemptedAt?: number;
+  readonly locallyAcceptedAt?: number;
+  readonly completedAt?: number;
+  readonly failure?: {
+    readonly code: string;
+    readonly message: string;
+  };
+}
+
+export interface NewDeliveryMessage {
+  readonly source: DeliveryMessageSource;
+  readonly turnId?: string;
+  readonly text: string;
+}
+
+export interface MessageDeliverySnapshot {
+  readonly connected: boolean;
+  readonly queuedCount: number;
+  readonly activeMessageId: string | null;
+  readonly blockedByUncertainMessageId: string | null;
+  readonly messages: readonly DeliveryMessage[];
+}
+
+export interface MessageDeliveryManager {
+  enqueue(message: NewDeliveryMessage): string | null;
+  setConnectionState(connected: boolean): void;
+  handleBackendMessage(text: string): void;
+  handleBackendError(error: unknown): void;
+  resolveUncertain(messageId: string, resolution: "confirmed-completed" | "confirmed-not-sent"): boolean;
+  getSnapshot(): MessageDeliverySnapshot;
+  subscribe(listener: (snapshot: MessageDeliverySnapshot) => void): () => void;
+  dispose(): void;
+}
+```
+
+消息状态只允许以下转换：
+
+- `queued → sending`：连接可用、没有活动请求且队列未被 uncertain 阻塞。
+- `sending → waiting-reply`：`sendText` 返回 true；含义仅为适配器本地接受。
+- `sending → failed`：`sendText` 返回 false，且适配器契约能证明没有本地接受。
+- `sending → uncertain`：调用期间发生异常，无法证明后台是否接受。
+- `waiting-reply → completed`：在当前单请求启发式下收到被判定为该请求完成的 final 消息。
+- `waiting-reply → uncertain`：连接断开、等待超时或生命周期结束，无法确认请求结果。
+- `failed`、`completed` 为终态；`uncertain` 只能通过显式、可审计的人工/协议决议离开，不能自动回到 queued。
+
+额外安全约束：
+
+1. 每个消息在入队时冻结文本；输入框只负责编辑，不是队列缓存。
+2. 首轮单请求模式下，最多一个用户请求处于 sending/waiting-reply。
+3. 一旦出现 uncertain，暂停后续消息派发。原因是无 request ID 时继续发送会使之后收到的回复无法可靠归属；不能为了队列吞吐牺牲指令顺序与安全性。
+4. `confirmed-completed` 只用于用户或未来可靠协议明确确认已完成；`confirmed-not-sent` 只用于能够证明没有发送/执行的情况。用户选择“重新发送”不能直接把 uncertain 改成 queued，必须明确告知可能重复执行的风险并走独立确认流程。
+5. 队列容量满时 `enqueue` 返回 null，并通过快照/故障向 UI 反馈；调用方必须保留原始文本并告知用户，不能静默丢弃。
+6. 唤醒通知是独立来源，但当前 Nestor 将其编码成文本发送；首轮必须先确定通知是否占用单请求通道及优先级。未确定前不得让 wake notification 越过用户请求。
+7. `completed` 在当前协议中只能称为“按单请求假设收到回复”，不能在 UI 或文档中称为远端 ACK/严格请求关联。
+
+### 11.6 后台协议演进边界
+
+当前 `BackendAdapterCallbacks.onMessage(text)` 不携带消息 ID，`sendText(text): boolean` 仅表达本地接受。第一版管理器必须以单请求、保守暂停策略工作，并对 Nestor 是否存在主动 final、多 final、延迟 final 做专项验证。
+
+未来可替换的通用后台契约可演进为带有 `requestId` 的提交与事件模型（accepted/completed/failed），并支持幂等键；这些能力应定义在 `BackendAdapter` 抽象层，不得让 Nestor SDK 类型渗透到 `interaction` 层。本阶段不修改后台协议。
+
+### 11.7 第一阶段冻结范围
+
+本次接口冻结只包括：
+
+- `SpeechSegmentMetadata` / `CapturedSpeechSegment` / `SpeechRecognitionResult` / `SpeechSegment`。
+- `SpeechSegmentScheduler` 的两阶段登记与识别完成边界。
+- `UserTurn` / `UserTurnManager` 的登记、识别完成、会话关闭、快照与一次性输出。
+- `DeliveryMessage` / `MessageDeliveryManager` 的入队、连接变化、后台消息、故障、快照、订阅与 uncertain 显式决议。
+
+暂不冻结 settling 毫秒值、队列容量数值、ASR 等待超时数值、唤醒通知优先级，以及 Nestor final 的完成判定规则；这些必须由设备观察或参数化测试确定。
+
+本节完成后，下一阶段才允许新增核心类型文件与对应单元测试；仍不接入 Vue 页面，也不改现有音频采集行为。
