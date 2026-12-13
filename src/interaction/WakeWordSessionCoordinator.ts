@@ -146,8 +146,15 @@ export class WakeWordSessionCoordinator {
       speechPresenceConfirmed,
       segmentAudioStartSample,
     );
-    if (result.status === "recognized" && !this.disposed) {
+    if (result.status !== "recognized" || this.disposed) return;
+    try {
       await this.callbacks.sendRecognizedText(result.text);
+    } catch (error) {
+      if (this.disposed) return;
+      this.callbacks.onContinuousStatus(error instanceof Error
+        ? `语音消息交付失败：${error.message}`
+        : "语音消息交付失败");
+      this.callbacks.onError(error);
     }
   }
 
