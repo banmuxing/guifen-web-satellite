@@ -1,5 +1,7 @@
 import type { TerminalCapabilities } from "../../core/TerminalCapabilities";
 import type { AudioPayload } from "../../core/AudioPayload.ts";
+import type { UserTurn, UserTurnManagerOptions } from "../../interaction/SpeechTurnContracts.ts";
+import { SpeechTurnPipeline } from "../../interaction/SpeechTurnPipeline.ts";
 import type { BrowserTerminalOptions } from "./createBrowserTerminalCapabilities";
 import type { WakeWordProvider, WakeWordProviderCallbacks, WakeWordProviderState, SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
 import type { SpeechInteraction, SpeechInteractionState, SpeechInteractionCallbacks } from "../../interaction/SpeechInteraction";
@@ -48,11 +50,18 @@ export interface BrowserSatelliteAudioState {
 
 export type BrowserSpeechInteractionPort = Pick<SpeechInteraction, "setState" | "recognize" | "isProcessing">;
 export type BrowserContinuousListeningPort = Pick<ContinuousListeningService, "isActive" | "currentState" | "setConversationSessionActive" | "start" | "stop" | "suspend" | "resume" | "dispose" | "reconfigureAudioProcessing">;
-export type BrowserWakeWordSessionPort = Pick<WakeWordSessionCoordinator, "start" | "markAssistantActivity" | "handleWakeWordState" | "handleWake" | "handleSpeechStarted" | "handleSpeechSegment" | "cancelPendingWakeAcknowledgement" | "dispose">;
+export type BrowserWakeWordSessionPort = Pick<WakeWordSessionCoordinator, "start" | "markAssistantActivity" | "handleWakeWordState" | "handleWake" | "handleSpeechStarted" | "handleSpeechSegment" | "processSpeechSegment" | "cancelPendingWakeAcknowledgement" | "dispose">;
 export type BrowserAudioDiagnosticsPort = Pick<BrowserAudioDiagnostics, "observeFrame" | "beginPlayback" | "endPlayback" | "refreshMicrophoneSettings" | "toggleAec">;
 export type BrowserPlaybackInterruptionPort = Pick<BrowserPlaybackInterruptionCoordinator, "isInterrupting" | "observePresence" | "handleSpeechStart" | "handleCapturedSegment" | "handleCaptureFinished" | "reset">;
 
+export type BrowserSpeechTurnPolicy = Pick<
+  UserTurnManagerOptions,
+  "settlingMs" | "recognitionTimeoutMs" | "maxPendingSegments" | "scheduler"
+>;
+
 export interface BrowserSatelliteAudioDependencies {
+  /** Omit until settling/timeout/capacity values are calibrated and approved. */
+  speechTurnPolicy?: BrowserSpeechTurnPolicy;
   createTerminal(options: BrowserTerminalOptions): TerminalCapabilities;
   createSpeechInteraction(callbacks: SpeechInteractionCallbacks): BrowserSpeechInteractionPort;
   createContinuousListening(callbacks: ContinuousListeningCallbacks, options: ContinuousListeningOptions): BrowserContinuousListeningPort;
@@ -120,6 +129,7 @@ export class BrowserSatelliteAudioController {
   private readonly continuousListening: BrowserContinuousListeningPort;
   private readonly terminal: TerminalCapabilities;
   private readonly sessionCoordinator: BrowserWakeWordSessionPort;
+  private speechTurnPipeline: SpeechTurnPipeline | null = null;
   private continuousListeningTransition: Promise<void> | null = null;
   private microphoneResourceTransition: Promise<AudioPayload | null> | null = null;
   private audioDiagnosticsTransition: Promise<void> | null = null;
@@ -228,15 +238,33 @@ export class BrowserSatelliteAudioController {
         this.wakeWord.feedAudio(samples, sampleRate);
         this.audioDiagnostics.observeFrame(samples, this.terminal.speech.isPlaybackActive);
       },
-      onSegment: async (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample, _metadata) => {
+      onSegment: (audio, durationMs, segmentStartedAt, speechPresenceConfirmed, segmentAudioStartSample, metadata) => {
         if (this.disposed) return;
-        await this.sessionCoordinator.handleSpeechSegment(
-          audio,
-          durationMs,
-          segmentStartedAt,
-          speechPresenceConfirmed,
-          segmentAudioStartSample,
-        );
+        if (!this.speechTurnPipeline) {
+          // Compatibility path remains active until runtime policy values are approved.
+          void this.sessionCoordinator.handleSpeechSegment(
+            audio,
+            durationMs,
+            segmentStartedAt,
+            speechPresenceConfirmed,
+            segmentAudioStartSample,
+          );
+          return;
+        }
+
+        try {
+          this.speechTurnPipeline.registerCaptured({
+            metadata,
+            audio,
+            segmentStartedAtWallClock: segmentStartedAt,
+            segmentAudioStartSample,
+          });
+        } catch (error) {
+          this.state.continuousListeningStatus = error instanceof Error
+            ? `语音片段未能进入有序处理队列：${error.message}`
+            : "语音片段未能进入有序处理队列";
+          console.error("语音片段登记失败：", error);
+        }
       },
       onError: (error) => {
         if (this.disposed) return;
@@ -275,6 +303,7 @@ export class BrowserSatelliteAudioController {
       this.speechInteraction,
       {
         isBusy: () => this.callbacks.isMessageSending()
+          || (this.speechTurnPipeline?.pendingSegmentCount ?? 0) > 0
           || this.terminal.speech.isSpeaking
           || this.speechInteraction.isProcessing
           || this.playbackInterruption.isInterrupting,
@@ -295,6 +324,42 @@ export class BrowserSatelliteAudioController {
       },
       dependencies.createWakePhraseAudioProcessor(),
     );
+
+    if (dependencies.speechTurnPolicy) {
+      this.speechTurnPipeline = new SpeechTurnPipeline({
+        ...dependencies.speechTurnPolicy,
+        processCaptured: (segment) => this.sessionCoordinator.processSpeechSegment(
+          segment.audio,
+          segment.metadata.durationMs,
+          segment.segmentStartedAtWallClock,
+          segment.metadata.speechPresenceConfirmed,
+          segment.segmentAudioStartSample,
+        ),
+        onTurn: (turn: UserTurn) => {
+          if (this.disposed) return;
+          if (turn.state === "incomplete") {
+            this.state.continuousListeningStatus = `这一轮语音识别不完整（${turn.failures.length} 段失败），未自动发送；请重新表达或检查识别服务`;
+            return;
+          }
+          const text = turn.text.trim();
+          if (!text) {
+            this.state.continuousListeningStatus = "本轮没有得到可发送的有效文字";
+            return;
+          }
+          this.state.continuousListeningStatus = "完整语音表达已整理，正在交给桂芬儿……";
+          void this.callbacks.onRecognizedText(text).catch((error) => {
+            if (this.disposed) return;
+            this.state.continuousListeningStatus = error instanceof Error
+              ? `语音表达交付失败：${error.message}`
+              : "语音表达交付失败";
+          });
+        },
+        onFault: (fault) => {
+          if (this.disposed) return;
+          this.state.continuousListeningStatus = fault.message;
+        },
+      });
+    }
 
     this.initializing = false;
     if (this.pendingPlaybackState !== null) {
@@ -460,6 +525,8 @@ export class BrowserSatelliteAudioController {
     // makes concurrent callers wait for the same complete resource release.
     this.disposePromise = Promise.resolve().then(async () => {
       try {
+        this.speechTurnPipeline?.dispose();
+        this.speechTurnPipeline = null;
         this.sessionCoordinator.dispose();
         await this.continuousListeningTransition?.catch(() => {});
         await this.microphoneResourceTransition?.catch(() => {});
