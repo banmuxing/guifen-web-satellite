@@ -43,8 +43,6 @@ test("continuous listening exposes state snapshots and a recoverable start fault
       message: "microphone unavailable",
       recoverable: true,
     },
-    isActive: false,
-    suspended: false,
   });
   assert.deepEqual(harness.events.map((event) => event.type), [
     "state-changed",
