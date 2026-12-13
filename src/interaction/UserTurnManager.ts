@@ -88,9 +88,11 @@ export class DefaultUserTurnManager implements UserTurnManager {
   private pendingSegmentCount = 0;
   private nextTurnNumber = 1;
   private disposed = false;
+  private readonly options: UserTurnManagerOptions;
 
-  constructor(private readonly options: UserTurnManagerOptions) {
+  constructor(options: UserTurnManagerOptions) {
     validateOptions(options);
+    this.options = options;
   }
 
   registerSegment(metadata: SpeechSegmentMetadata): void {
@@ -311,7 +313,7 @@ export class DefaultUserTurnManager implements UserTurnManager {
       }
     }
 
-    const turn: UserTurn = Object.freeze({
+    const finalizedTurn: UserTurn = Object.freeze({
       turnId: turn.turnId,
       captureSessionId: turn.captureSessionId,
       state: failures.length > 0 ? "incomplete" : "finalized",
@@ -324,7 +326,7 @@ export class DefaultUserTurnManager implements UserTurnManager {
 
     for (const listener of this.listeners) {
       try {
-        listener(turn);
+        listener(finalizedTurn);
       } catch {
         // One consumer must not prevent other subscribers from receiving a finalized turn.
       }
