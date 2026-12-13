@@ -1,0 +1,298 @@
+import type { BackendCorrelationCapability, BackendEvent, BackendRequest } from "../core/BackendProtocol.ts";
+import { isBackendEvent, isRequestIdCorrelation } from "../core/BackendProtocol.ts";
+import { BackendRequestTracker, type TrackedBackendRequest } from "../core/BackendRequestTracker.ts";
+import type { DeliveryMessage, MessageDeliverySnapshot, NewDeliveryMessage, UserTurnTimerScheduler } from "./SpeechTurnContracts.ts";
+
+export interface CorrelatedMessageDeliveryOptions {
+  readonly capability: BackendCorrelationCapability;
+  readonly maxPendingMessages: number;
+  readonly maxTrackedRequests: number;
+  readonly maxSeenEventIds: number;
+  readonly replyTimeoutMs: number;
+  readonly now: () => number;
+  readonly scheduler: UserTurnTimerScheduler;
+  readonly createRequestId: () => string;
+  /** true means locally accepted only; remote acceptance arrives as request.accepted. */
+  readonly submit: (request: Extract<BackendRequest, { type: "request.submit" }>) => boolean;
+  readonly onUnsolicited?: (event: Extract<BackendEvent, { type: "assistant.unsolicited" }>) => void;
+  readonly onNotificationAccepted?: (notificationId: string) => void;
+  readonly onFault?: (fault: { readonly code: string; readonly message: string; readonly requestId?: string }) => void;
+}
+
+/**
+ * Strict request-id delivery mode. It is intentionally separate from the legacy
+ * single-final manager: plain text callbacks can never complete a correlated request.
+ */
+export class CorrelatedMessageDeliveryManager {
+  private readonly messages: DeliveryMessage[] = [];
+  private readonly listeners = new Set<(snapshot: MessageDeliverySnapshot) => void>();
+  private readonly requestToMessage = new Map<string, string>();
+  private readonly tracker: BackendRequestTracker;
+  private connected = false;
+  private activeMessageId: string | null = null;
+  private blockedMessageId: string | null = null;
+  private timeoutHandle: unknown | null = null;
+  private disposed = false;
+  private dispatching = false;
+  private readonly options: CorrelatedMessageDeliveryOptions;
+
+  constructor(options: CorrelatedMessageDeliveryOptions) {
+    if (!isRequestIdCorrelation(options.capability)) {
+      throw new Error("Correlated delivery requires protocol v1 and backend idempotency support");
+    }
+    for (const [name, value] of Object.entries({
+      maxPendingMessages: options.maxPendingMessages,
+      maxTrackedRequests: options.maxTrackedRequests,
+      maxSeenEventIds: options.maxSeenEventIds,
+    })) {
+      if (!Number.isInteger(value) || value <= 0) throw new RangeError(`${name} must be a positive integer`);
+    }
+    if (!Number.isFinite(options.replyTimeoutMs) || options.replyTimeoutMs <= 0) {
+      throw new RangeError("replyTimeoutMs must be positive");
+    }
+    this.options = options;
+    this.tracker = new BackendRequestTracker({
+      maxTrackedRequests: options.maxTrackedRequests,
+      maxSeenEventIds: options.maxSeenEventIds,
+      onRequestUpdate: (request) => this.onRequestUpdate(request),
+      onUnsolicited: (event) => options.onUnsolicited?.(event),
+      onNotificationAccepted: (id) => options.onNotificationAccepted?.(id),
+      onProtocolFault: (fault) => this.reportFault(fault),
+    });
+  }
+
+  enqueue(message: NewDeliveryMessage): string | null {
+    this.assertActive();
+    if (message.source === "wake-notification") {
+      this.reportFault({ code: "delivery.unsupported-intent", message: "严格 request-id 队列不接收唤醒通知；通知应走独立通知通道" });
+      return null;
+    }
+    const text = message.text.trim();
+    if (!text) return null;
+    const pending = this.messages.filter((item) =>
+      item.state === "queued" || item.state === "sending" || item.state === "waiting-reply" || item.state === "uncertain").length;
+    if (pending >= this.options.maxPendingMessages) {
+      this.reportFault({ code: "delivery.queue-full", message: "请求队列已满，本条消息未被接收" });
+      return null;
+    }
+    const record = Object.freeze({
+      messageId: this.createMessageId(),
+      source: message.source,
+      ...("turnId" in message && message.turnId ? { turnId: message.turnId } : {}),
+      text,
+      state: "queued" as const,
+      createdAt: this.options.now(),
+    }) as DeliveryMessage;
+    this.messages.push(record);
+    this.emit();
+    this.pump();
+    return record.messageId;
+  }
+
+  setConnectionState(connected: boolean): void {
+    if (this.disposed) return;
+    this.connected = connected;
+    if (!connected && this.activeMessageId) {
+      this.markUncertain("delivery.connection-lost", "请求发送后连接中断，等待 requestId 状态恢复");
+      return;
+    }
+    this.emit();
+    if (connected) this.pump();
+  }
+
+  /** Plain, uncorrelated text is deliberately ignored in request-id mode. */
+  handleBackendMessage(_text: string): void {
+    if (this.disposed) return;
+    this.reportFault({ code: "delivery.uncorrelated-message", message: "严格关联模式忽略了没有 requestId 的后台文本" });
+  }
+
+  handleBackendEvent(event: unknown): boolean {
+    if (this.disposed || !isBackendEvent(event)) {
+      if (!this.disposed) this.reportFault({ code: "delivery.invalid-event", message: "后台事件不符合协议 v1" });
+      return false;
+    }
+    const result = this.tracker.handleEvent(event);
+    return result === "applied" || result === "duplicate";
+  }
+
+  getSnapshot(): MessageDeliverySnapshot {
+    return Object.freeze({
+      connected: this.connected,
+      queuedCount: this.messages.filter((item) => item.state === "queued").length,
+      activeMessageId: this.activeMessageId,
+      blockedByUncertainMessageId: this.blockedMessageId,
+      messages: Object.freeze(this.messages.map((item) => Object.freeze({ ...item }))),
+    });
+  }
+
+  subscribe(listener: (snapshot: MessageDeliverySnapshot) => void): () => void {
+    if (this.disposed) return () => undefined;
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.cancelTimeout();
+    this.tracker.dispose();
+    this.requestToMessage.clear();
+    this.messages.length = 0;
+    this.listeners.clear();
+    this.activeMessageId = null;
+    this.blockedMessageId = null;
+    this.connected = false;
+  }
+
+  private pump(): void {
+    if (this.disposed || this.dispatching || !this.connected || this.activeMessageId
+      || this.blockedMessageId) return;
+    const queued = this.messages.find((item) => item.state === "queued");
+    if (!queued || !("text" in queued)) return;
+
+    const requestId = this.options.createRequestId();
+    if (!requestId.trim() || this.requestToMessage.has(requestId)) {
+      this.reportFault({ code: "delivery.request-id-invalid", message: "请求 ID 生成器返回空值或重复 ID" });
+      return;
+    }
+    const request: Extract<BackendRequest, { type: "request.submit" }> = {
+      type: "request.submit",
+      protocolVersion: 1,
+      requestId,
+      kind: "user-message",
+      text: queued.text,
+    };
+    if (!this.tracker.registerRequest(requestId)) {
+      this.reportFault({ code: "delivery.tracker-capacity", message: "请求关联器容量不足，消息仍保留在队列中", requestId });
+      return;
+    }
+
+    this.requestToMessage.set(requestId, queued.messageId);
+    this.activeMessageId = queued.messageId;
+    this.replace(queued.messageId, { ...queued, state: "sending", attemptedAt: this.options.now() });
+    this.emit();
+
+    let accepted: boolean;
+    this.dispatching = true;
+    try {
+      accepted = this.options.submit(request);
+    } catch (error) {
+      this.dispatching = false;
+      this.markUncertain("delivery.submit-outcome-unknown",
+        error instanceof Error ? error.message : "提交异常，后台是否接收无法确认");
+      return;
+    }
+    this.dispatching = false;
+
+    const current = this.find(queued.messageId);
+    if (this.activeMessageId !== queued.messageId || current?.state !== "sending") {
+      if (this.activeMessageId === null) this.pump();
+      return;
+    }
+    if (!accepted) {
+      this.reportFault({ code: "delivery.not-accepted", message: "适配器明确未接受请求", requestId });
+      this.replace(queued.messageId, { ...current, state: "failed",
+        failure: { code: "delivery.not-accepted", message: "适配器明确未接受请求" } } as DeliveryMessage);
+      this.activeMessageId = null;
+      this.requestToMessage.delete(requestId);
+      // The local transport explicitly rejected submission; no backend request exists.
+      this.tracker.releaseRequest(requestId);
+      this.emit();
+      this.pump();
+      return;
+    }
+
+    this.replace(queued.messageId, { ...current, state: "waiting-reply",
+      locallyAcceptedAt: this.options.now() } as DeliveryMessage);
+    this.timeoutHandle = this.options.scheduler.schedule(() => {
+      this.timeoutHandle = null;
+      if (this.activeMessageId === queued.messageId) {
+        this.markUncertain("delivery.reply-timeout", "等待 requestId 对应的后台终态超时");
+      }
+    }, this.options.replyTimeoutMs);
+    this.emit();
+  }
+
+  private onRequestUpdate(request: TrackedBackendRequest): void {
+    const messageId = this.requestToMessage.get(request.requestId);
+    if (!messageId) return;
+    const message = this.find(messageId);
+    if (!message) return;
+
+    if (request.status === "completed") {
+      this.cancelTimeout();
+      this.replace(messageId, { ...message, state: "completed", completedAt: this.options.now(),
+        failure: undefined } as DeliveryMessage);
+      this.finishRequest(request.requestId, messageId);
+    } else if (request.status === "failed") {
+      this.cancelTimeout();
+      const failure = request.failure!;
+      this.replace(messageId, { ...message, state: "failed",
+        failure: { code: failure.code, message: failure.message } } as DeliveryMessage);
+      this.finishRequest(request.requestId, messageId);
+    } else if (request.status === "accepted" || request.status === "awaiting-output") {
+      if (message.state === "sending" || message.state === "uncertain") {
+        this.replace(messageId, { ...message, state: "waiting-reply",
+          locallyAcceptedAt: message.locallyAcceptedAt ?? this.options.now() } as DeliveryMessage);
+      }
+    }
+    this.emit();
+  }
+
+  private finishRequest(requestId: string, messageId: string): void {
+    if (this.activeMessageId === messageId) this.activeMessageId = null;
+    if (this.blockedMessageId === messageId) this.blockedMessageId = null;
+    this.requestToMessage.delete(requestId);
+    this.tracker.releaseRequest(requestId);
+    if (!this.dispatching) this.pump();
+  }
+
+  private markUncertain(code: string, message: string): void {
+    this.cancelTimeout();
+    const id = this.activeMessageId;
+    if (!id) return;
+    const active = this.find(id);
+    if (!active) { this.activeMessageId = null; return; }
+    this.replace(id, { ...active, state: "uncertain", failure: { code, message } } as DeliveryMessage);
+    this.activeMessageId = null;
+    this.blockedMessageId = id;
+    this.reportFault({ code, message });
+    this.emit();
+  }
+
+  private createMessageId(): string {
+    return globalThis.crypto?.randomUUID?.()
+      ?? `message-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  private find(id: string): DeliveryMessage | undefined {
+    return this.messages.find((item) => item.messageId === id);
+  }
+
+  private replace(id: string, value: DeliveryMessage): void {
+    const index = this.messages.findIndex((item) => item.messageId === id);
+    if (index >= 0) this.messages[index] = Object.freeze(value);
+  }
+
+  private cancelTimeout(): void {
+    if (this.timeoutHandle === null) return;
+    this.options.scheduler.cancel(this.timeoutHandle);
+    this.timeoutHandle = null;
+  }
+
+  private emit(): void {
+    if (this.disposed) return;
+    const snapshot = this.getSnapshot();
+    for (const listener of this.listeners) {
+      try { listener(snapshot); } catch { /* Observers cannot interrupt delivery. */ }
+    }
+  }
+
+  private reportFault(fault: { code: string; message: string; requestId?: string }): void {
+    try { this.options.onFault?.(fault); } catch { /* Diagnostics are isolated. */ }
+  }
+
+  private assertActive(): void {
+    if (this.disposed) throw new Error("CorrelatedMessageDeliveryManager 已销毁");
+  }
+}
