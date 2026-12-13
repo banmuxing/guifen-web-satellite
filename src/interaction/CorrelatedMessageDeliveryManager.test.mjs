@@ -70,7 +70,7 @@ test("submits each FIFO message with its own requestId and waits for matching co
   const first = h.manager.enqueue({ source: "user-text", text: "第一条" });
   const second = h.manager.enqueue({ source: "user-speech", turnId: "turn-2", text: "第二条" });
   assert.equal(h.submitted.length, 1);
-  assert.equal(h.submitted[0].requestId, "request-1");
+  assert.equal(h.submitted[0].requestId, "request-1:1");
   assert.equal(h.manager.getSnapshot().activeMessageId, first);
 
   h.manager.handleBackendEvent(event("request.completed", "done-other", {
@@ -78,14 +78,14 @@ test("submits each FIFO message with its own requestId and waits for matching co
   }));
   assert.equal(h.manager.getSnapshot().activeMessageId, first);
   h.manager.handleBackendEvent(event("request.completed", "done-1", {
-    requestId: "request-1", finalSequence: 1,
+    requestId: "request-1:1", finalSequence: 1,
   }));
   assert.equal(h.manager.getSnapshot().messages[0].state, "waiting-reply");
   h.manager.handleBackendEvent(event("assistant.output.delta", "delta-1", {
-    requestId: "request-1", sequence: 1, text: "乙",
+    requestId: "request-1:1", sequence: 1, text: "乙",
   }));
   h.manager.handleBackendEvent(event("assistant.output.delta", "delta-0", {
-    requestId: "request-1", sequence: 0, text: "甲",
+    requestId: "request-1:1", sequence: 0, text: "甲",
   }));
   assert.equal(h.manager.getSnapshot().messages[0].state, "completed");
   assert.equal(h.submitted.length, 2);
@@ -109,12 +109,12 @@ test("completion with a missing output sequence keeps the message active until t
   const h = createHarness();
   h.manager.setConnectionState(true);
   h.manager.enqueue({ source: "user-text", text: "分段回复" });
-  h.manager.handleBackendEvent(event("request.completed", "done", { requestId: "request-1", finalSequence: 2 }));
-  h.manager.handleBackendEvent(event("assistant.output.delta", "d0", { requestId: "request-1", sequence: 0, text: "A" }));
-  h.manager.handleBackendEvent(event("assistant.output.delta", "d2", { requestId: "request-1", sequence: 2, text: "C" }));
+  h.manager.handleBackendEvent(event("request.completed", "done", { requestId: "request-1:1", finalSequence: 2 }));
+  h.manager.handleBackendEvent(event("assistant.output.delta", "d0", { requestId: "request-1:1", sequence: 0, text: "A" }));
+  h.manager.handleBackendEvent(event("assistant.output.delta", "d2", { requestId: "request-1:1", sequence: 2, text: "C" }));
   assert.equal(h.manager.getSnapshot().messages[0].state, "waiting-reply");
   assert.equal(h.manager.getSnapshot().activeMessageId, h.manager.getSnapshot().messages[0].messageId);
-  h.manager.handleBackendEvent(event("assistant.output.delta", "d1", { requestId: "request-1", sequence: 1, text: "B" }));
+  h.manager.handleBackendEvent(event("assistant.output.delta", "d1", { requestId: "request-1:1", sequence: 1, text: "B" }));
   assert.equal(h.manager.getSnapshot().messages[0].state, "completed");
   h.manager.dispose();
 });
@@ -125,7 +125,7 @@ test("request.failed is an explicit terminal failure and allows the next FIFO it
   h.manager.enqueue({ source: "user-text", text: "会失败" });
   const next = h.manager.enqueue({ source: "user-text", text: "下一条" });
   h.manager.handleBackendEvent(event("request.failed", "failed", {
-    requestId: "request-1", code: "tool.error", message: "执行失败",
+    requestId: "request-1:1", code: "tool.error", message: "执行失败",
     outcome: "execution-failed", retryable: false,
   }));
   const snapshot = h.manager.getSnapshot();
@@ -155,7 +155,7 @@ test("timeout blocks later messages; a late matching terminal event resolves the
   h.clock.advanceBy(500);
   assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, first);
   assert.equal(h.submitted.length, 1);
-  h.manager.handleBackendEvent(event("request.completed", "late-done", { requestId: "request-1", finalSequence: -1 }));
+  h.manager.handleBackendEvent(event("request.completed", "late-done", { requestId: "request-1:1", finalSequence: -1 }));
   assert.equal(h.manager.getSnapshot().messages[0].state, "completed");
   assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, null);
   assert.equal(h.submitted.length, 2);
@@ -172,7 +172,7 @@ test("connection loss does not trigger retry and a correlated late failure resol
   h.manager.setConnectionState(true);
   assert.equal(h.submitted.length, 1);
   h.manager.handleBackendEvent(event("request.failed", "late-fail", {
-    requestId: "request-1", code: "not-run", message: "未执行",
+    requestId: "request-1:1", code: "not-run", message: "未执行",
     outcome: "not-executed", retryable: true,
   }));
   assert.equal(h.manager.getSnapshot().messages[0].state, "failed");
@@ -218,7 +218,7 @@ test("synchronous accepted and completed events during submit are handled withou
   manager.setConnectionState(true);
   manager.enqueue({ source: "user-text", text: "同步一" });
   manager.enqueue({ source: "user-text", text: "同步二" });
-  assert.deepEqual(sent, ["sync-1", "sync-2"]);
+  assert.deepEqual(sent, ["sync-1:1", "sync-2:2"]);
   assert.equal(manager.getSnapshot().activeMessageId, null);
   assert.equal(manager.getSnapshot().messages.every((message) => message.state === "completed"), true);
   manager.dispose();
@@ -243,24 +243,27 @@ test("requires a recoverable protocol capability, not only request IDs", () => {
   } }), /status query or event resume/);
 });
 
-test("never reuses a requestId after its previous request has completed", () => {
+test("monotonic request sequence prevents reuse without retaining an unbounded ID set", () => {
   let manager;
   const clock = new FakeClock();
-  let submitCount = 0;
+  const submitted = [];
   manager = new CorrelatedMessageDeliveryManager({
     capability, maxPendingMessages: 3, maxTrackedRequests: 3, maxSeenEventIds: 10,
     replyTimeoutMs: 100, now: clock.now, scheduler: clock,
-    createRequestId: () => "reused-id",
-    submit(request) { submitCount += 1; return true; },
+    createRequestId: () => "same-random-base",
+    submit(request) { submitted.push(request); return true; },
   });
   manager.setConnectionState(true);
   manager.enqueue({ source: "user-text", text: "第一条" });
   manager.handleBackendEvent(event("request.completed", "done-1", {
-    requestId: "reused-id", finalSequence: -1,
+    requestId: "same-random-base:1", finalSequence: -1,
   }));
   manager.enqueue({ source: "user-text", text: "第二条" });
-  assert.equal(submitCount, 1);
-  assert.equal(manager.getSnapshot().messages[1].state, "queued");
+  assert.deepEqual(submitted.map((request) => request.requestId), [
+    "same-random-base:1",
+    "same-random-base:2",
+  ]);
+  assert.equal(manager.getSnapshot().messages[1].state, "waiting-reply");
   manager.dispose();
 });
 
@@ -270,13 +273,13 @@ test("publishes complete ordered assistant output snapshots to the conversation 
   h.manager.setConnectionState(true);
   h.manager.enqueue({ source: "user-text", text: "请回答" });
   h.manager.handleBackendEvent(event("assistant.output.delta", "out-1", {
-    requestId: "request-1", sequence: 1, text: "世界",
+    requestId: "request-1:1", sequence: 1, text: "世界",
   }));
   h.manager.handleBackendEvent(event("assistant.output.delta", "out-0", {
-    requestId: "request-1", sequence: 0, text: "你好",
+    requestId: "request-1:1", sequence: 0, text: "你好",
   }));
   const latest = h.requestUpdates.at(-1);
-  assert.equal(latest.requestId, "request-1");
+  assert.equal(latest.requestId, "request-1:1");
   assert.deepEqual(latest.outputs, [
     { sequence: 0, text: "你好" },
     { sequence: 1, text: "世界" },
@@ -287,9 +290,9 @@ test("publishes complete ordered assistant output snapshots to the conversation 
 test("accepted and partial recovery events do not release an uncertain FIFO block", async () => {
   const h = createHarness({
     recoverRequest: async () => [
-      event("request.accepted", "recovered-accepted", { requestId: "request-1" }),
+      event("request.accepted", "recovered-accepted", { requestId: "request-1:1" }),
       event("assistant.output.delta", "recovered-delta", {
-        requestId: "request-1", sequence: 0, text: "部分内容",
+        requestId: "request-1:1", sequence: 0, text: "部分内容",
       }),
     ],
   });
@@ -310,7 +313,7 @@ test("accepted and partial recovery events do not release an uncertain FIFO bloc
 test("recovery resolves the original request with matching replayed events and never resubmits it", async () => {
   const h = createHarness({
     recoverRequest: async (requestId, afterStreamCursor) => {
-      assert.equal(requestId, "request-1");
+      assert.equal(requestId, "request-1:1");
       assert.equal(afterStreamCursor, null);
       return [
         event("request.completed", "replay-done", { requestId, finalSequence: 0 }),
@@ -331,7 +334,7 @@ test("recovery resolves the original request with matching replayed events and n
   assert.equal(snapshot.messages[0].state, "completed");
   assert.equal(snapshot.blockedByUncertainMessageId, null);
   assert.equal(h.submitted.length, 2);
-  assert.equal(h.submitted[1].requestId, "request-2");
+  assert.equal(h.submitted[1].requestId, "request-2:2");
   h.manager.dispose();
 });
 
@@ -372,7 +375,7 @@ test("accepted acknowledgement after uncertainty never changes the message to wa
   h.manager.setConnectionState(true);
   const first = h.manager.enqueue({ source: "user-text", text: "等待确认" });
   h.manager.setConnectionState(false);
-  h.manager.handleBackendEvent(event("request.accepted", "late-accepted", { requestId: "request-1" }));
+  h.manager.handleBackendEvent(event("request.accepted", "late-accepted", { requestId: "request-1:1" }));
   const snapshot = h.manager.getSnapshot();
   assert.equal(snapshot.messages[0].state, "uncertain");
   assert.equal(snapshot.blockedByUncertainMessageId, first);
@@ -389,7 +392,7 @@ test("passes the backend stream cursor, not the event deduplication ID, to recov
   h.manager.setConnectionState(true);
   h.manager.enqueue({ source: "user-text", text: "请求" });
   h.manager.handleBackendEvent(event("request.accepted", "event-id-opaque", {
-    requestId: "request-1", streamCursor: "ordered-cursor-42",
+    requestId: "request-1:1", streamCursor: "ordered-cursor-42",
   }));
   h.manager.setConnectionState(false);
   h.manager.setConnectionState(true);

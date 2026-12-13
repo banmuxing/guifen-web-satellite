@@ -36,7 +36,7 @@ export class CorrelatedMessageDeliveryManager {
   private readonly messages: DeliveryMessage[] = [];
   private readonly listeners = new Set<(snapshot: MessageDeliverySnapshot) => void>();
   private readonly requestToMessage = new Map<string, string>();
-  private readonly usedRequestIds = new Set<string>();
+  private requestSequence = 0;
   private readonly tracker: BackendRequestTracker;
   private connected = false;
   private activeMessageId: string | null = null;
@@ -218,7 +218,6 @@ export class CorrelatedMessageDeliveryManager {
     this.cancelTimeout();
     this.tracker.dispose();
     this.requestToMessage.clear();
-    this.usedRequestIds.clear();
     this.messages.length = 0;
     this.listeners.clear();
     this.activeMessageId = null;
@@ -232,11 +231,15 @@ export class CorrelatedMessageDeliveryManager {
     const queued = this.messages.find((item) => item.state === "queued");
     if (!queued || !("text" in queued)) return;
 
-    const requestId = this.options.createRequestId();
-    if (!requestId.trim() || this.usedRequestIds.has(requestId)) {
-      this.reportFault({ code: "delivery.request-id-invalid", message: "请求 ID 生成器返回空值或重复 ID" });
+    const requestIdBase = this.options.createRequestId();
+    if (!requestIdBase.trim() || !Number.isSafeInteger(this.requestSequence + 1)) {
+      this.reportFault({ code: "delivery.request-id-invalid", message: "请求 ID 生成器返回空值，或本地请求序号已耗尽" });
       return;
     }
+    // The injected base must be globally collision-resistant across manager lifetimes;
+    // the monotonic suffix guarantees uniqueness within this manager without an
+    // ever-growing historical Set.
+    const requestId = `${requestIdBase}:${++this.requestSequence}`;
     const request: Extract<BackendRequest, { type: "request.submit" }> = {
       type: "request.submit",
       protocolVersion: 1,
@@ -249,7 +252,6 @@ export class CorrelatedMessageDeliveryManager {
       return;
     }
 
-    this.usedRequestIds.add(requestId);
     this.requestToMessage.set(requestId, queued.messageId);
     this.activeMessageId = queued.messageId;
     this.replace(queued.messageId, { ...queued, requestId, state: "sending", attemptedAt: this.options.now() });

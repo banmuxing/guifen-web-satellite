@@ -1089,7 +1089,7 @@ type BackendCorrelationCapability =
 ### 20.1 已落地的纯核心契约
 
 - `BackendRequest`：区分需要最终回复的 `request.submit` 与不占用回复槽位的 `notification.wake`。
-- `BackendEvent`：区分请求接收、流式输出片段、请求完成、明确失败、唤醒通知接收和后台主动输出。
+- `BackendEvent`：区分请求接收、流式输出片段、请求完成、明确失败、唤醒通知接收和后台主动输出；可选 `streamCursor` 是有序续传游标，与 `eventId` 去重身份分离。
 - `BackendCorrelationCapability`：显式区分 `request-id` 与 `legacy-uncorrelated`。
 - `isBackendRequest` / `isBackendEvent`：运行时检查协议版本、必要身份、事件类型、序号与终态边界。
 - `isRequestIdCorrelation`：只有声明 v1 且保证幂等的能力才进入 request-id 模式。
@@ -1162,15 +1162,15 @@ type BackendCorrelationCapability =
 
 ### 22.2 恢复操作真正经过适配器
 
-严格管理器现在要求注入 `recoverRequest(requestId, afterEventId)`：
+严格管理器现在要求注入 `recoverRequest(requestId, afterStreamCursor)`：
 
-- 适配器按已协商能力执行权威 `request.status(requestId)` 查询，或从 `afterEventId` 续传事件。
+- 适配器按已协商能力执行权威 `request.status(requestId)` 查询，或从 `afterStreamCursor` 续传事件。
 - 适配器必须把查询/续传结果归一化为协议 v1 的 `BackendEvent[]`；事件的 `eventId` 用于去重，`streamCursor` 用于有序续传，二者不能混用。终端不根据模糊的状态字符串猜测请求结果。
-- `streamCursor` 是后台提供的有序事件流游标，与用于去重的 `eventId` 是两种不同身份；恢复适配器从最近接受的 `streamCursor` 继续续传。
 - “处理中”或空事件数组只表示当前仍无法确认，不能推导为未执行。
 - 后台只有明确返回匹配 requestId 的完整 `request.completed` 或 `request.failed` 终态，才能解除阻塞；若状态查询确认未执行，适配器必须映射为协议定义的明确失败事件，并保留 `outcome="not-executed"`。
 - 恢复事件中的其他 requestId 会被隔离；无效事件被拒绝。支持事件续传的后台必须在事件中提供稳定的有序 `streamCursor`。恢复失败、仍在处理或只收到 accepted/部分输出时，消息继续保持 `uncertain`，FIFO 不会继续派发。
 - 超时/提交结果不明时尝试一次恢复；重连后可再次调用恢复。恢复只查询/续传，不会重新提交用户请求。
+- requestId 由随机/全局唯一的注入基值加管理器内单调序号构成；序号避免单个管理器生命周期内重复，也不需要永久保留全部历史 ID。注入基值仍必须保证不同管理器生命周期之间不会碰撞。
 
 ### 22.3 助手回复有正式输出出口
 
