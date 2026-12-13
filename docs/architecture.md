@@ -1,5 +1,5 @@
 # 桂芬儿 Web Satellite 架构说明
-本文记录当前功能分支的真实架构状态。阶段 7.6 最终只读审查以代码提交 `ccd613a297f6a920edd93faae4088e285b1348e6` 为基准；Nestor 初始化能力声明修复提交为 `48d40e3cba797862855bf852148d1159dd89035c`。历史稳定回滚锚点为 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`（`backup/v0.5.7-c-stable-2026-12-12`）。当前开发分支为 `feature/v0.5.4-speech-gate`；PR #7 仍为 Draft、未合并，main 未修改。
+本文记录当前功能分支的真实架构状态。阶段 7.6 最终只读审查以代码提交 `ccd613a297f6a920edd93faae4088e285b1348e6` 为基准；Nestor 初始化能力声明修复提交为 `48d40e3cba797862855bf852148d1159dd89035c`。历史稳定回滚锚点为 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`（`backup/v0.5.7-c-stable-2026-12-12`）。当前开发分支为 `feature/v0.8.2-tts-interruption-race`；PR #7 仍为 Draft、未合并，main 未修改。阶段 8.2 已完成真实设备验收；阶段 8.3 麦克风输入生命周期修复已通过 CI，设备专项验收待进行。
 
 **当前阶段结论：** 阶段 6.1–6.5 已完成代码、自动化检查和当前设备真实验收；阶段 7.1–7.6 的代码治理、自动化验证、最终只读审查与文档同步已完成。阶段 7.5 的 Nestor 初始化修复后，用户确认卫星连接正常并可正常交流。阶段 7.4 正常语音交互路径获得当前设备部分覆盖，但手动录音回放/下载、异常拔麦等专项清单未全部独立验收。7.2 连续交流偶发未回应问题仍为待查项，不能据此认定 ASR 服务端拥堵。真实设备结论仅适用于本次实际测试设备与浏览器，不代表跨设备全面兼容。
 
@@ -209,7 +209,7 @@ Sherpa 只判断语音活动，不识别说话者。扬声器回灌若通过 AEC
 - TTS 合成后若需等待 `AudioContext.resume()`，恢复完成后必须再次检查播报操作代次、AbortSignal、语音开关和 AudioContext 状态，避免已被唤醒打断的旧播报继续创建播放节点。
 - `decodeAudioData()` 同样是异步边界；解码期间若发生打断，解码完成后必须再次检查操作代次和取消状态，旧音频不能进入播放节点创建阶段。该路径已有挂起解码的确定性测试。
 - `enable()` 等待音频环境恢复期间，`disable()` 会使该次开启请求失效；恢复完成后校验开启代次和 AudioContext 实例身份，避免关闭或销毁后的迟到请求重新启用输出。
-- 播报恢复、音频解码、开启期间关闭/销毁均有确定性单元测试覆盖；GitHub Actions 的架构检查、单元测试、TypeScript 与生产构建已通过。真实设备专项验收尚未完成。
+- 播报恢复、音频解码、开启期间关闭/销毁均有确定性单元测试覆盖；GitHub Actions 的架构检查、单元测试、TypeScript 与生产构建已通过。用户使用 `v0.8.2-rc1` 完成六组真实设备专项验收，均通过。另观察到咳嗽和短促语气词可能误触发播报打断，作为独立后续优化项，不在本阶段改变门控策略。
 
 ### 7.2 ASR
 
@@ -363,6 +363,15 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 基础 PCM 帧契约 `AudioFrameSource` 已建立：统一输出单声道 Float32 PCM、采样率和单调时间戳，并定义 start/stop 生命周期。浏览器实现 `BrowserAudioFrameSource` 独占 AudioContext、MediaStreamSource、AudioWorklet/AnalyserNode；它只读取终端提供的 MediaStream，不申请或停止麦克风轨道。`VoiceActivityMonitor` 只依赖 `AudioFrameSource`，执行 RMS 端点检测；`ContinuousListeningService` 通过浏览器组合根注入帧源工厂，并继续负责片段缓存、Sherpa Gate、KWS 转发和授权前置处理。
 
 后续已建立 `AudioInputCapability` 并完成消费者迁移、处理选项配置、诊断、输入异常状态、设备变化通知和显式恢复。仍未完成的是 Windows/Android 等平台适配器、设备选择 UI、跨设备真实验收；不能将浏览器适配器等同于跨平台实现。
+
+#### 阶段 8.3：麦克风输入生命周期状态收敛（代码与 CI 已完成，设备验收待进行）
+
+- `BrowserAudioInputCapability` 现在在最后一个租约完成帧源停止并释放底层麦克风引用后发布 `idle`；多租约期间只在最后一个租约结束后转为空闲。
+- 最后租约释放时若另一个申请仍在等待，状态转为 `requesting`，避免先前租约的迟到释放将新申请覆盖为 `idle`。
+- 麦克风申请等待期间若能力被销毁，异步申请返回后会再次检查 disposed；迟到的 MediaStream 只归还引用，不创建 AudioFrameSource，也不允许状态复活为 `live`。
+- 租约释放 Promise 幂等；并发 `dispose()` 共用同一 Promise，等待已有帧源停止后再发布 `disposed`。
+- 新增 5 项专项测试；GitHub Actions run #955：架构检查通过、单元测试 177/177、TypeScript 检查通过、Vite 生产构建通过。
+- 真实设备专项验收尚未完成；当前仅证明浏览器适配器代码与自动化行为，不代表 Windows/Android 等跨平台实现。
 
 ### 8.3 KWS / VAD Provider 边界
 
