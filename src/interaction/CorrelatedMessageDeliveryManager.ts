@@ -180,7 +180,7 @@ export class CorrelatedMessageDeliveryManager {
     this.usedRequestIds.add(requestId);
     this.requestToMessage.set(requestId, queued.messageId);
     this.activeMessageId = queued.messageId;
-    this.replace(queued.messageId, { ...queued, state: "sending", attemptedAt: this.options.now() });
+    this.replace(queued.messageId, { ...queued, requestId, state: "sending", attemptedAt: this.options.now() });
     this.emit();
 
     let accepted: boolean;
