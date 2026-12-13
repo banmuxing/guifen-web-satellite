@@ -813,3 +813,41 @@ export interface MessageDeliveryManager {
 新增测试覆盖 FIFO 单飞、明确拒绝、异常 uncertain、断线 uncertain、超时 uncertain、重连不自动重发、显式解决后继续派发、队列满背压、同步 final 重入保护与快照不可变。
 
 当前管理器尚未接入 `App.vue`、`ConversationController` 或 `SpeechTurnPipeline`。因此这只是独立实现与自动化验证，不代表连续语音的多条完整指令已经在真实设备上自动排队交付。生产接入前还需要明确唤醒通知与用户消息的通道优先级，并为 uncertain 决议提供清晰的用户界面。
+
+
+## 17. ConversationDeliveryCoordinator 第一版（独立接线层，尚未启用）
+
+### 17.1 唤醒通知类型化
+
+`DeliveryMessage` 与 `NewDeliveryMessage` 现在采用区分联合：
+
+- `user-text` 与 `user-speech` 必须携带非空文本；语音消息还可携带 `turnId`。
+- `wake-notification` 是独立的无文本意图，不再伪造普通用户文本。
+- Nestor 当前将唤醒通知翻译成特殊提示词的实现继续留在 `NestorAdapter`；通用交付管理器只识别消息意图，不包含 Nestor 协议内容。
+
+### 17.2 协调层
+
+新增 `src/interaction/ConversationDeliveryCoordinator.ts`，负责：
+
+- 将手动文本、已完成的语音 Turn 和唤醒通知映射为统一交付队列；
+- 拒绝 `incomplete` 语音 Turn，避免残缺识别内容被自动发送；
+- 将连接状态、后台 final 和后台错误转交 `MessageDeliveryManager`；
+- 通过注入的通用传输接口调用 `sendText` 或 `notifyWakeWithoutCommand`，不依赖 Nestor SDK；
+- 暴露队列快照、订阅和显式 uncertain 决议入口。
+
+### 17.3 当前边界
+
+协调层与消息管理器均已实现，但尚未接入 `App.vue` 或生产组合根。当前运行时消息发送行为没有改变，尚未启用生产队列、uncertain 用户界面或新的语音 Turn 策略。队列容量和回复超时仍需设备数据校准。
+
+Nestor final 仍没有通用 requestId。当前单飞队列只能在“一个活动请求对应一个 final”的协议假设下关联回复；迟到 final、多 final 或后台主动 final 的语义仍需单独验证，不能将本阶段描述为端到端消息关联已解决。
+
+### 17.4 自动化验证范围
+
+新增 `ConversationDeliveryCoordinator.test.mjs`，覆盖：
+
+- 手动文本、完整语音 Turn 和唤醒意图共用 FIFO；
+- 唤醒通知以无文本类型进入队列，不泄漏 Nestor 特殊提示词；
+- incomplete Turn 不进入交付队列；
+- 后台错误将活动消息置为 uncertain 并阻塞后续派发。
+
+本阶段只完成契约与独立协调层，不要求更新镜像或真实设备验收。
