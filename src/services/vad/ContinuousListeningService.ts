@@ -77,11 +77,15 @@ export class ContinuousListeningService {
   private readonly playbackSpeechBuffer: PlaybackSpeechBuffer;
   private playbackInterruptionSignaled = false;
   private conversationSessionActive = false;
+  private readonly callbacks: ContinuousListeningCallbacks;
+  private readonly options: ContinuousListeningOptions;
 
   constructor(
-    private readonly callbacks: ContinuousListeningCallbacks = {},
-    private readonly options: ContinuousListeningOptions,
+    callbacks: ContinuousListeningCallbacks = {},
+    options: ContinuousListeningOptions,
   ) {
+    this.callbacks = callbacks;
+    this.options = options;
     if (!options.audioInput) {
       throw new Error("ContinuousListeningService 必须注入终端音频输入能力");
     }
