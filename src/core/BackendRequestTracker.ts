@@ -139,8 +139,8 @@ export class BackendRequestTracker {
         }
         this.rememberEvent(event.eventId);
         request.outputs.set(event.sequence, event.text);
-        this.tryComplete(request);
-        if (request.status !== "completed") this.emit(request);
+        const completed = this.tryComplete(request);
+        if (!completed) this.emit(request);
         return "applied";
       }
 
@@ -159,8 +159,8 @@ export class BackendRequestTracker {
         }
         this.rememberEvent(event.eventId);
         request.finalSequence = event.finalSequence;
-        this.tryComplete(request);
-        if (request.status !== "completed") {
+        const completed = this.tryComplete(request);
+        if (!completed) {
           request.status = "awaiting-output";
           this.emit(request);
         }
@@ -185,9 +185,6 @@ export class BackendRequestTracker {
         return "applied";
       }
 
-      case "notification.accepted":
-      case "assistant.unsolicited":
-        return "invalid";
     }
   }
 
@@ -211,17 +208,18 @@ export class BackendRequestTracker {
     this.eventIdOrder.length = 0;
   }
 
-  private tryComplete(request: MutableRequest): void {
-    if (request.finalSequence === null) return;
-    if (request.outputs.size !== request.finalSequence + 1) return;
+  private tryComplete(request: MutableRequest): boolean {
+    if (request.finalSequence === null) return false;
+    if (request.outputs.size !== request.finalSequence + 1) return false;
     let expectedSequence = 0;
     for (const sequence of [...request.outputs.keys()].sort((left, right) => left - right)) {
-      if (sequence !== expectedSequence) return;
+      if (sequence !== expectedSequence) return false;
       expectedSequence += 1;
     }
     request.status = "completed";
     request.failure = null;
     this.emit(request);
+    return true;
   }
 
   private snapshot(request: MutableRequest): TrackedBackendRequest {
