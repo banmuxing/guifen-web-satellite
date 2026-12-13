@@ -20,6 +20,8 @@ function createFixture(options = {}) {
     terminalDispose: 0,
     sessionStart: 0,
     sessionDispose: 0,
+    sessionWake: 0,
+    wakeAcknowledgements: 0,
     recognized: [],
     aecArgs: null,
     playRecording: 0,
@@ -32,6 +34,7 @@ function createFixture(options = {}) {
   let speechPlaybackActive = false;
   let recordingPlaybackActive = false;
   let sessionCallbacks;
+  let wakeWordCallbacks;
   const audio = createAudioPayload();
   const terminal = {
     audioInput: {
@@ -90,7 +93,7 @@ function createFixture(options = {}) {
     start() { calls.sessionStart += 1; },
     markAssistantActivity() {},
     handleWakeWordState() {},
-    handleWake() {},
+    handleWake() { calls.sessionWake += 1; },
     handleSpeechStarted() {},
     async handleSpeechSegment() {},
     cancelPendingWakeAcknowledgement() {},
@@ -100,7 +103,7 @@ function createFixture(options = {}) {
     isBackendConnected: () => true,
     isMessageSending: () => false,
     async onRecognizedText(text) { calls.recognized.push(text); },
-    onWakeAcknowledgementDue() {},
+    onWakeAcknowledgementDue() { calls.wakeAcknowledgements += 1; },
   }, {
     createTerminal(terminalOptionsArg) {
       terminalOptions = terminalOptionsArg;
@@ -119,7 +122,7 @@ function createFixture(options = {}) {
       };
     },
     createContinuousListening(callbacks) { continuous.callbacks = callbacks; return continuous; },
-    createWakeWordProvider() { return wakeWord; },
+    createWakeWordProvider(callbacks) { wakeWordCallbacks = callbacks; return wakeWord; },
     createSpeechPresenceGate() {
       return {
         isSpeechActive: false,
@@ -152,7 +155,7 @@ function createFixture(options = {}) {
       };
     },
   });
-  return { controller, state, calls, terminalOptions, terminal, continuous, wakeWord, sessionCallbacks, setRecognitionProcessing(value) { recognitionProcessing = value; }, setSpeechOutputState(speaking, playback) { speechOutputBusy = speaking; speechPlaybackActive = playback; } };
+  return { controller, state, calls, terminalOptions, terminal, continuous, wakeWord, wakeWordCallbacks, sessionCallbacks, setRecognitionProcessing(value) { recognitionProcessing = value; }, setSpeechOutputState(speaking, playback) { speechOutputBusy = speaking; speechPlaybackActive = playback; } };
 }
 
 test("manual recording is delegated to the terminal and recognized text is forwarded", async () => {
@@ -374,6 +377,36 @@ test("concurrent dispose calls wait for the same resource teardown", async () =>
   await Promise.all([first, second]);
   assert.equal(secondFinished, true);
   assert.equal(fixture.calls.terminalDispose, 1);
+});
+
+test("wake-word callbacks are ignored after controller disposal", async () => {
+  const fixture = createFixture();
+  await fixture.controller.dispose();
+
+  fixture.wakeWordCallbacks.onWake();
+  fixture.wakeWordCallbacks.onStateChange("disabled");
+  fixture.wakeWordCallbacks.onError(new Error("迟到的唤醒错误"));
+
+  assert.equal(fixture.calls.sessionWake, 0);
+  assert.equal(fixture.state.wakeWordState, "disabled");
+  assert.equal(fixture.state.continuousListeningStatus, "自主监听尚未开启");
+});
+
+test("session callbacks cannot mutate UI state or trigger actions after disposal", async () => {
+  const fixture = createFixture();
+  await fixture.controller.dispose();
+
+  fixture.sessionCallbacks.onWakeDetected();
+  fixture.sessionCallbacks.onWakeWordDisabled();
+  fixture.sessionCallbacks.onContinuousStatus("销毁后的迟到状态");
+  fixture.sessionCallbacks.onSessionExpired();
+  fixture.sessionCallbacks.onWakeAcknowledgementDue();
+  await fixture.sessionCallbacks.sendRecognizedText("销毁后的迟到指令");
+
+  assert.equal(fixture.state.wakeSessionActive, false);
+  assert.equal(fixture.state.continuousListeningStatus, "自主监听尚未开启");
+  assert.equal(fixture.calls.wakeAcknowledgements, 0);
+  assert.deepEqual(fixture.calls.recognized, []);
 });
 
 test("user actions cannot reacquire audio resources after controller disposal", async () => {
