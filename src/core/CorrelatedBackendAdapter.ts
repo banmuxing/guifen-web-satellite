@@ -1,0 +1,36 @@
+import type {
+  BackendCorrelationCapability,
+  BackendEvent,
+  BackendRequest,
+} from "./BackendProtocol.ts";
+
+/** Transport surface consumed by the strict request-delivery manager. */
+export interface CorrelatedBackendTransport {
+  /** Must come from an actual backend protocol handshake/configuration, never a guess. */
+  readonly capability: BackendCorrelationCapability;
+  /** true means accepted by the local transport only; remote acceptance is an event. */
+  submit(request: Extract<BackendRequest, { type: "request.submit" }>): boolean;
+  /**
+   * Query authoritative request status or resume the ordered event stream.
+   * Results must be normalized to protocol-v1 events for this request.
+   */
+  recoverRequest(requestId: string, afterStreamCursor: string | null): Promise<readonly BackendEvent[]>;
+}
+
+export interface CorrelatedBackendAdapterCallbacks {
+  /** Unknown is intentional: the manager validates every event at the trust boundary. */
+  onEvent(event: unknown): void;
+  onConnectionChange(connected: boolean): void;
+  onError(error: unknown): void;
+}
+
+/**
+ * Separate adapter contract for backends that genuinely support request correlation.
+ * Legacy BackendAdapter remains unchanged and cannot satisfy this contract by
+ * wrapping plain text callbacks.
+ */
+export interface CorrelatedBackendAdapter extends CorrelatedBackendTransport {
+  connect(signal: AbortSignal, callbacks: CorrelatedBackendAdapterCallbacks): void;
+  /** Wake notifications use a separate channel and never occupy a user-request slot. */
+  notifyWake(notificationId: string): boolean;
+}

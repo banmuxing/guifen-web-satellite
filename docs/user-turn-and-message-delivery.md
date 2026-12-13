@@ -1188,3 +1188,25 @@ type BackendCorrelationCapability =
 该管理器尚未接入 `ConversationDeliveryCoordinator`、`BackendAdapter`、Nestor 或 `App.vue`。恢复接口是适配器契约，当前没有真实后台实现可供端到端验证；Nestor 0.7.0 仍不支持 requestId。该管理器不实现自动重试、持久化或跨页面/跨重启恢复。生产接线前仍需后台 conformance tests、适配器集成测试、UI uncertain 决议和真实设备验收。
 
 本轮代码只完善严格模式核心接口与自动化测试，不改变当前设备运行行为，不需要更新镜像或设备验收。
+
+
+## 23. 严格后台适配器边界（接口已定义，尚无生产实现）
+
+只读审查确认，当前旧接口 `BackendAdapter` 只有 `sendText(text)`、`notifyWakeWithoutCommand()` 和完整文本 `onMessage(text)`。Nestor 0.7.0 的 SDK 回调不提供 requestId，因此不能通过包装旧接口来获得严格关联。
+
+新增 `src/core/CorrelatedBackendAdapter.ts`，定义与旧接口并行的严格协议边界：
+
+- `CorrelatedBackendTransport`：向严格交付管理器提供 `capability`、`submit(request)` 和 `recoverRequest(requestId, afterStreamCursor)`。
+- `CorrelatedBackendAdapter`：在 transport 之上增加连接生命周期和 typed event 回调。
+- `CorrelatedBackendAdapterCallbacks.onEvent` 使用 `unknown`，确保外部适配器事件必须经过严格管理器的协议校验，不能依赖 TypeScript 类型断言作为信任依据。
+- `notifyWake(notificationId)` 是独立通知通道，不进入用户请求 FIFO。
+- `capability` 必须来自真实后台握手或可信配置；不能仅凭 SDK 类型、客户端配置或“当前只有一个活动请求”宣称 request-id、幂等和恢复能力。
+
+`CorrelatedMessageDeliveryManager` 的选项现在直接继承 `CorrelatedBackendTransport`，避免适配器与管理器维护两套不一致的提交/恢复函数签名。
+
+### 当前状态与限制
+
+- 只定义平台无关接口；没有实现新的 WebSocket 客户端或后台服务。
+- 旧 `BackendAdapter`、`ConversationController`、Nestor 适配器和 `App.vue` 均未改变。
+- 当前项目仍没有一个可声明并通过协议 v1 conformance tests 的真实后台适配器。
+- 下一步应先确定后台协议服务端的归属与部署位置，再实现适配器和服务端 conformance tests；不能先接线再猜测协议行为。

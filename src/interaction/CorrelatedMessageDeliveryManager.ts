@@ -1,10 +1,10 @@
-import type { BackendCorrelationCapability, BackendEvent, BackendRequest } from "../core/BackendProtocol.ts";
+import type { BackendEvent, BackendRequest } from "../core/BackendProtocol.ts";
+import type { CorrelatedBackendTransport } from "../core/CorrelatedBackendAdapter.ts";
 import { isBackendEvent, isRequestIdCorrelation } from "../core/BackendProtocol.ts";
 import { BackendRequestTracker, type TrackedBackendRequest } from "../core/BackendRequestTracker.ts";
 import type { DeliveryMessage, MessageDeliverySnapshot, NewDeliveryMessage, UserTurnTimerScheduler } from "./SpeechTurnContracts.ts";
 
-export interface CorrelatedMessageDeliveryOptions {
-  readonly capability: BackendCorrelationCapability;
+export interface CorrelatedMessageDeliveryOptions extends CorrelatedBackendTransport {
   readonly maxPendingMessages: number;
   readonly maxTrackedRequests: number;
   readonly maxSeenEventIds: number;
@@ -12,15 +12,6 @@ export interface CorrelatedMessageDeliveryOptions {
   readonly now: () => number;
   readonly scheduler: UserTurnTimerScheduler;
   readonly createRequestId: () => string;
-  /** true means locally accepted only; remote acceptance arrives as request.accepted. */
-  readonly submit: (request: Extract<BackendRequest, { type: "request.submit" }>) => boolean;
-  /**
-   * Query authoritative request status or resume backend events. The adapter must
-   * normalize the result to protocol-v1 events; an empty list means "still unknown/
-   * processing", never "not executed". afterStreamCursor is the last backend-defined
-   * ordered stream cursor, not an eventId.
-   */
-  readonly recoverRequest: (requestId: string, afterStreamCursor: string | null) => Promise<readonly BackendEvent[]>;
   /** Full ordered request snapshot; consumers replace the rendered reply for this requestId. */
   readonly onRequestUpdate?: (request: TrackedBackendRequest) => void;
   readonly onUnsolicited?: (event: Extract<BackendEvent, { type: "assistant.unsolicited" }>) => void;
