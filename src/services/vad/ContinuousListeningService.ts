@@ -1,4 +1,4 @@
-import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../../core/CapabilityState.ts";
+import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot, ObservableCapability } from "../../core/CapabilityState.ts";
 import type { AudioInputCapability, AudioInputLease, AudioInputProcessingOptions, AudioInputStateChange } from "../../core/AudioInputCapability.ts";
 import type { AudioPayload } from "../../core/AudioPayload.ts";
 import { VoiceActivityMonitor } from "./VoiceActivityMonitor.ts";
@@ -50,7 +50,7 @@ export interface ContinuousListeningOptions {
  * an injected local speech-presence gate must also confirm speech before
  * an AudioPayload can leave this service through onSegment.
  */
-export class ContinuousListeningService {
+export class ContinuousListeningService implements ObservableCapability<ContinuousListeningState> {
   private inputLease: AudioInputLease | null = null;
   private monitor: VoiceActivityMonitor | null = null;
   private active = false;
