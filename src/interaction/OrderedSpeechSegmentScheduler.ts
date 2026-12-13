@@ -21,11 +21,13 @@ export class OrderedSpeechSegmentScheduler implements SpeechSegmentScheduler {
   private readonly pending = new Map<string, PendingSegment>();
   private readonly lastSequenceBySession = new Map<string, number>();
   private disposed = false;
+  private readonly options: SpeechSegmentSchedulerOptions;
 
-  constructor(private readonly options: SpeechSegmentSchedulerOptions) {
+  constructor(options: SpeechSegmentSchedulerOptions) {
     if (!Number.isInteger(options.maxPendingSegments) || options.maxPendingSegments <= 0) {
       throw new RangeError("待处理语音片段上限必须是大于 0 的整数");
     }
+    this.options = options;
   }
 
   get pendingSegmentCount(): number {
