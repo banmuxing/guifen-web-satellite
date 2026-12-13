@@ -211,3 +211,67 @@ test("a new listening lifecycle receives a new session identity and restarts seq
   assert.equal(next.segmentId, `${next.captureSessionId}:0`);
   await service.stop();
 });
+
+
+test("playback interruption segments receive the same capture metadata contract", async () => {
+  const source = new FakeAudioFrameSource();
+  const segments = [];
+  const playbackSegments = [];
+  const audioInput = {
+    async acquire() {
+      return { frames: source, async release() { await source.stop(); } };
+    },
+    getState: () => ({ state: "live", recoverable: true }),
+    subscribe: () => () => {},
+    getDiagnostics: () => null,
+    configureProcessing() {},
+    async dispose() {},
+  };
+  const speechPresenceGate = {
+    isSpeechActive: false,
+    async load() {},
+    processFrame(samples) { return (samples[0] ?? 0) > 0.01; },
+    consumeSegment: () => true,
+    reset() {},
+    dispose() {},
+  };
+  const service = new ContinuousListeningService({
+    onSegment: (...args) => segments.push(args),
+    onPlaybackSpeechSegment: (...args) => playbackSegments.push(args),
+  }, {
+    audioInput,
+    speechPresenceGate,
+    preRollFrames: 0,
+    monitor: {
+      calibrationDurationMs: 1,
+      minimumSpeechRms: 0.01,
+      noiseMultiplier: 2,
+      startConfirmationFrames: 1,
+      silenceDurationMs: 10,
+      minimumSpeechDurationMs: 100,
+    },
+  });
+
+  await service.start();
+  source.push(0.001, 0);
+  source.push(0.001, 2);
+  await service.suspend();
+
+  source.push(0.1, 10);
+  source.push(0.1, 400);
+  source.push(0.001, 420);
+  source.push(0.001, 431);
+
+  assert.equal(segments.length, 1);
+  assert.equal(playbackSegments.length, 1);
+  const metadata = segments[0][5];
+  assert.equal(metadata.captureSessionId.length > 0, true);
+  assert.equal(metadata.sequence, 0);
+  assert.equal(metadata.startedAtMonotonic, 10);
+  assert.equal(metadata.endedAtMonotonic, 431);
+  assert.equal(metadata.speechPresenceConfirmed, true);
+  assert.equal(segments[0][0], playbackSegments[0][0]);
+  assert.equal(segments[0][1], playbackSegments[0][1]);
+
+  await service.stop();
+});
