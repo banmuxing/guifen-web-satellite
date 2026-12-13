@@ -150,10 +150,12 @@ export class ContinuousListeningService {
       this.inputLease = await this.audioInput.acquire();
       this.active = true;
       await this.startMonitor();
+      this.clearFault();
       this.callbacks.onStatus?.("麦克风已开启，本地人声过滤模型已就绪，正在校准环境噪声……");
     } catch (error) {
       await this.cleanup();
       this.setState("stopped");
+      if (!this.fault) this.raiseFault("listening.start-failed", error instanceof Error ? error.message : "自主监听启动失败", true);
       if (this.lastMonitorError !== error) this.callbacks.onError?.(error);
       this.lastMonitorError = null;
       throw error;
@@ -256,9 +258,12 @@ export class ContinuousListeningService {
   }
 
   async dispose(): Promise<void> {
+    if (this.disposed) return;
     await this.stop();
     this.unsubscribeInputState();
     this.speechPresenceGate.dispose();
+    this.disposed = true;
+    this.eventListeners.clear();
   }
 
   private async startMonitor(resetSampleClock = true): Promise<void> {
@@ -272,6 +277,7 @@ export class ContinuousListeningService {
       onAudioFrame: (samples, sampleRate, result) => this.handleAudioFrame(samples, result, sampleRate),
       onError: (error) => {
         this.lastMonitorError = error;
+        this.raiseFault("listening.monitor-failed", error instanceof Error ? error.message : "自主监听检测器发生故障", true);
         this.callbacks.onError?.(error);
         if (!this.reconfiguring) void this.stop();
       },
@@ -296,6 +302,7 @@ export class ContinuousListeningService {
     try {
       speechSeen = this.speechPresenceGate.processFrame(samples, sampleRate, result.speechStarted);
     } catch (error) {
+      this.raiseFault("listening.speech-gate-failed", error instanceof Error ? error.message : "本地人声检测发生故障", true);
       this.callbacks.onError?.(error);
       void this.stop();
       return;
@@ -482,9 +489,27 @@ export class ContinuousListeningService {
     this.discardCurrentSpeech = false;
   }
 
+  private raiseFault(code: string, message: string, recoverable: boolean): void {
+    const fault: CapabilityFault = { code, message, recoverable };
+    this.fault = fault;
+    this.emit({ type: "fault-raised", currentState: this.state, fault });
+  }
+
+  private clearFault(): void {
+    if (!this.fault) return;
+    this.fault = null;
+    this.emit({ type: "fault-cleared", currentState: this.state });
+  }
+
+  private emit(event: CapabilityEvent<ContinuousListeningState>): void {
+    for (const listener of this.eventListeners) listener(event);
+  }
+
   private setState(state: ContinuousListeningState): void {
     if (this.state === state) return;
+    const previousState = this.state;
     this.state = state;
     this.callbacks.onStateChange?.(state);
+    this.emit({ type: "state-changed", previousState, currentState: state });
   }
 }
