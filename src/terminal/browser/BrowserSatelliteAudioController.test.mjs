@@ -381,6 +381,7 @@ test("concurrent dispose calls wait for the same resource teardown", async () =>
 
 test("wake-word callbacks are ignored after controller disposal", async () => {
   const fixture = createFixture();
+  fixture.wakeWordCallbacks.onStateChange("ready");
   await fixture.controller.dispose();
 
   fixture.wakeWordCallbacks.onWake();
