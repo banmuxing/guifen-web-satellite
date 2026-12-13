@@ -24,7 +24,7 @@ export interface WakeWordProvider {
   dispose(): Promise<void>;
 }
 
-export interface SpeechPresenceDetectionResult {
+export interface ObservableWakeWordProvider extends WakeWordProvider, ObservableCapability<WakeWordProviderState> {}\n\nexport interface SpeechPresenceDetectionResult {
   speechDetected: boolean;
   processedFrames: number;
   inferenceDurationMs: number;
