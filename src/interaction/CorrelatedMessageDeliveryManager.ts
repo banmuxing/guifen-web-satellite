@@ -29,6 +29,8 @@ export class CorrelatedMessageDeliveryManager {
   private readonly messages: DeliveryMessage[] = [];
   private readonly listeners = new Set<(snapshot: MessageDeliverySnapshot) => void>();
   private readonly requestToMessage = new Map<string, string>();
+  /** Tracks any backend event observed for a locally submitting request, including invalid events. */
+  private readonly observedRequestIds = new Set<string>();
   private requestSequence = 0;
   private readonly tracker: BackendRequestTracker;
   private connected = false;
@@ -177,8 +179,17 @@ export class CorrelatedMessageDeliveryManager {
   }
 
   handleBackendEvent(event: unknown): boolean {
-    if (this.disposed || !isBackendEvent(event)) {
-      if (!this.disposed) this.reportFault({ code: "delivery.invalid-event", message: "后台事件不符合协议 v1" });
+    if (this.disposed) return false;
+    // Remember that the backend spoke for this active request even if the event
+    // is malformed. A later local "not accepted" result is then contradictory.
+    if (typeof event === "object" && event !== null && "requestId" in event) {
+      const requestId = (event as { readonly requestId?: unknown }).requestId;
+      if (typeof requestId === "string" && this.requestToMessage.has(requestId)) {
+        this.observedRequestIds.add(requestId);
+      }
+    }
+    if (!isBackendEvent(event)) {
+      this.reportFault({ code: "delivery.invalid-event", message: "后台事件不符合协议 v1" });
       return false;
     }
     const result = this.tracker.handleEvent(event);
@@ -212,6 +223,7 @@ export class CorrelatedMessageDeliveryManager {
     this.cancelTimeout();
     this.tracker.dispose();
     this.requestToMessage.clear();
+    this.observedRequestIds.clear();
     this.messages.length = 0;
     this.listeners.clear();
     this.activeMessageId = null;
@@ -269,12 +281,18 @@ export class CorrelatedMessageDeliveryManager {
       if (this.activeMessageId === null) this.pump();
       return;
     }
+    if (!accepted && (current.state !== "sending" || this.observedRequestIds.has(requestId))) {
+      this.markUncertain("delivery.submit-outcome-conflict",
+        "传输层返回未接受，但已观察到该 requestId 的后台事件；请求结果无法确认");
+      return;
+    }
     if (!accepted && current.state === "sending") {
       this.reportFault({ code: "delivery.not-accepted", message: "适配器明确未接受请求", requestId });
       this.replace(queued.messageId, { ...current, state: "failed",
         failure: { code: "delivery.not-accepted", message: "适配器明确未接受请求" } } as DeliveryMessage);
       this.activeMessageId = null;
       this.requestToMessage.delete(requestId);
+      this.observedRequestIds.delete(requestId);
       // The local transport explicitly rejected submission; no backend request exists.
       this.tracker.discardUnsubmittedRequest(requestId);
       this.pruneTerminalHistory();
@@ -326,6 +344,7 @@ export class CorrelatedMessageDeliveryManager {
     if (this.activeMessageId === messageId) this.activeMessageId = null;
     if (this.blockedMessageId === messageId) this.blockedMessageId = null;
     this.requestToMessage.delete(requestId);
+    this.observedRequestIds.delete(requestId);
     this.tracker.releaseRequest(requestId);
     this.pruneTerminalHistory();
     if (!this.dispatching) this.pump();

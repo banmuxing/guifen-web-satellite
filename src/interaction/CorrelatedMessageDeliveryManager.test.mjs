@@ -418,3 +418,38 @@ test("terminal delivery history is bounded without evicting pending requests", (
   assert.equal(snapshot.messages.every((message) => message.state === "completed"), true);
   h.manager.dispose();
 });
+
+
+test("a backend event observed before submit returns false makes the outcome uncertain", () => {
+  const clock = new FakeClock();
+  const submitted = [];
+  let manager;
+  manager = new CorrelatedMessageDeliveryManager({
+    capability,
+    maxPendingMessages: 3,
+    maxHistoryMessages: 3,
+    maxTrackedRequests: 3,
+    maxSeenEventIds: 10,
+    replyTimeoutMs: 100,
+    now: clock.now,
+    scheduler: clock,
+    createRequestId: () => "contradictory-submit",
+    recoverRequest: async () => [],
+    submit(request) {
+      submitted.push(request);
+      manager.handleBackendEvent(event("request.accepted", "accepted-before-false", {
+        requestId: request.requestId,
+      }));
+      return false;
+    },
+  });
+  manager.setConnectionState(true);
+  const first = manager.enqueue({ source: "user-text", text: "结果不明" });
+  manager.enqueue({ source: "user-text", text: "不能越过" });
+  const snapshot = manager.getSnapshot();
+  assert.equal(snapshot.messages[0].messageId, first);
+  assert.equal(snapshot.messages[0].state, "uncertain");
+  assert.equal(snapshot.blockedByUncertainMessageId, first);
+  assert.equal(submitted.length, 1);
+  manager.dispose();
+});

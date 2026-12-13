@@ -1170,6 +1170,7 @@ type BackendCorrelationCapability =
 - 后台只有明确返回匹配 requestId 的完整 `request.completed` 或 `request.failed` 终态，才能解除阻塞；若状态查询确认未执行，适配器必须映射为协议定义的明确失败事件，并保留 `outcome="not-executed"`。
 - 恢复事件中的其他 requestId 会被隔离；无效事件被拒绝。支持事件续传的后台必须在事件中提供稳定的有序 `streamCursor`。恢复失败、仍在处理或只收到 accepted/部分输出时，消息继续保持 `uncertain`，FIFO 不会继续派发。
 - 超时/提交结果不明时尝试一次恢复；重连后可再次调用恢复。恢复只查询/续传，不会重新提交用户请求。
+- 本地 submit 返回 false 且没有观察到该 requestId 的后台事件时，才视为确定未发送；若返回 false 前已观察到匹配事件（包括结构无效事件），结果矛盾，必须进入 uncertain 并继续阻塞，不能当作确定未发送。
 - requestId 由随机/全局唯一的注入基值加管理器内单调序号构成；序号避免单个管理器生命周期内重复，也不需要永久保留全部历史 ID。注入基值仍必须保证不同管理器生命周期之间不会碰撞。
 - `maxHistoryMessages` 单独限制已完成/失败交付记录的保留数量；清理只作用于最旧终态，不会淘汰 queued、sending、waiting-reply 或 uncertain 消息。
 
