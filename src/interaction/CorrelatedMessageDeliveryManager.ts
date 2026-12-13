@@ -185,18 +185,19 @@ export class CorrelatedMessageDeliveryManager {
     this.dispatching = false;
 
     const current = this.find(queued.messageId);
-    if (this.activeMessageId !== queued.messageId || current?.state !== "sending") {
+    if (this.activeMessageId !== queued.messageId || !current
+      || current.state === "completed" || current.state === "failed" || current.state === "uncertain") {
       if (this.activeMessageId === null) this.pump();
       return;
     }
-    if (!accepted) {
+    if (!accepted && current.state === "sending") {
       this.reportFault({ code: "delivery.not-accepted", message: "适配器明确未接受请求", requestId });
       this.replace(queued.messageId, { ...current, state: "failed",
         failure: { code: "delivery.not-accepted", message: "适配器明确未接受请求" } } as DeliveryMessage);
       this.activeMessageId = null;
       this.requestToMessage.delete(requestId);
       // The local transport explicitly rejected submission; no backend request exists.
-      this.tracker.releaseRequest(requestId);
+      this.tracker.discardUnsubmittedRequest(requestId);
       this.emit();
       this.pump();
       return;
