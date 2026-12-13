@@ -588,3 +588,62 @@ export interface MessageDeliveryManager {
 - GitHub Actions Validate Web Satellite：成功；架构边界检查、既有 Node 单元测试、TypeScript 类型检查及 Vite 构建全部通过。
 - Docker 镜像构建工作流：成功。此次仅增加类型契约，不要求部署新镜像进行设备验收。
 - 当前仅完成类型契约与编译期测试；尚未实现 scheduler、UserTurnManager 或 MessageDeliveryManager，也没有改变运行时行为。
+
+
+## 12. UserTurnManager 第一版实现记录（未接入业务）
+
+### 12.1 已实现范围
+
+新增 `src/interaction/UserTurnManager.ts`，实现纯内存的轮次归并器：
+
+- 采集会话内只接受严格递增的 `sequence`；重复登记相同片段幂等，ID 冲突或序号倒退明确拒绝。
+- 按片段采集时间判断是否处于同一静默合并窗口，不使用 ASR 完成时间决定轮次边界。
+- 片段 ASR 可以乱序完成；最终文本与 segmentIds 始终按采集序号排列。
+- `recognized / empty / failed` 三种识别终态分别处理；失败保留逐段原因，空结果不生成文本。
+- 只有静默窗口结束且本轮所有片段进入识别终态后才输出不可变 Turn。
+- 识别超时转为显式 `asr.recognition-timeout` 失败；超过待识别容量时拒绝新登记，不静默丢弃。
+- 关闭采集会话只封闭该会话的轮次，不取消已经发出的 KWS/ASR 工作；迟到结果仍可完成旧会话 Turn，超时才转为失败。
+- dispose 取消所有计时器、清理订阅和内部记录；销毁后拒绝新登记。
+
+### 12.2 时间与容量参数
+
+`UserTurnManagerOptions` 不提供隐式默认值，构造时必须显式传入：
+
+- `settlingMs`：静默合并窗口；具体数值仍由后续设备测试确定。
+- `recognitionTimeoutMs`：从片段登记时起计算的识别等待上限，包含后续 KWS/ASR 排队时间；需结合实际 ASR 延迟校准。
+- `maxPendingSegments`：尚未得到识别终态的片段数量上限。
+- `scheduler`：提供单调时钟、延迟调度和取消能力；其时钟必须与片段元数据的 monotonic 时间处于同一时钟域。
+
+所有参数均可注入，单元测试使用虚拟时钟，不依赖真实等待。
+
+### 12.3 自动化验证
+
+新增 `src/interaction/UserTurnManager.test.mjs`，覆盖：
+
+- 同一表达多片段合并与按采集顺序拼接；
+- 超出静默窗口后新建 Turn；
+- ASR 逆序完成；
+- 重复登记、重复识别完成和冲突元数据；
+- 序号倒退拒绝；
+- 不同采集会话隔离；
+- 识别超时与显式失败；
+- 空识别结果；
+- 采集会话关闭后仍允许旧 ASR 完成；
+- 会话关闭后禁止新片段进入；
+- 容量上限背压；
+- dispose 后计时器清理和迟到回调抑制。
+
+截至提交 `461972fbe8518b000016850186727553d328d45d`，GitHub Actions 验证结果：
+
+- 架构边界检查：通过。
+- 单元测试：214/214 通过。
+- TypeScript 类型检查与 Vite 生产构建：通过。
+- Docker 镜像构建与推送：通过。
+
+### 12.4 尚未完成
+
+- `UserTurnManager` 尚未接入 `ContinuousListeningService`、`WakeWordSessionCoordinator` 或手动录音路径。
+- settling、识别超时和容量上限尚无设备调优值；当前只提供显式参数，不把测试值当作生产默认值。
+- 尚未实现 `SpeechSegmentScheduler`，也没有改变现有 KWS/ASR 调度顺序。
+- 尚未实现 `MessageDeliveryManager`。
+- 本阶段不要求用户更新设备镜像或做真实设备验收；后续接入完成后再安排整体验收。
