@@ -7,14 +7,14 @@ import type {
   AudioInputProcessingOptions,
 } from "../../core/AudioInputCapability.ts";
 import type { AudioFrameSource } from "../../core/AudioFrameSource.ts";
-import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../../core/CapabilityState.ts";
+import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot, ObservableCapability } from "../../core/CapabilityState.ts";
 import type { BrowserMicrophoneSession } from "./BrowserMicrophoneSession.ts";
 
 /**
  * Browser adapter for the terminal-owned microphone session.
  * MediaStream stays private to this file and is never returned to core callers.
  */
-export class BrowserAudioInputCapability implements AudioInputCapability {
+export class BrowserAudioInputCapability implements AudioInputCapability, ObservableCapability<AudioInputState> {
   private readonly leases = new Set<AudioInputLease>();
   private disposed = false;
   private disposePromise: Promise<void> | null = null;
