@@ -1,3 +1,4 @@
+import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../../core/CapabilityState.ts";
 import type { AudioInputCapability, AudioInputLease, AudioInputProcessingOptions, AudioInputStateChange } from "../../core/AudioInputCapability.ts";
 import type { AudioPayload } from "../../core/AudioPayload.ts";
 import { VoiceActivityMonitor } from "./VoiceActivityMonitor";
@@ -20,7 +21,7 @@ export type ContinuousListeningState =
   | "listening"
   | "speech";
 
-export interface ContinuousListeningCallbacks {
+export interface ContinuousListeningSnapshot extends CapabilitySnapshot<ContinuousListeningState> {\n  readonly isActive: boolean;\n  readonly suspended: boolean;\n}\n\nexport interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
   onStatus?(message: string): void;
   onSegment?(audio: AudioPayload, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean, segmentAudioStartSample: number): void;
@@ -54,7 +55,7 @@ export class ContinuousListeningService {
   private suspended = false;
   private reconfiguring = false;
   private lastMonitorError: unknown = null;
-  private state: ContinuousListeningState = "stopped";
+  private state: ContinuousListeningState = "stopped";\n  private fault: CapabilityFault | null = null;\n  private readonly eventListeners = new Set<(event: CapabilityEvent<ContinuousListeningState>) => void>();\n  private disposed = false;
   private readonly preRoll: Float32Array[] = [];
   private segmentFrames: Float32Array[] | null = null;
   private segmentSampleCount = 0;
@@ -110,7 +111,7 @@ export class ContinuousListeningService {
     return this.state;
   }
 
-  /** Switch to the longer, Sherpa-evidence-driven endpoint only inside an authorized wake session. */
+  getSnapshot(): ContinuousListeningSnapshot {\n    return { state: this.state, fault: this.fault, isActive: this.active, suspended: this.suspended };\n  }\n\n  subscribeEvents(listener: (event: CapabilityEvent<ContinuousListeningState>) => void): () => void {\n    if (this.disposed) return () => {};\n    this.eventListeners.add(listener);\n    return () => this.eventListeners.delete(listener);\n  }\n\n  /** Switch to the longer, Sherpa-evidence-driven endpoint only inside an authorized wake session. */
   setConversationSessionActive(active: boolean): void {
     this.conversationSessionActive = active;
     this.monitor?.setSpeechEvidenceEndpointing(active && !this.suspended);
