@@ -27,7 +27,7 @@ const event = (type, eventId, fields = {}) => ({
   protocolVersion: 1, type, eventId, ...fields,
 });
 
-function createHarness(overrides = {}) {
+function createHarness(adapterOverrides = {}, coordinatorOverrides = {}) {
   let callbacks = null;
   const submitted = [];
   const wakeNotifications = [];
@@ -51,10 +51,11 @@ function createHarness(overrides = {}) {
       wakeNotifications.push(notificationId);
       return true;
     },
-    ...overrides,
+    ...adapterOverrides,
   };
   const clock = new FakeClock();
   const coordinator = new CorrelatedConversationCoordinator({
+    ...coordinatorOverrides,
     adapter,
     maxPendingMessages: 5,
     maxTrackedRequests: 5,
@@ -64,6 +65,7 @@ function createHarness(overrides = {}) {
     scheduler: clock,
     createRequestId: (() => { let i = 0; return () => `coordinator-${++i}`; })(),
     onError: (error) => errors.push(error),
+    ...coordinatorOverrides,
   });
   return {
     coordinator, adapter, submitted, wakeNotifications, recoveryCalls, errors,
@@ -97,7 +99,7 @@ test("routes finalized text and speech through one correlated FIFO", () => {
 
 test("wake notifications use a separate channel and cannot complete user requests", () => {
   const accepted = [];
-  const h = createHarness({ onNotificationAccepted: (id) => accepted.push(id) });
+  const h = createHarness({}, { onNotificationAccepted: (id) => accepted.push(id) });
   h.coordinator.connect();
   h.coordinator.enqueueUserText("用户请求");
   assert.equal(h.coordinator.notifyWake("wake-1"), true);
