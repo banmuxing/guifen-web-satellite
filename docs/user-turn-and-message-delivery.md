@@ -772,3 +772,44 @@ export interface MessageDeliveryManager {
 新增 `SpeechTurnPipeline.test.mjs`，覆盖同步登记、异步 KWS/ASR 顺序、逆序/慢任务保护、完整 Turn 输出、不完整 Turn 阻断、采集会话隔离和容量背压。扩展 Controller 测试验证启用策略后的完整表达交付与不完整表达不发送，并保留无策略时的兼容路径；扩展 Coordinator 测试验证识别结果与消息交付职责分离。
 
 本阶段 CI 验证结果以最新提交对应的 GitHub Actions 为准。即使 Docker 镜像构建成功，在生产组合根尚未注入策略前，设备运行行为仍保持旧路径；当前无需用户更新镜像做设备验收。
+
+
+## 16. MessageDeliveryManager 第一版实现（未接入页面）
+
+### 16.1 已实现范围
+
+新增：
+
+- `src/interaction/DefaultMessageDeliveryManager.ts`
+- `src/interaction/DefaultMessageDeliveryManager.test.mjs`
+
+实现保守的单请求交付策略：
+
+1. 入队时冻结并保存文本，输入框不再被当作待发送消息缓存。
+2. 只允许一个消息处于 `sending / waiting-reply`；其余消息按 FIFO 排队。
+3. `sendText` 返回 `true` 只记为本地接受，不当作后台确认。
+4. `sendText` 返回 `false` 视为适配器明确未接受，可记录为 `failed` 并继续下一条。
+5. 发送调用异常、等待回复超时、连接在请求期间断开，均转为 `uncertain`。
+6. 一旦出现 `uncertain`，暂停后续派发；重连不会自动重发。
+7. 只有显式 `confirmed-completed` 或 `confirmed-not-sent` 决议才能解除阻塞；后者才允许重新排队。
+8. 队列满时返回 `null` 并报告 `delivery.queue-full`，不会静默丢弃。
+9. 后台 final 消息只在单请求模式下完成当前活动消息；无活动消息时不误认领。
+10. 终态历史保留有界，避免长期运行导致内存持续增长。
+
+### 16.2 显式策略
+
+`MessageDeliveryManagerOptions` 要求注入：
+
+- `maxPendingMessages`：排队、发送中、等待回复与 uncertain 消息总容量。
+- `replyTimeoutMs`：当前协议没有 requestId 时的回复等待上限。
+- `now`：诊断用墙上时钟。
+- `scheduler`：可注入的超时调度器。
+- `send`：由组合根映射到具体 BackendAdapter；管理器不依赖 Nestor。
+
+容量和超时尚未经过真实设备数据校准，不在本阶段设置生产默认值。
+
+### 16.3 自动化验证
+
+新增测试覆盖 FIFO 单飞、明确拒绝、异常 uncertain、断线 uncertain、超时 uncertain、重连不自动重发、显式解决后继续派发、队列满背压、同步 final 重入保护与快照不可变。
+
+当前管理器尚未接入 `App.vue`、`ConversationController` 或 `SpeechTurnPipeline`。因此这只是独立实现与自动化验证，不代表连续语音的多条完整指令已经在真实设备上自动排队交付。生产接入前还需要明确唤醒通知与用户消息的通道优先级，并为 uncertain 决议提供清晰的用户界面。
