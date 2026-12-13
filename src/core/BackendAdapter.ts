@@ -1,4 +1,9 @@
 export interface BackendAdapterCallbacks {
+  /**
+   * Deliver one complete assistant response turn.
+   * Adapters that receive streamed or multi-part output must assemble it before calling this
+   * callback; partial chunks must never complete a queued user message.
+   */
   onMessage(text: string): void;
   onPairingCode(code: string | null, message: string): void;
   onPaired(paired: boolean): void;
