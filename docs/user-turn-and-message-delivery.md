@@ -1108,3 +1108,48 @@ type BackendCorrelationCapability =
 测试覆盖请求与唤醒通知区分、事件类型校验、身份缺失、协议版本错误、输出序号边界、无文本完成、明确失败结果、主动输出隔离和能力声明门控。
 
 以上仅是协议核心类型第一步。当前 Nestor 0.7.0 仍属于 `legacy-uncorrelated`，不因新增类型而获得请求关联能力。
+
+
+## 21. BackendRequestTracker 第一版（有状态关联器，未接线）
+
+### 21.1 新增组件
+
+新增：
+
+- `src/core/BackendRequestTracker.ts`
+- `src/core/BackendRequestTracker.test.mjs`
+
+该组件只依赖核心协议类型，负责把单个后台事件安全地归入已登记的逻辑请求。它不负责网络传输、请求发送、自动重试、断线恢复或页面展示。
+
+### 21.2 请求状态
+
+每个已登记请求具有以下状态：
+
+- `submitted`：终端已登记请求，尚未收到后台接收确认。
+- `accepted`：后台已确认接收；这不是完成。
+- `awaiting-output`：已收到 `request.completed`，但声明的输出序号仍有缺口。
+- `completed`：已收到完成边界，且从序号 0 到 `finalSequence` 的所有输出均已到达；`finalSequence=-1` 表示无文本完成。
+- `failed`：收到后台明确失败事件，并保留失败 outcome、code、message 与 retryable。
+
+输出片段按 sequence 排序保存。事件可以乱序抵达；完成事件可以先于输出抵达，但在缺片段时只能停留在 `awaiting-output`，绝不提前标记完成。不同事件占用相同 sequence、输出越过 finalSequence、冲突完成边界，以及完成边界声明后又收到失败终态，都会产生协议故障，不覆盖已有数据。
+
+### 21.3 事件隔离
+
+- 所有请求事件必须匹配已登记的 requestId；未知 requestId 返回 `unknown-request`，不会影响任何其他请求。
+- 已进入 completed/failed 的请求不再接受状态变更；迟到事件返回 `terminal-request`。
+- eventId 在有界历史窗口内全局去重。
+- `assistant.unsolicited` 只交给独立主动输出回调，不进入请求状态。
+- `notification.accepted` 只确认 notificationId，不完成或改变任何用户请求。
+- 快照及其输出列表不可变，避免调用方修改内部状态。
+
+### 21.4 容量和生命周期
+
+构造时必须显式提供正整数 `maxTrackedRequests` 与 `maxSeenEventIds`，以及请求更新、主动输出、通知确认和协议故障回调。
+
+请求记录不会静默淘汰。达到容量时拒绝登记新请求；调用方只能在请求进入 completed/failed 后显式调用 `releaseRequest` 释放记录。requestId 属于一次逻辑请求，调用方不得复用已释放的 ID。事件去重采用有界先进先出窗口；超出窗口的极晚重复事件不再保证由本地去重，但终态请求仍会阻止其改变状态。
+
+### 21.5 自动化验证与边界
+
+测试覆盖请求登记和容量、accepted 非终态、输出乱序组装、完成先到与缺片段等待、无文本完成、eventId 去重、sequence 冲突、未知请求与迟到事件隔离、输出越界、冲突终态、失败 outcome、主动输出/唤醒确认隔离、有界去重、显式释放、不可变快照和 dispose。
+
+本组件目前仍是独立核心能力，尚未接入 `DefaultMessageDeliveryManager`、`ConversationDeliveryCoordinator`、`BackendAdapter`、Nestor 适配器或 `App.vue`。Nestor 0.7.0 仍为 `legacy-uncorrelated`，当前设备运行行为没有变化，不需要更新镜像或进行设备验收。
