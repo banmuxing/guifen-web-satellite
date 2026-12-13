@@ -1210,3 +1210,19 @@ type BackendCorrelationCapability =
 - 旧 `BackendAdapter`、`ConversationController`、Nestor 适配器和 `App.vue` 均未改变。
 - 当前项目仍没有一个可声明并通过协议 v1 conformance tests 的真实后台适配器。
 - 下一步应先确定后台协议服务端的归属与部署位置，再实现适配器和服务端 conformance tests；不能先接线再猜测协议行为。
+
+
+## 24. CorrelatedConversationCoordinator（适配器桥接层，未接生产）
+
+新增 `src/interaction/CorrelatedConversationCoordinator.ts`，将严格后台适配器与 `CorrelatedMessageDeliveryManager` 组合起来，但与旧 `ConversationController` / `ConversationDeliveryCoordinator` 保持隔离。
+
+职责：
+- 通过 `CorrelatedBackendAdapter.connect` 订阅协议事件、连接变化和错误。
+- 所有后台事件统一交给严格管理器验证；连接恢复时触发 uncertain 请求状态查询/事件续传。
+- 手动文本和 finalized 语音 Turn 进入同一 requestId FIFO；incomplete Turn 被拒绝。
+- 唤醒通知直接走适配器的独立 `notifyWake(notificationId)`，不占用用户请求 FIFO；其 `notification.accepted` 由 Tracker 独立处理。
+- 向上层提供请求快照订阅、显式恢复入口和生命周期 dispose。
+
+自动化测试使用 fake correlated adapter 验证文本/语音 FIFO、通知隔离、断线恢复、legacy capability 拒绝和 adapter error 阻塞。
+
+当前仍无真实协议 v1 后台实现；本协调器没有接入 `App.vue`，也不改变 Nestor 0.7.0 的生产路径。它只是把未来接入点提前做成可测试的独立层，不能作为端到端已完成的证明。
