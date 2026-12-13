@@ -1163,7 +1163,7 @@ type BackendCorrelationCapability =
 ### 22.2 交付规则
 
 - 每条用户文本/语音消息在提交前生成独立且不复用的 requestId，并先登记到 `BackendRequestTracker`，再调用传输层，避免同步回调抢在登记之前抵达。
-- 传输层返回 true 仅代表本地接受提交；后台 `request.accepted` 仍只是接收确认。
+- delivery snapshot 在发送后记录该消息的 `requestId`，便于诊断和后续 UI 展示；传输层返回 true 仅代表本地接受提交，后台 `request.accepted` 仍只是接收确认。
 - 只有同一 requestId 的 `request.completed`，且 tracker 已收到 0 到 finalSequence 的全部输出片段，才将消息标记为 completed。
 - `request.failed` 是明确失败终态，结束该请求并允许 FIFO 下一项；失败 outcome 与 retryable 保留在 tracker 事件处理层，不触发自动重试。
 - 未知 requestId、重复事件、迟到事件、无 requestId 的旧文本不会完成当前请求。
