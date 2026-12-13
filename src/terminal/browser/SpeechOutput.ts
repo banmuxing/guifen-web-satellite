@@ -276,6 +276,11 @@ export class SpeechOutput {
       }
     } finally {
       this.processing = false;
+
+      // dispose() 已经通过 disable() 发布最终状态；销毁后的异步队列
+      // 收尾不得再次触碰 UI/终端回调，也不得重新启动队列。
+      if (this.disposed) return;
+
       this.setPlaybackActive(false);
       this.callbacks.onSpeaking(false);
 
