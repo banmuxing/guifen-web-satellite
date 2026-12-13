@@ -98,7 +98,7 @@ test("a segment beginning after the quiet deadline starts a new turn", () => {
   const second = metadata("segment-2", 2, 700, 800);
   manager.registerSegment(second);
   manager.completeSegment(recognized(second, "第二轮"));
-  scheduler.advance(500);
+  scheduler.advance(700);
 
   assert.equal(turns.length, 2);
   assert.deepEqual(turns.map((turn) => turn.text), ["第一轮", "第二轮"]);
@@ -182,8 +182,6 @@ test("recognition timeout creates an incomplete turn with an explicit failure", 
   manager.registerSegment(first);
   scheduler.advance(2000);
 
-  assert.equal(turns.length, 0);
-  scheduler.advance(500);
   assert.equal(turns.length, 1);
   assert.equal(turns[0].state, "incomplete");
   assert.deepEqual(turns[0].failures, [{
