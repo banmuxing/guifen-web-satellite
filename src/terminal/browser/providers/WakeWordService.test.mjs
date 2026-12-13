@@ -123,3 +123,59 @@ test("dispose invalidates a wake result while the KWS Worker is still processing
   assert.deepEqual(wakeEvents, []);
   assert.equal(disposed, 1);
 });
+
+
+test("wake-word provider exposes state events and releases subscribers on dispose", async () => {
+  const spotter = { async processAudio() { return []; }, async reset() {}, dispose() {} };
+  const service = new WakeWordService({}, {
+    modelCache: {
+      async get() { return { data: new ArrayBuffer(8), metadata: {} }; },
+      async set() {},
+    },
+    createSpotter: async () => spotter,
+  });
+  const events = [];
+  service.subscribeEvents((event) => events.push(event));
+
+  assert.deepEqual(service.getSnapshot(), { state: "disabled", fault: null });
+  await service.start();
+  assert.deepEqual(service.getSnapshot(), { state: "ready", fault: null });
+  service.stop();
+  assert.deepEqual(events.map((event) => event.type), [
+    "state-changed",
+    "state-changed",
+    "state-changed",
+  ]);
+
+  await service.dispose();
+  const eventCount = events.length;
+  assert.equal(service.subscribeEvents(() => assert.fail("disposed provider must not accept listeners")) instanceof Function, true);
+  assert.equal(events.length, eventCount);
+});
+
+test("wake-word model startup failures expose a recoverable structured fault", async () => {
+  const service = new WakeWordService({}, {
+    fetcher: async () => ({ ok: false }),
+    modelCache: {
+      async get() { return null; },
+      async set() {},
+    },
+    createSpotter: async () => {
+      throw new Error("spotter should not be created");
+    },
+  });
+  const events = [];
+  service.subscribeEvents((event) => events.push(event));
+
+  await assert.rejects(service.start(), /模型下载失败/);
+  assert.deepEqual(service.getSnapshot(), {
+    state: "error",
+    fault: {
+      code: "wakeword.start-failed",
+      message: "桂芬儿唤醒词模型下载失败，请检查网络或模型资源地址",
+      recoverable: true,
+    },
+  });
+  assert.equal(events.at(-1).type, "fault-raised");
+  await service.dispose();
+});
