@@ -897,3 +897,184 @@ Nestor final 仍没有通用 requestId。当前单飞队列只能在“一个活
 ### 18.4 当前状态
 
 本节完成 SDK 协议源码审查和 Nestor 多段回复缓冲修复。它没有改变 Nestor 协议，也没有启用生产消息队列或新的语音轮次策略。生产接入和设备验收仍待后续完成。
+
+
+## 19. 后台请求关联协议 v1（设计草案，待实现）
+
+### 19.1 目标与边界
+
+终端本地的 `messageId` 只标识队列记录；它不能自动成为后台可识别的请求身份。协议必须显式携带并回传请求 ID，才能把传输事件与本地消息可靠关联。
+
+v1 目标：
+
+- 每条有回复预期的用户请求有一个端到端稳定的 `requestId`。
+- 同一请求的所有流式输出、最终完成和明确失败事件都回传相同 `requestId`。
+- 后台主动发言与用户请求的回复使用不同事件类型。
+- 事件可去重、排序；未知请求或旧请求事件绝不完成当前活动请求。
+- 断线后可以查询请求状态或恢复事件；不能依靠猜测、计时器或“当前只有一条活动消息”制造关联。
+- 不把 Nestor SDK 或其他供应商协议暴露给交互层。
+
+本节是通用协议草案，不代表当前 Nestor 0.7.0 已实现这些能力，也不改变现有生产行为。
+
+### 19.2 三种身份不可混为一谈
+
+| 身份 | 生成方 | 生命周期 | 用途 |
+|---|---|---|---|
+| `messageId` | 桂芬儿终端 | 本地队列记录 | UI、队列和诊断 |
+| `requestId` | 桂芬儿终端 | 一次逻辑请求，重试时保持不变 | 端到端请求/回复关联与幂等去重 |
+| `eventId` | 事件发送方 | 单个协议事件 | 重复事件去重 |
+
+`requestId` 在同一逻辑请求的重试中必须保持不变。若将来需要区分每次网络发送尝试，可另加 `attemptId`，但它不能替代 `requestId`，也不能改变请求的幂等身份。
+
+### 19.3 请求类型
+
+建议使用显式区分联合：
+
+```ts
+type BackendRequest =
+  | {
+      type: "request.submit";
+      protocolVersion: 1;
+      requestId: string;
+      kind: "user-message";
+      text: string;
+      idempotencyKey: string;
+    }
+  | {
+      type: "notification.wake";
+      protocolVersion: 1;
+      notificationId: string;
+    };
+```
+
+规则：
+
+- `user-message` 是需要助手处理并产生最终结果的请求。
+- `notification.wake` 是“用户唤醒了终端，但尚未提供具体指令”的通知，不应伪装成用户文本，也不应默认占用一个等待回复的请求槽位。
+- 若产品确实希望唤醒后助手主动说一句话，那句话是独立的后台主动输出事件；它不是用户命令的完成结果。
+- 若某个唤醒流程确实要求请求-回复语义，应显式建模为另一种 request kind，并分配自己的 `requestId`，不能悄悄把 notification 变成普通消息。
+
+### 19.4 后台事件
+
+建议的 v1 事件：
+
+```ts
+interface BackendEventBase {
+  protocolVersion: 1;
+  eventId: string;
+}
+
+type BackendEvent =
+  | (BackendEventBase & {
+      type: "request.accepted";
+      requestId: string;
+    })
+  | (BackendEventBase & {
+      type: "assistant.output.delta";
+      requestId: string;
+      sequence: number;
+      text: string;
+    })
+  | (BackendEventBase & {
+      type: "request.completed";
+      requestId: string;
+      finalSequence: number;
+    })
+  | (BackendEventBase & {
+      type: "request.failed";
+      requestId: string;
+      code: string;
+      message: string;
+      outcome: "not-executed" | "execution-failed";
+      retryable: boolean;
+    })
+  | (BackendEventBase & {
+      type: "notification.accepted";
+      notificationId: string;
+    })
+  | (BackendEventBase & {
+      type: "assistant.unsolicited";
+      sequence: number;
+      text: string;
+      causedByNotificationId?: string;
+    });
+```
+
+规则：
+
+1. `request.accepted` 仅表示后台已接收该请求，不表示模型已完成。
+2. `assistant.output.delta` 是流式展示内容，必须按同一 request 的 `sequence` 排序；它不能完成消息。
+3. `request.completed` 是唯一成功终态，且必须携带原始 `requestId`。终端确认已收到截至 `finalSequence` 的所有输出后，才能将消息置为 completed。
+4. `request.failed` 是后台明确给出的终态。只有 `outcome="not-executed"` 且服务端保证幂等语义时，才允许安全重试；`execution-failed` 不代表此前没有副作用，不能自动重试。
+5. `assistant.unsolicited` 没有 requestId，永远不能完成或失败任何用户请求。
+6. 唤醒通知只由 `notification.accepted` 确认接收；它可能引发一条独立的 `assistant.unsolicited`，但不与普通用户消息的请求槽位竞争。
+7. 所有事件的 `eventId` 必须唯一；同一请求内的输出 `sequence` 从 0 单调递增。重复 eventId 去重，序号缺口等待补发或通过恢复接口补齐，不能直接把不完整文本当成完整回复。
+
+### 19.5 断线恢复、幂等与状态查询
+
+仅在 WebSocket 上发送请求 ID 仍不够。还需要后台提供以下至少一种可靠恢复能力：
+
+- `request.status(requestId)`：查询请求是否未接收、处理中、已完成或明确失败；或
+- `events.resume(afterEventId)`：从最后确认的事件位置补发事件，并保证请求终态不会静默丢失。
+
+同时，后台必须对同一 `requestId` 的重复提交做幂等处理：重复提交不得执行两次，而应返回已有请求状态或继续原请求。
+
+终端处理原则：
+
+- 断线时活动请求进入 `uncertain`，不能因为重连就重新发送。
+- 重连后先查询状态/恢复事件；确认完成后再完成本地消息。
+- 若后台不支持状态查询或事件恢复，uncertain 必须继续阻塞后续请求，直到有可靠人工处置；不能用“用户点了继续”伪造协议确认。
+- 只有后台明确确认 `not-executed`，并且幂等键语义成立，才允许重发同一逻辑请求。
+
+### 19.6 通用适配器契约建议
+
+通用层未来不再把单一 `onMessage(text)` 当作所有后台消息的完整表达，而是接收有类型的事件：
+
+```ts
+interface BackendAdapterCallbacks {
+  onEvent(event: BackendEvent): void;
+  onConnectionChange(connected: boolean): void;
+  onError(error: unknown): void;
+}
+
+interface BackendAdapter {
+  connect(signal: AbortSignal): void;
+  submit(request: BackendRequest): boolean;
+}
+```
+
+这里的 `boolean` 仍只表示本地传输层是否接受提交；远端接收必须通过 `request.accepted` / `notification.accepted` 事件表达。适配器负责将供应商协议映射为通用事件，核心交付管理器只处理稳定的通用契约。
+
+### 19.7 与现有 Nestor 适配器的兼容策略
+
+当前 Nestor 0.7.0 适配器没有向终端暴露可用于关联请求与回复的 requestId，因此只能标记为：
+
+```ts
+type BackendCorrelationCapability =
+  | { mode: "request-id"; version: 1 }
+  | { mode: "legacy-un correlated"; reason: string };
+```
+
+实现时应将第二个联合成员的字符串修正为合法标识 `"legacy-uncorrelated"`；这里的语义是：旧协议输出没有可验证的请求关联身份。
+
+旧模式约束：
+
+- 保留现有 Nestor 对话能力和完整文本轮次缓冲。
+- 不把 `text.display(final=true)` 升格为带 requestId 的完成事件。
+- 不允许通用 FIFO 自动连续派发多条请求。
+- 不允许把断线后迟到的 final 自动认领给重连后的新请求。
+- 不把本地超时、重连或人工点击当作后台确认。
+- 旧模式只可继续使用既有单条交互路径，并明确其关联保证弱于 request-id 模式；若无法排除迟到 final，应保持交付暂停，而不是猜测。
+
+当后台真正支持 v1 后，适配器通过能力协商声明 `request-id`，再启用严格队列。不能仅因为 SDK 升级或类型中出现一个可选字段，就宣称服务器已保证 requestId 回显、幂等和恢复能力。
+
+### 19.8 实施顺序
+
+1. 冻结本节协议字段、终态语义和唤醒通知语义。
+2. 在核心层新增纯类型与事件验证器，不接页面、不改现有运行行为。
+3. 为 `MessageDeliveryManager` 增加 requestId-aware 模式：只接受匹配 requestId 的完成/失败事件；未知 ID、重复事件和乱序事件均有测试。
+4. 增加 legacy capability 标记，确保 Nestor 旧模式不会误启用严格队列。
+5. 为未来后台编写协议 conformance tests：重复提交幂等、跨请求事件隔离、迟到事件、乱序/重复片段、断线恢复、后台主动输出、唤醒通知不完成用户请求。
+6. 最后再接入页面和真实设备；生产队列策略值仍需单独校准。
+
+本节只冻结设计方向，不代表以上协议类型、Nestor server 能力、状态查询或幂等机制已经实现。
