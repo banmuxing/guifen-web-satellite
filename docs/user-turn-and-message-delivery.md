@@ -647,3 +647,58 @@ export interface MessageDeliveryManager {
 - 尚未实现 `SpeechSegmentScheduler`，也没有改变现有 KWS/ASR 调度顺序。
 - 尚未实现 `MessageDeliveryManager`。
 - 本阶段不要求用户更新设备镜像或做真实设备验收；后续接入完成后再安排整体验收。
+
+
+## 13. SpeechSegmentScheduler 第一版实现记录（未接入业务）
+
+### 13.1 已实现范围
+
+新增：
+
+- `src/interaction/OrderedSpeechSegmentScheduler.ts`
+- `src/interaction/OrderedSpeechSegmentScheduler.test.mjs`
+
+并在 `SpeechTurnContracts.ts` 增加显式配置契约 `SpeechSegmentSchedulerOptions`。
+
+第一版调度器遵循以下规则：
+
+1. `registerCaptured` 同步执行片段元数据登记回调；登记成功后才将音频放入异步队列。
+2. `sequence` 必须在同一采集会话内严格递增；不同会话分别维护序号。
+3. 重复登记仍在等待中的同一片段且元数据一致时幂等；ID 冲突和序号倒退明确拒绝。
+4. 队列串行执行完整的 `processCaptured` Promise，而不只是串行执行 ASR。未来接入时，KWS flush、唤醒授权、音频裁剪和 ASR 必须处于同一个处理回调中。
+5. 处理失败转换为 `speech.segment-processing-failed` 终态，再继续执行后续片段，不让单段故障卡住队列。
+6. 识别结果通过 `segmentId` 回填；未知 ID、重复完成和已销毁后的迟到完成不会重复通知。
+7. 队列容量覆盖排队中与正在处理的片段；满载时报告 `speech.segment-queue-full` 并拒绝登记，不静默丢弃。
+8. dispose 清除待处理表并释放排队任务持有的音频引用；已经开始执行的异步处理无法由当前接口强制取消，但其迟到结果会被忽略。
+
+### 13.2 自动化验证
+
+新增测试覆盖：
+
+- 采集元数据同步登记先于异步处理；
+- 完整异步处理链按采集顺序串行执行；
+- 前一片段处理失败后，后续片段继续执行；
+- 重复登记幂等、冲突 ID 和序号倒退拒绝；
+- 不同采集会话独立维护序号；
+- 队列容量背压；
+- 通过 segmentId 完成回填及重复完成抑制；
+- dispose 后排队片段不再处理、音频引用释放。
+
+提交 `f92eb7b145719de73e4170da627105daccce2d0b` 的 GitHub Actions 验证：
+
+- 架构边界检查：通过。
+- 单元测试：223/223 通过。
+- TypeScript 类型检查与 Vite 生产构建：通过。
+- Docker 镜像构建与推送：通过。
+
+### 13.3 当前边界与下一步
+
+本次只完成独立调度器，不改变运行时链路：
+
+- `ContinuousListeningService.onSegment` 仍保持现有同步回调契约。
+- `BrowserSatelliteAudioController` 尚未在采集回调中同步生成完整元数据并登记 scheduler。
+- `WakeWordSessionCoordinator` 尚未改为由 scheduler 串行驱动完整 KWS/ASR 流程。
+- `UserTurnManager` 尚未与 scheduler 连接。
+- 手动录音尚未进入同一轮次入口。
+
+因此本次 Docker 镜像构建成功不代表新调度器已在设备运行；无需现在更新镜像或做设备验收。下一步先审查采集层如何生成稳定的 captureSessionId、segmentId、sequence 和 monotonic 时间，再设计最小接入改动，避免改变已验收的麦克风、VAD、KWS 与 TTS 行为。
