@@ -15,6 +15,8 @@ import type { BrowserMicrophoneSession } from "./BrowserMicrophoneSession.ts";
 export class BrowserAudioInputCapability implements AudioInputCapability {
   private readonly leases = new Set<AudioInputLease>();
   private disposed = false;
+  private disposePromise: Promise<void> | null = null;
+  private pendingAcquires = 0;
   private state: AudioInputStateChange = { state: "idle", recoverable: true };
   private readonly listeners = new Set<(change: AudioInputStateChange) => void>();
   private readonly unsubscribeMicrophone: () => void;
@@ -59,54 +61,93 @@ export class BrowserAudioInputCapability implements AudioInputCapability {
     for (const listener of this.listeners) listener(change);
   }
 
+  private publishAcquireFailure(error: unknown): void {
+    // A failed parallel request must not hide another live lease or a request
+    // that may still succeed. Only the final failed request owns the state.
+    if (this.disposed || this.leases.size > 0 || this.pendingAcquires !== 1) return;
+    const name = error instanceof Error ? error.name : "";
+    const change: AudioInputStateChange = name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError"
+      ? { state: "permission-denied", reason: "permission-denied", recoverable: true, message: "麦克风权限不可用，请检查网站权限后重试" }
+      : name === "NotFoundError"
+        ? { state: "unavailable", reason: "device-not-found", recoverable: true, message: "没有找到可用的麦克风，请检查设备连接" }
+        : name === "NotReadableError"
+          ? { state: "unavailable", reason: "device-busy", recoverable: true, message: "麦克风无法读取，可能正被其他程序占用或系统音频服务异常" }
+          : name === "OverconstrainedError" || name === "TypeError"
+            ? { state: "unavailable", reason: "unsupported", recoverable: true, message: "当前浏览器或设备不支持所请求的麦克风配置" }
+            : { state: "unavailable", reason: "unknown", recoverable: true, message: "麦克风暂时不可用，请检查设备和浏览器权限后重试" };
+    this.publish(change);
+  }
+
   async acquire(): Promise<AudioInputLease> {
     if (this.disposed) throw new Error("音频输入能力已释放");
     await this.lossCleanup;
     if (this.disposed) throw new Error("音频输入能力已释放");
-    this.publish({ state: "requesting", recoverable: true });
-    let stream: MediaStream;
-    try {
-      stream = await this.microphone.acquire();
-    } catch (error) {
-      const name = error instanceof Error ? error.name : "";
-      const change: AudioInputStateChange = name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError"
-        ? { state: "permission-denied", reason: "permission-denied", recoverable: true, message: "麦克风权限不可用，请检查网站权限后重试" }
-        : name === "NotFoundError"
-          ? { state: "unavailable", reason: "device-not-found", recoverable: true, message: "没有找到可用的麦克风，请检查设备连接" }
-          : name === "NotReadableError"
-            ? { state: "unavailable", reason: "device-busy", recoverable: true, message: "麦克风无法读取，可能正被其他程序占用或系统音频服务异常" }
-            : name === "OverconstrainedError" || name === "TypeError"
-              ? { state: "unavailable", reason: "unsupported", recoverable: true, message: "当前浏览器或设备不支持所请求的麦克风配置" }
-              : { state: "unavailable", reason: "unknown", recoverable: true, message: "麦克风暂时不可用，请检查设备和浏览器权限后重试" };
-      this.publish(change);
-      throw error;
-    }
-    let frames: AudioFrameSource;
-    try {
-      frames = this.createFrameSource(stream);
-    } catch (error) {
-      this.microphone.release(stream);
-      this.publish({ state: "unavailable", reason: "unknown", recoverable: true, message: "无法初始化麦克风音频输入" });
-      throw error;
+
+    this.pendingAcquires += 1;
+    if (this.leases.size === 0 && this.pendingAcquires === 1) {
+      this.publish({ state: "requesting", recoverable: true });
     }
 
-    let released = false;
-    const lease: AudioInputLease = {
-      frames,
-      release: async () => {
-        if (released) return;
-        released = true;
-        this.leases.delete(lease);
-        try {
-          await frames.stop();
-        } finally {
-          this.microphone.release(stream);
-        }
-      },
-    };
-    this.leases.add(lease);
-    this.publish({ state: "live", recoverable: true });
-    return lease;
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await this.microphone.acquire();
+      } catch (error) {
+        this.publishAcquireFailure(error);
+        throw error;
+      }
+
+      // dispose() may run while getUserMedia is pending. Never create a frame
+      // source or resurrect the capability after that asynchronous boundary.
+      if (this.disposed) {
+        this.microphone.release(stream);
+        throw new Error("音频输入能力已释放");
+      }
+
+      let frames: AudioFrameSource;
+      try {
+        frames = this.createFrameSource(stream);
+      } catch (error) {
+        this.microphone.release(stream);
+        this.publishAcquireFailure(error);
+        throw error;
+      }
+
+      let releasePromise: Promise<void> | null = null;
+      const lease: AudioInputLease = {
+        frames,
+        release: () => {
+          if (releasePromise) return releasePromise;
+          releasePromise = (async () => {
+            try {
+              await frames.stop();
+            } finally {
+              try {
+                this.microphone.release(stream);
+              } finally {
+                this.leases.delete(lease);
+                if (!this.disposed && this.leases.size === 0
+                  && this.pendingAcquires === 0 && this.state.state === "live") {
+                  this.publish({ state: "idle", recoverable: true });
+                }
+              }
+            }
+          })();
+          return releasePromise;
+        },
+      };
+      this.leases.add(lease);
+      this.publish({ state: "live", recoverable: true });
+      return lease;
+    } finally {
+      this.pendingAcquires -= 1;
+      // A final pending request may have failed after the last lease was
+      // released. Do not leave a stale live state in that case.
+      if (!this.disposed && this.pendingAcquires === 0 && this.leases.size === 0
+        && this.state.state === "live") {
+        this.publish({ state: "idle", recoverable: true });
+      }
+    }
   }
 
   getDiagnostics(): AudioInputDiagnostics | null {
@@ -127,11 +168,14 @@ export class BrowserAudioInputCapability implements AudioInputCapability {
     this.microphone.setAudioProcessingOptions(options);
   }
 
-  async dispose(): Promise<void> {
-    if (this.disposed) return;
+  dispose(): Promise<void> {
+    if (this.disposePromise) return this.disposePromise;
     this.disposed = true;
     this.unsubscribeMicrophone();
-    await Promise.all([...this.leases].map((lease) => lease.release()));
-    this.publish({ state: "disposed", recoverable: false });
+    this.disposePromise = Promise.resolve().then(async () => {
+      await Promise.allSettled([...this.leases].map((lease) => lease.release()));
+      this.publish({ state: "disposed", recoverable: false });
+    });
+    return this.disposePromise;
   }
 }
