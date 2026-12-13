@@ -303,7 +303,7 @@ export class BrowserSatelliteAudioController {
       this.speechInteraction,
       {
         isBusy: () => this.callbacks.isMessageSending()
-          || (this.speechTurnPipeline?.pendingSegmentCount ?? 0) > 0
+          || (this.speechTurnPipeline?.isBusy ?? false)
           || this.terminal.speech.isSpeaking
           || this.speechInteraction.isProcessing
           || this.playbackInterruption.isInterrupting,
