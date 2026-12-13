@@ -27,6 +27,7 @@ export class CorrelatedMessageDeliveryManager {
   private readonly messages: DeliveryMessage[] = [];
   private readonly listeners = new Set<(snapshot: MessageDeliverySnapshot) => void>();
   private readonly requestToMessage = new Map<string, string>();
+  private readonly usedRequestIds = new Set<string>();
   private readonly tracker: BackendRequestTracker;
   private connected = false;
   private activeMessageId: string | null = null;
@@ -39,6 +40,9 @@ export class CorrelatedMessageDeliveryManager {
   constructor(options: CorrelatedMessageDeliveryOptions) {
     if (!isRequestIdCorrelation(options.capability)) {
       throw new Error("Correlated delivery requires protocol v1 and backend idempotency support");
+    }
+    if (!options.capability.statusQuery && !options.capability.eventResume) {
+      throw new Error("Correlated delivery requires request status query or event resume support");
     }
     for (const [name, value] of Object.entries({
       maxPendingMessages: options.maxPendingMessages,
@@ -112,6 +116,11 @@ export class CorrelatedMessageDeliveryManager {
       return false;
     }
     const result = this.tracker.handleEvent(event);
+    if (result === "unknown-request") {
+      this.reportFault({ code: "delivery.unknown-request", message: "收到未登记 requestId 的后台事件" });
+    } else if (result === "terminal-request") {
+      this.reportFault({ code: "delivery.late-event", message: "忽略了已结束请求的迟到事件" });
+    }
     return result === "applied" || result === "duplicate";
   }
 
@@ -137,6 +146,7 @@ export class CorrelatedMessageDeliveryManager {
     this.cancelTimeout();
     this.tracker.dispose();
     this.requestToMessage.clear();
+    this.usedRequestIds.clear();
     this.messages.length = 0;
     this.listeners.clear();
     this.activeMessageId = null;
@@ -151,7 +161,7 @@ export class CorrelatedMessageDeliveryManager {
     if (!queued || !("text" in queued)) return;
 
     const requestId = this.options.createRequestId();
-    if (!requestId.trim() || this.requestToMessage.has(requestId)) {
+    if (!requestId.trim() || this.usedRequestIds.has(requestId)) {
       this.reportFault({ code: "delivery.request-id-invalid", message: "请求 ID 生成器返回空值或重复 ID" });
       return;
     }
@@ -167,6 +177,7 @@ export class CorrelatedMessageDeliveryManager {
       return;
     }
 
+    this.usedRequestIds.add(requestId);
     this.requestToMessage.set(requestId, queued.messageId);
     this.activeMessageId = queued.messageId;
     this.replace(queued.messageId, { ...queued, state: "sending", attemptedAt: this.options.now() });
