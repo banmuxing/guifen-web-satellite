@@ -84,7 +84,7 @@ function isNonEmptyString(value: unknown): value is string {
 }
 
 function isSequence(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) >= 0;
+  return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
 export function isBackendRequest(value: unknown): value is BackendRequest {
@@ -119,7 +119,7 @@ export function isBackendEvent(value: unknown): value is BackendEvent {
 
     case "request.completed":
       return isNonEmptyString(value.requestId)
-        && Number.isInteger(value.finalSequence)
+        && Number.isSafeInteger(value.finalSequence)
         && (value.finalSequence as number) >= -1;
 
     case "request.failed":
