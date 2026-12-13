@@ -106,3 +106,21 @@ test("uses the PCM frame clock for Sherpa speech-evidence endpointing", async ()
 
   await monitor.stop();
 });
+
+
+test("forwards the original monotonic frame timestamp to audio-frame observers", async () => {
+  const source = new FakeAudioFrameSource();
+  const timestamps = [];
+  const monitor = new VoiceActivityMonitor(source, {
+    onAudioFrame: (_samples, _sampleRate, _result, timestampMs) => {
+      timestamps.push(timestampMs);
+    },
+  }, { calibrationDurationMs: 20 });
+
+  await monitor.start();
+  source.push(frame(0.002), 12.5);
+  source.push(frame(0.002), 37.25);
+
+  assert.deepEqual(timestamps, [12.5, 37.25]);
+  await monitor.stop();
+});
