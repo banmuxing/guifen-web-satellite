@@ -1,3 +1,4 @@
+import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../core/CapabilityState.ts";
 import { SerialTaskQueue } from "./SerialTaskQueue.ts";
 import type { AudioPayload } from "../core/AudioPayload.ts";
 import type { ASRTranscriptionPort, SpeechRecognitionResult } from "./SpeechRecognitionPort.ts";
@@ -10,6 +11,11 @@ export type SpeechInteractionState =
   | "sending"
   | "waiting-reply"
   | "error";
+
+export interface SpeechInteractionSnapshot extends CapabilitySnapshot<SpeechInteractionState> {
+  readonly isProcessing: boolean;
+  readonly pendingRecognitions: number;
+}
 
 export interface SpeechInteractionCallbacks {
   onStateChange(state: SpeechInteractionState): void;
@@ -26,6 +32,8 @@ export class SpeechInteraction {
   private pendingRecognitions = 0;
   private readonly recognitionQueue = new SerialTaskQueue();
   private state: SpeechInteractionState = "idle";
+  private fault: CapabilityFault | null = null;
+  private readonly eventListeners = new Set<(event: CapabilityEvent<SpeechInteractionState>) => void>();
 
   private readonly asr: ASRTranscriptionPort;
   private readonly callbacks: SpeechInteractionCallbacks;
@@ -49,9 +57,47 @@ export class SpeechInteraction {
     return this.state;
   }
 
+  getSnapshot(): SpeechInteractionSnapshot {
+    return {
+      state: this.state,
+      fault: this.fault,
+      isProcessing: this.isProcessing,
+      pendingRecognitions: this.pendingRecognitions,
+    };
+  }
+
+  subscribeEvents(listener: (event: CapabilityEvent<SpeechInteractionState>) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
   setState(state: SpeechInteractionState): void {
+    if (this.state === state) return;
+    const previousState = this.state;
     this.state = state;
     this.callbacks.onStateChange(state);
+    this.emit({ type: "state-changed", previousState, currentState: state });
+  }
+
+  private raiseFault(error: unknown): void {
+    const message = error instanceof Error ? error.message : "请检查 ASR 服务";
+    const fault: CapabilityFault = {
+      code: "asr.transcription-failed",
+      message,
+      recoverable: true,
+    };
+    this.fault = fault;
+    this.emit({ type: "fault-raised", currentState: this.state, fault });
+  }
+
+  private clearFault(): void {
+    if (!this.fault) return;
+    this.fault = null;
+    this.emit({ type: "fault-cleared", currentState: this.state });
+  }
+
+  private emit(event: CapabilityEvent<SpeechInteractionState>): void {
+    for (const listener of this.eventListeners) listener(event);
   }
 
   async recognize(audio: AudioPayload, durationMs?: number): Promise<SpeechRecognitionResult | null> {
@@ -95,12 +141,14 @@ export class SpeechInteraction {
           return null;
         }
 
+        this.clearFault();
         this.setState("recognized");
         this.callbacks.onStatus(`语音识别完成（${result.provider}）`);
         return result;
       } catch (error) {
         const message = error instanceof Error ? error.message : "请检查 ASR 服务";
         this.setState("error");
+        this.raiseFault(error);
         this.callbacks.onStatus(`语音识别失败：${message}`);
         throw error;
       } finally {
