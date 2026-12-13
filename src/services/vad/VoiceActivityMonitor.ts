@@ -7,7 +7,7 @@ import {
 
 export interface VoiceActivityMonitorCallbacks {
   /** Return current Sherpa speech activity to drive conversation endpointing. */
-  onAudioFrame?(samples: Float32Array, sampleRate: number, result: VoiceActivityFrameResult): boolean | void;
+  onAudioFrame?(samples: Float32Array, sampleRate: number, result: VoiceActivityFrameResult, timestampMs: number): boolean | void;
   onFrame?(result: VoiceActivityFrameResult): void;
   onSpeechStart?(): void;
   onSpeechEnd?(result: VoiceActivityFrameResult): void;
@@ -79,7 +79,7 @@ export class VoiceActivityMonitor {
 
   private processFrame(samples: Float32Array, timestampMs: number, sampleRate: number): void {
     const result = this.detector.processFrame(samples, timestampMs);
-    const speechEvidenceActive = this.callbacks.onAudioFrame?.(samples, sampleRate, result);
+    const speechEvidenceActive = this.callbacks.onAudioFrame?.(samples, sampleRate, result, timestampMs);
     if (typeof speechEvidenceActive === "boolean") {
       this.detector.updateSpeechEvidence(speechEvidenceActive, timestampMs);
     }
