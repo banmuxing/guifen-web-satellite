@@ -228,3 +228,31 @@ test("queue capacity and snapshots remain bounded and immutable", () => {
   assert.equal(Object.isFrozen(snapshot.messages[0]), true);
   h.manager.dispose();
 });
+
+test("requires a recoverable protocol capability, not only request IDs", () => {
+  assert.throws(() => createHarness({ capability: {
+    mode: "request-id", protocolVersion: 1, idempotency: true,
+    statusQuery: false, eventResume: false,
+  } }), /status query or event resume/);
+});
+
+test("never reuses a requestId after its previous request has completed", () => {
+  let manager;
+  const clock = new FakeClock();
+  let submitCount = 0;
+  manager = new CorrelatedMessageDeliveryManager({
+    capability, maxPendingMessages: 3, maxTrackedRequests: 3, maxSeenEventIds: 10,
+    replyTimeoutMs: 100, now: clock.now, scheduler: clock,
+    createRequestId: () => "reused-id",
+    submit(request) { submitCount += 1; return true; },
+  });
+  manager.setConnectionState(true);
+  manager.enqueue({ source: "user-text", text: "第一条" });
+  manager.handleBackendEvent(event("request.completed", "done-1", {
+    requestId: "reused-id", finalSequence: -1,
+  }));
+  manager.enqueue({ source: "user-text", text: "第二条" });
+  assert.equal(submitCount, 1);
+  assert.equal(manager.getSnapshot().messages[1].state, "queued");
+  manager.dispose();
+});
