@@ -1077,3 +1077,34 @@ type BackendCorrelationCapability =
 6. 最后再接入页面和真实设备；生产队列策略值仍需单独校准。
 
 本节只冻结设计方向，不代表以上协议类型、Nestor server 能力、状态查询或幂等机制已经实现。
+
+
+## 20. 请求关联协议核心类型与事件校验器（已实现，未接线）
+
+新增：
+
+- `src/core/BackendProtocol.ts`
+- `src/core/BackendProtocol.test.mjs`
+
+### 20.1 已落地的纯核心契约
+
+- `BackendRequest`：区分需要最终回复的 `request.submit` 与不占用回复槽位的 `notification.wake`。
+- `BackendEvent`：区分请求接收、流式输出片段、请求完成、明确失败、唤醒通知接收和后台主动输出。
+- `BackendCorrelationCapability`：显式区分 `request-id` 与 `legacy-uncorrelated`。
+- `isBackendRequest` / `isBackendEvent`：运行时检查协议版本、必要身份、事件类型、序号与终态边界。
+- `isRequestIdCorrelation`：只有声明 v1 且保证幂等的能力才进入 request-id 模式。
+
+### 20.2 当前实现边界
+
+- 只新增平台无关类型和无副作用校验函数。
+- 没有修改 `BackendAdapter` 的运行时回调、`ConversationController`、`App.vue` 或 Nestor 适配器。
+- 没有接入 `MessageDeliveryManager`，也没有自动派发、自动重试或状态恢复行为。
+- 校验器只验证单个事件结构；事件去重、请求归属、序号连续性、终态唯一性和断线恢复仍由后续有状态管理器实现。
+- `requestId` 在 v1 中同时作为逻辑请求身份与幂等键；同一逻辑请求重试时必须复用它。
+- `assistant.unsolicited` 明确拒绝携带 `requestId`，不能被解释为某条用户请求的回复。
+
+### 20.3 自动化验证范围
+
+测试覆盖请求与唤醒通知区分、事件类型校验、身份缺失、协议版本错误、输出序号边界、无文本完成、明确失败结果、主动输出隔离和能力声明门控。
+
+以上仅是协议核心类型第一步。当前 Nestor 0.7.0 仍属于 `legacy-uncorrelated`，不因新增类型而获得请求关联能力。
