@@ -1,4 +1,5 @@
 import type { AudioFrameSource } from "./AudioFrameSource.ts";
+import type { ObservableCapability } from "./CapabilityState.ts";
 
 /** Platform-neutral microphone processing preferences. */
 export interface AudioInputProcessingOptions {
@@ -50,3 +51,6 @@ export interface AudioInputCapability {
   configureProcessing(options: AudioInputProcessingOptions): void;
   dispose(): Promise<void>;
 }
+
+/** Audio input capability with the shared snapshot and event observation surface. */
+export interface ObservableAudioInputCapability extends AudioInputCapability, ObservableCapability<AudioInputState> {}
