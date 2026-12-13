@@ -66,5 +66,5 @@ export const legacyMicrophoneChangeFixture: AudioInputStateChange = {
 
 export const observableMicrophoneFixture: ObservableCapability<AudioInputState> = {
   getSnapshot: () => microphoneSnapshotFixture,
-  subscribe: (_listener) => () => undefined,
+  subscribeEvents: (_listener) => () => undefined,
 };
