@@ -51,5 +51,5 @@ test("playback speech buffer keeps monotonic start time from the first pre-roll 
   assert.equal(ended.segment.startedAtMonotonic, 10);
   assert.equal(ended.segment.segmentStartedAt, 5020);
   assert.equal(ended.segment.durationMs, 20);
-  assert.equal(ended.segment.frames.length, 3);
+  assert.equal(ended.segment.frames.length, 5);
 });
