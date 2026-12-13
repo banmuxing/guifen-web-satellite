@@ -1,6 +1,7 @@
 import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot, ObservableCapability } from "../../core/CapabilityState.ts";
 import type { AudioInputCapability, AudioInputLease, AudioInputProcessingOptions, AudioInputStateChange } from "../../core/AudioInputCapability.ts";
 import type { AudioPayload } from "../../core/AudioPayload.ts";
+import type { SpeechSegmentMetadata } from "../../interaction/SpeechTurnContracts.ts";
 import { VoiceActivityMonitor } from "./VoiceActivityMonitor.ts";
 import type { VoiceActivityDetectorOptions } from "./VoiceActivityDetector.ts";
 import type { VoiceActivityFrameResult } from "./VoiceActivityDetector.ts";
@@ -26,7 +27,7 @@ export type ContinuousListeningSnapshot = CapabilitySnapshot<ContinuousListening
 export interface ContinuousListeningCallbacks {
   onStateChange?(state: ContinuousListeningState): void;
   onStatus?(message: string): void;
-  onSegment?(audio: AudioPayload, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean, segmentAudioStartSample: number): void;
+  onSegment?(audio: AudioPayload, durationMs: number, segmentStartedAt: number, speechPresenceConfirmed: boolean, segmentAudioStartSample: number, metadata: SpeechSegmentMetadata): void;
   onPlaybackSpeechPresence?(observation: PlaybackSpeechPresenceObservation): void;
   onPlaybackSpeechStart?(): void;
   onPlaybackSpeechSegment?(audio: AudioPayload, durationMs: number, segmentStartedAt: number, segmentAudioStartSample: number): void;
@@ -61,12 +62,15 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
   private fault: CapabilityFault | null = null;
   private readonly eventListeners = new Set<(event: CapabilityEvent<ContinuousListeningState>) => void>();
   private disposed = false;
-  private readonly preRoll: Float32Array[] = [];
+  private readonly preRoll: { readonly samples: Float32Array; readonly timestampMs: number }[] = [];
   private segmentFrames: Float32Array[] | null = null;
   private segmentSampleCount = 0;
   private segmentStartedAt = 0;
+  private segmentStartedAtMonotonic = 0;
   private segmentAudioStartSample = 0;
   private totalInputSamples16k = 0;
+  private captureSessionId: string | null = null;
+  private nextSegmentSequence = 0;
   private discardCurrentSpeech = false;
   private sampleRate = 48000;
   private readonly preRollFrames: number;
@@ -148,6 +152,8 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     this.lastMonitorError = null;
 
     try {
+      this.captureSessionId = this.createCaptureSessionId();
+      this.nextSegmentSequence = 0;
       this.inputLease = await this.audioInput.acquire();
       this.active = true;
       await this.startMonitor();
@@ -275,7 +281,7 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     await this.speechPresenceGate.load();
 
     const monitor = new VoiceActivityMonitor(this.inputLease.frames, {
-      onAudioFrame: (samples, sampleRate, result) => this.handleAudioFrame(samples, result, sampleRate),
+      onAudioFrame: (samples, sampleRate, result, timestampMs) => this.handleAudioFrame(samples, result, sampleRate, timestampMs),
       onError: (error) => {
         this.lastMonitorError = error;
         this.raiseFault("listening.monitor-failed", error instanceof Error ? error.message : "自主监听检测器发生故障", true);
@@ -291,7 +297,7 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     this.setState("calibrating");
   }
 
-  private handleAudioFrame(samples: Float32Array, result: VoiceActivityFrameResult, sampleRate: number): boolean | void {
+  private handleAudioFrame(samples: Float32Array, result: VoiceActivityFrameResult, sampleRate: number, timestampMs: number): boolean | void {
     if (!this.active) return;
     const frameStartSample = Math.round(this.totalInputSamples16k);
     // KWS receives the original frame first and is never gated by Sherpa.
@@ -317,6 +323,8 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
         result,
         sampleRate,
         frameStartSample,
+        Date.now(),
+        timestampMs,
       );
 
       if (capture.tooLong) {
@@ -340,6 +348,12 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
         const segment = capture.segment;
         if (segment && observation?.candidateAccepted && observation.speechDetected) {
           const audio = encodeMonoPcm16Wav(segment.frames, sampleRate);
+          const metadata = this.createSegmentMetadata(
+            segment.startedAtMonotonic,
+            timestampMs,
+            segment.durationMs,
+            true,
+          );
           captured = true;
           this.callbacks.onPlaybackSpeechSegment?.(
             audio,
@@ -355,6 +369,7 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
             segment.segmentStartedAt,
             true,
             segment.segmentAudioStartSample,
+            metadata,
           );
         }
 
@@ -385,12 +400,13 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     }
 
     if (result.speechStarted) {
-      const preRollSampleCount = this.preRoll.reduce((total, frame) => total + frame.length, 0);
+      const preRollSampleCount = this.preRoll.reduce((total, frame) => total + frame.samples.length, 0);
       this.segmentAudioStartSample = Math.max(0, frameStartSample - Math.round(preRollSampleCount * 16000 / sampleRate));
       this.segmentFrames = [
-        ...this.preRoll.map((frame) => frame.slice()),
+        ...this.preRoll.map((frame) => frame.samples.slice()),
         samples.slice(),
       ];
+      this.segmentStartedAtMonotonic = this.preRoll[0]?.timestampMs ?? timestampMs;
       this.segmentStartedAt = Date.now();
       this.segmentSampleCount = samples.length * (this.preRoll.length + 1);
       this.preRoll.length = 0;
@@ -427,6 +443,12 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
           this.segmentStartedAt,
           localSpeechConfirmed,
           this.segmentAudioStartSample,
+          this.createSegmentMetadata(
+            this.segmentStartedAtMonotonic,
+            timestampMs,
+            result.speechDurationMs,
+            localSpeechConfirmed,
+          ),
         );
       } else if (!this.discardCurrentSpeech) {
         this.callbacks.onStatus?.("检测到声音，但时长不足，已忽略");
@@ -435,6 +457,7 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
       this.segmentFrames = null;
       this.segmentSampleCount = 0;
       this.segmentStartedAt = 0;
+      this.segmentStartedAtMonotonic = 0;
       this.segmentAudioStartSample = 0;
       this.discardCurrentSpeech = false;
       this.preRoll.length = 0;
@@ -444,9 +467,9 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     return this.conversationSessionActive ? this.speechPresenceGate.isSpeechActive : undefined;
   }
 
-  private rememberPreRoll(samples: Float32Array): void {
+  private rememberPreRoll(samples: Float32Array, timestampMs: number): void {
     if (this.preRollFrames === 0) return;
-    this.preRoll.push(samples.slice());
+    this.preRoll.push({ samples: samples.slice(), timestampMs });
     while (this.preRoll.length > this.preRollFrames) this.preRoll.shift();
   }
 
@@ -477,6 +500,8 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     this.playbackSpeechBuffer.reset();
     this.playbackInterruptionSignaled = false;
     this.clearBuffers();
+    this.captureSessionId = null;
+    this.nextSegmentSequence = 0;
   }
 
   private clearBuffers(): void {
@@ -486,8 +511,39 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     this.segmentFrames = null;
     this.segmentSampleCount = 0;
     this.segmentStartedAt = 0;
+    this.segmentStartedAtMonotonic = 0;
     this.segmentAudioStartSample = 0;
     this.discardCurrentSpeech = false;
+  }
+
+  private createCaptureSessionId(): string {
+    return globalThis.crypto?.randomUUID?.()
+      ?? `capture-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  private createSegmentMetadata(
+    startedAtMonotonic: number,
+    endedAtMonotonic: number,
+    durationMs: number,
+    speechPresenceConfirmed: boolean,
+  ): SpeechSegmentMetadata {
+    const captureSessionId = this.captureSessionId;
+    if (!captureSessionId) {
+      throw new Error("语音片段生成失败：当前没有活动的采集会话");
+    }
+
+    const sequence = this.nextSegmentSequence;
+    this.nextSegmentSequence += 1;
+    return Object.freeze({
+      segmentId: `${captureSessionId}:${sequence}`,
+      captureSessionId,
+      sequence,
+      startedAtMonotonic,
+      endedAtMonotonic,
+      capturedAtWallClock: Date.now(),
+      speechPresenceConfirmed,
+      durationMs,
+    });
   }
 
   private raiseFault(code: string, message: string, recoverable: boolean): void {
