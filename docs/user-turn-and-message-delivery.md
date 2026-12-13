@@ -644,7 +644,7 @@ export interface MessageDeliveryManager {
 
 - `UserTurnManager` 尚未接入 `ContinuousListeningService`、`WakeWordSessionCoordinator` 或手动录音路径。
 - settling、识别超时和容量上限尚无设备调优值；当前只提供显式参数，不把测试值当作生产默认值。
-- 尚未实现 `SpeechSegmentScheduler`，也没有改变现有 KWS/ASR 调度顺序。
+- `SpeechSegmentScheduler` 已有独立实现，但尚未接入现有 KWS/ASR 业务路径；因此当前运行时调度顺序未改变。
 - 尚未实现 `MessageDeliveryManager`。
 - 本阶段不要求用户更新设备镜像或做真实设备验收；后续接入完成后再安排整体验收。
 
