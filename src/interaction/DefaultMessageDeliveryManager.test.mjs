@@ -199,7 +199,7 @@ test("terminal history is immutable to callers and manager disposal is safe", ()
   const snapshot = manager.getSnapshot();
   assert.equal(Object.isFrozen(snapshot.messages), true);
   assert.equal(Object.isFrozen(snapshot.messages[0]), true);
-  assert.throws(() => manager.enqueue({ source: "user-text", text: " " }), /never/);
+  assert.equal(manager.enqueue({ source: "user-text", text: " " }), null);
   manager.dispose();
   manager.dispose();
 });
