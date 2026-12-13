@@ -851,3 +851,49 @@ Nestor final 仍没有通用 requestId。当前单飞队列只能在“一个活
 - 后台错误将活动消息置为 uncertain 并阻塞后续派发。
 
 本阶段只完成契约与独立协调层，不要求更新镜像或真实设备验收。
+
+
+## 18. Nestor 0.7.0 回复语义审查与多段文本修复
+
+### 18.1 已从锁定 SDK 源码确认的事实
+
+当前项目依赖固定为 `@nestor-home/satellite@0.7.0`。本节依据该版本 `v0.7.0` 的 `src/satellite.ts`、`src/dispatch.ts` 与 `src/wire.ts` 审查，不以最新版 SDK 行为替代当前版本事实。
+
+1. `Satellite.sendText(text)` 创建 `input.text` 信封并调用当前 WebSocket sender。返回 `false` 表示当前没有可用连接；返回 `true` 只表示 sender 在 WebSocket OPEN 时调用了 `socket.send`，不代表服务器已处理或模型已回复。
+2. `text.display(text, final)` 的 `final` 定义是助手本轮输出的最后一段。SDK 按顺序分发每个 `intent.text`；一轮可以先有一个或多个 `final=false` 片段，再以 `final=true` 结束。
+3. SDK 的 `text.display` 回调只暴露 `text` 与 `final`，不暴露收到的 `intent.text` envelope ID。
+4. `input.text` 自身有 envelope ID，但公开的 `sendText` 只返回布尔值，不把该 ID 返回给调用方，也没有在 `text.display` 回调中回传它。
+5. SDK 对收到的每个服务端 intent 发送的 `ack` 是对该 intent envelope 的接收确认；它不是用户 `input.text` 的处理完成确认，也没有把两者关联起来。
+6. 因此，Nestor 0.7.0 SDK 没有向当前终端提供可用于请求-回复配对的通用 requestId。单飞队列只能降低并发错配概率，不能从协议层证明某个 final 一定属于当前活动的本地消息。
+
+### 18.2 已修复的多段回复截断
+
+原 `NestorAdapter` 只在 `final=true` 时调用 `onMessage(text)`，会丢弃同一助手轮次中所有 `final=false` 的前置文本。
+
+新增 `src/adapters/nestor/NestorTextTurnBuffer.ts`：
+
+- 按 SDK 交付顺序缓存同一轮次的文本片段；
+- 收到 `final=true` 后按原顺序无分隔拼接，向上层只交付一次完整回复；
+- 连接断开或运行异常时清空未完成片段，避免跨连接拼接；
+- 不把 Nestor SDK 类型或协议字段泄漏到通用交互层。
+
+新增测试覆盖多片段拼接、单片段 final、断线清理和连续轮次隔离。
+
+### 18.3 回复关联仍未解决的边界
+
+`final=true` 能确认“当前助手输出轮次已结束”，但不能证明“该输出轮次对应某个本地 messageId”。SDK 当前没有提供 requestId 回显，也没有证明服务端不会产生与本地活动消息无关的助手输出。
+
+因此：
+
+- 交付管理器继续保持单飞，不允许多个本地请求同时等待回复；
+- 超时、断线或发送异常仍进入 `uncertain`，不得自动重发或派发下一条；
+- 不活动时收到的 final 不得认领任何消息；
+- 发生 uncertain 后，迟到 final 不能自动解除阻塞或完成下一条消息；
+- 用户显式解决 uncertain 前，队列保持暂停；
+- 即使如此，若用户在无法确认旧轮次已彻底结束时手动放行，协议缺少 ID 仍使迟到 final 存在错配风险。
+
+要获得严格的端到端关联，最终仍需后台协议支持请求 ID（或等价的会话轮次 ID）并在助手输出事件中回显。不能仅靠终端本地计时器或队列算法补出服务端没有提供的关联信息。
+
+### 18.4 当前状态
+
+本节完成 SDK 协议源码审查和 Nestor 多段回复缓冲修复。它没有改变 Nestor 协议，也没有启用生产消息队列或新的语音轮次策略。生产接入和设备验收仍待后续完成。
