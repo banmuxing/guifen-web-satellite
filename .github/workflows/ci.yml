@@ -12,6 +12,7 @@ on:
   pull_request:
     branches:
       - main
+      - ci-base/request-correlation-2026-12-13
       - feature/v0.5-audio-session
       - feature/v0.5.2-wake-word
       - feature/v0.5.3-vad-sensitivity
