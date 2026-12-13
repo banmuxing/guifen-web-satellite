@@ -160,3 +160,22 @@ export interface MessageDeliveryManager {
   subscribe(listener: (snapshot: MessageDeliverySnapshot) => void): () => void;
   dispose(): void;
 }
+
+
+/** Injectable monotonic timer surface keeps turn-boundary tests deterministic. */
+export interface UserTurnTimerScheduler {
+  now(): number;
+  schedule(callback: () => void, delayMs: number): unknown;
+  cancel(handle: unknown): void;
+}
+
+/** All policy values are explicit; no hidden settling/timeout defaults. */
+export interface UserTurnManagerOptions {
+  /** Quiet window after the latest captured segment, measured on the capture clock. */
+  readonly settlingMs: number;
+  /** Maximum time an ASR result may remain pending before becoming an explicit failure. */
+  readonly recognitionTimeoutMs: number;
+  /** Backpressure limit for registered segments that have not reached an ASR terminal result. */
+  readonly maxPendingSegments: number;
+  readonly scheduler: UserTurnTimerScheduler;
+}
