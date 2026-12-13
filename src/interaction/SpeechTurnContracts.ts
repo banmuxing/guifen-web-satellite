@@ -13,6 +13,10 @@ export type { SpeechSegmentMetadata } from "../core/SpeechSegmentMetadata.ts";
 export interface CapturedSpeechSegment {
   readonly metadata: SpeechSegmentMetadata;
   readonly audio: AudioPayload;
+  /** Existing wall-clock speech-start value used by wake-window authorization. */
+  readonly segmentStartedAtWallClock: number;
+  /** 16 kHz sample-clock offset used to remove a wake phrase from this segment. */
+  readonly segmentAudioStartSample: number;
 }
 
 export type SpeechRecognitionResult =
