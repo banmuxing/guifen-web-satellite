@@ -384,6 +384,7 @@ export class BrowserSatelliteAudioController {
     try {
       if (this.continuousListening.isActive) {
         await this.continuousListening.stop();
+        if (this.disposed) return;
         this.state.microphoneProcessingStatus = "麦克风音频处理状态未读取（监听已关闭）";
         this.wakeWord.stop();
       } else {
@@ -399,8 +400,9 @@ export class BrowserSatelliteAudioController {
         if (this.terminal.speech.isSpeaking) await this.continuousListening.suspend();
       }
     } catch (error) {
+      if (this.disposed) return;
       if (!this.continuousListening.isActive && this.wakeWord.currentState !== "error") this.wakeWord.stop();
-      if (!this.disposed) this.state.continuousListeningStatus = error instanceof Error ? error.message : "无法切换自主监听";
+      this.state.continuousListeningStatus = error instanceof Error ? error.message : "无法切换自主监听";
     }
   }
 
