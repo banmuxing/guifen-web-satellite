@@ -1158,18 +1158,18 @@ type BackendCorrelationCapability =
 
 ### 22.1 与旧交付路径隔离
 
-新增 `src/interaction/CorrelatedMessageDeliveryManager.ts`，作为严格 requestId 模式的独立实现，不替换或改变 `DefaultMessageDeliveryManager`。构造时必须提供 `BackendCorrelationCapability`，并且只有 `mode="request-id"`、协议版本 1、服务端幂等保证为 true 时才能创建。Nestor 0.7.0 的 `legacy-uncorrelated` 能力会被拒绝。
+新增 `src/interaction/CorrelatedMessageDeliveryManager.ts`，作为严格 requestId 模式的独立实现，不替换或改变 `DefaultMessageDeliveryManager`。构造时必须提供 `BackendCorrelationCapability`，并且只有 `mode="request-id"`、协议版本 1、服务端幂等保证为 true，且至少提供 request status query 或 event resume 其中一种恢复能力时才能创建。Nestor 0.7.0 的 `legacy-uncorrelated` 能力会被拒绝。
 
 ### 22.2 交付规则
 
-- 每条用户文本/语音消息在提交前生成独立 requestId，并先登记到 `BackendRequestTracker`，再调用传输层，避免同步回调抢在登记之前抵达。
+- 每条用户文本/语音消息在提交前生成独立且不复用的 requestId，并先登记到 `BackendRequestTracker`，再调用传输层，避免同步回调抢在登记之前抵达。
 - 传输层返回 true 仅代表本地接受提交；后台 `request.accepted` 仍只是接收确认。
 - 只有同一 requestId 的 `request.completed`，且 tracker 已收到 0 到 finalSequence 的全部输出片段，才将消息标记为 completed。
 - `request.failed` 是明确失败终态，结束该请求并允许 FIFO 下一项；失败 outcome 与 retryable 保留在 tracker 事件处理层，不触发自动重试。
 - 未知 requestId、重复事件、迟到事件、无 requestId 的旧文本不会完成当前请求。
 - `assistant.unsolicited` 与 `notification.accepted` 走独立回调，不改变用户请求状态。
 - 超时或断线进入 uncertain 并阻塞后续派发；如果迟到的匹配 requestId 终态到达，可以安全解除该请求的阻塞。重连本身不会重发请求。
-- 本地传输明确返回 false 时，消息标记 failed，并仅丢弃尚未被远端接受的本地 tracker 记录。
+- 本地传输明确返回 false 时，消息标记 failed，并仅丢弃尚未被远端接受的本地 tracker 记录；该 requestId 仍禁止复用。
 - 严格队列不接收 wake-notification；唤醒通知必须走独立通知通道，不能占用用户请求回复槽位。
 
 ### 22.3 当前边界
