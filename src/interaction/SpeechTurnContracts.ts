@@ -164,6 +164,9 @@ export interface MessageDeliveryManagerOptions {
   readonly maxPendingMessages: number;
   /** Wall-clock source used only for diagnostics and display timestamps. */
   readonly now: () => number;
+  /** Explicit wait limit before an uncorrelated backend request becomes uncertain. */
+  readonly replyTimeoutMs: number;
+  readonly scheduler: UserTurnTimerScheduler;
   /** One transport attempt. true means locally accepted, not remotely acknowledged. */
   readonly send: (message: DeliveryMessage) => boolean;
   readonly onFault?: (fault: { readonly code: string; readonly message: string }) => void;
