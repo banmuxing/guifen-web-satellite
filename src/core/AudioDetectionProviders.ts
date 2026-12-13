@@ -2,6 +2,7 @@
  * Platform- and engine-neutral contracts for local audio detection.
  * These interfaces describe behavior only; Sherpaw/Sherpa are replaceable providers.
  */
+import type { ObservableCapability } from "./CapabilityState.ts";
 
 export type WakeWordProviderState = "disabled" | "loading" | "ready" | "error";
 
@@ -24,7 +25,9 @@ export interface WakeWordProvider {
   dispose(): Promise<void>;
 }
 
-export interface ObservableWakeWordProvider extends WakeWordProvider, ObservableCapability<WakeWordProviderState> {}\n\nexport interface SpeechPresenceDetectionResult {
+export interface ObservableWakeWordProvider extends WakeWordProvider, ObservableCapability<WakeWordProviderState> {}
+
+export interface SpeechPresenceDetectionResult {
   speechDetected: boolean;
   processedFrames: number;
   inferenceDurationMs: number;
