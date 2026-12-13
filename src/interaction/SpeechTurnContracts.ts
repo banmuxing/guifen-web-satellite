@@ -1,0 +1,162 @@
+/**
+ * Stable contracts for captured speech, user expression turns and message delivery.
+ *
+ * These are data contracts only. Runtime scheduling and lifecycle policies belong
+ * to their managers and are introduced in later implementation stages.
+ */
+import type { AudioPayload } from "../core/AudioPayload.ts";
+
+/** Capture metadata is assigned when a segment is emitted, before async KWS/ASR work. */
+export interface SpeechSegmentMetadata {
+  readonly segmentId: string;
+  readonly captureSessionId: string;
+  /** Strictly increasing within one capture session; never assigned on ASR completion. */
+  readonly sequence: number;
+  /** Monotonic timestamps from the same capture clock domain, in milliseconds. */
+  readonly startedAtMonotonic: number;
+  readonly endedAtMonotonic: number;
+  /** Wall-clock timestamp retained for existing wake-window/logging semantics. */
+  readonly capturedAtWallClock: number;
+  readonly speechPresenceConfirmed: boolean;
+  /** Existing VAD speech-duration semantics; not necessarily encoded payload duration. */
+  readonly durationMs: number;
+}
+
+/** Short-lived handoff from capture to KWS/ASR. Turn and delivery layers never own audio. */
+export interface CapturedSpeechSegment {
+  readonly metadata: SpeechSegmentMetadata;
+  readonly audio: AudioPayload;
+}
+
+export type SpeechRecognitionResult =
+  | {
+      readonly status: "recognized";
+      readonly text: string;
+      readonly provider?: string;
+    }
+  | {
+      readonly status: "empty";
+      readonly provider?: string;
+    }
+  | {
+      readonly status: "failed";
+      readonly error: {
+        readonly code: string;
+        readonly message: string;
+      };
+      readonly provider?: string;
+    };
+
+/** Immutable recognition outcome joined to the original capture metadata. */
+export interface SpeechSegment {
+  readonly metadata: SpeechSegmentMetadata;
+  readonly recognition: SpeechRecognitionResult;
+}
+
+/** Two-phase registration prevents async KWS/ASR completion order from changing capture order. */
+export interface SpeechSegmentScheduler {
+  registerCaptured(segment: CapturedSpeechSegment): void;
+  completeRecognition(segmentId: string, result: SpeechRecognitionResult): void;
+  dispose(): void;
+}
+
+export type UserTurnState = "collecting" | "settling" | "finalized" | "incomplete";
+
+export interface UserTurnSegmentFailure {
+  readonly segmentId: string;
+  readonly sequence: number;
+  readonly code: string;
+  readonly message: string;
+}
+
+/** A finalized expression is immutable; incomplete turns retain explicit failed segments. */
+export interface UserTurn {
+  readonly turnId: string;
+  readonly captureSessionId: string;
+  readonly state: "finalized" | "incomplete";
+  /** Segment IDs are ordered by capture sequence, not recognition completion time. */
+  readonly segmentIds: readonly string[];
+  readonly text: string;
+  readonly startedAtMonotonic: number;
+  readonly endedAtMonotonic: number;
+  readonly failures: readonly UserTurnSegmentFailure[];
+}
+
+export interface UserTurnManagerSnapshot {
+  readonly state: "idle" | "collecting" | "settling";
+  readonly pendingSegmentCount: number;
+  readonly activeTurnId: string | null;
+}
+
+export interface UserTurnManager {
+  /** Register at capture time, before any asynchronous wake-word flush or ASR work. */
+  registerSegment(metadata: SpeechSegmentMetadata): void;
+  /** Complete only a previously registered segment; duplicate completions are idempotent. */
+  completeSegment(segment: SpeechSegment): void;
+  /** Close a capture lifecycle boundary; late results must not enter a later session. */
+  closeCaptureSession(captureSessionId: string): void;
+  getSnapshot(): UserTurnManagerSnapshot;
+  subscribe(listener: (turn: UserTurn) => void): () => void;
+  dispose(): void;
+}
+
+export type DeliveryMessageSource = "user-text" | "user-speech" | "wake-notification";
+
+export type DeliveryMessageState =
+  | "queued"
+  | "sending"
+  | "waiting-reply"
+  | "completed"
+  | "failed"
+  | "uncertain";
+
+export interface DeliveryMessage {
+  readonly messageId: string;
+  readonly source: DeliveryMessageSource;
+  readonly turnId?: string;
+  /** Frozen at enqueue time; never aliases the editable input field. */
+  readonly text: string;
+  readonly state: DeliveryMessageState;
+  readonly createdAt: number;
+  readonly attemptedAt?: number;
+  /** Local adapter acceptance only; this is not a remote acknowledgement. */
+  readonly locallyAcceptedAt?: number;
+  readonly completedAt?: number;
+  readonly failure?: {
+    readonly code: string;
+    readonly message: string;
+  };
+}
+
+export interface NewDeliveryMessage {
+  readonly source: DeliveryMessageSource;
+  readonly turnId?: string;
+  readonly text: string;
+}
+
+export interface MessageDeliverySnapshot {
+  readonly connected: boolean;
+  readonly queuedCount: number;
+  readonly activeMessageId: string | null;
+  readonly blockedByUncertainMessageId: string | null;
+  readonly messages: readonly DeliveryMessage[];
+}
+
+export type UncertainMessageResolution =
+  | "confirmed-completed"
+  | "confirmed-not-sent";
+
+/**
+ * Local delivery contract. With the current backend protocol, uncertain outcomes
+ * must block automatic dispatch/retry until explicitly resolved.
+ */
+export interface MessageDeliveryManager {
+  enqueue(message: NewDeliveryMessage): string | null;
+  setConnectionState(connected: boolean): void;
+  handleBackendMessage(text: string): void;
+  handleBackendError(error: unknown): void;
+  resolveUncertain(messageId: string, resolution: UncertainMessageResolution): boolean;
+  getSnapshot(): MessageDeliverySnapshot;
+  subscribe(listener: (snapshot: MessageDeliverySnapshot) => void): () => void;
+  dispose(): void;
+}
