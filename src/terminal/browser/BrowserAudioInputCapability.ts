@@ -126,9 +126,12 @@ export class BrowserAudioInputCapability implements AudioInputCapability {
                 this.microphone.release(stream);
               } finally {
                 this.leases.delete(lease);
-                if (!this.disposed && this.leases.size === 0
-                  && this.pendingAcquires === 0 && this.state.state === "live") {
-                  this.publish({ state: "idle", recoverable: true });
+                if (!this.disposed && this.leases.size === 0) {
+                  if (this.pendingAcquires > 0) {
+                    this.publish({ state: "requesting", recoverable: true });
+                  } else if (this.state.state === "live") {
+                    this.publish({ state: "idle", recoverable: true });
+                  }
                 }
               }
             }
