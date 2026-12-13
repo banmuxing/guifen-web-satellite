@@ -1,10 +1,10 @@
 import type { CapabilityEvent, CapabilityFault, CapabilitySnapshot } from "../../core/CapabilityState.ts";
 import type { AudioInputCapability, AudioInputLease, AudioInputProcessingOptions, AudioInputStateChange } from "../../core/AudioInputCapability.ts";
 import type { AudioPayload } from "../../core/AudioPayload.ts";
-import { VoiceActivityMonitor } from "./VoiceActivityMonitor";
-import type { VoiceActivityDetectorOptions } from "./VoiceActivityDetector";
-import type { VoiceActivityFrameResult } from "./VoiceActivityDetector";
-import { encodeMonoPcm16Wav } from "./encodePcmWav";
+import { VoiceActivityMonitor } from "./VoiceActivityMonitor.ts";
+import type { VoiceActivityDetectorOptions } from "./VoiceActivityDetector.ts";
+import type { VoiceActivityFrameResult } from "./VoiceActivityDetector.ts";
+import { encodeMonoPcm16Wav } from "./encodePcmWav.ts";
 import type { SpeechPresenceGate } from "../../core/AudioDetectionProviders.ts";
 import {
   PlaybackSpeechBuffer,
