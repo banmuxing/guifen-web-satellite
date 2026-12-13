@@ -163,7 +163,17 @@ export class BrowserSatelliteAudioController {
         onStatus: (message) => { if (!this.disposed) this.state.microphoneStatus = message; },
         onRecording: (value) => {
           if (this.disposed) return;
-          this.speechInteraction.setState(value ? "recording" : "idle");
+          if (value) {
+            this.speechInteraction.setState("recording");
+            return;
+          }
+
+          // A recording-stop callback may arrive while an earlier ASR task is
+          // still running or queued. Do not let the microphone lifecycle reset
+          // the independently owned recognition state to idle.
+          if (!this.speechInteraction.isProcessing) {
+            this.speechInteraction.setState("idle");
+          }
         },
         onPlayback: (value) => { if (!this.disposed) this.state.recordingPlaying = value; },
         onAudioCaptured: (audio, durationMs) => {
