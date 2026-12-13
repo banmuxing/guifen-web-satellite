@@ -671,3 +671,131 @@ test("an audio decoding failure does not block the next queued speech", async ()
     else globalThis.AudioContext = originalAudioContext;
   }
 });
+
+
+test("TTS snapshot keeps enabled, synthesis activity, and actual playback independent", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  let resolveSynthesis;
+  const events = [];
+  try {
+    const output = new SpeechOutput(
+      {
+        id: "test",
+        name: "test",
+        synthesize() {
+          return new Promise((resolve) => { resolveSynthesis = resolve; });
+        },
+      },
+      { onStatus() {}, onSpeaking() {}, onEnabled() {} },
+    );
+    output.subscribeEvents((event) => events.push(event));
+
+    assert.deepEqual(output.getSnapshot(), {
+      state: { enabled: false, speaking: false, playbackActive: false },
+      fault: null,
+    });
+
+    await output.enable();
+    output.speak("测试合成与播放状态分离");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.deepEqual(output.getSnapshot().state, {
+      enabled: true,
+      speaking: true,
+      playbackActive: false,
+    });
+
+    resolveSynthesis(new ArrayBuffer(8));
+    for (let i = 0; i < 10 && !output.isPlaybackActive; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.deepEqual(output.getSnapshot().state, {
+      enabled: true,
+      speaking: true,
+      playbackActive: true,
+    });
+
+    output.interrupt();
+    assert.equal(output.getSnapshot().state.playbackActive, false);
+    assert.ok(events.some((event) => event.type === "state-changed"
+      && event.currentState.playbackActive === true));
+
+    for (let i = 0; i < 10 && output.isSpeaking; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(output.getSnapshot().state.speaking, false);
+    await output.dispose();
+  } finally {
+    if (originalAudioContext === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = originalAudioContext;
+  }
+});
+
+test("TTS exposes a structured recoverable fault and clears it after playback recovers", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  const events = [];
+  let calls = 0;
+  try {
+    const output = new SpeechOutput(
+      {
+        id: "test",
+        name: "test",
+        async synthesize() {
+          calls += 1;
+          if (calls === 1) throw new Error("temporary synthesis failure");
+          return new ArrayBuffer(8);
+        },
+      },
+      { onStatus() {}, onSpeaking() {}, onEnabled() {} },
+    );
+    output.subscribeEvents((event) => events.push(event));
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      await output.enable();
+      output.speak("第一次失败");
+      for (let i = 0; i < 10 && !output.getSnapshot().fault; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      assert.equal(output.getSnapshot().fault.code, "tts.playback-failed");
+      assert.equal(output.getSnapshot().fault.recoverable, true);
+      assert.ok(events.some((event) => event.type === "fault-raised"));
+
+      output.speak("第二次恢复");
+      for (let i = 0; i < 10 && output.isSpeaking; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      assert.equal(output.getSnapshot().fault, null);
+      assert.ok(events.some((event) => event.type === "fault-cleared"));
+      await output.dispose();
+    } finally {
+      console.error = originalError;
+    }
+  } finally {
+    if (originalAudioContext === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = originalAudioContext;
+  }
+});
+
+test("disposing TTS releases generic event subscribers", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  try {
+    const output = new SpeechOutput(
+      { id: "test", name: "test", async synthesize() { return new ArrayBuffer(0); } },
+      { onStatus() {}, onSpeaking() {}, onEnabled() {} },
+    );
+    const events = [];
+    output.subscribeEvents((event) => events.push(event));
+    await output.enable();
+    await output.dispose();
+    const countAfterDispose = events.length;
+    output.speak("销毁后忽略");
+    assert.equal(events.length, countAfterDispose);
+  } finally {
+    if (originalAudioContext === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = originalAudioContext;
+  }
+});
