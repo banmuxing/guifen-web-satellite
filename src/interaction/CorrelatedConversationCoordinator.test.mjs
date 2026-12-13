@@ -57,6 +57,7 @@ function createHarness(adapterOverrides = {}, coordinatorOverrides = {}) {
   const coordinator = new CorrelatedConversationCoordinator({
     adapter,
     maxPendingMessages: 5,
+    maxHistoryMessages: 5,
     maxTrackedRequests: 5,
     maxSeenEventIds: 20,
     replyTimeoutMs: 500,
@@ -142,7 +143,7 @@ test("legacy adapters cannot enter strict correlated mode", () => {
       ...h.adapter,
       capability: { mode: "legacy-uncorrelated", reason: "plain text only" },
     },
-    maxPendingMessages: 2, maxTrackedRequests: 2, maxSeenEventIds: 4,
+    maxPendingMessages: 2, maxHistoryMessages: 2, maxTrackedRequests: 2, maxSeenEventIds: 4,
     replyTimeoutMs: 100, now: clock.now, scheduler: clock,
     createRequestId: () => "legacy",
   }), /requires protocol v1/);

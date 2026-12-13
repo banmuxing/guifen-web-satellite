@@ -6,6 +6,8 @@ import type { DeliveryMessage, MessageDeliverySnapshot, NewDeliveryMessage, User
 
 export interface CorrelatedMessageDeliveryOptions extends CorrelatedBackendTransport {
   readonly maxPendingMessages: number;
+  /** Maximum terminal delivery records retained for diagnostics/UI snapshots. */
+  readonly maxHistoryMessages: number;
   readonly maxTrackedRequests: number;
   readonly maxSeenEventIds: number;
   readonly replyTimeoutMs: number;
@@ -47,6 +49,7 @@ export class CorrelatedMessageDeliveryManager {
     }
     for (const [name, value] of Object.entries({
       maxPendingMessages: options.maxPendingMessages,
+      maxHistoryMessages: options.maxHistoryMessages,
       maxTrackedRequests: options.maxTrackedRequests,
       maxSeenEventIds: options.maxSeenEventIds,
     })) {
@@ -274,6 +277,7 @@ export class CorrelatedMessageDeliveryManager {
       this.requestToMessage.delete(requestId);
       // The local transport explicitly rejected submission; no backend request exists.
       this.tracker.discardUnsubmittedRequest(requestId);
+      this.pruneTerminalHistory();
       this.emit();
       this.pump();
       return;
@@ -323,7 +327,20 @@ export class CorrelatedMessageDeliveryManager {
     if (this.blockedMessageId === messageId) this.blockedMessageId = null;
     this.requestToMessage.delete(requestId);
     this.tracker.releaseRequest(requestId);
+    this.pruneTerminalHistory();
     if (!this.dispatching) this.pump();
+  }
+
+  private pruneTerminalHistory(): void {
+    const terminalIds = this.messages
+      .filter((message) => message.state === "completed" || message.state === "failed")
+      .map((message) => message.messageId);
+    const excess = terminalIds.length - this.options.maxHistoryMessages;
+    if (excess <= 0) return;
+    const expired = new Set(terminalIds.slice(0, excess));
+    for (let index = this.messages.length - 1; index >= 0; index -= 1) {
+      if (expired.has(this.messages[index].messageId)) this.messages.splice(index, 1);
+    }
   }
 
   private markUncertain(code: string, message: string): void {

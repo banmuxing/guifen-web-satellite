@@ -40,6 +40,7 @@ function createHarness(overrides = {}) {
   const manager = new CorrelatedMessageDeliveryManager({
     capability,
     maxPendingMessages: 5,
+    maxHistoryMessages: 5,
     maxTrackedRequests: 5,
     maxSeenEventIds: 20,
     replyTimeoutMs: 500,
@@ -205,7 +206,7 @@ test("synchronous accepted and completed events during submit are handled withou
   const clock = new FakeClock();
   const sent = [];
   manager = new CorrelatedMessageDeliveryManager({
-    capability, maxPendingMessages: 3, maxTrackedRequests: 3, maxSeenEventIds: 10,
+    capability, maxPendingMessages: 3, maxHistoryMessages: 3, maxTrackedRequests: 3, maxSeenEventIds: 10,
     replyTimeoutMs: 100, now: clock.now, scheduler: clock,
     createRequestId: (() => { let i = 0; return () => `sync-${++i}`; })(),
     submit(request) {
@@ -248,7 +249,7 @@ test("monotonic request sequence prevents reuse without retaining an unbounded I
   const clock = new FakeClock();
   const submitted = [];
   manager = new CorrelatedMessageDeliveryManager({
-    capability, maxPendingMessages: 3, maxTrackedRequests: 3, maxSeenEventIds: 10,
+    capability, maxPendingMessages: 3, maxHistoryMessages: 3, maxTrackedRequests: 3, maxSeenEventIds: 10,
     replyTimeoutMs: 100, now: clock.now, scheduler: clock,
     createRequestId: () => "same-random-base",
     submit(request) { submitted.push(request); return true; },
@@ -398,5 +399,22 @@ test("passes the backend stream cursor, not the event deduplication ID, to recov
   h.manager.setConnectionState(true);
   await h.manager.recoverUncertain();
   assert.equal(receivedCursor, "ordered-cursor-42");
+  h.manager.dispose();
+});
+
+
+test("terminal delivery history is bounded without evicting pending requests", () => {
+  const h = createHarness({ maxPendingMessages: 8, maxHistoryMessages: 2 });
+  h.manager.setConnectionState(true);
+  for (let index = 1; index <= 4; index += 1) {
+    const messageId = h.manager.enqueue({ source: "user-text", text: `消息${index}` });
+    assert.ok(messageId);
+    h.manager.handleBackendEvent(event("request.completed", `history-done-${index}`, {
+      requestId: `request-${index}:${index}`, finalSequence: -1,
+    }));
+  }
+  const snapshot = h.manager.getSnapshot();
+  assert.deepEqual(snapshot.messages.map((message) => message.text), ["消息3", "消息4"]);
+  assert.equal(snapshot.messages.every((message) => message.state === "completed"), true);
   h.manager.dispose();
 });

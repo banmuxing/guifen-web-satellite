@@ -27,6 +27,7 @@ export class CorrelatedConversationCoordinator {
     this.adapter = options.adapter;
     const managerOptions: Omit<CorrelatedMessageDeliveryOptions, "capability" | "submit" | "recoverRequest"> = {
       maxPendingMessages: options.maxPendingMessages,
+      maxHistoryMessages: options.maxHistoryMessages,
       maxTrackedRequests: options.maxTrackedRequests,
       maxSeenEventIds: options.maxSeenEventIds,
       replyTimeoutMs: options.replyTimeoutMs,

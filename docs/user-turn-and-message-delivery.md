@@ -1171,6 +1171,7 @@ type BackendCorrelationCapability =
 - 恢复事件中的其他 requestId 会被隔离；无效事件被拒绝。支持事件续传的后台必须在事件中提供稳定的有序 `streamCursor`。恢复失败、仍在处理或只收到 accepted/部分输出时，消息继续保持 `uncertain`，FIFO 不会继续派发。
 - 超时/提交结果不明时尝试一次恢复；重连后可再次调用恢复。恢复只查询/续传，不会重新提交用户请求。
 - requestId 由随机/全局唯一的注入基值加管理器内单调序号构成；序号避免单个管理器生命周期内重复，也不需要永久保留全部历史 ID。注入基值仍必须保证不同管理器生命周期之间不会碰撞。
+- `maxHistoryMessages` 单独限制已完成/失败交付记录的保留数量；清理只作用于最旧终态，不会淘汰 queued、sending、waiting-reply 或 uncertain 消息。
 
 ### 22.3 助手回复有正式输出出口
 
@@ -1222,6 +1223,7 @@ type BackendCorrelationCapability =
 - 手动文本和 finalized 语音 Turn 进入同一 requestId FIFO；incomplete Turn 被拒绝。
 - 唤醒通知直接走适配器的独立 `notifyWake(notificationId)`，不占用用户请求 FIFO；其 `notification.accepted` 由 Tracker 独立处理。
 - 向上层提供请求快照订阅、显式恢复入口和生命周期 dispose。
+- 终态历史保留上限由 `maxHistoryMessages` 显式注入，避免长时间运行时交付元数据无限增长。
 
 自动化测试使用 fake correlated adapter 验证文本/语音 FIFO、通知隔离、断线恢复、legacy capability 拒绝和 adapter error 阻塞。
 
