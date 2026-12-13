@@ -92,6 +92,11 @@ export class SpeechTurnPipeline {
     return this.scheduler.pendingSegmentCount;
   }
 
+  get isBusy(): boolean {
+    return this.scheduler.pendingSegmentCount > 0
+      || this.turnManager.getSnapshot().state !== "idle";
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
