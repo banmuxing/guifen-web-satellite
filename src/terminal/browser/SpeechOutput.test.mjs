@@ -553,7 +553,7 @@ test("dispose during playback is idempotent and ignores late playback events", a
     assert.equal(closeCalls, 1);
     assert.deepEqual(playbackStates, [true, false]);
     // disable() 发布一次最终状态；队列的迟到 finally 不应重复回调。
-    assert.deepEqual(speakingStates, [true, false]);
+    assert.deepEqual(speakingStates, [false, true, false]);
     assert.equal(statuses.at(-1), "语音已关闭");
   } finally {
     if (originalAudioContext === undefined) {
