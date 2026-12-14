@@ -37,6 +37,7 @@ const uncertainDelivery = computed(() => deliverySnapshot.value.messages.find(
 let audioController!: BrowserSatelliteAudioController;
 let deliveryCoordinator!: ConversationDeliveryCoordinator;
 let unsubscribeDelivery = () => {};
+let manualSpeechTurnSequence = 0;
 const audioState = reactive(createBrowserSatelliteAudioState());
 const {
   voiceEnabled,
@@ -217,9 +218,11 @@ async function sendRecognizedText(recognizedText: string, turnId?: string): Prom
     return;
   }
 
-  const accepted = turnId
-    ? deliveryCoordinator.enqueueUserSpeech({ turnId, text: recognizedText, state: "finalized" })
-    : deliveryCoordinator.enqueueUserText(recognizedText);
+  const accepted = deliveryCoordinator.enqueueUserSpeech({
+    turnId: turnId ?? `manual-speech-${++manualSpeechTurnSequence}`,
+    text: recognizedText,
+    state: "finalized",
+  });
   if (!accepted) {
     audioController.setSpeechState("error");
     inputText.value = recognizedText;
@@ -343,6 +346,7 @@ onUnmounted(() => {
     <section class="connection">
       <div class="connection-title">卫星连接状态</div>
       <p>{{ statusText }}</p>
+      <small class="legacy-delivery-note">当前 Nestor 兼容模式采用单飞 FIFO；Nestor 0.7.0 不提供 requestId，尚不能严格验证每条回复的请求归属。</small>
 
       <div v-if="deviceId" class="device-id">
         <span>当前终端 ID：</span>
