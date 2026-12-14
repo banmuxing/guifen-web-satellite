@@ -138,7 +138,7 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 - `PlaybackSpeechBuffer` 最多保留 4 帧滚动预缓存；RMS 候选开始后缓存完整片段，单段上限 20 秒。
 - Sherpa 确认且活动候选达到 350ms 后，进入候选阶段并通过 `SpeechOutput.duckPlayback()` 将当前播放音量平滑降低至约 22%；这一步不停止音频源、不清空 TTS 队列。
 - 候选结束后，音频继续经过 `WakeWordSessionCoordinator` 的唤醒授权、唤醒词裁剪与 ASR；未授权片段仍只留在本地，不上传 ASR。
-- ASR 轮次完成后，`PlaybackInterruptionDecision` 只忽略完全匹配的少量独立语气词（例如「嗯」「啊」「哦」「咳」）。「停」「等一下」「继续」等短指令不因长度而被过滤；「嗯，我知道了」也作为有效表达。
+- ASR 轮次完成后，`PlaybackInterruptionDecision` 只忽略完全匹配的少量独立语气词（例如「嗯」「啊」「哦」「咳」「咳嗽」「清嗓子」）。「停」「等一下」「继续」等短指令不因长度而被过滤；「嗯，我知道了」也作为有效表达。
 - 判定为无效语气词、空结果或识别失败时，调用 `restorePlayback()` 平滑恢复原音量，继续当前 TTS；不把语气词交给消息 FIFO。
 - 判定为有效文本时，才停止当前 TTS 并将识别文本交给既有 FIFO。
 - ASR 等待期间继续保持播报观察模式；同一轮决策未完成前不再启动第二个候选，避免重复采集。
