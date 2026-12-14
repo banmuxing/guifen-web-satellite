@@ -64,6 +64,14 @@ export class ConversationDeliveryCoordinator {
     return this.manager.resolveUncertain(messageId, resolution);
   }
 
+  retryFailed(messageId: string): boolean {
+    return this.manager.retryFailed(messageId);
+  }
+
+  skipFailed(messageId: string): boolean {
+    return this.manager.skipFailed(messageId);
+  }
+
   getSnapshot(): MessageDeliverySnapshot {
     return this.manager.getSnapshot();
   }
