@@ -1229,3 +1229,20 @@ type BackendCorrelationCapability =
 自动化测试使用 fake correlated adapter 验证文本/语音 FIFO、通知隔离、断线恢复、legacy capability 拒绝和 adapter error 阻塞。
 
 当前仍无真实协议 v1 后台实现；本协调器没有接入 `App.vue`，也不改变 Nestor 0.7.0 的生产路径。它只是把未来接入点提前做成可测试的独立层，不能作为端到端已完成的证明。
+
+
+## 25. Backend Protocol v1 一致性规格（规范草案，未有服务端通过）
+
+新增独立规格文档：`docs/backend-protocol-v1-conformance.md`。
+
+该规格把严格 requestId 模式的服务端保证转化为可执行验收清单，覆盖：
+
+- 同 requestId、同 payload 的顺序与并发幂等；同 ID 不同 payload 的冲突拒绝。
+- accepted 非终态、delta 请求归属与 sequence 稳定性。
+- completed 只能在全部输出持久化且可恢复后发布；failed 区分 not-executed 与 execution-failed。
+- 权威 request.status 查询、events.resume 无缺口续传，以及 eventId / streamCursor 分离。
+- 服务崩溃、状态副本延迟、事件推送中断、并发多实例提交等故障注入。
+- notification.wake、notification.accepted 与 assistant.unsolicited 的独立通道语义。
+- CP-001 至 CP-024 测试编号、黑盒 conformance driver 最小接口和通过门槛。
+
+**当前状态：规范草案已提交；尚无真实服务端、适配器或 conformance runner。** 这份规格不改变 Nestor 0.7.0 的 legacy 路径，不接入生产，也不要求更新设备。下一步先确定协议 v1 后台的归属和部署边界，再实现服务端与黑盒测试运行器。
