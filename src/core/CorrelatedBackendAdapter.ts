@@ -20,7 +20,11 @@ export interface CorrelatedBackendTransport {
 }
 
 export interface CorrelatedBackendAdapterCallbacks {
-  /** Unknown is intentional: the manager validates every event at the trust boundary. */
+  /**
+   * Unknown is intentional: the manager validates every event at the trust boundary.
+   * Forward all events from the same global stream in source order, including
+   * unrelated requestIds; never skip an event and then advance a later cursor.
+   */
   onEvent(event: unknown): void;
   onConnectionChange(connected: boolean): void;
   onError(error: unknown): void;
