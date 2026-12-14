@@ -255,3 +255,47 @@ test("dispose releases queued audio references and suppresses queued work", asyn
   assert.equal(scheduler.pendingSegmentCount, 0);
   assert.throws(() => scheduler.registerCaptured(captured("segment-3", 3)), /已销毁/);
 });
+
+test("a timed-out segment releases the serial queue even when its provider ignores abort", async () => {
+  const never = new Promise(() => {});
+  const secondStarted = deferred();
+  const completed = [];
+  const scheduler = new OrderedSpeechSegmentScheduler({
+    maxPendingSegments: 4,
+    onSegmentRegistered: () => undefined,
+    processCaptured: async (segment, signal) => {
+      if (segment.metadata.segmentId === "segment-1") {
+        assert.equal(signal instanceof AbortSignal, true);
+        return never;
+      }
+      secondStarted.resolve();
+      return { status: "recognized", text: "第二段已恢复" };
+    },
+    onRecognitionCompleted: (segmentId, result) => completed.push({ segmentId, result }),
+  });
+
+  scheduler.registerCaptured(captured("segment-1", 1));
+  scheduler.registerCaptured(captured("segment-2", 2));
+  await Promise.resolve();
+  assert.equal(scheduler.pendingSegmentCount, 2);
+
+  assert.equal(scheduler.cancelSegment("segment-1"), true);
+  await secondStarted.promise;
+  while (completed.length === 0) await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(completed.map((item) => item.segmentId), ["segment-2"]);
+  assert.equal(scheduler.pendingSegmentCount, 0);
+  scheduler.dispose();
+});
+
+test("closing a capture session rejects late registrations and releases its sequence record", () => {
+  const { scheduler } = createHarness();
+  scheduler.registerCaptured(captured("segment-1", 1, "capture-old"));
+  scheduler.closeCaptureSession("capture-old");
+  assert.throws(
+    () => scheduler.registerCaptured(captured("segment-2", 2, "capture-old")),
+    /会话已关闭/,
+  );
+  scheduler.dispose();
+});
+
