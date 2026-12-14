@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, toRefs } from "vue";
 import { ConversationController, type BackendAdapterFactory } from "./interaction/ConversationController";
+import { ConversationDeliveryCoordinator } from "./interaction/ConversationDeliveryCoordinator";
+import type { MessageDeliverySnapshot } from "./interaction/SpeechTurnContracts";
 import { createNestorBackendAdapter } from "./adapters/nestor/createNestorBackendAdapter";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
 import type { SpeechInteractionState } from "./interaction/SpeechInteraction";
@@ -10,6 +12,8 @@ import {
   createBrowserSatelliteAudioState,
 } from "./terminal/browser/BrowserSatelliteAudioController";
 import { createBrowserSatelliteAudioDependencies } from "./terminal/browser/createBrowserSatelliteAudioDependencies";
+import { browserSpeechTurnPolicy } from "./terminal/browser/browserSpeechTurnPolicy";
+import { createBrowserTimerScheduler } from "./terminal/browser/createBrowserTimerScheduler";
 
 const ROOM = "study";
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
@@ -19,8 +23,20 @@ const statusText = ref("正在初始化……");
 const connectionState = reactive({ paired: false, connected: false, sending: false });
 const { paired, connected, sending } = toRefs(connectionState);
 const deviceId = ref("");
+const deliverySnapshot = ref<MessageDeliverySnapshot>({
+  connected: false,
+  queuedCount: 0,
+  activeMessageId: null,
+  blockedByUncertainMessageId: null,
+  messages: [],
+});
+const uncertainDelivery = computed(() => deliverySnapshot.value.messages.find(
+  (message) => message.messageId === deliverySnapshot.value.blockedByUncertainMessageId,
+));
 
 let audioController!: BrowserSatelliteAudioController;
+let deliveryCoordinator!: ConversationDeliveryCoordinator;
+let unsubscribeDelivery = () => {};
 const audioState = reactive(createBrowserSatelliteAudioState());
 const {
   voiceEnabled,
@@ -99,26 +115,17 @@ let conversationController!: ConversationController;
 
 audioController = new BrowserSatelliteAudioController(audioState, {
   isBackendConnected: () => connected.value,
-  isMessageSending: () => sending.value,
+  isMessageSending: () => sending.value
+    || deliverySnapshot.value.queuedCount > 0
+    || deliverySnapshot.value.blockedByUncertainMessageId !== null,
   onRecognizedText: sendRecognizedText,
   onWakeAcknowledgementDue: () => {
-    if (!paired.value || !connected.value || sending.value) {
-      continuousListeningStatus.value = "已唤醒，等待你的指令；中枢暂时不可用，未发送唤醒反馈请求";
-      return;
-    }
-
-    const accepted = conversationController.notifyWakeWithoutCommand();
-    if (!accepted) {
-      continuousListeningStatus.value = "已唤醒，但唤醒反馈暂时未能发送；可以直接说出指令";
-      return;
-    }
-
-    sending.value = true;
-    audioController.setSpeechState("waiting-reply");
-    statusText.value = "桂芬儿正在回应你的唤醒……";
-    continuousListeningStatus.value = "已唤醒，正在等待桂芬儿的简短回应";
+    // Nestor 0.7.0 has no notificationId-correlated unsolicited response.
+    // Do not send a wake acknowledgement that could be mistaken for a user reply.
+    continuousListeningStatus.value = "已唤醒，请直接说出你的指令";
+    statusText.value = "桂芬儿已唤醒，正在等待你的指令";
   },
-}, createBrowserSatelliteAudioDependencies());
+}, createBrowserSatelliteAudioDependencies(browserSpeechTurnPolicy));
 
 const createBackendAdapter: BackendAdapterFactory = (options) => createNestorBackendAdapter({
   core: window.location.origin,
@@ -128,8 +135,8 @@ const createBackendAdapter: BackendAdapterFactory = (options) => createNestorBac
 
 conversationController = new ConversationController(connectionState, createBackendAdapter, {
   onMessage: (text) => {
+    deliveryCoordinator.handleBackendMessage(text);
     addMessage("桂芬儿", text);
-    sending.value = false;
     audioController.markAssistantActivity();
     audioController.setSpeechState("idle");
     statusText.value = connected.value ? "已收到桂芬儿的回复" : "回复已收到，连接正在恢复";
@@ -141,6 +148,7 @@ conversationController = new ConversationController(connectionState, createBacke
   },
   onPaired: () => {},
   onConnectionChange: (value) => {
+    deliveryCoordinator.setConnectionState(value);
     if (value) {
       statusText.value = "已连接 Nestor，可以开始交流";
     } else if (paired.value) {
@@ -149,11 +157,43 @@ conversationController = new ConversationController(connectionState, createBacke
     }
   },
   onError: (error) => {
+    deliveryCoordinator.setConnectionState(false);
     console.error("后台适配器运行异常：", error);
     statusText.value = error instanceof Error
       ? `卫星运行异常：${error.message}`
       : "卫星运行异常，请查看浏览器控制台";
   },
+});
+
+deliveryCoordinator = new ConversationDeliveryCoordinator({
+  transport: {
+    sendText: (text) => conversationController.sendText(text),
+  },
+  maxPendingMessages: 8,
+  now: () => Date.now(),
+  replyTimeoutMs: 90_000,
+  scheduler: createBrowserTimerScheduler(),
+  onFault: (fault) => {
+    statusText.value = fault.message;
+  },
+});
+deliverySnapshot.value = deliveryCoordinator.getSnapshot();
+unsubscribeDelivery = deliveryCoordinator.subscribe((snapshot) => {
+  deliverySnapshot.value = snapshot;
+  sending.value = snapshot.activeMessageId !== null;
+
+  if (snapshot.blockedByUncertainMessageId) {
+    const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByUncertainMessageId);
+    statusText.value = message
+      ? `“${message.text}”的后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续`
+      : "后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续";
+    audioController.setSpeechState("error");
+  } else if (snapshot.activeMessageId) {
+    audioController.setSpeechState("waiting-reply");
+    if (snapshot.queuedCount > 0) {
+      statusText.value = `正在等待当前回复，另有 ${snapshot.queuedCount} 条消息按顺序排队`;
+    }
+  }
 });
 
 function addMessage(role: "桂芬儿" | "我", text: string) {
@@ -168,7 +208,7 @@ async function toggleMicrophone() {
   await audioController.toggleMicrophone();
 }
 
-async function sendRecognizedText(recognizedText: string): Promise<void> {
+async function sendRecognizedText(recognizedText: string, turnId?: string): Promise<void> {
   audioController.cancelPendingWakeAcknowledgement();
   if (!paired.value || !connected.value) {
     inputText.value = recognizedText;
@@ -177,37 +217,22 @@ async function sendRecognizedText(recognizedText: string): Promise<void> {
     return;
   }
 
-  if (sending.value) {
+  const accepted = turnId
+    ? deliveryCoordinator.enqueueUserSpeech({ turnId, text: recognizedText, state: "finalized" })
+    : deliveryCoordinator.enqueueUserText(recognizedText);
+  if (!accepted) {
+    audioController.setSpeechState("error");
     inputText.value = recognizedText;
-    audioController.setSpeechState("recognized");
-    microphoneStatus.value = "语音识别完成；上一条消息仍在等待回复，识别文字已放入输入框";
+    microphoneStatus.value = "消息队列已满或当前无法接收；识别文字已保留在输入框";
     return;
   }
 
-  try {
-    audioController.setSpeechState("sending");
-    const accepted = conversationController.sendText(recognizedText);
-    if (!accepted) {
-      connected.value = false;
-      sending.value = false;
-      audioController.setSpeechState("error");
-      inputText.value = recognizedText;
-      statusText.value = "连接暂时中断，正在自动重连……";
-      microphoneStatus.value = "识别完成，但消息未能发送；文字已放入输入框";
-      return;
-    }
-
-    addMessage("我", recognizedText);
-    sending.value = true;
-    audioController.setSpeechState("waiting-reply");
-    statusText.value = "语音消息已发送，等待桂芬儿回复……";
-    microphoneStatus.value = "语音识别完成，已发送给桂芬儿";
-  } catch (error) {
-    console.error("语音消息发送失败：", error);
-    audioController.setSpeechState("error");
-    inputText.value = recognizedText;
-    microphoneStatus.value = "识别完成，但发送失败；文字已放入输入框";
-  }
+  addMessage("我", recognizedText);
+  audioController.setSpeechState("waiting-reply");
+  statusText.value = deliverySnapshot.value.queuedCount > 0
+    ? `语音指令已进入队列，前面还有 ${deliverySnapshot.value.queuedCount} 条消息`
+    : "语音指令已交付，等待桂芬儿回复……";
+  microphoneStatus.value = "语音识别完成，已进入有序消息队列";
 }
 
 async function toggleContinuousListening() {
@@ -244,30 +269,35 @@ function downloadLastRecording() {
 
 function sendMessage() {
   const text = inputText.value.trim();
-  if (!text || !paired.value || !connected.value || sending.value) return;
+  if (!text || !paired.value || !connected.value) return;
 
-  try {
-    audioController.setSpeechState("sending");
-    const accepted = conversationController.sendText(text);
-    if (!accepted) {
-      connected.value = false;
-      sending.value = false;
-      audioController.setSpeechState("error");
-      statusText.value = "连接暂时中断，正在自动重连……";
-      return;
-    }
-
-    addMessage("我", text);
-    inputText.value = "";
-    sending.value = true;
-    audioController.setSpeechState("waiting-reply");
-    statusText.value = "消息已发送，等待桂芬儿回复……";
-  } catch (error) {
-    console.error("发送失败：", error);
-    sending.value = false;
-    audioController.setSpeechState("error");
-    statusText.value = "发送失败，请检查连接";
+  const accepted = deliveryCoordinator.enqueueUserText(text);
+  if (!accepted) {
+    statusText.value = "消息队列已满或当前无法接收；请稍后重试";
+    return;
   }
+
+  addMessage("我", text);
+  inputText.value = "";
+  audioController.setSpeechState("waiting-reply");
+  statusText.value = deliverySnapshot.value.queuedCount > 0
+    ? `消息已进入队列，前面还有 ${deliverySnapshot.value.queuedCount} 条消息`
+    : "消息已发送，等待桂芬儿回复……";
+}
+
+function resolveUncertainAsCompleted() {
+  const messageId = deliverySnapshot.value.blockedByUncertainMessageId;
+  if (!messageId) return;
+  deliveryCoordinator.resolveUncertain(messageId, "confirmed-completed");
+}
+
+function resolveUncertainAsNotSent() {
+  const messageId = deliverySnapshot.value.blockedByUncertainMessageId;
+  if (!messageId) return;
+  const confirmed = window.confirm(
+    "只有在你能确认后台完全没有执行这条消息时才继续。若后台实际已执行，重新发送可能造成重复操作。确定要重新排队吗？",
+  );
+  if (confirmed) deliveryCoordinator.resolveUncertain(messageId, "confirmed-not-sent");
 }
 
 onMounted(() => {
@@ -288,6 +318,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  unsubscribeDelivery();
+  deliveryCoordinator.dispose();
   void audioController.dispose();
   conversationController.dispose();
 });
@@ -433,6 +465,19 @@ onUnmounted(() => {
       </div>
     </section>
 
+    <section v-if="deliverySnapshot.blockedByUncertainMessageId" class="delivery-warning">
+      <strong>消息交付暂停</strong>
+      <p>后台可能已处理上一条消息，但终端没有收到可确认的回复。为避免重复执行，后续消息已暂停。</p>
+      <p v-if="uncertainDelivery && 'text' in uncertainDelivery">待确认内容：{{ uncertainDelivery.text }}</p>
+      <div class="delivery-actions">
+        <button type="button" @click="resolveUncertainAsCompleted">我已收到回复，继续队列</button>
+        <button type="button" @click="resolveUncertainAsNotSent">确认后台未执行，重新发送</button>
+      </div>
+    </section>
+    <p v-else-if="deliverySnapshot.queuedCount > 0" class="delivery-queue-status">
+      {{ deliverySnapshot.queuedCount }} 条消息正在按顺序排队等待处理
+    </p>
+
     <form class="input-area" @submit.prevent="sendMessage">
       <input
         v-model="inputText"
@@ -443,9 +488,9 @@ onUnmounted(() => {
 
       <button
         type="submit"
-        :disabled="!connected || !inputText.trim() || sending"
+        :disabled="!connected || !inputText.trim()"
       >
-        {{ sending ? "发送中" : "发送" }}
+        {{ sending ? "发送并排队" : "发送" }}
       </button>
     </form>
 
