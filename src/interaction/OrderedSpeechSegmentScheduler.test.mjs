@@ -77,13 +77,17 @@ test("registers capture metadata synchronously before asynchronous processing", 
 
 test("serializes the complete asynchronous pipeline in capture order", async () => {
   const firstGate = deferred();
+  const firstStarted = deferred();
   const secondStarted = deferred();
   const completedBoth = deferred();
   const started = [];
   const { scheduler, completed } = createHarness({
     processCaptured: async (segment) => {
       started.push(segment.metadata.segmentId);
-      if (segment.metadata.segmentId === "segment-1") await firstGate.promise;
+      if (segment.metadata.segmentId === "segment-1") {
+        firstStarted.resolve();
+        await firstGate.promise;
+      }
       else secondStarted.resolve();
       return { status: "recognized", text: segment.metadata.segmentId };
     },
