@@ -124,6 +124,7 @@ export const deliveryManagerContractFixture: MessageDeliveryManager = {
     queuedCount: 0,
     activeMessageId: null,
     blockedByUncertainMessageId: null,
+    blockedByFailedMessageId: null,
     messages: [queuedMessageFixture],
   }),
   subscribe: (_listener) => () => undefined,
