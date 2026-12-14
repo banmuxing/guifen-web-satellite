@@ -15,11 +15,11 @@
 
 ## 当前版本与状态（2026-12-14）
 
-**当前文档基准：阶段 6.5 已封存；阶段 7.1–7.6 已完成；阶段 8.1–8.5 已完成。8.5 的统一真实设备回归与封存已由用户确认全部通过，长语音 ASR 上传失败也已修复并验收。** 当前继续在 `feature/v0.8.2-tts-interruption-race` 推进终端可靠性：语音轮次流水线与 legacy 单飞 FIFO 已接入浏览器生产组合根，ASR 超时取消、队列背压、失败阻塞和多 requestId 事件恢复均有自动化覆盖；当前进入新链路真实设备验收与参数校准。Nestor 0.7.0 仍不支持严格 requestId，不提前创建 Hub，也不把 legacy 能力伪装成协议 v1。
+**当前文档基准：阶段 6.5 已封存；阶段 7.1–7.6 已完成；阶段 8.1–8.5 已完成。8.5 的统一真实设备回归与封存已由用户确认全部通过，长语音 ASR 上传失败也已修复并验收。** 当前继续在 `feature/v0.8.2-tts-interruption-race` 推进终端可靠性：语音轮次流水线与 legacy 单飞 FIFO 已接入浏览器生产组合根；9.1 正在实现播报期间有效插话判定，已加入语气词过滤策略、GainNode 平滑降音量，以及候选音频经既有唤醒授权/ASR 后再决定是否停止 TTS 的生产链路。新链路尚未完成真实设备验收。Nestor 0.7.0 仍不支持严格 requestId，不提前创建 Hub，也不把 legacy 能力伪装成协议 v1。
 
 - 当前开发分支：`feature/v0.8.2-tts-interruption-race`。当前 Draft PR：[#9](https://github.com/banmuxing/guifen-web-satellite/pull/9)，base 为 `ci-base/request-correlation-2026-12-13`，保持 Draft/open、未合并；不修改 main、不发布 Release/Tag。
 - 历史 PR #7 及更早实验 PR 保持原状态；当前开发只在 PR #9 中继续。
-- 最新代码提交：`0180c1c36984897d0bfc5af3d7710a23fd74bb46`。Validate run #1282 与 Docker run #790 均成功；单元测试 316/316、架构边界检查、TypeScript、Vite 生产构建和 Docker 构建/推送通过。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-0180c1c`；digest `sha256:c1c3cec187ad1e5899bf760b610dacfe66a5d0f88abf8891e26179bed2454d95`。该镜像已包含初始生产接线，但尚未完成新链路真实设备验收。
+- 9.1 当前代码已提交到同一开发分支；最新状态以 PR #9 head 与对应 CI 为准。当前改动包含独立 `PlaybackInterruptionDecision`、TTS GainNode 音量渐变、播报候选 ASR 判定、无效候选恢复原播报、有效短指令打断和 KWS 快速路径。自动化覆盖正在扩展；该阶段尚未通过真实设备验收，也不要把较早的 9.0 镜像当作 9.1 完成版部署。
 - 阶段 8.2 固定候选版：`v0.8.2-rc1` Pre-release，指向 `9badc3a77fc454dd36a99c8d705fcddf7b1c348e`；Docker 镜像 `ghcr.io/banmuxing/guifen-web-satellite:v0.8.2-rc1` 已由 Actions run #535 成功构建。用户已完成六组真实设备测试；咳嗽、短促“嗯”可能误触发打断，作为后续独立优化项保留。
 - 历史稳定备份：`backup/v0.5.7-c-stable-2026-12-12`，提交 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`。
 - v0.5.6 Release / Tag 保持原样，指向 `6f6474decb1bf4c5e2533035efb37206a00c1a24`。
@@ -82,7 +82,7 @@
 - 有效唤醒会话内采用 Sherpa 语音证据驱动端点：已确认人声后 2200ms 无新的人声活动才结束；未确认候选噪声使用 650ms 短端点。
 - ASR 任务通过 `SerialTaskQueue` 串行执行，前一任务失败不阻塞后续任务。
 - TTS 使用 Provider / Manager；当前默认 Edge-TTS。播放、队列、取消合成和打断由 `SpeechOutput` 管理。
-- 播报期间 KWS、RMS 和 Sherpa 继续本地运行；用户人声达到确认条件后可打断 TTS、清空旧播报队列并保留有界插话音频。
+- 播报期间 KWS、RMS 和 Sherpa 继续本地运行；候选人声先触发平滑降音量，再经唤醒授权与 ASR 判断。单独语气词恢复原播报；有效文本才停止 TTS 并进入 FIFO。KWS 唤醒词仍保留即时打断。
 - 插话缓存仅存在浏览器内存，预缓存最多 4 帧、单段上限 20 秒；未通过唤醒授权的音频不会上传 ASR。
 - 手动录音、回放和下载仍保留，并与自主监听共享麦克风资源管理。
 
@@ -616,7 +616,7 @@ BackendAdapter（稳定的中枢通信契约）
 7. **文档封存：** 更新本节状态、提交 SHA、测试结果、设备结果和未解决问题。
 8. **保留控制权：** 不未经用户确认合并 PR、修改 main 或发布 Release。
 
-**当前进度（2026-12-14）：阶段 8.1–8.5 已完成，8.5 真实设备验收与长语音 ASR 修复已封存。当前进入新语音链路设备验收：确认 500ms 轮次收敛窗口、30s 识别执行超时、8 段背压容量是否适合真实设备；验证多个完整语音轮次在回复等待期间进入 FIFO、不覆盖输入、发送失败/结果不确定时暂停队列。手动文字与自主语音已共用 legacy 单飞 FIFO。严格 requestId 交付核心仍尚无真实协议 v1 后台，Nestor 0.7.0 仍是 legacy-uncorrelated。当前 PR #9 保持 Draft，main 未修改，不合并、不发布 Release/Tag。**
+**当前进度（2026-12-14）：阶段 8.1–8.5 已完成，8.5 真实设备验收与长语音 ASR 修复已封存。阶段 9.0 连续语音 FIFO 初步设备测试通过，停顿边界继续观察。阶段 9.1 正在实现播报期间有效插话判定：候选声音先降音量，只有经授权 ASR 得到有效文本才停止 TTS；单独「嗯」、咳嗽等无意识发声恢复原播报。当前代码已接入生产控制链并增加自动化测试，仍待完整 CI 与真实设备验收。严格 requestId 交付核心仍尚无真实协议 v1 后台，Nestor 0.7.0 仍是 legacy-uncorrelated。当前 PR #9 保持 Draft，main 未修改，不合并、不发布 Release/Tag。**
 
 ## Docker 镜像与部署
 
