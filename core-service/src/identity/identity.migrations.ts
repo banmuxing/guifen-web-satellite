@@ -92,65 +92,64 @@ function canonicalJson(value: unknown): string {
 
 function applyIdentitySchema(database: CoreDatabase): void {
   database.exec(`
-      CREATE TABLE identity_versions (
-        id TEXT PRIMARY KEY,
-        version INTEGER NOT NULL UNIQUE CHECK(version > 0),
-        status TEXT NOT NULL CHECK(status IN ('draft', 'review', 'active', 'archived')),
-        document_json TEXT NOT NULL,
-        content_hash TEXT NOT NULL,
-        change_summary TEXT NOT NULL,
-        source TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        activated_at TEXT
-      );
+    CREATE TABLE identity_versions (
+      id TEXT PRIMARY KEY,
+      version INTEGER NOT NULL UNIQUE CHECK(version > 0),
+      status TEXT NOT NULL CHECK(status IN ('draft', 'review', 'active', 'archived')),
+      document_json TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      change_summary TEXT NOT NULL,
+      source TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      activated_at TEXT
+    );
 
-      CREATE UNIQUE INDEX identity_one_active_version
-        ON identity_versions(status) WHERE status = 'active';
+    CREATE UNIQUE INDEX identity_one_active_version
+      ON identity_versions(status) WHERE status = 'active';
 
-      CREATE TRIGGER identity_version_content_immutable
-      BEFORE UPDATE OF version, document_json, content_hash, change_summary, source, created_at
-      ON identity_versions
-      BEGIN
-        SELECT RAISE(ABORT, 'identity version content is immutable');
-      END;
+    CREATE TRIGGER identity_version_content_immutable
+    BEFORE UPDATE OF version, document_json, content_hash, change_summary, source, created_at
+    ON identity_versions
+    BEGIN
+      SELECT RAISE(ABORT, 'identity version content is immutable');
+    END;
 
-      CREATE TABLE identity_state (
-        singleton_key INTEGER PRIMARY KEY CHECK(singleton_key = 1),
-        active_version_id TEXT REFERENCES identity_versions(id),
-        updated_at TEXT NOT NULL
-      );
+    CREATE TABLE identity_state (
+      singleton_key INTEGER PRIMARY KEY CHECK(singleton_key = 1),
+      active_version_id TEXT REFERENCES identity_versions(id),
+      updated_at TEXT NOT NULL
+    );
 
-      CREATE TABLE identity_events (
-        id TEXT PRIMARY KEY,
-        version_id TEXT REFERENCES identity_versions(id),
-        event_type TEXT NOT NULL,
-        actor TEXT NOT NULL,
-        summary TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      );
+    CREATE TABLE identity_events (
+      id TEXT PRIMARY KEY,
+      version_id TEXT REFERENCES identity_versions(id),
+      event_type TEXT NOT NULL,
+      actor TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
 
-      CREATE INDEX identity_events_created_at ON identity_events(created_at);
-    `);
+    CREATE INDEX identity_events_created_at ON identity_events(created_at);
+  `);
 
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  const json = canonicalJson(INITIAL_IDENTITY_DRAFT);
+  const hash = createHash("sha256").update(json, "utf8").digest("hex");
 
-    const now = new Date().toISOString();
-    const id = randomUUID();
-    const json = canonicalJson(INITIAL_IDENTITY_DRAFT);
-    const hash = createHash("sha256").update(json, "utf8").digest("hex");
-
-    database.prepare(`
-      INSERT INTO identity_versions
-        (id, version, status, document_json, content_hash, change_summary, source, created_at)
-      VALUES (?, 1, 'draft', ?, ?, ?, 'user-approved-design-draft', ?)
+  database.prepare(`
+    INSERT INTO identity_versions
+      (id, version, status, document_json, content_hash, change_summary, source, created_at)
+    VALUES (?, 1, 'draft', ?, ?, ?, 'user-approved-design-draft', ?)
   `).run(id, json, hash, "根据已确认的人格方向建立初始草稿；尚未激活。", now);
 
   database.prepare(
     "INSERT INTO identity_state (singleton_key, active_version_id, updated_at) VALUES (1, NULL, ?)"
-    ).run(now);
+  ).run(now);
 
-    database.prepare(`
-      INSERT INTO identity_events (id, version_id, event_type, actor, summary, created_at)
-      VALUES (?, ?, 'draft_created', 'system', ?, ?)
+  database.prepare(`
+    INSERT INTO identity_events (id, version_id, event_type, actor, summary, created_at)
+    VALUES (?, ?, 'draft_created', 'system', ?, ?)
   `).run(randomUUID(), id, "首次数据库迁移创建桂芬儿身份草稿，等待用户审阅。", now);
 }
 
