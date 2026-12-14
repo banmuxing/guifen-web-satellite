@@ -119,6 +119,8 @@ export const deliveryManagerContractFixture: MessageDeliveryManager = {
   handleBackendMessage: (_text) => undefined,
   handleBackendError: (_error) => undefined,
   resolveUncertain: (_messageId, _resolution) => true,
+  retryFailed: (_messageId) => true,
+  skipFailed: (_messageId) => true,
   getSnapshot: () => ({
     connected: false,
     queuedCount: 0,
