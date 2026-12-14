@@ -48,6 +48,23 @@ describe("Core service foundation", () => {
     await app.close();
   });
 
+
+  it("preserves committed data after closing and reopening the database", () => {
+    const databasePath = temporaryDatabasePath();
+    const first = openDatabase(databasePath);
+    first.exec("CREATE TABLE persistence_probe (value TEXT NOT NULL)");
+    first.prepare("INSERT INTO persistence_probe (value) VALUES (?)").run("桂芬儿 Core");
+    first.close();
+
+    const reopened = openDatabase(databasePath);
+    const row = reopened
+      .prepare("SELECT value FROM persistence_probe")
+      .get() as { value: string } | undefined;
+
+    assert.equal(row?.value, "桂芬儿 Core");
+    reopened.close();
+  });
+
   it("initializes SQLite in WAL mode and creates the migration ledger", () => {
     const databasePath = temporaryDatabasePath();
     const database = openDatabase(databasePath);
