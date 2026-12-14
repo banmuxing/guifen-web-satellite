@@ -18,7 +18,8 @@
 **当前文档基准：阶段 6.5 已封存；阶段 7.1–7.6 已完成；阶段 8.1–8.5 已完成。8.5 的统一真实设备回归与封存已由用户确认全部通过，长语音 ASR 上传失败也已修复并验收。** 当前继续在 `feature/v0.8.2-tts-interruption-race` 推进终端可靠性：先补齐语音轮次的超时取消、队列恢复、会话资源回收与组合验证，再规划生产接线；不提前创建 Hub，不将 Nestor 0.7.0 伪装成支持 requestId 的后台。
 
 - 当前开发分支：`feature/v0.8.2-tts-interruption-race`。当前 Draft PR：[#9](https://github.com/banmuxing/guifen-web-satellite/pull/9)，base 为 `ci-base/request-correlation-2026-12-13`，保持 Draft/open、未合并；不修改 main、不发布 Release/Tag。
-- Draft PR：[#7](https://github.com/banmuxing/guifen-web-satellite/pull/7)，open、Draft、未合并；base 为 `feature/v0.5.3-vad-sensitivity`。
+- 历史 PR #7 及更早实验 PR 保持原状态；当前开发只在 PR #9 中继续。
+- 最新可靠性修复提交：`c68cdf8cee3e421f6fad86ab937df4a68e8d977e`。Validate run #1194 与 Docker run #738 均成功；单元测试 310/310、架构边界检查、TypeScript、Vite 生产构建和 Docker 构建/推送通过。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-c68cdf8`；digest `sha256:dd73c0cf91713f7316fb5a670da3b1ecb4173d4db48a679a70f7018fefc531ec`。该镜像只记录当前分支自动化产物，不要求设备更新。
 - 阶段 8.2 固定候选版：`v0.8.2-rc1` Pre-release，指向 `9badc3a77fc454dd36a99c8d705fcddf7b1c348e`；Docker 镜像 `ghcr.io/banmuxing/guifen-web-satellite:v0.8.2-rc1` 已由 Actions run #535 成功构建。用户已完成六组真实设备测试；咳嗽、短促“嗯”可能误触发打断，作为后续独立优化项保留。
 - 历史稳定备份：`backup/v0.5.7-c-stable-2026-12-12`，提交 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`。
 - v0.5.6 Release / Tag 保持原样，指向 `6f6474decb1bf4c5e2533035efb37206a00c1a24`。
