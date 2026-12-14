@@ -53,7 +53,7 @@ export type BrowserSpeechInteractionPort = Pick<SpeechInteraction, "setState" | 
 export type BrowserContinuousListeningPort = Pick<ContinuousListeningService, "isActive" | "currentState" | "setConversationSessionActive" | "start" | "stop" | "suspend" | "resume" | "resolvePlaybackSpeechCandidate" | "dispose" | "reconfigureAudioProcessing">;
 export type BrowserWakeWordSessionPort = Pick<WakeWordSessionCoordinator, "start" | "markAssistantActivity" | "handleWakeWordState" | "handleWake" | "handleSpeechStarted" | "handleSpeechSegment" | "processSpeechSegment" | "cancelPendingWakeAcknowledgement" | "dispose">;
 export type BrowserAudioDiagnosticsPort = Pick<BrowserAudioDiagnostics, "observeFrame" | "beginPlayback" | "endPlayback" | "refreshMicrophoneSettings" | "toggleAec">;
-export type BrowserPlaybackInterruptionPort = Pick<BrowserPlaybackInterruptionCoordinator, "isInterrupting" | "observePresence" | "handleSpeechStart" | "handleCapturedSegment" | "handleCaptureFinished" | "resolveCandidate" | "cancelCandidate" | "reset">;
+export type BrowserPlaybackInterruptionPort = Pick<BrowserPlaybackInterruptionCoordinator, "isInterrupting" | "observePresence" | "handleSpeechStart" | "handleCapturedSegment" | "handleCaptureFinished" | "resolveCandidate" | "reset">;
 
 export type BrowserSpeechTurnPolicy = Pick<
   UserTurnManagerOptions,
@@ -222,11 +222,9 @@ export class BrowserSatelliteAudioController {
       },
       onWake: () => {
         if (this.disposed) return;
-        const candidateId = this.activePlaybackCandidateId;
-        if (candidateId && this.playbackInterruption.cancelCandidate(candidateId, false)) {
-          this.activePlaybackCandidateId = null;
-          this.releasePlaybackCandidateObservation();
-        }
+        // Keep an in-progress playback candidate alive: KWS interrupts TTS
+        // immediately, while the current PCM segment still needs to finish
+        // and pass through the existing authorization/ASR pipeline.
         this.sessionCoordinator?.handleWake();
       },
       onError: (error) => {
