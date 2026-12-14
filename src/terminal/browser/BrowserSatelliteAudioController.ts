@@ -132,7 +132,10 @@ export class BrowserSatelliteAudioController {
   private readonly sessionCoordinator: BrowserWakeWordSessionPort;
   private speechTurnPipeline: SpeechTurnPipeline | null = null;
   private speechCaptureSessionId: string | null = null;
-  private readonly playbackCandidateSegmentIds = new Set<string>();
+  private readonly playbackCandidateSegmentIds = new Map<string, string>();
+  private playbackGeneration = 0;
+  private playbackCandidateSequence = 0;
+  private activePlaybackCandidateId: string | null = null;
   private continuousListeningTransition: Promise<void> | null = null;
   private microphoneResourceTransition: Promise<AudioPayload | null> | null = null;
   private audioDiagnosticsTransition: Promise<void> | null = null;
@@ -239,6 +242,7 @@ export class BrowserSatelliteAudioController {
         this.state.continuousListeningState = value;
         if (value === "stopped") {
           this.playbackInterruption.reset();
+          this.activePlaybackCandidateId = null;
           if (this.speechCaptureSessionId) {
             this.speechTurnPipeline?.closeCaptureSession(this.speechCaptureSessionId);
             this.speechCaptureSessionId = null;
@@ -248,12 +252,21 @@ export class BrowserSatelliteAudioController {
       },
       onStatus: (message) => { if (!this.disposed) this.state.continuousListeningStatus = message; },
       onPlaybackSpeechPresence: (observation) => { if (!this.disposed) this.playbackInterruption.observePresence(observation); },
-      onPlaybackSpeechStart: () => { if (!this.disposed) this.playbackInterruption.handleSpeechStart(); },
+      onPlaybackSpeechStart: () => {
+        if (this.disposed) return;
+        const candidateId = `${this.playbackGeneration}:${++this.playbackCandidateSequence}`;
+        this.activePlaybackCandidateId = candidateId;
+        this.playbackInterruption.handleSpeechStart(candidateId);
+      },
       onPlaybackSpeechSegment: (audio, durationMs) => { if (!this.disposed) this.playbackInterruption.handleCapturedSegment(audio, durationMs); },
       onPlaybackSpeechCaptureFinished: (captured) => {
         if (this.disposed) return;
-        this.playbackInterruption.handleCaptureFinished(captured);
-        if (!captured) this.releasePlaybackCandidateObservation();
+        const candidateId = this.activePlaybackCandidateId ?? undefined;
+        const resolved = this.playbackInterruption.handleCaptureFinished(captured, candidateId);
+        if (!captured && resolved) {
+          this.activePlaybackCandidateId = null;
+          this.releasePlaybackCandidateObservation();
+        }
       },
       onAudioFrame: (samples, sampleRate) => {
         if (this.disposed) return;
@@ -276,8 +289,13 @@ export class BrowserSatelliteAudioController {
 
         try {
           this.speechCaptureSessionId = metadata.captureSessionId;
-          if (this.playbackInterruption.isInterrupting) {
-            this.playbackCandidateSegmentIds.add(metadata.segmentId);
+          if (this.playbackInterruption.isInterrupting && this.activePlaybackCandidateId) {
+            this.playbackCandidateSegmentIds.set(metadata.segmentId, this.activePlaybackCandidateId);
+            while (this.playbackCandidateSegmentIds.size > 32) {
+              const oldestSegmentId = this.playbackCandidateSegmentIds.keys().next().value;
+              if (oldestSegmentId === undefined) break;
+              this.playbackCandidateSegmentIds.delete(oldestSegmentId);
+            }
           }
           this.speechTurnPipeline.registerCaptured({
             metadata,
@@ -364,10 +382,30 @@ export class BrowserSatelliteAudioController {
         ),
         onTurn: (turn: UserTurn) => {
           if (this.disposed) return;
-          const isPlaybackCandidate = turn.segmentIds.some((id) => this.playbackCandidateSegmentIds.has(id));
-          if (isPlaybackCandidate) {
-            for (const id of turn.segmentIds) this.playbackCandidateSegmentIds.delete(id);
+          const candidateId = turn.segmentIds
+            .map((segmentId) => this.playbackCandidateSegmentIds.get(segmentId))
+            .find((value): value is string => value !== undefined);
+          for (const segmentId of turn.segmentIds) this.playbackCandidateSegmentIds.delete(segmentId);
+          if (candidateId !== undefined) {
             if (turn.state === "incomplete") {
+              const resolved = this.playbackInterruption.resolveCandidate(false, candidateId);
+              if (resolved) {
+                if (this.activePlaybackCandidateId === candidateId) this.activePlaybackCandidateId = null;
+                this.releasePlaybackCandidateObservation();
+                this.state.continuousListeningStatus = "插话识别未能完成，已恢复原播报；请稍后重试";
+              }
+              return;
+            }
+            const playbackDecision = decidePlaybackInterruption({ transcript: turn.text });
+            const shouldInterrupt = playbackDecision.action === "interrupt";
+            const resolved = this.playbackInterruption.resolveCandidate(shouldInterrupt, candidateId);
+            if (resolved) {
+              if (this.activePlaybackCandidateId === candidateId) this.activePlaybackCandidateId = null;
+              this.releasePlaybackCandidateObservation();
+            }
+            if (!shouldInterrupt) return;
+          }
+          if (turn.state === "incomplete") {
               this.playbackInterruption.resolveCandidate(false);
               this.releasePlaybackCandidateObservation();
               this.state.continuousListeningStatus = "插话识别未能完成，已恢复原播报；请稍后重试";
@@ -401,8 +439,9 @@ export class BrowserSatelliteAudioController {
         onFault: (fault) => {
           if (this.disposed) return;
           this.state.continuousListeningStatus = fault.message;
-          if (this.playbackInterruption.isInterrupting) {
-            this.playbackInterruption.resolveCandidate(false);
+          const candidateId = this.activePlaybackCandidateId;
+          if (candidateId && this.playbackInterruption.resolveCandidate(false, candidateId)) {
+            this.activePlaybackCandidateId = null;
             this.releasePlaybackCandidateObservation();
           }
         },
@@ -580,6 +619,7 @@ export class BrowserSatelliteAudioController {
         this.speechTurnPipeline?.dispose();
         this.speechTurnPipeline = null;
         this.playbackCandidateSegmentIds.clear();
+        this.activePlaybackCandidateId = null;
         this.playbackInterruption.reset();
         this.sessionCoordinator.dispose();
         await this.continuousListeningTransition?.catch(() => {});
@@ -617,6 +657,23 @@ export class BrowserSatelliteAudioController {
   }
 
   private handlePlaybackState(value: boolean): void {
+    if (this.disposed) return;
+    if (this.initializing) {
+      this.pendingPlaybackState = value;
+      return;
+    }
+    if (value && !this.state.playbackActive) {
+      // A new playback generation must never inherit a pending candidate from
+      // the previous source. Its late ASR result remains tied to the old ID.
+      const previousCandidateId = this.activePlaybackCandidateId;
+      if (
+        previousCandidateId
+        && this.playbackInterruption.resolveCandidate(false, previousCandidateId)
+      ) {
+        this.activePlaybackCandidateId = null;
+        this.releasePlaybackCandidateObservation();
+      }
+      this.playbackGeneration += 1;
     if (this.disposed) return;
     if (this.initializing) {
       this.pendingPlaybackState = value;
