@@ -155,7 +155,7 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 
 ## 9. ASR 串行处理
 
-连续监听采集不等待上一段 ASR 完成，因此多个有效片段可能在短时间内到达。交互层使用 `SerialTaskQueue`：
+当前兼容生产路径中的 `SpeechInteraction` 使用 `SerialTaskQueue` 串行调用 ASR。连续监听采集不等待上一段 ASR 完成，因此多个有效片段可能在短时间内到达：
 
 - 按片段到达顺序串行调用 ASR。
 - 不并发调用同一个 Provider。
@@ -163,7 +163,7 @@ TTS 实际播放期间，`ContinuousListeningService.suspend()` 进入观察模�
 - 等待队列中的任务也保持 busy 状态，避免会话空闲计时误关闭。
 - 未通过唤醒授权的片段不会进入队列。
 
-当前尚无队列最大长度和背压策略。若 ASR 长期慢于采集，队列可能增长；后续应增加队列深度、等待时间、超限处理和必要的片段合并。
+以上描述的是未启用新语音轮次策略时的兼容路径。独立的 `OrderedSpeechSegmentScheduler` 已实现完整 KWS/ASR 顺序处理、容量背压、执行超时取消和队列恢复，但尚未由默认浏览器组合根启用。新旧路径不可混为一谈；在设备校准静默合并窗口、执行超时和容量之前，不得将新策略设置为生产默认值。
 
 ## 10. AEC 诊断与验收边界
 
