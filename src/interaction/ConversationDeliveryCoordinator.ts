@@ -18,8 +18,9 @@ export interface ConversationDeliveryCoordinatorOptions
 }
 
 /**
- * Application-facing boundary joining user intents to the generic delivery queue.
- * Backend-specific wake translation remains behind ConversationDeliveryTransport.
+ * Application-facing boundary joining user text and finalized speech to the legacy FIFO.
+ * Wake acknowledgements are intentionally excluded because Nestor 0.7.0 cannot
+ * correlate unsolicited wake replies with user requests.
  */
 export class ConversationDeliveryCoordinator {
   private readonly manager: MessageDeliveryManager;
