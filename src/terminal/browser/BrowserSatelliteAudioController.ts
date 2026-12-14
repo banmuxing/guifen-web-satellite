@@ -76,7 +76,7 @@ export interface BrowserSatelliteAudioDependencies {
 export interface BrowserSatelliteAudioCallbacks {
   isBackendConnected(): boolean;
   isMessageSending(): boolean;
-  onRecognizedText(text: string): Promise<void>;
+  onRecognizedText(text: string, turnId?: string): Promise<void>;
   onWakeAcknowledgementDue(): void;
 }
 
@@ -356,7 +356,7 @@ export class BrowserSatelliteAudioController {
             return;
           }
           this.state.continuousListeningStatus = "完整语音表达已整理，正在交给桂芬儿……";
-          void this.callbacks.onRecognizedText(text).catch((error) => {
+          void this.callbacks.onRecognizedText(text, turn.turnId).catch((error) => {
             if (this.disposed) return;
             this.state.continuousListeningStatus = error instanceof Error
               ? `语音表达交付失败：${error.message}`
