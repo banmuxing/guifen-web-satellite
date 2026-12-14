@@ -93,12 +93,15 @@ export const queuedMessageFixture: DeliveryMessage = {
 export const schedulerContractFixture: SpeechSegmentScheduler = {
   registerCaptured: (_segment) => undefined,
   completeRecognition: (_segmentId, _result) => undefined,
+  cancelSegment: (_segmentId, _reason) => true,
+  closeCaptureSession: (_captureSessionId) => undefined,
   dispose: () => undefined,
 };
 
 export const turnManagerContractFixture: UserTurnManager = {
   registerSegment: (_value) => undefined,
   completeSegment: (_value) => undefined,
+  markSegmentProcessingStarted: (_segmentId) => undefined,
   closeCaptureSession: (_id) => undefined,
   getSnapshot: () => ({
     state: "idle",
