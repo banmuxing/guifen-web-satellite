@@ -8,6 +8,7 @@ export type SpeechOutputCallbacks = TerminalSpeechCallbacks;
 export class SpeechOutput implements ObservableSpeechOutputCapability {
   private audioContext: AudioContext | null = null;
   private currentSource: AudioBufferSourceNode | null = null;
+  private currentGainNode: GainNode | null = null;
   private finishCurrentPlayback: (() => void) | null = null;
   private synthesisController: AbortController | null = null;
   private operationId = 0;
@@ -36,6 +37,16 @@ export class SpeechOutput implements ObservableSpeechOutputCapability {
   /** True only while a decoded audio source is actively playing. */
   get isPlaybackActive(): boolean {
     return this.playbackActive;
+  }
+
+  /** Smoothly lower the currently playing utterance without stopping its source. */
+  duckPlayback(targetGain = 0.25, rampMs = 100): boolean {
+    return this.setPlaybackGain(targetGain, rampMs);
+  }
+
+  /** Restore the currently playing utterance to its normal volume. */
+  restorePlayback(rampMs = 120): boolean {
+    return this.setPlaybackGain(1, rampMs);
   }
 
   /** A snapshot keeps synthesis activity distinct from actual audio playback. */
@@ -181,6 +192,28 @@ export class SpeechOutput implements ObservableSpeechOutputCapability {
     return this.disposePromise;
   }
 
+  private setPlaybackGain(targetGain: number, rampMs: number): boolean {
+    const context = this.audioContext;
+    const gainNode = this.currentGainNode;
+    if (this.disposed || !this.playbackActive || !context || context.state !== "running" || !gainNode) {
+      return false;
+    }
+
+    const gain = Number.isFinite(targetGain) ? Math.min(1, Math.max(0, targetGain)) : 1;
+    const durationMs = Number.isFinite(rampMs) ? Math.max(0, rampMs) : 100;
+    const parameter = gainNode.gain;
+    const now = context.currentTime;
+
+    parameter.cancelScheduledValues(now);
+    parameter.setValueAtTime(parameter.value, now);
+    if (durationMs === 0) {
+      parameter.setValueAtTime(gain, now);
+    } else {
+      parameter.linearRampToValueAtTime(gain, now + durationMs / 1000);
+    }
+    return true;
+  }
+
   private setPlaybackActive(active: boolean): void {
     if (this.playbackActive === active) return;
     const previousState = this.getSnapshot().state;
@@ -198,13 +231,25 @@ export class SpeechOutput implements ObservableSpeechOutputCapability {
     this.finishCurrentPlayback = null;
 
     const source = this.currentSource;
+    const gainNode = this.currentGainNode;
     this.currentSource = null;
+    this.currentGainNode = null;
     if (source) {
       try {
         source.stop();
       } catch {
         // 音频可能已经播放结束。
       }
+      try {
+        source.disconnect();
+      } catch {
+        // 节点可能已由浏览器释放。
+      }
+    }
+    try {
+      gainNode?.disconnect();
+    } catch {
+      // 节点可能已由浏览器释放。
     }
 
     // 不依赖浏览器是否及时派发 ended 事件；取消必须立即释放队列等待。
@@ -278,9 +323,13 @@ export class SpeechOutput implements ObservableSpeechOutputCapability {
             }
 
             const source = context.createBufferSource();
+            const gainNode = context.createGain();
             source.buffer = audioBuffer;
-            source.connect(context.destination);
+            gainNode.gain.setValueAtTime(1, context.currentTime);
+            source.connect(gainNode);
+            gainNode.connect(context.destination);
             this.currentSource = source;
+            this.currentGainNode = gainNode;
 
             let settled = false;
             const finish = () => {
@@ -296,7 +345,14 @@ export class SpeechOutput implements ObservableSpeechOutputCapability {
             source.onended = () => {
               if (this.currentSource === source) {
                 this.currentSource = null;
+                if (this.currentGainNode === gainNode) this.currentGainNode = null;
                 this.setPlaybackActive(false);
+                try {
+                  source.disconnect();
+                  gainNode.disconnect();
+                } catch {
+                  // Playback nodes may already have been disconnected during teardown.
+                }
               }
               // 迟到的旧 ended 事件只能结束自己的等待，不能修改新音频状态。
               finish();
@@ -309,6 +365,13 @@ export class SpeechOutput implements ObservableSpeechOutputCapability {
               this.callbacks.onStatus("桂芬儿正在播报……");
             } catch (error) {
               if (this.currentSource === source) this.currentSource = null;
+              if (this.currentGainNode === gainNode) this.currentGainNode = null;
+              try {
+                source.disconnect();
+                gainNode.disconnect();
+              } catch {
+                // Ignore partial node setup failures.
+              }
               if (this.finishCurrentPlayback === finish) {
                 this.finishCurrentPlayback = null;
               }
