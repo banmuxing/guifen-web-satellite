@@ -192,9 +192,7 @@ export class CorrelatedMessageDeliveryManager {
       return false;
     }
     const result = this.tracker.handleEvent(event);
-    if (result === "unknown-request") {
-      this.reportFault({ code: "delivery.unknown-request", message: "收到未登记 requestId 的后台事件" });
-    } else if (result === "terminal-request") {
+    if (result === "terminal-request") {
       this.reportFault({ code: "delivery.late-event", message: "忽略了已结束请求的迟到事件" });
     }
     return result === "applied" || result === "duplicate";
