@@ -130,6 +130,7 @@ export class BrowserSatelliteAudioController {
   private readonly terminal: TerminalCapabilities;
   private readonly sessionCoordinator: BrowserWakeWordSessionPort;
   private speechTurnPipeline: SpeechTurnPipeline | null = null;
+  private speechCaptureSessionId: string | null = null;
   private continuousListeningTransition: Promise<void> | null = null;
   private microphoneResourceTransition: Promise<AudioPayload | null> | null = null;
   private audioDiagnosticsTransition: Promise<void> | null = null;
@@ -225,7 +226,13 @@ export class BrowserSatelliteAudioController {
       onStateChange: (value) => {
         if (this.disposed) return;
         this.state.continuousListeningState = value;
-        if (value === "stopped") this.playbackInterruption.reset();
+        if (value === "stopped") {
+          this.playbackInterruption.reset();
+          if (this.speechCaptureSessionId) {
+            this.speechTurnPipeline?.closeCaptureSession(this.speechCaptureSessionId);
+            this.speechCaptureSessionId = null;
+          }
+        }
         if (value === "speech") this.sessionCoordinator?.handleSpeechStarted();
       },
       onStatus: (message) => { if (!this.disposed) this.state.continuousListeningStatus = message; },
@@ -253,6 +260,7 @@ export class BrowserSatelliteAudioController {
         }
 
         try {
+          this.speechCaptureSessionId = metadata.captureSessionId;
           this.speechTurnPipeline.registerCaptured({
             metadata,
             audio,
@@ -328,12 +336,13 @@ export class BrowserSatelliteAudioController {
     if (dependencies.speechTurnPolicy) {
       this.speechTurnPipeline = new SpeechTurnPipeline({
         ...dependencies.speechTurnPolicy,
-        processCaptured: (segment) => this.sessionCoordinator.processSpeechSegment(
+        processCaptured: (segment, signal) => this.sessionCoordinator.processSpeechSegment(
           segment.audio,
           segment.metadata.durationMs,
           segment.segmentStartedAtWallClock,
           segment.metadata.speechPresenceConfirmed,
           segment.segmentAudioStartSample,
+          signal,
         ),
         onTurn: (turn: UserTurn) => {
           if (this.disposed) return;
@@ -525,6 +534,10 @@ export class BrowserSatelliteAudioController {
     // makes concurrent callers wait for the same complete resource release.
     this.disposePromise = Promise.resolve().then(async () => {
       try {
+        if (this.speechCaptureSessionId) {
+          this.speechTurnPipeline?.closeCaptureSession(this.speechCaptureSessionId);
+          this.speechCaptureSessionId = null;
+        }
         this.speechTurnPipeline?.dispose();
         this.speechTurnPipeline = null;
         this.sessionCoordinator.dispose();
