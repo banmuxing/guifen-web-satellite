@@ -30,11 +30,16 @@ export class SpeechTurnPipeline {
 
   constructor(options: SpeechTurnPipelineOptions) {
     this.options = options;
+    let scheduler: OrderedSpeechSegmentScheduler | null = null;
     this.turnManager = new DefaultUserTurnManager({
       settlingMs: options.settlingMs,
       recognitionTimeoutMs: options.recognitionTimeoutMs,
       maxPendingSegments: options.maxPendingSegments,
       scheduler: options.scheduler,
+      onRecognitionTimeout: (segmentId) => {
+        scheduler?.cancelSegment(segmentId);
+        options.onRecognitionTimeout?.(segmentId);
+      },
     });
     this.unsubscribe = this.turnManager.subscribe((turn) => {
       try {
@@ -46,13 +51,13 @@ export class SpeechTurnPipeline {
         );
       }
     });
-    this.scheduler = new OrderedSpeechSegmentScheduler({
+    this.scheduler = scheduler = new OrderedSpeechSegmentScheduler({
       maxPendingSegments: options.maxPendingSegments,
       onSegmentRegistered: (metadata) => {
         this.turnManager.registerSegment(metadata);
         this.metadataBySegmentId.set(metadata.segmentId, metadata);
       },
-      processCaptured: options.processCaptured,
+      processCaptured: (segment, signal) => options.processCaptured(segment, signal),
       onRecognitionCompleted: (segmentId, result) => {
         const metadata = this.metadataBySegmentId.get(segmentId);
         if (!metadata) {
@@ -83,6 +88,7 @@ export class SpeechTurnPipeline {
   closeCaptureSession(captureSessionId: string): void {
     if (this.disposed) return;
     this.turnManager.closeCaptureSession(captureSessionId);
+    this.scheduler.closeCaptureSession(captureSessionId);
     if (this.activeCaptureSessionId === captureSessionId) {
       this.activeCaptureSessionId = null;
     }
