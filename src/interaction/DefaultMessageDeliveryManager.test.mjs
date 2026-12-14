@@ -108,8 +108,7 @@ test("a transport rejection blocks later messages until the failed message is re
 test("a failed message can be explicitly skipped before the FIFO continues", () => {
   let rejectFirst = true;
   const { manager, sent } = createManager({
-    send: (message) => {
-      sent.push(message);
+    send: () => {
       if (rejectFirst) {
         rejectFirst = false;
         return false;
