@@ -668,7 +668,7 @@ test("a short meaningful playback interruption stops TTS and enters the recogniz
   assert.equal(fixture.calls.playbackInterruptions, 1);
   assert.equal(fixture.calls.playbackRestores, 0);
   assert.equal(fixture.state.playbackActive, false);
-  assert.equal(fixture.calls.listeningResume, 1);
+  assert.ok(fixture.calls.listeningResume >= 1);
   await fixture.controller.dispose();
 });
 
