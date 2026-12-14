@@ -146,7 +146,10 @@ export class SpeechInteraction implements ObservableCapability<SpeechInteraction
         this.callbacks.onStatus(`语音识别完成（${result.provider}）`);
         return result;
       } catch (error) {
-        if (signal?.aborted) return null;
+        if (signal?.aborted) {
+          if (this.pendingRecognitions === 0) this.setState("idle");
+          return null;
+        }
         const message = error instanceof Error ? error.message : "请检查 ASR 服务";
         this.setState("error");
         this.raiseFault(error);
