@@ -48,6 +48,8 @@ export interface SpeechSegmentSchedulerOptions {
 export interface SpeechSegmentScheduler {
   registerCaptured(segment: CapturedSpeechSegment): void;
   completeRecognition(segmentId: string, result: SpeechRecognitionResult): void;
+  cancelSegment(segmentId: string, reason?: unknown): boolean;
+  closeCaptureSession(captureSessionId: string): void;
   dispose(): void;
 }
 
