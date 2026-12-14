@@ -218,6 +218,7 @@ test("closing a capture session seals the turn but still accepts its in-flight A
   assert.equal(turns.length, 1);
   assert.equal(turns[0].state, "finalized");
   assert.equal(turns[0].text, "会话结束前已采集的语音");
+  assert.equal(manager.sessions.size, 0, "closed session state should be released after its final turn");
   assert.throws(
     () => manager.registerSegment(metadata("segment-2", 2, 200, 300)),
     /会话已关闭/,
