@@ -10,7 +10,7 @@ import type {
 } from "./SpeechTurnContracts.ts";
 
 export interface SpeechTurnPipelineOptions extends UserTurnManagerOptions {
-  readonly processCaptured: (segment: CapturedSpeechSegment) => Promise<SpeechRecognitionResult>;
+  readonly processCaptured: (segment: CapturedSpeechSegment, signal?: AbortSignal) => Promise<SpeechRecognitionResult>;
   readonly onTurn: (turn: UserTurn) => void;
   readonly onFault?: (fault: { readonly code: string; readonly message: string }) => void;
 }
