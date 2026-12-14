@@ -95,6 +95,19 @@ export class OrderedSpeechSegmentScheduler implements SpeechSegmentScheduler {
       const captured = pending.segment;
       if (!captured) return;
 
+      try {
+        this.options.onSegmentProcessingStarted?.(metadata.segmentId);
+      } catch (error) {
+        this.completeRecognition(metadata.segmentId, {
+          status: "failed",
+          error: {
+            code: "speech.segment-start-callback-failed",
+            message: error instanceof Error ? error.message : "语音片段启动回调失败",
+          },
+        });
+        return;
+      }
+
       // Race the work against cancellation. Even if a provider ignores AbortSignal,
       // its unresolved promise cannot hold the ordered queue hostage after timeout.
       const processing = Promise.resolve().then(() =>
