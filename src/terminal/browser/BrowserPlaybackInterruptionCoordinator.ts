@@ -79,15 +79,6 @@ export class BrowserPlaybackInterruptionCoordinator {
     return true;
   }
 
-  /** Release a candidate so the independent KWS session path can interrupt immediately. */
-  cancelCandidate(candidateId: string, restore = true): boolean {
-    if (!this.interrupting || this.activeCandidateId !== candidateId) return false;
-    this.interrupting = false;
-    this.activeCandidateId = null;
-    if (restore) this.restorePlayback();
-    return true;
-  }
-
   /** Resolve exactly one candidate after the existing authorization and ASR pipeline. */
   resolveCandidate(interrupt: boolean, candidateId?: string): boolean {
     if (!this.interrupting) return false;
