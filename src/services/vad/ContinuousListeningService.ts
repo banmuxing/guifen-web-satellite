@@ -236,8 +236,8 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
   /**
    * TTS 播报期间进入本地观察模式：
    * KWS 与 Sherpa 人声检测继续处理同一条 PCM 流。播报期间仅维护最多 4 帧滚动预缓存；
-   * RMS 候选开始后缓存有上限的片段，Sherpa 确认且持续达到阈值后才触发打断。
-   * 打断后保留完整片段，但仍受唤醒授权门控保护。
+   * RMS 候选开始后缓存有上限的片段，Sherpa 确认且持续达到阈值后暂时降低 TTS 音量。
+   * 片段交给现有唤醒授权与 ASR 流程；只有有效文本才真正停止播报。
    */
   async suspend(): Promise<void> {
     if (!this.active || this.suspended) return;
@@ -398,8 +398,8 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
         }
         this.callbacks.onStatus?.(
           captured
-            ? "已停止播报并保留插话音频；正在检查唤醒授权"
-            : "已停止播报，但未能形成有效插话音频；已恢复监听",
+            ? "已保留插话候选音频；正在检查唤醒授权，原播报暂时保留"
+            : "候选声音未形成有效插话音频；已恢复播报观察",
         );
         this.callbacks.onPlaybackSpeechCaptureFinished?.(captured);
       }
