@@ -453,3 +453,34 @@ test("a backend event observed before submit returns false makes the outcome unc
   assert.equal(submitted.length, 1);
   manager.dispose();
 });
+
+test("recovery accepts a shared ordered stream and isolates other requestIds", async () => {
+  const h = createHarness({
+    recoverRequest: async (requestId, afterStreamCursor) => {
+      h.recoveryCalls.push({ requestId, afterStreamCursor });
+      return [
+        event("request.accepted", "foreign-accepted", {
+          requestId: "another-device-request",
+          streamCursor: "cursor-foreign",
+        }),
+        event("request.completed", "active-completed", {
+          requestId,
+          finalSequence: -1,
+          streamCursor: "cursor-active",
+        }),
+      ];
+    },
+  });
+  h.manager.setConnectionState(true);
+  const first = h.manager.enqueue({ source: "user-text", text: "需要恢复的请求" });
+  h.manager.setConnectionState(false);
+  h.manager.setConnectionState(true);
+  await h.manager.recoverUncertain();
+
+  assert.equal(h.manager.getSnapshot().messages[0].state, "completed");
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, null);
+  assert.equal(h.manager.getSnapshot().messages[0].messageId, first);
+  assert.equal(h.faults.some((fault) => fault.code === "delivery.recovery-request-mismatch"), false);
+  h.manager.dispose();
+});
+
