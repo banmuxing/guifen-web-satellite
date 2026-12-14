@@ -168,6 +168,7 @@ export class WakeWordSessionCoordinator {
     segmentStartedAt: number,
     speechPresenceConfirmed: boolean,
     segmentAudioStartSample: number,
+    signal?: AbortSignal,
   ): Promise<SpeechRecognitionResult> {
     if (this.disposed) return { status: "empty" };
     this.pendingSegments += 1;
@@ -175,8 +176,9 @@ export class WakeWordSessionCoordinator {
     try {
       // The frame is queued into KWS before VAD reports speechEnded. Wait for
       // KWS so a same-utterance "桂芬儿 + command" cannot miss its wake result.
+      if (signal?.aborted) return { status: "empty" };
       await this.wakeWord.flush();
-      if (this.disposed) return { status: "empty" };
+      if (this.disposed || signal?.aborted) return { status: "empty" };
 
       const endedAt = Date.now();
       const wakeInThisUtterance = this.commandGate.wasWakeDetectedDuringUtterance(segmentStartedAt, endedAt);
@@ -214,7 +216,7 @@ export class WakeWordSessionCoordinator {
 
         const wakeOffsetMs = samplesAfterWake * 1000 / 16000 + 120;
         const commandAudio = await this.audioProcessor.trimLeadingWakePhrase(audio, wakeOffsetMs, 300);
-        if (this.disposed) return { status: "empty" };
+        if (this.disposed || signal?.aborted) return { status: "empty" };
         if (!commandAudio) {
           if (shouldRequestWakeAcknowledgement(wakeInThisUtterance, false)) this.scheduleWakeAcknowledgement();
           this.callbacks.onContinuousStatus("已唤醒桂芬儿，等待你的指令；唤醒词本身不会上传 ASR");
@@ -226,8 +228,8 @@ export class WakeWordSessionCoordinator {
       }
 
       this.callbacks.onContinuousStatus("本地人声已通过门控，正在识别……");
-      const result = await this.speechInteraction.recognize(audio, durationMs);
-      if (this.disposed || !result) return { status: "empty" };
+      const result = await this.speechInteraction.recognize(audio, durationMs, signal);
+      if (this.disposed || signal?.aborted || !result) return { status: "empty" };
 
       const command = this.commandGate.resolveTranscript(result.text, Date.now());
       if (!command) {
@@ -238,7 +240,7 @@ export class WakeWordSessionCoordinator {
       this.callbacks.onContinuousStatus("语音片段识别完成，等待完整表达整理……");
       return { status: "recognized", text: command, provider: result.provider };
     } catch (error) {
-      if (this.disposed) return { status: "empty" };
+      if (this.disposed || signal?.aborted) return { status: "empty" };
       this.callbacks.onContinuousStatus(error instanceof Error
         ? `唤醒后的语音识别失败：${error.message}`
         : "唤醒后的语音识别失败，请再说一次");
