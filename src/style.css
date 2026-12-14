@@ -450,3 +450,11 @@ footer {
   background: #211f35;
   color: #c9bfff;
 }
+
+.legacy-delivery-note {
+  display: block;
+  margin-top: 10px;
+  color: #c3a98f;
+  font-size: 11px;
+  line-height: 1.5;
+}
