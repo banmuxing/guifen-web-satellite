@@ -95,7 +95,7 @@ export class SpeechInteraction implements ObservableCapability<SpeechInteraction
     for (const listener of this.eventListeners) listener(event);
   }
 
-  async recognize(audio: AudioPayload, durationMs?: number): Promise<SpeechRecognitionResult | null> {
+  async recognize(audio: AudioPayload, durationMs?: number, signal?: AbortSignal): Promise<SpeechRecognitionResult | null> {
     if (!audio.bytes.byteLength) {
       if (!this.isProcessing) this.setState("idle");
       this.callbacks.onStatus("录音为空，无法识别");
@@ -119,6 +119,10 @@ export class SpeechInteraction implements ObservableCapability<SpeechInteraction
 
     return this.recognitionQueue.enqueue(async () => {
       this.pendingRecognitions -= 1;
+      if (signal?.aborted) {
+        this.callbacks.onProcessingChange(this.pendingRecognitions > 0);
+        return null;
+      }
       this.processing = true;
       this.callbacks.onProcessingChange(true);
       this.setState("transcribing");
@@ -128,6 +132,7 @@ export class SpeechInteraction implements ObservableCapability<SpeechInteraction
         const result = await this.asr.transcribe({
           audio,
           language: this.language,
+          signal,
         });
 
         this.clearFault();
@@ -141,6 +146,7 @@ export class SpeechInteraction implements ObservableCapability<SpeechInteraction
         this.callbacks.onStatus(`语音识别完成（${result.provider}）`);
         return result;
       } catch (error) {
+        if (signal?.aborted) return null;
         const message = error instanceof Error ? error.message : "请检查 ASR 服务";
         this.setState("error");
         this.raiseFault(error);
