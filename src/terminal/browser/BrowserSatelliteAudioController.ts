@@ -10,6 +10,7 @@ import type { WakePhraseAudioProcessor } from "../../interaction/WakePhraseAudio
 import type { ContinuousListeningService, ContinuousListeningState, ContinuousListeningCallbacks, ContinuousListeningOptions } from "../../services/vad/ContinuousListeningService";
 import type { BrowserAudioDiagnostics } from "./BrowserAudioDiagnostics";
 import type { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator";
+import { decidePlaybackInterruption } from "../../interaction/PlaybackInterruptionDecision.ts";
 
 export interface BrowserSatelliteAudioState {
   voiceEnabled: boolean;
@@ -49,10 +50,10 @@ export interface BrowserSatelliteAudioState {
 }
 
 export type BrowserSpeechInteractionPort = Pick<SpeechInteraction, "setState" | "recognize" | "isProcessing">;
-export type BrowserContinuousListeningPort = Pick<ContinuousListeningService, "isActive" | "currentState" | "setConversationSessionActive" | "start" | "stop" | "suspend" | "resume" | "dispose" | "reconfigureAudioProcessing">;
+export type BrowserContinuousListeningPort = Pick<ContinuousListeningService, "isActive" | "currentState" | "setConversationSessionActive" | "start" | "stop" | "suspend" | "resume" | "resolvePlaybackSpeechCandidate" | "dispose" | "reconfigureAudioProcessing">;
 export type BrowserWakeWordSessionPort = Pick<WakeWordSessionCoordinator, "start" | "markAssistantActivity" | "handleWakeWordState" | "handleWake" | "handleSpeechStarted" | "handleSpeechSegment" | "processSpeechSegment" | "cancelPendingWakeAcknowledgement" | "dispose">;
 export type BrowserAudioDiagnosticsPort = Pick<BrowserAudioDiagnostics, "observeFrame" | "beginPlayback" | "endPlayback" | "refreshMicrophoneSettings" | "toggleAec">;
-export type BrowserPlaybackInterruptionPort = Pick<BrowserPlaybackInterruptionCoordinator, "isInterrupting" | "observePresence" | "handleSpeechStart" | "handleCapturedSegment" | "handleCaptureFinished" | "reset">;
+export type BrowserPlaybackInterruptionPort = Pick<BrowserPlaybackInterruptionCoordinator, "isInterrupting" | "observePresence" | "handleSpeechStart" | "handleCapturedSegment" | "handleCaptureFinished" | "resolveCandidate" | "reset">;
 
 export type BrowserSpeechTurnPolicy = Pick<
   UserTurnManagerOptions,
@@ -131,6 +132,7 @@ export class BrowserSatelliteAudioController {
   private readonly sessionCoordinator: BrowserWakeWordSessionPort;
   private speechTurnPipeline: SpeechTurnPipeline | null = null;
   private speechCaptureSessionId: string | null = null;
+  private readonly playbackCandidateSegmentIds = new Set<string>();
   private continuousListeningTransition: Promise<void> | null = null;
   private microphoneResourceTransition: Promise<AudioPayload | null> | null = null;
   private audioDiagnosticsTransition: Promise<void> | null = null;
@@ -206,6 +208,8 @@ export class BrowserSatelliteAudioController {
     this.playbackInterruption = dependencies.createPlaybackInterruption(
       this.state,
       () => this.terminal.speech.interrupt(),
+      () => this.terminal.speech.duckPlayback?.(0.22, 100) ?? false,
+      () => this.terminal.speech.restorePlayback?.(120) ?? false,
     );
     const wakeWordCallbacks: WakeWordProviderCallbacks = {
       onStateChange: (value) => {
@@ -239,7 +243,11 @@ export class BrowserSatelliteAudioController {
       onPlaybackSpeechPresence: (observation) => { if (!this.disposed) this.playbackInterruption.observePresence(observation); },
       onPlaybackSpeechStart: () => { if (!this.disposed) this.playbackInterruption.handleSpeechStart(); },
       onPlaybackSpeechSegment: (audio, durationMs) => { if (!this.disposed) this.playbackInterruption.handleCapturedSegment(audio, durationMs); },
-      onPlaybackSpeechCaptureFinished: (captured) => { if (!this.disposed) this.playbackInterruption.handleCaptureFinished(captured); },
+      onPlaybackSpeechCaptureFinished: (captured) => {
+        if (this.disposed) return;
+        this.playbackInterruption.handleCaptureFinished(captured);
+        if (!captured) this.continuousListening.resolvePlaybackSpeechCandidate();
+      },
       onAudioFrame: (samples, sampleRate) => {
         if (this.disposed) return;
         this.wakeWord.feedAudio(samples, sampleRate);
@@ -261,6 +269,9 @@ export class BrowserSatelliteAudioController {
 
         try {
           this.speechCaptureSessionId = metadata.captureSessionId;
+          if (this.playbackInterruption.isInterrupting) {
+            this.playbackCandidateSegmentIds.add(metadata.segmentId);
+          }
           this.speechTurnPipeline.registerCaptured({
             metadata,
             audio,
@@ -346,6 +357,23 @@ export class BrowserSatelliteAudioController {
         ),
         onTurn: (turn: UserTurn) => {
           if (this.disposed) return;
+          const isPlaybackCandidate = turn.segmentIds.some((id) => this.playbackCandidateSegmentIds.has(id));
+          if (isPlaybackCandidate) {
+            for (const id of turn.segmentIds) this.playbackCandidateSegmentIds.delete(id);
+            if (turn.state === "incomplete") {
+              this.playbackInterruption.resolveCandidate(false);
+              this.continuousListening.resolvePlaybackSpeechCandidate();
+              this.state.continuousListeningStatus = "插话识别未能完成，已恢复原播报；请稍后重试";
+              return;
+            }
+            const playbackDecision = decidePlaybackInterruption({ transcript: turn.text });
+            const shouldInterrupt = playbackDecision.action === "interrupt";
+            this.playbackInterruption.resolveCandidate(shouldInterrupt);
+            if (!shouldInterrupt) {
+              this.continuousListening.resolvePlaybackSpeechCandidate();
+              return;
+            }
+          }
           if (turn.state === "incomplete") {
             this.state.continuousListeningStatus = `这一轮语音识别不完整（${turn.failures.length} 段失败），未自动发送；请重新表达或检查识别服务`;
             return;
@@ -366,6 +394,10 @@ export class BrowserSatelliteAudioController {
         onFault: (fault) => {
           if (this.disposed) return;
           this.state.continuousListeningStatus = fault.message;
+          if (this.playbackInterruption.isInterrupting) {
+            this.playbackInterruption.resolveCandidate(false);
+            this.continuousListening.resolvePlaybackSpeechCandidate();
+          }
         },
       });
     }
@@ -540,6 +572,8 @@ export class BrowserSatelliteAudioController {
         }
         this.speechTurnPipeline?.dispose();
         this.speechTurnPipeline = null;
+        this.playbackCandidateSegmentIds.clear();
+        this.playbackInterruption.reset();
         this.sessionCoordinator.dispose();
         await this.continuousListeningTransition?.catch(() => {});
         await this.microphoneResourceTransition?.catch(() => {});
