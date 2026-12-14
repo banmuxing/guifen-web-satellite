@@ -17,7 +17,6 @@ class FakeClock {
 
 function createHarness() {
   const sentText = [];
-  let wakeCount = 0;
   const coordinator = new ConversationDeliveryCoordinator({
     maxPendingMessages: 4,
     replyTimeoutMs: 500,
@@ -25,13 +24,12 @@ function createHarness() {
     scheduler: new FakeClock(),
     transport: {
       sendText(text) { sentText.push(text); return true; },
-      notifyWakeWithoutCommand() { wakeCount += 1; return true; },
     },
   });
-  return { coordinator, sentText, get wakeCount() { return wakeCount; } };
+  return { coordinator, sentText };
 }
 
-test("text, speech and wake intents share one FIFO without leaking wake protocol text", () => {
+test("text and finalized speech share one FIFO", () => {
   const harness = createHarness();
   const { coordinator, sentText } = harness;
   coordinator.setConnectionState(true);
@@ -42,24 +40,18 @@ test("text, speech and wake intents share one FIFO without leaking wake protocol
     text: "语音指令",
     state: "finalized",
   });
-  const wakeId = coordinator.enqueueWakeNotification();
 
   assert.ok(textId);
   assert.ok(speechId);
-  assert.ok(wakeId);
   assert.deepEqual(sentText, ["手动输入"]);
+  assert.equal(coordinator.getSnapshot().messages.length, 2);
 
   coordinator.handleBackendMessage("第一条回复");
   assert.deepEqual(sentText, ["手动输入", "语音指令"]);
   coordinator.handleBackendMessage("第二条回复");
 
-  assert.equal(harness.wakeCount, 1);
-  const active = coordinator.getSnapshot().messages.find((message) => message.messageId === wakeId);
-  assert.equal(active?.source, "wake-notification");
-  assert.equal("text" in (active ?? {}), false);
-
-  coordinator.handleBackendMessage("唤醒反馈");
   assert.equal(coordinator.getSnapshot().activeMessageId, null);
+  assert.equal(coordinator.getSnapshot().messages.every((message) => message.state === "completed"), true);
   coordinator.dispose();
 });
 
