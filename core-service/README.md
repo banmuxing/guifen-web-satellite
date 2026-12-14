@@ -42,12 +42,16 @@ docker compose logs --tail=100 guifen-core
 
 数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建最小迁移账本，并请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
 
+## 依赖可复现性
+
+`package-lock.json` 是依赖树的唯一锁定依据。CI 在首次构建时生成锁文件，并将其提交到当前 Core 分支；之后本地安装和 Docker 构建统一使用 `npm ci`，避免同一份代码解析出不同的间接依赖版本。
+
 ## 本地检查
 
-需要 Node.js 22：
+需要 Node.js 22，并且仓库已包含 `package-lock.json`：
 
 ```bash
-npm install
+npm ci
 npm run check
 npm start
 ```
