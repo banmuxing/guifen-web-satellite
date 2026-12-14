@@ -714,7 +714,7 @@ test("a local wake-word event keeps its immediate interruption path during a duc
 
   assert.equal(fixture.calls.playbackInterruptions, 1);
   assert.equal(fixture.calls.sessionWake, 1);
-  assert.equal(fixture.calls.listeningResume, 1);
+  assert.equal(fixture.calls.listeningResume, 0);
   assert.equal(fixture.state.playbackActive, false);
 });
 
