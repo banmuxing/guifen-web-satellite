@@ -253,6 +253,27 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     this.callbacks.onStatus?.("桂芬儿正在播报：本地唤醒与人声检测均在运行；播报音频不会提交 ASR");
   }
 
+  /** Whether a captured playback candidate is waiting for its ASR decision. */
+  get isPlaybackDecisionPending(): boolean {
+    return this.playbackDecisionPending;
+  }
+
+  /**
+   * KWS detected a new wake phrase while an earlier playback candidate was
+   * waiting for ASR. Retire that capture and start a fresh session so the
+   * wake-command audio cannot be merged into the stale candidate's turn.
+   */
+  resumeCaptureAfterWake(): void {
+    if (!this.active || !this.suspended || !this.playbackDecisionPending) return;
+    this.playbackDecisionPending = false;
+    this.playbackInterruptionSignaled = false;
+    this.playbackSpeechBuffer.reset();
+    this.speechPresenceGate.reset();
+    this.monitor?.reset({ recalibrate: false });
+    this.captureSessionId = this.createCaptureSessionId();
+    this.nextSegmentSequence = 0;
+  }
+
   /** Complete the ASR-backed interruption decision while keeping TTS observation active. */
   resolvePlaybackSpeechCandidate(): void {
     if (!this.active || !this.suspended) return;
