@@ -403,7 +403,7 @@ BrowserSatelliteAudioController.ts 当前 418 行。它同时包含浏览器运�
 
 最新代码提交：`3411fe161217a68791e1b8d4fa7bc03e297c99eb`。GitHub Actions Validate #1016 与 Docker #592 均成功；单元测试 200/200、架构边界检查、TypeScript 类型检查、Vite 生产构建及 Docker 镜像构建/推送全部通过。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-3411fe1`，digest `sha256:1963d894a289cf40dd8231c68aaf3b101e3752f46cdae980bf536c8e70806a3c`。
 
-真实设备验收不由 CI 代替，统一纳入阶段 8.5；当前未因本阶段观察契约调整而要求用户更换运行镜像。阶段 8.4 未合并 PR、未修改 main、未新增 Tag 或 Release。
+真实设备验收不由 CI 代替；阶段 8.5 已完成并封存。阶段 8.4 的代码与状态观察契约未要求用户更换运行镜像；后续可靠性修复仍在独立 Draft PR 中验证，不修改 main、不合并、不新增 Tag 或 Release。
 
 ### 当前可靠性治理（阶段 8.5 之后）
 
