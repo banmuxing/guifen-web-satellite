@@ -292,6 +292,7 @@ test("closing a capture session rejects late registrations and releases its sequ
   const { scheduler } = createHarness();
   scheduler.registerCaptured(captured("segment-1", 1, "capture-old"));
   scheduler.closeCaptureSession("capture-old");
+  assert.equal(scheduler.lastSequenceBySession.has("capture-old"), false);
   assert.throws(
     () => scheduler.registerCaptured(captured("segment-2", 2, "capture-old")),
     /会话已关闭/,
