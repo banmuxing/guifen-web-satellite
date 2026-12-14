@@ -456,11 +456,6 @@ export class BrowserSatelliteAudioController {
         onFault: (fault) => {
           if (this.disposed) return;
           this.state.continuousListeningStatus = fault.message;
-          const candidateId = this.activePlaybackCandidateId;
-          if (candidateId && this.playbackInterruption.resolveCandidate(false, candidateId)) {
-            this.activePlaybackCandidateId = null;
-            this.releasePlaybackCandidateObservation();
-          }
         },
       });
     }
