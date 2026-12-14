@@ -204,6 +204,7 @@ export class CorrelatedMessageDeliveryManager {
       queuedCount: this.messages.filter((item) => item.state === "queued").length,
       activeMessageId: this.activeMessageId,
       blockedByUncertainMessageId: this.blockedMessageId,
+      blockedByFailedMessageId: null,
       messages: Object.freeze(this.messages.map((item) => Object.freeze({ ...item }))),
     });
   }
