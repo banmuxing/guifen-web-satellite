@@ -118,3 +118,14 @@ test("a late decision from an old playback candidate cannot resolve a newer cand
   assert.equal(value.interruptions, 1);
   assert.equal(value.coordinator.isInterrupting, false);
 });
+
+
+test("a pending candidate can duck a replacement playback source", () => {
+  const value = fixture();
+  value.coordinator.handleSpeechStart("source-1:candidate-1");
+  assert.equal(value.ducks, 1);
+  assert.equal(value.coordinator.duckCurrentPlayback(), true);
+  assert.equal(value.ducks, 2);
+  assert.equal(value.coordinator.resolveCandidate(false, "source-1:candidate-1"), true);
+  assert.equal(value.restores, 1);
+});
