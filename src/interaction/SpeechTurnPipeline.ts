@@ -61,6 +61,9 @@ export class SpeechTurnPipeline {
       onSegmentProcessingStarted: (segmentId) => {
         this.turnManager.markSegmentProcessingStarted(segmentId);
       },
+      onSegmentRejected: (metadata, failure) => {
+        this.turnManager.recordRejectedSegment(metadata, failure);
+      },
       processCaptured: (segment, signal) => options.processCaptured(segment, signal),
       onRecognitionCompleted: (segmentId, result) => {
         const metadata = this.metadataBySegmentId.get(segmentId);
