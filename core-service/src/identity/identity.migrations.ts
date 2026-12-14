@@ -163,7 +163,4 @@ export function runIdentityMigrations(database: CoreDatabase): void {
   migration();
 }
 
-function createHash(value: string): string {
-  return createHash("sha256").update(value, "utf8").digest("hex");
-}
 
