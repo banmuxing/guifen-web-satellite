@@ -100,6 +100,7 @@ export const schedulerContractFixture: SpeechSegmentScheduler = {
 
 export const turnManagerContractFixture: UserTurnManager = {
   registerSegment: (_value) => undefined,
+  recordRejectedSegment: (_metadata, _failure) => undefined,
   completeSegment: (_value) => undefined,
   markSegmentProcessingStarted: (_segmentId) => undefined,
   closeCaptureSession: (_id) => undefined,
