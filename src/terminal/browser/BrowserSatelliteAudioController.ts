@@ -217,7 +217,11 @@ export class BrowserSatelliteAudioController {
         this.state.wakeWordState = value;
         if (value === "disabled") this.sessionCoordinator?.handleWakeWordState(value);
       },
-      onWake: () => { if (!this.disposed) this.sessionCoordinator?.handleWake(); },
+      onWake: () => {
+        if (this.disposed) return;
+        if (this.playbackInterruption.isInterrupting) this.playbackInterruption.resolveCandidate(true);
+        this.sessionCoordinator?.handleWake();
+      },
       onError: (error) => {
         if (this.disposed) return;
         console.error("本地唤醒词识别失败：", error);
