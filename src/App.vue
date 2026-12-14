@@ -427,7 +427,7 @@ onUnmounted(() => {
           播报期间本地检测：候选片段 {{ playbackSpeechCandidateCount }} 次；Sherpa 确认 {{ playbackSpeechConfirmedCount }} 次
         </small>
         <small v-if="continuousListeningState === 'paused' || playbackSpeechCandidateCount > 0">{{ playbackSpeechPresenceStatus }}</small>
-        <small v-if="continuousListeningState === 'paused'">播报期间只做本地检测，不缓存录音、不调用 ASR、不上传音频；Sherpa VAD 不识别说话者身份</small>
+        <small v-if="continuousListeningState === 'paused'">播报期间先做本地检测；候选音频仅在内存暂存，经过唤醒授权后才进入 ASR；Sherpa VAD 不识别说话者身份</small>
       </div>
       <button
         type="button"
