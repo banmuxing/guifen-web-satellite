@@ -1,6 +1,6 @@
 # 用户表达轮次与消息交付设计
 
-> 状态：设计审查稿（尚未进入代码实现）
+> 状态：设计与实现记录（核心模块已实现；语音轮次策略与消息交付尚未接入默认生产组合根）
 >
 > 适用分支：`feature/v0.8.2-tts-interruption-race`
 >
@@ -1246,3 +1246,30 @@ type BackendCorrelationCapability =
 - CP-001 至 CP-024 测试编号、黑盒 conformance driver 最小接口和通过门槛。
 
 **当前状态：规范草案已提交；尚无真实服务端、适配器或 conformance runner。** 这份规格不改变 Nestor 0.7.0 的 legacy 路径，不接入生产，也不要求更新设备。下一步先确定协议 v1 后台的归属和部署边界，再实现服务端与黑盒测试运行器。
+
+
+## 26. 识别超时取消与排队时间语义（已实现，待组合验证）
+
+### 26.1 超时从实际处理开始计时
+
+`UserTurnManager` 不再在片段登记时立即启动 ASR 执行超时。`OrderedSpeechSegmentScheduler` 在该片段真正进入有序处理队列并开始执行时，通过 `onSegmentProcessingStarted` 通知 Turn Manager 启动超时计时。因此排在队列中的片段不会因为前一片段占用执行时间而提前被判定为 ASR 超时。
+
+### 26.2 超时取消与队列恢复
+
+- `SpeechTurnPipeline` 将识别超时回调连接到 `OrderedSpeechSegmentScheduler.cancelSegment`。
+- Scheduler 对每个正在处理的片段创建独立 `AbortController`，并将 `AbortSignal` 传给完整处理函数。
+- `WakeWordSessionCoordinator` 将信号继续传给 `SpeechInteraction.recognize`；`SpeechInteraction` 再传给 ASR Provider。
+- 当前 `OpenAICompatibleASRProvider` 已将 signal 传给 `fetch`，因此 Faster-Whisper HTTP 请求可响应取消。
+- Scheduler 同时竞速处理 Promise 与取消信号。即使某个 Provider 未及时响应取消，已取消的任务也不会继续占住 Scheduler 的串行队列；迟到结果因 segment 已被移除而忽略。
+- 取消不是成功识别，也不会自动发送文本；Turn Manager 保留 `asr.recognition-timeout` 失败并输出 incomplete Turn。
+
+### 26.3 采集会话资源回收
+
+- Scheduler 与 Turn Manager 在采集会话关闭时清理该会话的序号/活动状态。
+- 仍在处理的已登记片段可以在旧会话关闭后正常完成；会话关闭只禁止新片段登记，不会强行丢弃旧任务。
+- 已关闭会话 ID 仅保留有界 tombstone，用于拒绝短期迟到登记；Turn 完成后释放会话状态。
+- Controller 在自主监听停止和销毁时关闭当前采集会话。
+
+### 26.4 当前边界
+
+上述代码已提交，但不能据此宣称连续语音消息交付已在设备端完成。`App.vue` 目前仍未注入经真实设备校准的 `speechTurnPolicy`；默认运行仍保留兼容路径。下一步先通过 CI、完整组合测试验证超时、排队、取消、迟到结果和会话切换，再决定生产参数与接线时机。当前不需要用户更新设备。
