@@ -4,7 +4,7 @@ import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterru
 
 const createAudioPayload = () => ({ bytes: new TextEncoder().encode("speech").buffer, mimeType: "audio/wav" });
 
-function fixture() {
+function fixture(options = {}) {
   const state = {
     continuousListeningStatus: "",
     playbackSpeechCandidateCount: 0,
@@ -18,47 +18,87 @@ function fixture() {
     microphoneStatus: "",
   };
   let interruptions = 0;
-  const coordinator = new BrowserPlaybackInterruptionCoordinator(state, () => { interruptions += 1; });
-  return { state, coordinator, get interruptions() { return interruptions; } };
+  let ducks = 0;
+  let restores = 0;
+  const coordinator = new BrowserPlaybackInterruptionCoordinator(
+    state,
+    () => { interruptions += 1; },
+    () => { ducks += 1; return options.duckResult ?? true; },
+    () => { restores += 1; return true; },
+  );
+  return {
+    state,
+    coordinator,
+    get interruptions() { return interruptions; },
+    get ducks() { return ducks; },
+    get restores() { return restores; },
+  };
 }
 
 test("tracks local playback speech observations without interrupting", () => {
-  const { state, coordinator, interruptions } = fixture();
-  coordinator.observePresence({ candidateAccepted: true, speechDetected: true, durationMs: 1250 });
-  assert.equal(state.playbackSpeechCandidateCount, 1);
-  assert.equal(state.playbackSpeechConfirmedCount, 1);
-  assert.match(state.playbackSpeechPresenceStatus, /Sherpa 检测到语音活动/);
-  assert.equal(coordinator.isInterrupting, false);
-  assert.equal(interruptions, 0);
+  const value = fixture();
+  value.coordinator.observePresence({ candidateAccepted: true, speechDetected: true, durationMs: 1250 });
+  assert.equal(value.state.playbackSpeechCandidateCount, 1);
+  assert.equal(value.state.playbackSpeechConfirmedCount, 1);
+  assert.match(value.state.playbackSpeechPresenceStatus, /Sherpa 检测到语音活动/);
+  assert.equal(value.coordinator.isInterrupting, false);
+  assert.equal(value.interruptions, 0);
 });
 
-test("interrupts playback only once for a single handoff", () => {
+test("ducks playback once and waits for a transcript decision before interrupting", () => {
   const value = fixture();
   value.coordinator.handleSpeechStart();
   value.coordinator.handleSpeechStart();
-  assert.equal(value.interruptions, 1);
+  assert.equal(value.ducks, 1);
+  assert.equal(value.interruptions, 0);
   assert.equal(value.coordinator.isInterrupting, true);
-  assert.match(value.state.continuousListeningStatus, /正在停止桂芬儿播报/);
+  assert.match(value.state.continuousListeningStatus, /暂时降低音量/);
+
+  value.coordinator.handleCaptureFinished(true);
+  assert.equal(value.coordinator.isInterrupting, true);
+  assert.equal(value.interruptions, 0);
+
+  value.coordinator.resolveCandidate(false);
+  assert.equal(value.restores, 1);
+  assert.equal(value.interruptions, 0);
+  assert.equal(value.coordinator.isInterrupting, false);
+});
+
+test("a meaningful transcript stops playback exactly once", () => {
+  const value = fixture();
+  value.coordinator.handleSpeechStart();
+  value.coordinator.resolveCandidate(true);
+  value.coordinator.resolveCandidate(true);
+  assert.equal(value.interruptions, 1);
+  assert.equal(value.restores, 0);
+  assert.equal(value.coordinator.isInterrupting, false);
+});
+
+test("a candidate that fails to produce a captured segment restores playback", () => {
+  const value = fixture();
+  value.coordinator.handleSpeechStart();
+  value.coordinator.handleCaptureFinished(false);
+  assert.equal(value.interruptions, 0);
+  assert.equal(value.restores, 1);
+  assert.equal(value.coordinator.isInterrupting, false);
 });
 
 test("preserves the captured interruption audio locally with its source marker", () => {
-  const { state, coordinator } = fixture();
+  const value = fixture();
   const audio = createAudioPayload();
-  coordinator.handleCapturedSegment(audio, 1800);
-  assert.equal(state.lastRecordingAudio, audio);
-  assert.equal(state.lastRecordingBytes, audio.bytes.byteLength);
-  assert.equal(state.lastRecordingDurationMs, 1800);
-  assert.equal(state.lastRecordingMimeType, "audio/wav");
-  assert.equal(state.lastRecordingSource, "playback-interruption");
-  assert.match(state.microphoneStatus, /不会上传 ASR/);
+  value.coordinator.handleCapturedSegment(audio, 1800);
+  assert.equal(value.state.lastRecordingAudio, audio);
+  assert.equal(value.state.lastRecordingBytes, audio.bytes.byteLength);
+  assert.equal(value.state.lastRecordingDurationMs, 1800);
+  assert.equal(value.state.lastRecordingMimeType, "audio/wav");
+  assert.equal(value.state.lastRecordingSource, "playback-interruption");
+  assert.match(value.state.microphoneStatus, /不会上传 ASR/);
 });
 
-test("clears the interruption guard after capture or listener shutdown", () => {
-  const { coordinator } = fixture();
-  coordinator.handleSpeechStart();
-  coordinator.handleCaptureFinished(true);
-  assert.equal(coordinator.isInterrupting, false);
-  coordinator.handleSpeechStart();
-  coordinator.reset();
-  assert.equal(coordinator.isInterrupting, false);
+test("reset restores a ducked source when the listening lifecycle stops", () => {
+  const value = fixture();
+  value.coordinator.handleSpeechStart();
+  value.coordinator.reset();
+  assert.equal(value.restores, 1);
+  assert.equal(value.coordinator.isInterrupting, false);
 });
