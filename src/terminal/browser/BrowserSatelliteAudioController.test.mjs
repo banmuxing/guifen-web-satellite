@@ -101,7 +101,7 @@ function createFixture(options = {}) {
     start() { calls.sessionStart += 1; },
     markAssistantActivity() {},
     handleWakeWordState() {},
-    handleWake() { calls.sessionWake += 1; },
+    handleWake() { calls.sessionWake += 1; if (speechOutputBusy) terminal.speech.interrupt(); },
     handleSpeechStarted() {},
     async handleSpeechSegment() {},
     async processSpeechSegment() {
