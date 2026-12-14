@@ -219,7 +219,10 @@ export class BrowserSatelliteAudioController {
       },
       onWake: () => {
         if (this.disposed) return;
-        if (this.playbackInterruption.isInterrupting) this.playbackInterruption.resolveCandidate(true);
+        if (this.playbackInterruption.isInterrupting) {
+          this.playbackInterruption.resolveCandidate(true);
+          this.releasePlaybackCandidateObservation();
+        }
         this.sessionCoordinator?.handleWake();
       },
       onError: (error) => {
@@ -250,7 +253,7 @@ export class BrowserSatelliteAudioController {
       onPlaybackSpeechCaptureFinished: (captured) => {
         if (this.disposed) return;
         this.playbackInterruption.handleCaptureFinished(captured);
-        if (!captured) this.continuousListening.resolvePlaybackSpeechCandidate();
+        if (!captured) this.releasePlaybackCandidateObservation();
       },
       onAudioFrame: (samples, sampleRate) => {
         if (this.disposed) return;
@@ -366,7 +369,7 @@ export class BrowserSatelliteAudioController {
             for (const id of turn.segmentIds) this.playbackCandidateSegmentIds.delete(id);
             if (turn.state === "incomplete") {
               this.playbackInterruption.resolveCandidate(false);
-              this.continuousListening.resolvePlaybackSpeechCandidate();
+              this.releasePlaybackCandidateObservation();
               this.state.continuousListeningStatus = "插话识别未能完成，已恢复原播报；请稍后重试";
               return;
             }
@@ -375,7 +378,7 @@ export class BrowserSatelliteAudioController {
             this.playbackInterruption.resolveCandidate(shouldInterrupt);
             // The TTS may have ended naturally while ASR was pending. Always
             // release the capture-side decision hold after this turn resolves.
-            this.continuousListening.resolvePlaybackSpeechCandidate();
+            this.releasePlaybackCandidateObservation();
             if (!shouldInterrupt) return;
           }
           if (turn.state === "incomplete") {
@@ -400,7 +403,7 @@ export class BrowserSatelliteAudioController {
           this.state.continuousListeningStatus = fault.message;
           if (this.playbackInterruption.isInterrupting) {
             this.playbackInterruption.resolveCandidate(false);
-            this.continuousListening.resolvePlaybackSpeechCandidate();
+            this.releasePlaybackCandidateObservation();
           }
         },
       });
@@ -602,6 +605,15 @@ export class BrowserSatelliteAudioController {
       return;
     }
     if (result && !this.disposed) await this.callbacks.onRecognizedText(result.text);
+  }
+
+  private releasePlaybackCandidateObservation(): void {
+    this.continuousListening.resolvePlaybackSpeechCandidate();
+    if (!this.terminal.speech.isPlaybackActive) {
+      void this.continuousListening.resume().catch((error) => {
+        if (!this.disposed) console.error("插话判定结束后恢复监听失败：", error);
+      });
+    }
   }
 
   private handlePlaybackState(value: boolean): void {
