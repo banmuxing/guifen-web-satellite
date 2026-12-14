@@ -141,6 +141,7 @@ export interface MessageDeliverySnapshot {
   readonly queuedCount: number;
   readonly activeMessageId: string | null;
   readonly blockedByUncertainMessageId: string | null;
+  readonly blockedByFailedMessageId: string | null;
   readonly messages: readonly DeliveryMessage[];
 }
 
@@ -163,6 +164,8 @@ export interface MessageDeliveryManager {
   handleBackendMessage(text: string): void;
   handleBackendError(error: unknown): void;
   resolveUncertain(messageId: string, resolution: UncertainMessageResolution): boolean;
+  retryFailed(messageId: string): boolean;
+  skipFailed(messageId: string): boolean;
   getSnapshot(): MessageDeliverySnapshot;
   subscribe(listener: (snapshot: MessageDeliverySnapshot) => void): () => void;
   dispose(): void;
