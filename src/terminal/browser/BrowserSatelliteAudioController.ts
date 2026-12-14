@@ -683,4 +683,3 @@ export class BrowserSatelliteAudioController {
     }
   }
 }
-}
