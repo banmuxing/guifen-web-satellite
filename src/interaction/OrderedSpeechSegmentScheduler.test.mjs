@@ -35,13 +35,14 @@ function captured(segmentId, sequence, captureSessionId = "capture-1") {
   };
 }
 
-function createHarness({ maxPendingSegments = 8, processCaptured, onRecognitionCompleted } = {}) {
+function createHarness({ maxPendingSegments = 8, processCaptured, onRecognitionCompleted, onSegmentRejected } = {}) {
   const registered = [];
   const completed = [];
   const faults = [];
   const scheduler = new OrderedSpeechSegmentScheduler({
     maxPendingSegments,
     onSegmentRegistered: (metadata) => registered.push(metadata.segmentId),
+    onSegmentRejected,
     processCaptured: processCaptured ?? (async (segment) => ({
       status: "recognized",
       text: segment.metadata.segmentId,
@@ -301,6 +302,23 @@ test("closing a capture session rejects late registrations and releases its sequ
     () => scheduler.registerCaptured(captured("segment-2", 2, "capture-old")),
     /会话已关闭/,
   );
+  scheduler.dispose();
+});
+
+
+test("queue overflow reports the rejected capture to the turn manager before throwing", () => {
+  const rejected = [];
+  const { scheduler, registered, faults } = createHarness({
+    maxPendingSegments: 1,
+    onSegmentRejected: (metadata, failure) => rejected.push({ metadata, failure }),
+  });
+  scheduler.registerCaptured(captured("segment-1", 1));
+  assert.throws(() => scheduler.registerCaptured(captured("segment-2", 2)), /容量上限/);
+  assert.deepEqual(registered, ["segment-1"]);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].metadata.segmentId, "segment-2");
+  assert.equal(rejected[0].failure.code, "speech.segment-queue-full");
+  assert.equal(faults.at(-1).code, "speech.segment-queue-full");
   scheduler.dispose();
 });
 
