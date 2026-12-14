@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { openDatabase } from "../src/database.js";
+import { IdentityService } from "../src/identity/identity.service.js";
+import { IdentityProjectionError, projectIdentity } from "../src/identity/identity.projection.js";
+import { validateIdentityDocument, IdentityValidationError } from "../src/identity/identity.schema.js";
+
+const directories: string[] = [];
+
+function openTestDatabase() {
+  const directory = mkdtempSync(join(tmpdir(), "guifen-identity-test-"));
+  directories.push(directory);
+  return openDatabase(join(directory, "core.sqlite"));
+}
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+describe("Identity foundation", () => {
+  it("creates one initial draft and does not activate it", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    const versions = service.listVersions();
+
+    assert.equal(versions.length, 1);
+    assert.equal(versions[0]?.version, 1);
+    assert.equal(versions[0]?.status, "draft");
+    assert.equal(service.getCurrent(), null);
+
+    database.close();
+  });
+
+  it("does not duplicate the seed draft when the database is reopened", () => {
+    const directory = mkdtempSync(join(tmpdir(), "guifen-identity-reopen-"));
+    directories.push(directory);
+    const path = join(directory, "core.sqlite");
+    const first = openDatabase(path);
+    first.close();
+
+    const reopened = openDatabase(path);
+    const service = new IdentityService(reopened);
+    assert.equal(service.listVersions().length, 1);
+    reopened.close();
+  });
+
+  it("validates documents and rejects invalid schema values", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    const initial = service.getVersion(1);
+    assert.ok(initial);
+    assert.equal(validateIdentityDocument(initial.document).identity.displayName, "桂芬儿");
+
+    assert.throws(
+      () => validateIdentityDocument({ schemaVersion: 99 }),
+      IdentityValidationError
+    );
+    assert.throws(
+      () => service.createDraft({ schemaVersion: 1 }, "invalid"),
+      IdentityValidationError
+    );
+
+    database.close();
+  });
+
+  it("creates drafts without changing the active identity and activates only after review", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    const initial = service.getVersion(1);
+    assert.ok(initial);
+
+    const draft = service.createDraft(initial.document, "第一版身份复核", "user");
+    assert.equal(draft.version, 2);
+    assert.equal(draft.status, "draft");
+    assert.equal(service.getCurrent(), null);
+
+    assert.throws(
+      () => service.activate(2),
+      /IDENTITY_INVALID_STATUS_TRANSITION/
+    );
+
+    service.submitForReview(2);
+    const active = service.activate(2);
+    assert.equal(active.status, "active");
+    assert.equal(service.getCurrent()?.version, 2);
+    assert.equal(service.getVersion(1)?.status, "draft");
+
+    database.close();
+  });
+
+  it("preserves immutable version content and supports rollback as a new draft", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    const first = service.getVersion(1);
+    assert.ok(first);
+
+    const second = service.createDraft(first.document, "第二版", "user");
+    service.submitForReview(second.version);
+    service.activate(second.version);
+
+    const third = service.createDraft(first.document, "第三版", "user");
+    service.submitForReview(third.version);
+    service.activate(third.version);
+
+    assert.equal(service.getVersion(2)?.status, "archived");
+    assert.throws(
+      () => database.prepare("UPDATE identity_versions SET document_json = '{}' WHERE version = 2").run(),
+      /identity version content is immutable/
+    );
+
+    const rollback = service.createRollbackDraft(2);
+    assert.equal(rollback.version, 4);
+    assert.equal(rollback.status, "draft");
+    assert.equal(rollback.source, "rollback-from-v2");
+    assert.equal(service.getCurrent()?.version, 3);
+
+    database.close();
+  });
+
+  it("records lifecycle events and produces a deterministic bounded context", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    const initial = service.getVersion(1);
+    assert.ok(initial);
+
+    const first = projectIdentity(initial);
+    const second = projectIdentity(initial);
+    assert.deepEqual(first, second);
+    assert.equal(first.identityVersion, 1);
+    assert.match(first.systemContext, /桂芬儿/);
+    assert.throws(
+      () => projectIdentity(initial, { maxCharacters: 500 }),
+      IdentityProjectionError
+    );
+
+    const events = service.listEvents();
+    assert.ok(events.some((event) => event.eventType === "draft_created"));
+
+    database.close();
+  });
+});
