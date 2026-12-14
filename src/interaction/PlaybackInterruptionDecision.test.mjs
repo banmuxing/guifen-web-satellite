@@ -6,7 +6,7 @@ import {
 } from "./PlaybackInterruptionDecision.ts";
 
 test("standalone filler sounds do not interrupt playback", () => {
-  for (const transcript of ["嗯", "嗯嗯", "啊", "哦", "喔", "呃", "额", "咳", "咳咳", "唉"]) {
+  for (const transcript of ["嗯", "嗯嗯", "啊", "哦", "喔", "呃", "额", "咳", "咳咳", "咳嗽", "咳嗽声", "清嗓", "清嗓子", "唉"]) {
     const decision = decidePlaybackInterruption({ transcript });
     assert.equal(decision.action, "ignore", transcript);
     assert.equal(decision.reason, "filler-only", transcript);
