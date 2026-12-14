@@ -60,7 +60,7 @@ function createFixture(options = {}) {
       get isPlaybackActive() { return speechPlaybackActive; },
       speak() {},
       toggle() {},
-      interrupt() { calls.playbackInterruptions += 1; terminalOptions?.speechCallbacks.onPlayback(false); },
+      interrupt() { calls.playbackInterruptions += 1; speechOutputBusy = false; speechPlaybackActive = false; terminalOptions?.speechCallbacks.onPlayback(false); },
       duckPlayback() { calls.playbackDucks += 1; return true; },
       restorePlayback() { calls.playbackRestores += 1; return true; },
       async enable() {},
@@ -90,8 +90,8 @@ function createFixture(options = {}) {
     currentState: "stopped",
     async start() { calls.listeningStart += 1; this.isActive = true; this.currentState = "listening"; this.callbacks?.onStateChange("listening"); },
     async stop() { calls.listeningStop += 1; await options.stopListening?.(); this.isActive = false; this.currentState = "stopped"; this.callbacks?.onStateChange("stopped"); },
-    async suspend() { calls.listeningSuspend += 1; },
-    async resume() { calls.listeningResume += 1; },
+    async suspend() { calls.listeningSuspend += 1; this.currentState = "paused"; },
+    async resume() { calls.listeningResume += 1; this.currentState = "listening"; },
     resolvePlaybackSpeechCandidate() { calls.playbackCandidateResolutions += 1; },
     async dispose() { calls.listeningDispose += 1; this.isActive = false; },
     setConversationSessionActive() {},
@@ -618,6 +618,7 @@ test("playback filler is ignored after authorized ASR and the original TTS is re
     processSpeechSegment: async () => ({ status: "recognized", text: "嗯" }),
   });
 
+  fixture.setSpeechOutputState(true, true);
   fixture.terminalOptions.speechCallbacks.onPlayback(true);
   fixture.continuous.callbacks.onPlaybackSpeechStart();
   assert.equal(fixture.calls.playbackDucks, 1);
