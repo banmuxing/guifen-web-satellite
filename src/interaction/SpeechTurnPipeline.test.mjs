@@ -95,3 +95,41 @@ test("a recognition timeout aborts a hung segment and allows the next captured s
   assert.equal(pipeline.isBusy, false);
   pipeline.dispose();
 });
+
+test("queue overflow marks the whole user turn incomplete instead of sending a partial transcript", async () => {
+  const timer = new FakeScheduler();
+  const never = new Promise(() => {});
+  const turns = [];
+  let firstSignal = null;
+  const pipeline = new SpeechTurnPipeline({
+    settlingMs: 50,
+    recognitionTimeoutMs: 100,
+    maxPendingSegments: 1,
+    scheduler: timer,
+    processCaptured: async (_segment, signal) => {
+      firstSignal = signal ?? null;
+      return never;
+    },
+    onTurn: (turn) => turns.push(turn),
+  });
+
+  pipeline.registerCaptured(captured("segment-1", 0, 0));
+  pipeline.registerCaptured(captured("segment-2", 1, 20));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(pipeline.pendingSegmentCount, 1);
+
+  timer.advance(100);
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(firstSignal?.aborted, true);
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].state, "incomplete");
+  assert.deepEqual(turns[0].segmentIds, ["segment-1", "segment-2"]);
+  assert.equal(turns[0].failures.some((failure) => failure.code === "speech.segment-queue-full"), true);
+  assert.equal(turns[0].failures.some((failure) => failure.code === "asr.recognition-timeout"), true);
+  assert.equal(pipeline.pendingSegmentCount, 0);
+  assert.equal(pipeline.isBusy, false);
+  pipeline.dispose();
+});
+
