@@ -148,11 +148,17 @@ export class DefaultUserTurnManager implements UserTurnManager {
     this.segmentIndex.set(metadata.segmentId, { turn, segment });
     this.pendingSegmentCount += 1;
 
-    segment.timeoutHandle = this.options.scheduler.schedule(
-      () => this.handleRecognitionTimeout(metadata.segmentId),
+    this.scheduleSettling(turn);
+  }
+
+  markSegmentProcessingStarted(segmentId: string): void {
+    this.assertActive();
+    const indexed = this.segmentIndex.get(segmentId);
+    if (!indexed || indexed.segment.recognition !== null || indexed.segment.timeoutHandle !== null) return;
+    indexed.segment.timeoutHandle = this.options.scheduler.schedule(
+      () => this.handleRecognitionTimeout(segmentId),
       this.options.recognitionTimeoutMs,
     );
-    this.scheduleSettling(turn);
   }
 
   completeSegment(segment: SpeechSegment): void {
