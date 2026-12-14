@@ -23,10 +23,19 @@ export class BrowserPlaybackInterruptionCoordinator {
   private interrupting = false;
   private readonly state: BrowserPlaybackInterruptionState;
   private readonly interruptPlayback: () => void;
+  private readonly duckPlayback: () => boolean;
+  private readonly restorePlayback: () => boolean;
 
-  constructor(state: BrowserPlaybackInterruptionState, interruptPlayback: () => void) {
+  constructor(
+    state: BrowserPlaybackInterruptionState,
+    interruptPlayback: () => void,
+    duckPlayback: () => boolean = () => false,
+    restorePlayback: () => boolean = () => false,
+  ) {
     this.state = state;
     this.interruptPlayback = interruptPlayback;
+    this.duckPlayback = duckPlayback;
+    this.restorePlayback = restorePlayback;
   }
 
   get isInterrupting(): boolean {
@@ -44,8 +53,10 @@ export class BrowserPlaybackInterruptionCoordinator {
   handleSpeechStart(): void {
     if (this.interrupting) return;
     this.interrupting = true;
-    this.state.continuousListeningStatus = "检测到播报期间的人声，正在停止桂芬儿播报并保留插话音频";
-    this.interruptPlayback();
+    const ducked = this.duckPlayback();
+    this.state.continuousListeningStatus = ducked
+      ? "检测到播报期间的候选声音，已暂时降低音量，正在确认是否为有效插话"
+      : "检测到播报期间的候选声音，正在确认是否为有效插话";
   }
 
   handleCapturedSegment(audio: AudioPayload, durationMs: number): void {
@@ -58,13 +69,27 @@ export class BrowserPlaybackInterruptionCoordinator {
   }
 
   handleCaptureFinished(captured: boolean): void {
-    this.interrupting = false;
     this.state.continuousListeningStatus = captured
-      ? "已停止播报并保留你的插话音频；当前仍按唤醒授权规则决定是否进入 ASR"
-      : "播报已停止，但本段未形成有效音频；已恢复自主监听";
+      ? "插话音频已保留，正在通过唤醒授权和 ASR 确认内容；原播报暂时保留"
+      : "候选声音未形成有效插话，正在恢复原播报";
+    if (!captured) this.resolveCandidate(false);
+  }
+
+  /** Resolve exactly one candidate after the existing authorization and ASR pipeline. */
+  resolveCandidate(interrupt: boolean): void {
+    if (!this.interrupting) return;
+    if (interrupt) {
+      this.state.continuousListeningStatus = "已确认有效插话，停止当前播报并交付指令";
+      this.interruptPlayback();
+    } else {
+      this.restorePlayback();
+      this.state.continuousListeningStatus = "确认是短促语气词或无效声音，已恢复原播报";
+    }
+    this.interrupting = false;
   }
 
   reset(): void {
+    if (this.interrupting) this.restorePlayback();
     this.interrupting = false;
   }
 }
