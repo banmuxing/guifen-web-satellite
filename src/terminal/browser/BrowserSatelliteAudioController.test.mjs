@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BrowserSatelliteAudioController, createBrowserSatelliteAudioState } from "./BrowserSatelliteAudioController.ts";
+import { BrowserPlaybackInterruptionCoordinator } from "./BrowserPlaybackInterruptionCoordinator.ts";
 
 const createAudioPayload = (value = "valid audio payload") => ({ bytes: new TextEncoder().encode(value).buffer, mimeType: "audio/wav" });
 
@@ -16,6 +17,10 @@ function createFixture(options = {}) {
     listeningStop: 0,
     listeningSuspend: 0,
     listeningResume: 0,
+    playbackInterruptions: 0,
+    playbackDucks: 0,
+    playbackRestores: 0,
+    playbackCandidateResolutions: 0,
     listeningDispose: 0,
     terminalDispose: 0,
     sessionStart: 0,
@@ -55,7 +60,9 @@ function createFixture(options = {}) {
       get isPlaybackActive() { return speechPlaybackActive; },
       speak() {},
       toggle() {},
-      interrupt() {},
+      interrupt() { calls.playbackInterruptions += 1; terminalOptions?.speechCallbacks.onPlayback(false); },
+      duckPlayback() { calls.playbackDucks += 1; return true; },
+      restorePlayback() { calls.playbackRestores += 1; return true; },
       async enable() {},
       disable() {},
     },
@@ -85,6 +92,7 @@ function createFixture(options = {}) {
     async stop() { calls.listeningStop += 1; await options.stopListening?.(); this.isActive = false; this.currentState = "stopped"; this.callbacks?.onStateChange("stopped"); },
     async suspend() { calls.listeningSuspend += 1; },
     async resume() { calls.listeningResume += 1; },
+    resolvePlaybackSpeechCandidate() { calls.playbackCandidateResolutions += 1; },
     async dispose() { calls.listeningDispose += 1; this.isActive = false; },
     setConversationSessionActive() {},
     async reconfigureAudioProcessing() {},
@@ -150,15 +158,8 @@ function createFixture(options = {}) {
       };
     },
     speechTurnPolicy: options.speechTurnPolicy,
-    createPlaybackInterruption() {
-      return {
-        isInterrupting: false,
-        observePresence() {},
-        handleSpeechStart() {},
-        handleCapturedSegment() {},
-        handleCaptureFinished() {},
-        reset() {},
-      };
+    createPlaybackInterruption(...args) {
+      return new BrowserPlaybackInterruptionCoordinator(...args);
     },
   });
   return { controller, state, calls, terminalOptions, terminal, continuous, wakeWord, wakeWordCallbacks, sessionCallbacks, setRecognitionProcessing(value) { recognitionProcessing = value; }, setSpeechOutputState(speaking, playback) { speechOutputBusy = speaking; speechPlaybackActive = playback; } };
@@ -607,5 +608,65 @@ test("without an approved speech-turn policy the compatibility path remains unch
 
   assert.equal(fixture.calls.recognized.length, 0);
   assert.equal(typeof fixture.sessionCallbacks, "object");
+  await fixture.controller.dispose();
+});
+
+
+test("playback filler is ignored after authorized ASR and the original TTS is restored", async () => {
+  const fixture = createFixture({
+    speechTurnPolicy: createSpeechTurnPolicy(0),
+    processSpeechSegment: async () => ({ status: "recognized", text: "嗯" }),
+  });
+
+  fixture.terminalOptions.speechCallbacks.onPlayback(true);
+  fixture.continuous.callbacks.onPlaybackSpeechStart();
+  assert.equal(fixture.calls.playbackDucks, 1);
+  assert.equal(fixture.calls.playbackInterruptions, 0);
+
+  fixture.continuous.callbacks.onPlaybackSpeechCaptureFinished(true);
+  fixture.continuous.callbacks.onSegment(
+    createAudioPayload(),
+    500,
+    Date.now(),
+    true,
+    0,
+    createSegmentMetadata(),
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.deepEqual(fixture.calls.recognized, []);
+  assert.equal(fixture.calls.playbackInterruptions, 0);
+  assert.equal(fixture.calls.playbackRestores, 1);
+  assert.equal(fixture.calls.playbackCandidateResolutions, 1);
+  assert.equal(fixture.state.playbackActive, true);
+  await fixture.controller.dispose();
+});
+
+test("a short meaningful playback interruption stops TTS and enters the recognized-text delivery path", async () => {
+  const fixture = createFixture({
+    speechTurnPolicy: createSpeechTurnPolicy(0),
+    processSpeechSegment: async () => ({ status: "recognized", text: "停" }),
+  });
+
+  fixture.terminalOptions.speechCallbacks.onPlayback(true);
+  fixture.continuous.callbacks.onPlaybackSpeechStart();
+  fixture.continuous.callbacks.onPlaybackSpeechCaptureFinished(true);
+  fixture.continuous.callbacks.onSegment(
+    createAudioPayload(),
+    500,
+    Date.now(),
+    true,
+    0,
+    createSegmentMetadata(),
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.deepEqual(fixture.calls.recognized, ["停"]);
+  assert.equal(fixture.calls.playbackInterruptions, 1);
+  assert.equal(fixture.calls.playbackRestores, 0);
+  assert.equal(fixture.state.playbackActive, false);
+  assert.equal(fixture.calls.listeningResume, 1);
   await fixture.controller.dispose();
 });
