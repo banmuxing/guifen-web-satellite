@@ -102,3 +102,19 @@ test("reset restores a ducked source when the listening lifecycle stops", () => 
   assert.equal(value.restores, 1);
   assert.equal(value.coordinator.isInterrupting, false);
 });
+
+
+test("a late decision from an old playback candidate cannot resolve a newer candidate", () => {
+  const value = fixture();
+  value.coordinator.handleSpeechStart("playback-1:candidate-1");
+  assert.equal(value.coordinator.resolveCandidate(false, "playback-1:candidate-1"), true);
+
+  value.coordinator.handleSpeechStart("playback-2:candidate-2");
+  assert.equal(value.coordinator.resolveCandidate(true, "playback-1:candidate-1"), false);
+  assert.equal(value.interruptions, 0);
+  assert.equal(value.coordinator.isInterrupting, true);
+
+  assert.equal(value.coordinator.resolveCandidate(true, "playback-2:candidate-2"), true);
+  assert.equal(value.interruptions, 1);
+  assert.equal(value.coordinator.isInterrupting, false);
+});
