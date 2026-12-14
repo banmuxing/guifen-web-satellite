@@ -26,6 +26,7 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
   private activeMessageId: string | null = null;
   private activeTimeoutHandle: unknown | null = null;
   private blockedByUncertainMessageId: string | null = null;
+  private blockedByFailedMessageId: string | null = null;
   private disposed = false;
   private dispatching = false;
   private readonly options: MessageDeliveryManagerOptions;
