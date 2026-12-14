@@ -73,8 +73,7 @@ test("messages are delivered FIFO with only one active backend request", () => {
 test("a transport rejection blocks later messages until the failed message is retried", () => {
   let rejectFirst = true;
   const { manager, sent } = createManager({
-    send: (message) => {
-      sent.push(message);
+    send: () => {
       if (rejectFirst) {
         rejectFirst = false;
         return false;
