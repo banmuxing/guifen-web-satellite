@@ -287,3 +287,71 @@ test("playback interruption segments receive the same capture metadata contract"
 
   await service.stop();
 });
+
+
+test("KWS during a pending playback decision rotates the capture session for the wake command", async () => {
+  const source = new FakeAudioFrameSource();
+  const segments = [];
+  const audioInput = {
+    async acquire() {
+      return { frames: source, async release() { await source.stop(); } };
+    },
+    getState: () => ({ state: "live", recoverable: true }),
+    subscribe: () => () => {},
+    getDiagnostics: () => null,
+    configureProcessing() {},
+    async dispose() {},
+  };
+  const speechPresenceGate = {
+    isSpeechActive: true,
+    async load() {},
+    processFrame: () => true,
+    consumeSegment: () => true,
+    reset() {},
+    dispose() {},
+  };
+  const service = new ContinuousListeningService({
+    onSegment: (...args) => segments.push(args),
+  }, {
+    audioInput,
+    speechPresenceGate,
+    preRollFrames: 0,
+    monitor: {
+      calibrationDurationMs: 1,
+      minimumSpeechRms: 0.01,
+      noiseMultiplier: 2,
+      startConfirmationFrames: 1,
+      silenceDurationMs: 10,
+      minimumSpeechDurationMs: 100,
+    },
+  });
+
+  await service.start();
+  source.push(0.001, 0);
+  source.push(0.001, 2);
+  await service.suspend();
+
+  source.push(0.1, 10);
+  source.push(0.1, 400);
+  source.push(0.001, 420);
+  source.push(0.001, 431);
+
+  assert.equal(segments.length, 1);
+  const previousSessionId = segments[0][5].captureSessionId;
+  assert.equal(service.isPlaybackDecisionPending, true);
+
+  service.resumeCaptureAfterWake();
+  assert.equal(service.isPlaybackDecisionPending, false);
+  await service.resume();
+
+  source.push(0.001, 450);
+  source.push(0.1, 500);
+  source.push(0.1, 900);
+  source.push(0.001, 920);
+  source.push(0.001, 931);
+
+  assert.equal(segments.length, 2);
+  assert.notEqual(segments[1][5].captureSessionId, previousSessionId);
+  assert.equal(segments[1][5].sequence, 0);
+  await service.stop();
+});
