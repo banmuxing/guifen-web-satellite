@@ -123,6 +123,53 @@ describe("Identity foundation", () => {
     database.close();
   });
 
+
+  it("rolls back every activation change when the active pointer update fails", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    const initial = service.getVersion(1);
+    assert.ok(initial);
+    const draft = service.createDraft(initial.document, "原子性测试", "user");
+    service.submitForReview(draft.version);
+
+    database.exec(`
+      CREATE TRIGGER reject_identity_pointer_update
+      BEFORE UPDATE ON identity_state
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated pointer write failure');
+      END;
+    `);
+
+    assert.throws(() => service.activate(draft.version), /simulated pointer write failure/);
+    assert.equal(service.getVersion(draft.version)?.status, "review");
+    assert.equal(service.getCurrent(), null);
+
+    database.exec("DROP TRIGGER reject_identity_pointer_update");
+    assert.equal(service.activate(draft.version).status, "active");
+    assert.equal(service.getCurrent()?.version, draft.version);
+    database.close();
+  });
+
+  it("rejects activation when persisted identity content no longer matches its hash", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    const initial = service.getVersion(1);
+    assert.ok(initial);
+    const draft = service.createDraft(initial.document, "哈希校验测试", "user");
+    service.submitForReview(draft.version);
+
+    database.exec("DROP TRIGGER identity_version_content_immutable");
+    const tampered = structuredClone(draft.document);
+    tampered.identity.displayName = "被篡改的身份";
+    database.prepare("UPDATE identity_versions SET document_json = ? WHERE version = ?")
+      .run(JSON.stringify(tampered), draft.version);
+
+    assert.throws(() => service.activate(draft.version), /IDENTITY_CONTENT_HASH_MISMATCH/);
+    assert.equal(service.getVersion(draft.version)?.status, "review");
+    assert.equal(service.getCurrent(), null);
+    database.close();
+  });
+
   it("records lifecycle events and produces a deterministic bounded context", () => {
     const database = openTestDatabase();
     const service = new IdentityService(database);
