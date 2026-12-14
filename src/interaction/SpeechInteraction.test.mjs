@@ -147,3 +147,46 @@ test("ASR observation clears a previous fault after a successful retry", async (
     "fault-cleared",
   ]);
 });
+
+test("recognition forwards AbortSignal and treats an intentional abort as cancellation", async () => {
+  let observedSignal;
+  const harness = createHarness(async (request) => {
+    observedSignal = request.signal;
+    return new Promise((resolve, reject) => {
+      request.signal.addEventListener("abort", () => {
+        const error = new Error("aborted");
+        error.name = "AbortError";
+        reject(error);
+      }, { once: true });
+    });
+  });
+  const controller = new AbortController();
+  const pending = harness.interaction.recognize(createAudioPayload(512), 500, controller.signal);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(observedSignal, controller.signal);
+  controller.abort();
+
+  assert.equal(await pending, null);
+  assert.equal(harness.interaction.isProcessing, false);
+  assert.notEqual(harness.interaction.currentState, "error");
+});
+
+test("a recognition cancelled while queued never reaches the ASR provider", async () => {
+  let releaseFirst;
+  const harness = createHarness((request) => {
+    if (harness.calls.requests.length === 1) {
+      return new Promise((resolve) => { releaseFirst = resolve; });
+    }
+    return Promise.resolve({ text: "不应执行", provider: "test-provider" });
+  });
+  const first = harness.interaction.recognize(createAudioPayload(512), 500);
+  await new Promise((resolve) => setImmediate(resolve));
+  const controller = new AbortController();
+  const second = harness.interaction.recognize(createAudioPayload(512), 500, controller.signal);
+  controller.abort();
+  releaseFirst({ text: "第一句", provider: "test-provider" });
+  await first;
+  assert.equal(await second, null);
+  assert.equal(harness.calls.requests.length, 1);
+});
+
