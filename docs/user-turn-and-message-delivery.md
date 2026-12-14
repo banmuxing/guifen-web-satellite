@@ -1272,7 +1272,7 @@ type BackendCorrelationCapability =
 
 ### 26.4 当前边界
 
-上述代码已提交，但不能据此宣称连续语音消息交付已在设备端完成。`App.vue` 目前仍未注入经真实设备校准的 `speechTurnPolicy`；默认运行仍保留兼容路径。下一步先通过 CI、完整组合测试验证超时、排队、取消、迟到结果和会话切换，再决定生产参数与接线时机。当前不需要用户更新设备。
+`App.vue` 已注入初始 `browserSpeechTurnPolicy`：`settlingMs=500`、`recognitionTimeoutMs=30000`、`maxPendingSegments=8`。这三个值基于当前 VAD 的 2200ms 确认人声静默端点做初始配置，仍需真实设备校准，不能视为最终参数。新流水线已进入浏览器生产组合根；是否在不同设备/浏览器上稳定，仍须由真实设备验收确认。
 
 
 ## 27. 全局事件流恢复与跨 requestId 隔离（已实现，未接真实适配器）
@@ -1286,3 +1286,29 @@ type BackendCorrelationCapability =
 - `streamCursor` 只有在适配器按全局有序流交付连续事件时才可作为安全恢复水位。适配器不得先投递后续游标，再遗漏前序事件。
 
 该改动解决协议文档允许多 requestId 恢复、但终端恢复管理器此前拒绝其他 requestId 的边界不一致。当前仍没有真实协议 v1 服务端/适配器；该行为由单元测试验证，不代表已通过真实后台 conformance tests。
+
+
+## 28. 生产组合根接线：语音轮次与 legacy FIFO
+
+`App.vue` 当前已将 `SpeechTurnPipeline` 与 `ConversationDeliveryCoordinator` 接入默认浏览器路径：
+
+- 浏览器音频依赖显式注入 `browserSpeechTurnPolicy`，不再默认走逐 VAD 片段的旧兼容发送路径。
+- 一个完整 finalized speech turn 带着稳定 `turnId` 进入 `enqueueUserSpeech`；未完成 Turn 不进入消息队列。
+- 手动输入与自主语音进入同一个 FIFO。正在等待当前回复时，新指令只排队，不再覆盖 `inputText` 或与当前消息并发发送。
+- FIFO 保持 single-flight：前一条收到完整助手回复后，才提交下一条。
+- 适配器明确返回未接受时，消息标记 `failed` 并阻塞 FIFO；用户可以明确选择重试或跳过，不自动越过。
+- 断线、发送异常或回复超时导致结果不确定时，进入 `uncertain` 并阻塞 FIFO；不自动重发。只有用户明确确认已完成或确认未执行后才继续。
+- Nestor 0.7.0 不支持 notificationId/requestId 关联，因此 legacy 模式不发送独立唤醒确认，避免唤醒回复被误认为用户请求回复。UI 明示 legacy 关联限制。
+
+### 28.1 仍未解决的 legacy 限制
+
+单飞 FIFO 可以避免多条用户请求并发交叉，但 Nestor 0.7.0 的纯文本助手回调仍没有 requestId。若后台在用户请求等待期间发出真正的 unsolicited 文本，终端无法从协议上证明它不是当前请求的回复。UI 已明确提示此限制；只有真实协议 v1 后台提供 requestId、幂等提交与事件恢复后，才能获得严格请求级关联。
+
+当前自动化验证覆盖模块组合与队列状态，不替代真实设备验收。该接线仍在 Draft PR 中，未合并 main；设备验收通过前不创建 Release/Tag。
+
+
+## 29. 队列背压拒绝必须使用户轮次不完整
+
+当 `OrderedSpeechSegmentScheduler` 达到 `maxPendingSegments` 时，不能只抛错后继续发送之前成功识别的部分文本。Scheduler 会通过 `onSegmentRejected` 将被拒绝片段登记为显式失败；`UserTurnManager.recordRejectedSegment` 将其加入所属 Turn 并封闭该 Turn。该 Turn 等待已登记片段终态后只能输出 `incomplete`，不会调用 `onRecognizedText`，因此不会把残缺指令自动交给后台。
+
+该规则同时适用于当前初始容量 8 的生产候选配置。队列满时优先保证不执行残缺指令，而不是尽可能发送部分内容。
