@@ -37,6 +37,7 @@ export class SpeechTurnPipeline {
       maxPendingSegments: options.maxPendingSegments,
       scheduler: options.scheduler,
       onRecognitionTimeout: (segmentId) => {
+        this.metadataBySegmentId.delete(segmentId);
         scheduler?.cancelSegment(segmentId);
         options.onRecognitionTimeout?.(segmentId);
       },
