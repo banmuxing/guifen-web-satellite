@@ -4,18 +4,47 @@ import { SpeechOutput } from "./SpeechOutput.ts";
 
 class FakeAudioContext {
   state = "running";
+  currentTime = 1;
   destination = {};
+  sources = [];
+  gains = [];
   async resume() {}
   async close() { this.state = "closed"; }
   async decodeAudioData() { return {}; }
+  createGain() {
+    const events = [];
+    const node = {
+      events,
+      disconnected: false,
+      gain: {
+        value: 1,
+        cancelScheduledValues(time) { events.push({ type: "cancel", time }); },
+        setValueAtTime(value, time) {
+          this.value = value;
+          events.push({ type: "set", value, time });
+        },
+        linearRampToValueAtTime(value, time) {
+          this.value = value;
+          events.push({ type: "ramp", value, time });
+        },
+      },
+      connect() {},
+      disconnect() { this.disconnected = true; },
+    };
+    this.gains.push(node);
+    return node;
+  }
   createBufferSource() {
-    return {
+    const source = {
       buffer: null,
       onended: null,
       connect() {},
+      disconnect() {},
       start() {},
       stop() { this.onended?.(); },
     };
+    this.sources.push(source);
+    return source;
   }
 }
 
@@ -794,6 +823,102 @@ test("disposing TTS releases generic event subscribers", async () => {
     const countAfterDispose = events.length;
     output.speak("销毁后忽略");
     assert.equal(events.length, countAfterDispose);
+  } finally {
+    if (originalAudioContext === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = originalAudioContext;
+  }
+});
+
+
+test("duckPlayback and restorePlayback ramp the active source without stopping it", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  try {
+    const output = new SpeechOutput(
+      { id: "test", name: "test", async synthesize() { return new ArrayBuffer(8); } },
+      { onStatus() {}, onSpeaking() {}, onEnabled() {} },
+    );
+    await output.enable();
+    output.speak("降低音量但继续播报");
+    const context = output["audioContext"];
+    for (let i = 0; i < 10 && context.sources.length === 0; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    assert.equal(context.sources.length, 1);
+    assert.equal(context.gains.length, 1);
+    const source = context.sources[0];
+    const gainNode = context.gains[0];
+
+    assert.equal(output.duckPlayback(0.2, 80), true);
+    assert.equal(gainNode.gain.value, 0.2);
+    assert.ok(gainNode.events.some((event) => event.type === "ramp"
+      && event.value === 0.2 && event.time === 1.08));
+    assert.equal(output.isPlaybackActive, true);
+
+    assert.equal(output.restorePlayback(120), true);
+    assert.equal(gainNode.gain.value, 1);
+    assert.ok(gainNode.events.some((event) => event.type === "ramp"
+      && event.value === 1 && event.time === 1.12));
+    assert.equal(output.isPlaybackActive, true);
+    assert.equal(source.onended !== null, true);
+
+    source.onended?.();
+    for (let i = 0; i < 10 && output.isSpeaking; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(gainNode.disconnected, true);
+    assert.equal(output.duckPlayback(), false);
+    assert.equal(output.restorePlayback(), false);
+    await output.dispose();
+  } finally {
+    if (originalAudioContext === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = originalAudioContext;
+  }
+});
+
+test("ducked playback is safely disconnected on interrupt and a new source starts at normal volume", async () => {
+  const originalAudioContext = globalThis.AudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  try {
+    const output = new SpeechOutput(
+      { id: "test", name: "test", async synthesize() { return new ArrayBuffer(8); } },
+      { onStatus() {}, onSpeaking() {}, onEnabled() {} },
+    );
+    await output.enable();
+    const context = output["audioContext"];
+
+    output.speak("旧播报");
+    for (let i = 0; i < 10 && context.sources.length < 1; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    const oldSource = context.sources[0];
+    const oldGain = context.gains[0];
+    assert.equal(output.duckPlayback(0.15, 50), true);
+
+    output.interrupt();
+    assert.equal(oldGain.disconnected, true);
+    assert.equal(output.restorePlayback(), false);
+
+    output.speak("新播报");
+    for (let i = 0; i < 10 && context.sources.length < 2; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(context.sources.length, 2);
+    assert.equal(context.gains.length, 2);
+    assert.equal(context.gains[1].gain.value, 1);
+    assert.equal(output.isPlaybackActive, true);
+
+    // A late ended event from the interrupted source cannot affect the new one.
+    oldSource.onended?.();
+    assert.equal(output.isPlaybackActive, true);
+    assert.equal(output.duckPlayback(0.25, 0), true);
+    assert.equal(context.gains[1].gain.value, 0.25);
+
+    output.disable();
+    assert.equal(context.gains[1].disconnected, true);
+    assert.equal(output.isPlaybackActive, false);
+    await output.dispose();
   } finally {
     if (originalAudioContext === undefined) delete globalThis.AudioContext;
     else globalThis.AudioContext = originalAudioContext;
