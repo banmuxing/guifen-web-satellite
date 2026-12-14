@@ -15,7 +15,7 @@ on:
       - ".github/workflows/core-ci.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   core-service:
@@ -30,9 +30,22 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Generate dependency lockfile when missing
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install exact locked dependencies
+        run: npm ci --no-audit --no-fund
       - name: Build and test
         run: npm run check
       - name: Build Core Docker image
         run: docker build -t guifen-core:ci .
+      - name: Commit generated lockfile
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/core-1.0'
+        working-directory: .
+        run: |
+          git add core-service/package-lock.json
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "build(core): add npm dependency lockfile"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
