@@ -140,12 +140,41 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
     return true;
   }
 
+  retryFailed(messageId: string): boolean {
+    if (this.disposed || this.blockedByFailedMessageId !== messageId) return false;
+    const message = this.findMessage(messageId);
+    if (!message || message.state !== "failed") return false;
+    this.blockedByFailedMessageId = null;
+    this.replaceMessage(messageId, {
+      ...message,
+      state: "queued",
+      attemptedAt: undefined,
+      locallyAcceptedAt: undefined,
+      completedAt: undefined,
+      failure: undefined,
+    } as DeliveryMessage);
+    this.emit();
+    this.pump();
+    return true;
+  }
+
+  skipFailed(messageId: string): boolean {
+    if (this.disposed || this.blockedByFailedMessageId !== messageId) return false;
+    const message = this.findMessage(messageId);
+    if (!message || message.state !== "failed") return false;
+    this.blockedByFailedMessageId = null;
+    this.emit();
+    this.pump();
+    return true;
+  }
+
   getSnapshot(): MessageDeliverySnapshot {
     return Object.freeze({
       connected: this.connected,
       queuedCount: this.messages.filter((message) => message.state === "queued").length,
       activeMessageId: this.activeMessageId,
       blockedByUncertainMessageId: this.blockedByUncertainMessageId,
+      blockedByFailedMessageId: this.blockedByFailedMessageId,
       messages: Object.freeze(this.messages.map((message) => Object.freeze({ ...message }))),
     });
   }
@@ -164,12 +193,13 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
     this.messages.length = 0;
     this.activeMessageId = null;
     this.blockedByUncertainMessageId = null;
+    this.blockedByFailedMessageId = null;
     this.connected = false;
   }
 
   private pump(): void {
     if (this.disposed || this.dispatching || !this.connected || this.activeMessageId !== null
-      || this.blockedByUncertainMessageId !== null) return;
+      || this.blockedByUncertainMessageId !== null || this.blockedByFailedMessageId !== null) return;
     const queued = this.messages.find((message) => message.state === "queued");
     if (!queued) return;
 
@@ -205,9 +235,9 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
         failure: { code: "delivery.not-accepted", message: "后台适配器未接受这条消息" },
       } as DeliveryMessage);
       this.activeMessageId = null;
+      this.blockedByFailedMessageId = queued.messageId;
       this.trimTerminalHistory();
       this.emit();
-      this.pump();
       return;
     }
 
