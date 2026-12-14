@@ -21,5 +21,5 @@ export interface ASRTranscriptionPort {
 
 /** Contract consumed by wake-session coordination after recognition completes. */
 export interface SpeechRecognitionPort {
-  recognize(audio: AudioPayload, durationMs?: number): Promise<SpeechRecognitionResult | null>;
+  recognize(audio: AudioPayload, durationMs?: number, signal?: AbortSignal): Promise<SpeechRecognitionResult | null>;
 }
