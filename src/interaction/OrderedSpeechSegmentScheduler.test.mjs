@@ -94,7 +94,7 @@ test("serializes the complete asynchronous pipeline in capture order", async () 
 
   scheduler.registerCaptured(captured("segment-1", 1));
   scheduler.registerCaptured(captured("segment-2", 2));
-  await Promise.resolve();
+  await firstStarted.promise;
   assert.deepEqual(started, ["segment-1"]);
 
   firstGate.resolve();
