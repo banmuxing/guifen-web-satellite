@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 import type { IdentityDocument } from "./identity.types.js";
+import type { CoreMigration } from "../migrations.js";
 
 const INITIAL_IDENTITY_DRAFT: IdentityDocument = {
   schemaVersion: 1,
@@ -90,7 +91,7 @@ function canonicalJson(value: unknown): string {
 }
 
 function applyIdentitySchema(database: CoreDatabase): void {
-database.exec(`
+  database.exec(`
       CREATE TABLE identity_versions (
         id TEXT PRIMARY KEY,
         version INTEGER NOT NULL UNIQUE CHECK(version > 0),
@@ -141,20 +142,19 @@ database.exec(`
       INSERT INTO identity_versions
         (id, version, status, document_json, content_hash, change_summary, source, created_at)
       VALUES (?, 1, 'draft', ?, ?, ?, 'user-approved-design-draft', ?)
-    `).run(id, json, hash, "根据已确认的人格方向建立初始草稿；尚未激活。", now);
+  `).run(id, json, hash, "根据已确认的人格方向建立初始草稿；尚未激活。", now);
 
-    database.prepare(
-      "INSERT INTO identity_state (singleton_key, active_version_id, updated_at) VALUES (1, NULL, ?)"
+  database.prepare(
+    "INSERT INTO identity_state (singleton_key, active_version_id, updated_at) VALUES (1, NULL, ?)"
     ).run(now);
 
     database.prepare(`
       INSERT INTO identity_events (id, version_id, event_type, actor, summary, created_at)
       VALUES (?, ?, 'draft_created', 'system', ?, ?)
-    `).run(randomUUID(), id, "首次数据库迁移创建桂芬儿身份草稿，等待用户审阅。", now);
-
+  `).run(randomUUID(), id, "首次数据库迁移创建桂芬儿身份草稿，等待用户审阅。", now);
 }
 
-export const identityMigrationV1 = {
+export const identityMigrationV1: CoreMigration = {
   version: 1,
   name: "identity_versioned_storage",
   up: applyIdentitySchema

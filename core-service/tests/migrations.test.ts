@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { openDatabase } from "../src/database.js";
+import { runMigrations } from "../src/migrations.js";
+
+const directories: string[] = [];
+
+function openTestDatabase() {
+  const directory = mkdtempSync(join(tmpdir(), "guifen-migration-test-"));
+  directories.push(directory);
+  return openDatabase(join(directory, "core.sqlite"));
+}
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+describe("Core migration runner", () => {
+  it("applies each migration once and verifies stable migration names", () => {
+    const database = openTestDatabase();
+    let executions = 0;
+    const migrations = [
+      {
+        version: 1,
+        name: "identity_versioned_storage",
+        up: () => { throw new Error("already applied migration must not execute"); }
+      },
+      {
+        version: 2,
+        name: "migration_runner_test",
+        up: (db: typeof database) => {
+          executions += 1;
+          db.exec("CREATE TABLE migration_runner_probe (value TEXT NOT NULL)");
+        }
+      }
+    ];
+
+    runMigrations(database, migrations);
+    runMigrations(database, migrations);
+    assert.equal(executions, 1);
+    assert.ok(database.prepare(
+      "SELECT 1 FROM schema_migrations WHERE version = 2 AND name = 'migration_runner_test'"
+    ).get());
+
+    assert.throws(
+      () => runMigrations(database, [{ version: 1, name: "wrong_identity_name", up: () => undefined }]),
+      /CORE_MIGRATION_NAME_MISMATCH/
+    );
+    database.close();
+  });
+
+  it("rolls back a failed migration and its schema ledger entry", () => {
+    const database = openTestDatabase();
+
+    assert.throws(() => runMigrations(database, [
+      { version: 1, name: "identity_versioned_storage", up: () => undefined },
+      {
+        version: 2,
+        name: "failing_migration",
+        up: (db: typeof database) => {
+          db.exec("CREATE TABLE migration_partial_probe (value TEXT NOT NULL)");
+          throw new Error("simulated migration failure");
+        }
+      }
+    ]), /simulated migration failure/);
+
+    assert.equal(database.prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'migration_partial_probe'"
+    ).get(), undefined);
+    assert.equal(database.prepare(
+      "SELECT 1 FROM schema_migrations WHERE version = 2"
+    ).get(), undefined);
+    database.close();
+  });
+
+  it("rejects gaps in the migration sequence", () => {
+    const database = openTestDatabase();
+    assert.throws(
+      () => runMigrations(database, [{ version: 3, name: "skipped_versions", up: () => undefined }]),
+      /CORE_MIGRATION_SEQUENCE_INVALID/
+    );
+    database.close();
+  });
+});

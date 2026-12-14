@@ -11,9 +11,14 @@ export function runMigrations(database: CoreDatabase, migrations: CoreMigration[
   const seenVersions = new Set<number>();
   const seenNames = new Set<string>();
 
-  for (const migration of ordered) {
-    if (!Number.isInteger(migration.version) || migration.version < 1 || !migration.name.trim()) {
+  for (const [index, migration] of ordered.entries()) {
+    if (!Number.isInteger(migration.version) || migration.version < 1 ||
+        typeof migration.name !== "string" || !migration.name.trim() ||
+        typeof migration.up !== "function") {
       throw new Error("CORE_INVALID_MIGRATION_DEFINITION");
+    }
+    if (migration.version !== index + 1) {
+      throw new Error("CORE_MIGRATION_SEQUENCE_INVALID");
     }
     if (seenVersions.has(migration.version) || seenNames.has(migration.name)) {
       throw new Error("CORE_DUPLICATE_MIGRATION_DEFINITION");
