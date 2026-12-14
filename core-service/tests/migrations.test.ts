@@ -48,7 +48,10 @@ describe("Core migration runner", () => {
     ).get());
 
     assert.throws(
-      () => runMigrations(database, [{ version: 1, name: "wrong_identity_name", up: () => undefined }]),
+      () => runMigrations(database, [
+        { version: 1, name: "wrong_identity_name", up: () => undefined },
+        { version: 2, name: "migration_runner_test", up: () => undefined }
+      ]),
       /CORE_MIGRATION_NAME_MISMATCH/
     );
     database.close();
