@@ -755,6 +755,7 @@ test("a late ASR result from an earlier playback cannot interrupt a newer playba
 
   assert.deepEqual(fixture.calls.recognized, ["停"]);
   assert.equal(fixture.calls.playbackInterruptions, 0);
+  assert.equal(fixture.calls.playbackDucks, 2);
   assert.equal(fixture.state.playbackActive, true);
   await fixture.controller.dispose();
 });
