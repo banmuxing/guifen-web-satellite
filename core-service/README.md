@@ -55,3 +55,22 @@ npm ci
 npm run check
 npm start
 ```
+
+## GitHub Release 与 GHCR 镜像发布
+
+工作流位于 `.github/workflows/core-publish.yml`。创建新的 `core-v*` Tag 后，GitHub Actions 会先执行依赖安全审计、TypeScript 构建和自动化测试；全部通过后，才构建并推送 Linux amd64 镜像。
+
+镜像仓库：
+
+```
+ghcr.io/banmuxing/guifen-core
+```
+
+每个新 Core Tag 会发布两个镜像标签：
+
+- 与 Release Tag 同名，例如 `core-v1.0.1`。
+- 对应源代码提交的完整 SHA 标签，例如 `sha-<完整提交SHA>`，用于精确回滚。
+
+不要覆盖或移动已发布的 Tag。工作流只响应加入该工作流之后新创建的 `core-v*` Tag；早于工作流存在的历史 Tag 不会自动补发镜像。
+
+首次发布后，请在 GitHub Packages 中检查 `guifen-core` 包的可见性。若希望 Unraid 无需登录即可拉取，将包设置为 Public；不要把访问令牌写进 Compose 文件。
