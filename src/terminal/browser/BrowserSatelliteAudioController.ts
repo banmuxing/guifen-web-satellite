@@ -224,11 +224,13 @@ export class BrowserSatelliteAudioController {
       onWake: () => {
         if (this.disposed) return;
         const candidateId = this.activePlaybackCandidateId;
+        let abandonedPendingCandidate = false;
         if (
           candidateId
           && this.continuousListening.isPlaybackDecisionPending
           && this.playbackInterruption.abandonCandidate(candidateId)
         ) {
+          abandonedPendingCandidate = true;
           this.cancelledPlaybackCandidateIds.add(candidateId);
           this.activePlaybackCandidateId = null;
           this.continuousListening.resumeCaptureAfterWake();
@@ -237,7 +239,8 @@ export class BrowserSatelliteAudioController {
         // captured is left intact so its wake phrase can be trimmed by ASR.
         this.sessionCoordinator?.handleWake();
         if (
-          !this.terminal.speech.isPlaybackActive
+          abandonedPendingCandidate
+          && !this.terminal.speech.isPlaybackActive
           && this.continuousListening.currentState === "paused"
         ) {
           void this.continuousListening.resume().catch((error) => {
