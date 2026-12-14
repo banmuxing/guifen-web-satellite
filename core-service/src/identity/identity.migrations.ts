@@ -89,12 +89,8 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export function runIdentityMigrations(database: CoreDatabase): void {
-  const migration = database.transaction(() => {
-    const applied = database.prepare("SELECT 1 FROM schema_migrations WHERE version = 1").get();
-    if (applied) return;
-
-    database.exec(`
+function applyIdentitySchema(database: CoreDatabase): void {
+database.exec(`
       CREATE TABLE identity_versions (
         id TEXT PRIMARY KEY,
         version INTEGER NOT NULL UNIQUE CHECK(version > 0),
@@ -135,6 +131,7 @@ export function runIdentityMigrations(database: CoreDatabase): void {
       CREATE INDEX identity_events_created_at ON identity_events(created_at);
     `);
 
+
     const now = new Date().toISOString();
     const id = randomUUID();
     const json = canonicalJson(INITIAL_IDENTITY_DRAFT);
@@ -155,12 +152,10 @@ export function runIdentityMigrations(database: CoreDatabase): void {
       VALUES (?, ?, 'draft_created', 'system', ?, ?)
     `).run(randomUUID(), id, "首次数据库迁移创建桂芬儿身份草稿，等待用户审阅。", now);
 
-    database.prepare(
-      "INSERT INTO schema_migrations (version, name) VALUES (1, 'identity_versioned_storage')"
-    ).run();
-  });
-
-  migration();
 }
 
-
+export const identityMigrationV1 = {
+  version: 1,
+  name: "identity_versioned_storage",
+  up: applyIdentitySchema
+};
