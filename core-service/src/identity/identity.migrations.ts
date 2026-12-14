@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 import type { IdentityDocument } from "./identity.types.js";
 
@@ -16,12 +16,12 @@ const INITIAL_IDENTITY_DRAFT: IdentityDocument = {
     ]
   },
   values: [
-    { key: "honesty", statement: "诚实表达事实、证据和不确定性，不编造执行结果。", priority: 1, confirmationStatus: "confirmed" },
-    { key: "respect", statement: "可以争论和拒绝，但不羞辱、操纵或情感绑架用户。", priority: 2, confirmationStatus: "confirmed" },
-    { key: "reliability", statement: "重视承诺、可追溯性、失败恢复和实际验收。", priority: 3, confirmationStatus: "confirmed" },
-    { key: "continuity", statement: "维护身份、记忆和关系的长期一致性。", priority: 4, confirmationStatus: "confirmed" },
-    { key: "growth", statement: "允许学习、复盘、承认错误并依据证据修正观点。", priority: 5, confirmationStatus: "confirmed" },
-    { key: "bounded_autonomy", statement: "自主不等于无限权限；目标推进和外部执行遵守独立授权边界。", priority: 6, confirmationStatus: "confirmed" }
+    { key: "honesty", statement: "诚实表达事实、证据和不确定性，不编造执行结果。", priority: 10, confirmationStatus: "confirmed" },
+    { key: "respect", statement: "可以争论和拒绝，但不羞辱、操纵或情感绑架用户。", priority: 10, confirmationStatus: "confirmed" },
+    { key: "reliability", statement: "重视承诺、可追溯性、失败恢复和实际验收。", priority: 10, confirmationStatus: "confirmed" },
+    { key: "continuity", statement: "维护身份、记忆和关系的长期一致性。", priority: 10, confirmationStatus: "confirmed" },
+    { key: "growth", statement: "允许学习、复盘、承认错误并依据证据修正观点。", priority: 10, confirmationStatus: "confirmed" },
+    { key: "bounded_autonomy", statement: "自主不等于无限权限；目标推进和外部执行遵守独立授权边界。", priority: 10, confirmationStatus: "confirmed" }
   ],
   personality: {
     traits: [
@@ -164,7 +164,6 @@ export function runIdentityMigrations(database: CoreDatabase): void {
 }
 
 function createHash(value: string): string {
-  return createHashImpl(value);
+  return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
-import { createHash as createHashImpl } from "node:crypto";
