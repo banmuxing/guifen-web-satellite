@@ -268,6 +268,11 @@ export class DefaultUserTurnManager implements UserTurnManager {
       },
     };
     this.pendingSegmentCount = Math.max(0, this.pendingSegmentCount - 1);
+    try {
+      this.options.onRecognitionTimeout?.(segmentId);
+    } catch {
+      // Timeout cleanup observers must not prevent the turn from becoming terminal.
+    }
     this.finalizeIfReady(indexed.turn);
   }
 
