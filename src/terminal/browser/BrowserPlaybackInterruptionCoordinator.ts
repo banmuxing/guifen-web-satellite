@@ -84,6 +84,14 @@ export class BrowserPlaybackInterruptionCoordinator {
     return true;
   }
 
+  /** Abandon an obsolete candidate without touching playback; KWS owns the immediate interrupt. */
+  abandonCandidate(candidateId: string): boolean {
+    if (!this.interrupting || this.activeCandidateId !== candidateId) return false;
+    this.interrupting = false;
+    this.activeCandidateId = null;
+    return true;
+  }
+
   /** Resolve exactly one candidate after the existing authorization and ASR pipeline. */
   resolveCandidate(interrupt: boolean, candidateId?: string): boolean {
     if (!this.interrupting) return false;
