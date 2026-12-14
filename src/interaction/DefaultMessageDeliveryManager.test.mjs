@@ -70,10 +70,11 @@ test("messages are delivered FIFO with only one active backend request", () => {
   manager.dispose();
 });
 
-test("a transport rejection is a known failure and does not block the next message", () => {
+test("a transport rejection blocks later messages until the failed message is retried", () => {
   let rejectFirst = true;
   const { manager, sent } = createManager({
-    send: () => {
+    send: (message) => {
+      sent.push(message);
       if (rejectFirst) {
         rejectFirst = false;
         return false;
@@ -85,11 +86,49 @@ test("a transport rejection is a known failure and does not block the next messa
   const firstId = manager.enqueue({ source: "user-text", text: "未被接受" });
   const secondId = manager.enqueue({ source: "user-text", text: "下一条" });
 
-  const snapshot = manager.getSnapshot();
+  let snapshot = manager.getSnapshot();
   assert.equal(snapshot.messages.find((message) => message.messageId === firstId).state, "failed");
-  assert.equal(snapshot.activeMessageId, secondId);
+  assert.equal(snapshot.blockedByFailedMessageId, firstId);
+  assert.equal(snapshot.activeMessageId, null);
+  assert.equal(sent.length, 1);
+
+  assert.equal(manager.retryFailed(firstId), true);
+  snapshot = manager.getSnapshot();
+  assert.equal(snapshot.activeMessageId, firstId);
+  assert.equal(snapshot.messages.find((message) => message.messageId === firstId).state, "waiting-reply");
   assert.equal(sent.length, 2);
-  assert.equal(sent[1].text, "下一条");
+  assert.equal(sent[1].text, "未被接受");
+
+  manager.handleBackendMessage("重试成功");
+  assert.equal(manager.getSnapshot().activeMessageId, secondId);
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].text, "下一条");
+  manager.dispose();
+});
+
+test("a failed message can be explicitly skipped before the FIFO continues", () => {
+  let rejectFirst = true;
+  const { manager, sent } = createManager({
+    send: (message) => {
+      sent.push(message);
+      if (rejectFirst) {
+        rejectFirst = false;
+        return false;
+      }
+      return true;
+    },
+  });
+  manager.setConnectionState(true);
+  const firstId = manager.enqueue({ source: "user-text", text: "放弃此条" });
+  const secondId = manager.enqueue({ source: "user-text", text: "继续下一条" });
+  assert.equal(manager.getSnapshot().blockedByFailedMessageId, firstId);
+  assert.equal(sent.length, 1);
+
+  assert.equal(manager.skipFailed(firstId), true);
+  assert.equal(manager.getSnapshot().blockedByFailedMessageId, null);
+  assert.equal(manager.getSnapshot().activeMessageId, secondId);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].text, "继续下一条");
   manager.dispose();
 });
 
