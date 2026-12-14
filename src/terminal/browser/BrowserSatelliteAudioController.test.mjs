@@ -21,6 +21,7 @@ function createFixture(options = {}) {
     playbackDucks: 0,
     playbackRestores: 0,
     playbackCandidateResolutions: 0,
+    playbackCaptureResumesAfterWake: 0,
     listeningDispose: 0,
     terminalDispose: 0,
     sessionStart: 0,
@@ -93,6 +94,8 @@ function createFixture(options = {}) {
     async suspend() { calls.listeningSuspend += 1; this.currentState = "paused"; },
     async resume() { calls.listeningResume += 1; this.currentState = "listening"; },
     resolvePlaybackSpeechCandidate() { calls.playbackCandidateResolutions += 1; },
+    isPlaybackDecisionPending: false,
+    resumeCaptureAfterWake() { calls.playbackCaptureResumesAfterWake += 1; this.isPlaybackDecisionPending = false; },
     async dispose() { calls.listeningDispose += 1; this.isActive = false; },
     setConversationSessionActive() {},
     async reconfigureAudioProcessing() {},
@@ -757,5 +760,44 @@ test("a late ASR result from an earlier playback cannot interrupt a newer playba
   assert.equal(fixture.calls.playbackInterruptions, 0);
   assert.equal(fixture.calls.playbackDucks, 2);
   assert.equal(fixture.state.playbackActive, true);
+  await fixture.controller.dispose();
+});
+
+
+test("KWS retires an ASR-pending cough candidate without delivering its late transcript", async () => {
+  let resolveRecognition;
+  const fixture = createFixture({
+    speechTurnPolicy: createSpeechTurnPolicy(0),
+    processSpeechSegment: () => new Promise((resolve) => { resolveRecognition = resolve; }),
+  });
+
+  fixture.setSpeechOutputState(true, true);
+  fixture.terminalOptions.speechCallbacks.onPlayback(true);
+  fixture.continuous.callbacks.onPlaybackSpeechStart();
+  fixture.continuous.callbacks.onPlaybackSpeechCaptureFinished(true);
+  fixture.continuous.isPlaybackDecisionPending = true;
+  fixture.continuous.callbacks.onSegment(
+    createAudioPayload(),
+    500,
+    Date.now(),
+    true,
+    0,
+    createSegmentMetadata(),
+  );
+
+  for (let i = 0; i < 10 && !resolveRecognition; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(typeof resolveRecognition, "function");
+
+  fixture.wakeWordCallbacks.onWake();
+  assert.equal(fixture.calls.playbackCaptureResumesAfterWake, 1);
+  assert.equal(fixture.calls.playbackInterruptions, 1);
+  assert.equal(fixture.calls.sessionWake, 1);
+
+  resolveRecognition({ status: "recognized", text: "咳" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.deepEqual(fixture.calls.recognized, []);
   await fixture.controller.dispose();
 });
