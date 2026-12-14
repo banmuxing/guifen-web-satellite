@@ -38,6 +38,7 @@ export interface SpeechSegment {
 export interface SpeechSegmentSchedulerOptions {
   readonly maxPendingSegments: number;
   readonly onSegmentRegistered: (metadata: SpeechSegmentMetadata) => void;
+  readonly onSegmentProcessingStarted?: (segmentId: string) => void;
   readonly processCaptured: (segment: CapturedSpeechSegment, signal?: AbortSignal) => Promise<SpeechRecognitionResult>;
   readonly onRecognitionCompleted: (segmentId: string, result: SpeechRecognitionResult) => void;
   readonly onFault?: (fault: { readonly code: string; readonly message: string }) => void;
@@ -80,6 +81,7 @@ export interface UserTurnManagerSnapshot {
 export interface UserTurnManager {
   registerSegment(metadata: SpeechSegmentMetadata): void;
   completeSegment(segment: SpeechSegment): void;
+  markSegmentProcessingStarted(segmentId: string): void;
   closeCaptureSession(captureSessionId: string): void;
   getSnapshot(): UserTurnManagerSnapshot;
   subscribe(listener: (turn: UserTurn) => void): () => void;
