@@ -1,7 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import Database from "better-sqlite3";
-import { runIdentityMigrations } from "./identity/identity.migrations.js";
+import { identityMigrationV1 } from "./identity/identity.migrations.js";
+import { runMigrations } from "./migrations.js";
 
 export type CoreDatabase = InstanceType<typeof Database>;
 
@@ -25,7 +26,7 @@ export function openDatabase(databasePath: string): CoreDatabase {
   `);
 
   try {
-    runIdentityMigrations(database);
+    runMigrations(database, [identityMigrationV1]);
   } catch (error) {
     database.close();
     throw error;
