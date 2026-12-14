@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
+import { validateIdentityDocument } from "./identity.schema.js";
 import type {
   IdentityDocument,
   IdentityEventRecord,
@@ -144,6 +145,10 @@ export class IdentityRepository {
       const target = this.getByVersion(version);
       if (!target) throw new Error("IDENTITY_VERSION_NOT_FOUND");
       if (target.status !== "review") throw new Error("IDENTITY_INVALID_STATUS_TRANSITION");
+      const validatedDocument = validateIdentityDocument(target.document);
+      if (hashDocument(serializeDocument(validatedDocument)) !== target.contentHash) {
+        throw new Error("IDENTITY_CONTENT_HASH_MISMATCH");
+      }
 
       const now = new Date().toISOString();
       const current = this.getCurrent();
