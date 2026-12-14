@@ -10,6 +10,9 @@ import type {
 interface PendingSegment {
   readonly metadata: SpeechSegmentMetadata;
   segment: CapturedSpeechSegment | null;
+  readonly abortController: AbortController;
+  readonly abortPromise: Promise<void>;
+  readonly resolveAbort: () => void;
 }
 
 /**
@@ -20,6 +23,9 @@ export class OrderedSpeechSegmentScheduler implements SpeechSegmentScheduler {
   private readonly queue = new SerialTaskQueue();
   private readonly pending = new Map<string, PendingSegment>();
   private readonly lastSequenceBySession = new Map<string, number>();
+  private readonly closedSessions = new Set<string>();
+  private readonly closedSessionOrder: string[] = [];
+  private static readonly MAX_CLOSED_SESSION_TOMBSTONES = 128;
   private disposed = false;
   private readonly options: SpeechSegmentSchedulerOptions;
 
@@ -55,6 +61,9 @@ export class OrderedSpeechSegmentScheduler implements SpeechSegmentScheduler {
       throw new Error("语音片段处理队列已达到容量上限");
     }
 
+    if (this.closedSessions.has(metadata.captureSessionId)) {
+      throw new Error(`采集会话已关闭：${metadata.captureSessionId}`);
+    }
     const lastSequence = this.lastSequenceBySession.get(metadata.captureSessionId) ?? -1;
     if (metadata.sequence <= lastSequence) {
       throw new Error("同一采集会话的片段序号必须严格递增");
@@ -64,9 +73,17 @@ export class OrderedSpeechSegmentScheduler implements SpeechSegmentScheduler {
     // If it rejects the segment, do not consume its sequence or enqueue audio.
     this.options.onSegmentRegistered(metadata);
 
+    const abortController = new AbortController();
+    let resolveAbort!: () => void;
+    const abortPromise = new Promise<void>((resolve) => {
+      resolveAbort = resolve;
+    });
     const pending: PendingSegment = {
       metadata,
       segment,
+      abortController,
+      abortPromise,
+      resolveAbort,
     };
     this.lastSequenceBySession.set(metadata.captureSessionId, metadata.sequence);
     this.pending.set(metadata.segmentId, pending);
@@ -78,15 +95,27 @@ export class OrderedSpeechSegmentScheduler implements SpeechSegmentScheduler {
       const captured = pending.segment;
       if (!captured) return;
 
-      try {
-        const result = await this.options.processCaptured(captured);
-        this.completeRecognition(metadata.segmentId, result);
-      } catch (error) {
+      // Race the work against cancellation. Even if a provider ignores AbortSignal,
+      // its unresolved promise cannot hold the ordered queue hostage after timeout.
+      const processing = Promise.resolve().then(() =>
+        this.options.processCaptured(captured, pending.abortController.signal),
+      );
+      const outcome = await Promise.race([
+        processing.then(
+          (result) => ({ kind: "result" as const, result }),
+          (error) => ({ kind: "error" as const, error }),
+        ),
+        pending.abortPromise.then(() => ({ kind: "aborted" as const })),
+      ]);
+      if (outcome.kind === "aborted" || this.pending.get(metadata.segmentId) !== pending) return;
+      if (outcome.kind === "result") {
+        this.completeRecognition(metadata.segmentId, outcome.result);
+      } else {
         this.completeRecognition(metadata.segmentId, {
           status: "failed",
           error: {
             code: "speech.segment-processing-failed",
-            message: error instanceof Error ? error.message : "语音片段处理失败",
+            message: outcome.error instanceof Error ? outcome.error.message : "语音片段处理失败",
           },
         });
       }
@@ -101,6 +130,8 @@ export class OrderedSpeechSegmentScheduler implements SpeechSegmentScheduler {
     // Remove before notifying consumers so duplicate/re-entrant completions are harmless.
     this.pending.delete(segmentId);
     pending.segment = null;
+    pending.abortController.abort();
+    pending.resolveAbort();
 
     try {
       this.options.onRecognitionCompleted(segmentId, result);
@@ -112,15 +143,41 @@ export class OrderedSpeechSegmentScheduler implements SpeechSegmentScheduler {
     }
   }
 
+  /** Abort and release a timed-out segment without waiting for its provider promise. */
+  cancelSegment(segmentId: string, reason: unknown = "speech segment timed out"): boolean {
+    const pending = this.pending.get(segmentId);
+    if (!pending) return false;
+    this.pending.delete(segmentId);
+    pending.segment = null;
+    pending.abortController.abort(reason);
+    pending.resolveAbort();
+    return true;
+  }
+
+  /** A closed session can no longer register new captured segments. */
+  closeCaptureSession(captureSessionId: string): void {
+    if (!captureSessionId || this.closedSessions.has(captureSessionId)) return;
+    this.closedSessions.add(captureSessionId);
+    this.closedSessionOrder.push(captureSessionId);
+    this.lastSequenceBySession.delete(captureSessionId);
+    while (this.closedSessionOrder.length > OrderedSpeechSegmentScheduler.MAX_CLOSED_SESSION_TOMBSTONES) {
+      const oldest = this.closedSessionOrder.shift();
+      if (oldest !== undefined) this.closedSessions.delete(oldest);
+    }
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     for (const pending of this.pending.values()) {
-      // Queued tasks retain their entry, not the audio payload, after disposal.
       pending.segment = null;
+      pending.abortController.abort("speech scheduler disposed");
+      pending.resolveAbort();
     }
     this.pending.clear();
     this.lastSequenceBySession.clear();
+    this.closedSessions.clear();
+    this.closedSessionOrder.length = 0;
   }
 
   private validateSegment(segment: CapturedSpeechSegment): void {
