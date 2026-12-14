@@ -50,10 +50,10 @@ export interface BrowserSatelliteAudioState {
 }
 
 export type BrowserSpeechInteractionPort = Pick<SpeechInteraction, "setState" | "recognize" | "isProcessing">;
-export type BrowserContinuousListeningPort = Pick<ContinuousListeningService, "isActive" | "currentState" | "setConversationSessionActive" | "start" | "stop" | "suspend" | "resume" | "resolvePlaybackSpeechCandidate" | "dispose" | "reconfigureAudioProcessing">;
+export type BrowserContinuousListeningPort = Pick<ContinuousListeningService, "isActive" | "currentState" | "setConversationSessionActive" | "start" | "stop" | "suspend" | "resume" | "resolvePlaybackSpeechCandidate" | "isPlaybackDecisionPending" | "resumeCaptureAfterWake" | "dispose" | "reconfigureAudioProcessing">;
 export type BrowserWakeWordSessionPort = Pick<WakeWordSessionCoordinator, "start" | "markAssistantActivity" | "handleWakeWordState" | "handleWake" | "handleSpeechStarted" | "handleSpeechSegment" | "processSpeechSegment" | "cancelPendingWakeAcknowledgement" | "dispose">;
 export type BrowserAudioDiagnosticsPort = Pick<BrowserAudioDiagnostics, "observeFrame" | "beginPlayback" | "endPlayback" | "refreshMicrophoneSettings" | "toggleAec">;
-export type BrowserPlaybackInterruptionPort = Pick<BrowserPlaybackInterruptionCoordinator, "isInterrupting" | "observePresence" | "handleSpeechStart" | "handleCapturedSegment" | "handleCaptureFinished" | "resolveCandidate" | "duckCurrentPlayback" | "reset">;
+export type BrowserPlaybackInterruptionPort = Pick<BrowserPlaybackInterruptionCoordinator, "isInterrupting" | "observePresence" | "handleSpeechStart" | "handleCapturedSegment" | "handleCaptureFinished" | "resolveCandidate" | "duckCurrentPlayback" | "abandonCandidate" | "reset">;
 
 export type BrowserSpeechTurnPolicy = Pick<
   UserTurnManagerOptions,
@@ -133,6 +133,7 @@ export class BrowserSatelliteAudioController {
   private speechTurnPipeline: SpeechTurnPipeline | null = null;
   private speechCaptureSessionId: string | null = null;
   private readonly playbackCandidateSegmentIds = new Map<string, string>();
+  private readonly cancelledPlaybackCandidateIds = new Set<string>();
   private playbackGeneration = 0;
   private playbackCandidateSequence = 0;
   private activePlaybackCandidateId: string | null = null;
@@ -222,10 +223,27 @@ export class BrowserSatelliteAudioController {
       },
       onWake: () => {
         if (this.disposed) return;
-        // Keep an in-progress playback candidate alive: KWS interrupts TTS
-        // immediately, while the current PCM segment still needs to finish
-        // and pass through the existing authorization/ASR pipeline.
+        const candidateId = this.activePlaybackCandidateId;
+        if (
+          candidateId
+          && this.continuousListening.isPlaybackDecisionPending
+          && this.playbackInterruption.abandonCandidate(candidateId)
+        ) {
+          this.cancelledPlaybackCandidateIds.add(candidateId);
+          this.activePlaybackCandidateId = null;
+          this.continuousListening.resumeCaptureAfterWake();
+        }
+        // KWS remains the immediate interrupt owner. A candidate still being
+        // captured is left intact so its wake phrase can be trimmed by ASR.
         this.sessionCoordinator?.handleWake();
+        if (
+          !this.terminal.speech.isPlaybackActive
+          && this.continuousListening.currentState === "paused"
+        ) {
+          void this.continuousListening.resume().catch((error) => {
+            if (!this.disposed) console.error("唤醒后恢复监听失败：", error);
+          });
+        }
       },
       onError: (error) => {
         if (this.disposed) return;
@@ -381,6 +399,9 @@ export class BrowserSatelliteAudioController {
             .map((segmentId) => this.playbackCandidateSegmentIds.get(segmentId))
             .find((value): value is string => value !== undefined);
           for (const segmentId of turn.segmentIds) this.playbackCandidateSegmentIds.delete(segmentId);
+          if (candidateId !== undefined && this.cancelledPlaybackCandidateIds.delete(candidateId)) {
+            return;
+          }
 
           if (candidateId !== undefined) {
             if (turn.state === "incomplete") {
@@ -608,6 +629,7 @@ export class BrowserSatelliteAudioController {
         this.speechTurnPipeline?.dispose();
         this.speechTurnPipeline = null;
         this.playbackCandidateSegmentIds.clear();
+        this.cancelledPlaybackCandidateIds.clear();
         this.activePlaybackCandidateId = null;
         this.playbackInterruption.reset();
         this.sessionCoordinator.dispose();
