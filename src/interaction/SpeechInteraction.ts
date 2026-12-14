@@ -132,7 +132,7 @@ export class SpeechInteraction implements ObservableCapability<SpeechInteraction
         const result = await this.asr.transcribe({
           audio,
           language: this.language,
-          signal,
+          ...(signal ? { signal } : {}),
         });
 
         this.clearFault();
