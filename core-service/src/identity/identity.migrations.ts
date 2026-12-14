@@ -138,7 +138,7 @@ export function runIdentityMigrations(database: CoreDatabase): void {
     const now = new Date().toISOString();
     const id = randomUUID();
     const json = canonicalJson(INITIAL_IDENTITY_DRAFT);
-    const hash = createHash(json);
+    const hash = createHash("sha256").update(json, "utf8").digest("hex");
 
     database.prepare(`
       INSERT INTO identity_versions
