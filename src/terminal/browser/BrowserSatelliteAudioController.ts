@@ -234,6 +234,10 @@ export class BrowserSatelliteAudioController {
           this.cancelledPlaybackCandidateIds.add(candidateId);
           this.activePlaybackCandidateId = null;
           this.continuousListening.resumeCaptureAfterWake();
+          if (this.speechCaptureSessionId) {
+            this.speechTurnPipeline?.closeCaptureSession(this.speechCaptureSessionId);
+            this.speechCaptureSessionId = null;
+          }
         }
         // KWS remains the immediate interrupt owner. A candidate still being
         // captured is left intact so its wake phrase can be trimmed by ASR.
