@@ -1,0 +1,34 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import Database from "better-sqlite3";
+
+export type CoreDatabase = InstanceType<typeof Database>;
+
+export function openDatabase(databasePath: string): CoreDatabase {
+  if (databasePath !== ":memory:") {
+    mkdirSync(dirname(databasePath), { recursive: true });
+  }
+
+  const database = new Database(databasePath);
+  database.pragma("foreign_keys = ON");
+  database.pragma("busy_timeout = 5000");
+  database.pragma("synchronous = NORMAL");
+  database.pragma("journal_mode = WAL");
+
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+  `);
+
+  return database;
+}
+
+export function checkDatabase(database: CoreDatabase): void {
+  const result = database.prepare("SELECT 1 AS ok").get() as { ok: number } | undefined;
+  if (result?.ok !== 1) {
+    throw new Error("Core database health probe failed");
+  }
+}
