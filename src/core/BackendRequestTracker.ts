@@ -110,9 +110,15 @@ export class BackendRequestTracker {
       return "applied";
     }
 
-    const request = this.requests.get(event.requestId);
-    if (!request) return "unknown-request";
+    // The cursor belongs to the global ordered event stream, not to one request.
+    // Remember unrelated request events too, so recovery does not replay the same
+    // foreign events forever while leaving the active request untouched.
     if (this.isDuplicate(event.eventId)) return "duplicate";
+    const request = this.requests.get(event.requestId);
+    if (!request) {
+      this.rememberEvent(event.eventId, event.streamCursor);
+      return "unknown-request";
+    }
     if (request.status === "completed" || request.status === "failed") {
       this.rememberEvent(event.eventId, event.streamCursor);
       return "terminal-request";
