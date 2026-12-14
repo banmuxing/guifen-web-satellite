@@ -19,7 +19,7 @@
 
 - 当前开发分支：`feature/v0.8.2-tts-interruption-race`。当前 Draft PR：[#9](https://github.com/banmuxing/guifen-web-satellite/pull/9)，base 为 `ci-base/request-correlation-2026-12-13`，保持 Draft/open、未合并；不修改 main、不发布 Release/Tag。
 - 历史 PR #7 及更早实验 PR 保持原状态；当前开发只在 PR #9 中继续。
-- 最新代码提交：`40cabbf3356e15eba3033b2c2a30d975e0b62b72`。Validate run #1274 与 Docker run #785 均成功；单元测试 316/316、架构边界检查、TypeScript、Vite 生产构建和 Docker 构建/推送通过。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-40cabbf`；digest `sha256:f5a17579d67f09550c95380b7917aad0c8d3c3511e671a8b5b00dd341e9be2d0`。该镜像已包含初始生产接线，但尚未完成新链路真实设备验收。
+- 最新代码提交：`0180c1c36984897d0bfc5af3d7710a23fd74bb46`。Validate run #1282 与 Docker run #790 均成功；单元测试 316/316、架构边界检查、TypeScript、Vite 生产构建和 Docker 构建/推送通过。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-0180c1c`；digest `sha256:c1c3cec187ad1e5899bf760b610dacfe66a5d0f88abf8891e26179bed2454d95`。该镜像已包含初始生产接线，但尚未完成新链路真实设备验收。
 - 阶段 8.2 固定候选版：`v0.8.2-rc1` Pre-release，指向 `9badc3a77fc454dd36a99c8d705fcddf7b1c348e`；Docker 镜像 `ghcr.io/banmuxing/guifen-web-satellite:v0.8.2-rc1` 已由 Actions run #535 成功构建。用户已完成六组真实设备测试；咳嗽、短促“嗯”可能误触发打断，作为后续独立优化项保留。
 - 历史稳定备份：`backup/v0.5.7-c-stable-2026-12-12`，提交 `8342725a3157cca3004fbd6b9f170fbd8e9bfbb8`。
 - v0.5.6 Release / Tag 保持原样，指向 `6f6474decb1bf4c5e2533035efb37206a00c1a24`。
