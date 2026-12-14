@@ -1273,3 +1273,16 @@ type BackendCorrelationCapability =
 ### 26.4 当前边界
 
 上述代码已提交，但不能据此宣称连续语音消息交付已在设备端完成。`App.vue` 目前仍未注入经真实设备校准的 `speechTurnPolicy`；默认运行仍保留兼容路径。下一步先通过 CI、完整组合测试验证超时、排队、取消、迟到结果和会话切换，再决定生产参数与接线时机。当前不需要用户更新设备。
+
+
+## 27. 全局事件流恢复与跨 requestId 隔离（已实现，未接真实适配器）
+
+协议 v1 的 `events.resume(afterStreamCursor)` 是全局有序事件流，恢复结果可以包含多个 requestId。它不能被误当作只含当前活动请求的数组。
+
+- `CorrelatedBackendAdapter.recoverRequest` 的恢复结果允许包含多个 requestId；适配器必须保留全局事件顺序、原始 eventId、requestId 和 streamCursor，不得重新编号或重写身份。
+- `BackendRequestTracker` 对未登记 requestId 的有效事件仍进行 eventId 去重和全局 streamCursor 记录，但不创建请求、不改变其他请求状态。
+- `CorrelatedMessageDeliveryManager` 将恢复流中的所有有效事件交给 Tracker；其他 requestId 只用于推进全局恢复位置，不会完成当前活动消息。
+- `assistant.unsolicited` 与 `notification.accepted` 仍按各自独立语义处理，不进入用户请求终态。
+- `streamCursor` 只有在适配器按全局有序流交付连续事件时才可作为安全恢复水位。适配器不得先投递后续游标，再遗漏前序事件。
+
+该改动解决协议文档允许多 requestId 恢复、但终端恢复管理器此前拒绝其他 requestId 的边界不一致。当前仍没有真实协议 v1 服务端/适配器；该行为由单元测试验证，不代表已通过真实后台 conformance tests。
