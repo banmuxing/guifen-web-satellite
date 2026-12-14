@@ -609,7 +609,7 @@ export class BrowserSatelliteAudioController {
 
   private releasePlaybackCandidateObservation(): void {
     this.continuousListening.resolvePlaybackSpeechCandidate();
-    if (!this.terminal.speech.isPlaybackActive) {
+    if (!this.terminal.speech.isPlaybackActive && this.continuousListening.currentState === "paused") {
       void this.continuousListening.resume().catch((error) => {
         if (!this.disposed) console.error("插话判定结束后恢复监听失败：", error);
       });
