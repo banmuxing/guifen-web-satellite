@@ -373,10 +373,10 @@ export class BrowserSatelliteAudioController {
             const playbackDecision = decidePlaybackInterruption({ transcript: turn.text });
             const shouldInterrupt = playbackDecision.action === "interrupt";
             this.playbackInterruption.resolveCandidate(shouldInterrupt);
-            if (!shouldInterrupt) {
-              this.continuousListening.resolvePlaybackSpeechCandidate();
-              return;
-            }
+            // The TTS may have ended naturally while ASR was pending. Always
+            // release the capture-side decision hold after this turn resolves.
+            this.continuousListening.resolvePlaybackSpeechCandidate();
+            if (!shouldInterrupt) return;
           }
           if (turn.state === "incomplete") {
             this.state.continuousListeningStatus = `这一轮语音识别不完整（${turn.failures.length} 段失败），未自动发送；请重新表达或检查识别服务`;
