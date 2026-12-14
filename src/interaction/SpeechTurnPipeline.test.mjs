@@ -59,6 +59,7 @@ test("a recognition timeout aborts a hung segment and allows the next captured s
   const never = new Promise(() => {});
   const turns = [];
   const started = [];
+  let firstSignal = null;
   const pipeline = new SpeechTurnPipeline({
     settlingMs: 0,
     recognitionTimeoutMs: 100,
@@ -68,6 +69,7 @@ test("a recognition timeout aborts a hung segment and allows the next captured s
       started.push(segment.metadata.segmentId);
       if (segment.metadata.segmentId === "segment-1") {
         assert.equal(signal instanceof AbortSignal, true);
+        firstSignal = signal;
         return never;
       }
       return { status: "recognized", text: "第二段恢复成功" };
@@ -86,6 +88,7 @@ test("a recognition timeout aborts a hung segment and allows the next captured s
   timer.advance(100);
 
   assert.deepEqual(started, ["segment-1", "segment-2"]);
+  assert.equal(firstSignal?.aborted, true);
   assert.equal(turns.some((turn) => turn.state === "incomplete" && turn.failures[0]?.code === "asr.recognition-timeout"), true);
   assert.equal(turns.some((turn) => turn.state === "finalized" && turn.text === "第二段恢复成功"), true);
   assert.equal(pipeline.pendingSegmentCount, 0);
