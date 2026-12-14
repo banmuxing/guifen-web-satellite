@@ -11,8 +11,10 @@ export interface CorrelatedBackendTransport {
   /** true means accepted by the local transport only; remote acceptance is an event. */
   submit(request: Extract<BackendRequest, { type: "request.submit" }>): boolean;
   /**
-   * Query authoritative request status or resume the ordered event stream.
-   * Results must be normalized to protocol-v1 events for this request.
+   * Query authoritative request status or resume the ordered global event stream.
+   * Event-resume results may contain multiple requestIds; preserve their original
+   * order and identities. The delivery manager isolates unrelated requests while
+   * still advancing the global recovery cursor.
    */
   recoverRequest(requestId: string, afterStreamCursor: string | null): Promise<readonly BackendEvent[]>;
 }
