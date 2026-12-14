@@ -153,10 +153,9 @@ export class CorrelatedMessageDeliveryManager {
           this.reportFault({ code: "delivery.recovery-invalid-event", message: "恢复结果包含无效后台事件", requestId });
           continue;
         }
-        if ("requestId" in event && event.requestId !== requestId) {
-          this.reportFault({ code: "delivery.recovery-request-mismatch", message: "恢复结果包含其他请求的事件，已隔离", requestId });
-          continue;
-        }
+        // Event-resume may return a shared ordered stream containing several
+        // requestIds. The tracker advances its global cursor for unrelated
+        // requests but never assigns their events to this active message.
         this.handleBackendEvent(event);
         if (this.disposed || !this.connected || this.blockedMessageId !== messageId) break;
       }
