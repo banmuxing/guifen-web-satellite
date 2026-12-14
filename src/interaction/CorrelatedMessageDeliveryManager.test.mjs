@@ -354,7 +354,7 @@ test("recovery failure preserves uncertainty and blocks later requests", async (
   h.manager.dispose();
 });
 
-test("recovery rejects events for another request and retains the uncertainty block", async () => {
+test("recovery isolates events for another request and retains the uncertainty block", async () => {
   const h = createHarness({
     recoverRequest: async () => [
       event("request.completed", "wrong-request", { requestId: "some-other-request", finalSequence: -1 }),
@@ -367,7 +367,8 @@ test("recovery rejects events for another request and retains the uncertainty bl
   await h.manager.recoverUncertain();
   assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, first);
   assert.equal(h.manager.getSnapshot().messages[0].state, "uncertain");
-  assert.equal(h.faults.at(-1).code, "delivery.recovery-request-mismatch");
+  assert.equal(h.faults.some((fault) => fault.code === "delivery.recovery-request-mismatch"), false);
+  assert.equal(h.faults.some((fault) => fault.code === "delivery.unknown-request"), false);
   h.manager.dispose();
 });
 
