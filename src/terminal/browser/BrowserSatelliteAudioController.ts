@@ -394,8 +394,11 @@ export class BrowserSatelliteAudioController {
             }
 
             const decision = decidePlaybackInterruption({ transcript: turn.text });
+            const candidateGeneration = Number(candidateId.slice(0, candidateId.indexOf(":")));
+            const belongsToCurrentPlayback = candidateGeneration === this.playbackGeneration;
+            const shouldInterruptCurrentPlayback = decision.action === "interrupt" && belongsToCurrentPlayback;
             const resolved = this.playbackInterruption.resolveCandidate(
-              decision.action === "interrupt",
+              shouldInterruptCurrentPlayback,
               candidateId,
             );
             if (resolved) {
@@ -650,16 +653,8 @@ export class BrowserSatelliteAudioController {
     }
 
     if (value && !this.state.playbackActive) {
-      // A new playback generation must never inherit a pending candidate from
-      // the previous source. Its late ASR result remains tied to the old ID.
-      const previousCandidateId = this.activePlaybackCandidateId;
-      if (
-        previousCandidateId
-        && this.playbackInterruption.resolveCandidate(false, previousCandidateId)
-      ) {
-        this.activePlaybackCandidateId = null;
-        this.releasePlaybackCandidateObservation();
-      }
+      // Candidate IDs retain the playback generation they came from. A late
+      // ASR result may finish, but it cannot interrupt a newer playback source.
       this.playbackGeneration += 1;
       this.state.playbackSpeechCandidateCount = 0;
       this.state.playbackSpeechConfirmedCount = 0;
