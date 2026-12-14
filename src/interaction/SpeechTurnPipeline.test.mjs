@@ -114,7 +114,10 @@ test("queue overflow marks the whole user turn incomplete instead of sending a p
   });
 
   pipeline.registerCaptured(captured("segment-1", 0, 0));
-  pipeline.registerCaptured(captured("segment-2", 1, 20));
+  assert.throws(
+    () => pipeline.registerCaptured(captured("segment-2", 1, 20)),
+    /容量上限/,
+  );
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(pipeline.pendingSegmentCount, 1);
 
