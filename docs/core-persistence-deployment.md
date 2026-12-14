@@ -92,6 +92,22 @@ Core 数据库路径由服务端配置解析为：
 
 目录是建议基线，真正部署前应在 Unraid 上确认 appdata share 的实际存储位置、权限和备份策略。
 
+### 3.1 Unraid User Share 与 SQLite 的额外检查
+
+不能仅凭路径写成 `/mnt/user/appdata` 就假设底层文件系统条件合适。Unraid 的 `/mnt/user` 是 User Share 逻辑视图；是否经过 shfs/FUSE，取决于 share 的实际布局和 Exclusive Share 状态。
+
+部署前必须检查：
+
+- appdata 是否确实全部位于本机 cache/pool，而不是被 mover 分散到 array。
+- appdata 是否为 Exclusive Share；若不是，确认该目录访问是否经过 shfs/FUSE。
+- Core 数据库目录是否始终位于同一个本机 pool/文件系统上。
+- SQLite WAL 模式启动时必须验证 `PRAGMA journal_mode=WAL` 的实际返回值为 `wal`，不能只设置而不检查。
+- 在目标 Unraid 路径上执行并发读写、重启和恢复测试；若文件系统锁、共享内存或 WAL 行为不能可靠验证，则不要在该路径启用 WAL。
+
+Unraid 的 Exclusive Share 在满足其存储条件时可以避免 User Share 的 FUSE 路径；也可以在确认 pool 名称和真实路径后使用直接 pool 路径。**不能在未检查实际存储布局前，擅自把用户现有的 `/mnt/user/appdata` 改成 `/mnt/cache/appdata`，也不能混用 User Share 与 Disk Share 路径搬动同一批文件。** 阶段 1 部署时先只读检查 appdata share，再确定最终宿主机挂载路径。
+
+依据：SQLite 官方说明 WAL 依赖共享内存索引，不能用于跨主机网络文件系统；Unraid 文档说明 User Share 是覆盖 array 与 pool 的逻辑视图。
+
 ## 4. 数据模型初步边界
 
 第一版使用一个 SQLite 数据库文件，但按领域职责划分表。以下是概念模型，不是最终 SQL。
