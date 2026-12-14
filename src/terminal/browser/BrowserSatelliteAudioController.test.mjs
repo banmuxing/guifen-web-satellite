@@ -717,3 +717,44 @@ test("a local wake-word event keeps its immediate interruption path during a duc
   assert.equal(fixture.calls.listeningResume, 1);
   assert.equal(fixture.state.playbackActive, false);
 });
+
+
+test("a late ASR result from an earlier playback cannot interrupt a newer playback", async () => {
+  let resolveRecognition;
+  const fixture = createFixture({
+    speechTurnPolicy: createSpeechTurnPolicy(0),
+    processSpeechSegment: () => new Promise((resolve) => { resolveRecognition = resolve; }),
+  });
+
+  fixture.setSpeechOutputState(true, true);
+  fixture.terminalOptions.speechCallbacks.onPlayback(true);
+  fixture.continuous.callbacks.onPlaybackSpeechStart();
+  fixture.continuous.callbacks.onPlaybackSpeechCaptureFinished(true);
+  fixture.continuous.callbacks.onSegment(
+    createAudioPayload(),
+    500,
+    Date.now(),
+    true,
+    0,
+    createSegmentMetadata(),
+  );
+
+  for (let i = 0; i < 10 && !resolveRecognition; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(typeof resolveRecognition, "function");
+
+  // The old TTS ends and a different playback generation starts before ASR returns.
+  fixture.setSpeechOutputState(false, false);
+  fixture.terminalOptions.speechCallbacks.onPlayback(false);
+  fixture.setSpeechOutputState(true, true);
+  fixture.terminalOptions.speechCallbacks.onPlayback(true);
+
+  resolveRecognition({ status: "recognized", text: "停" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.deepEqual(fixture.calls.recognized, ["停"]);
+  assert.equal(fixture.calls.playbackInterruptions, 0);
+  assert.equal(fixture.state.playbackActive, true);
+  await fixture.controller.dispose();
+});
