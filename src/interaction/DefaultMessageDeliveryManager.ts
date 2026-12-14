@@ -46,7 +46,8 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
     const text = message.source === "wake-notification" ? undefined : message.text.trim();
     if (message.source !== "wake-notification" && !text) return null;
 
-    const pendingCount = this.messages.filter((entry) => isPending(entry.state)).length;
+    const pendingCount = this.messages.filter((entry) => isPending(entry.state)).length
+      + (this.blockedByFailedMessageId ? 1 : 0);
     if (pendingCount >= this.options.maxPendingMessages) {
       this.reportFault("delivery.queue-full", "待发送消息队列已达到容量上限；本条消息未被接收");
       return null;
@@ -289,9 +290,12 @@ export class DefaultMessageDeliveryManager implements MessageDeliveryManager {
   }
 
   private trimTerminalHistory(): void {
-    let count = this.messages.filter((message) => message.state === "completed" || message.state === "failed").length;
+    const isTrimmable = (message: DeliveryMessage) =>
+      (message.state === "completed" || message.state === "failed")
+      && message.messageId !== this.blockedByFailedMessageId;
+    let count = this.messages.filter(isTrimmable).length;
     while (count > MAX_TERMINAL_HISTORY) {
-      const index = this.messages.findIndex((message) => message.state === "completed" || message.state === "failed");
+      const index = this.messages.findIndex(isTrimmable);
       if (index < 0) return;
       this.messages.splice(index, 1);
       count -= 1;
