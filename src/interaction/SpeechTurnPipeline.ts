@@ -57,6 +57,9 @@ export class SpeechTurnPipeline {
         this.turnManager.registerSegment(metadata);
         this.metadataBySegmentId.set(metadata.segmentId, metadata);
       },
+      onSegmentProcessingStarted: (segmentId) => {
+        this.turnManager.markSegmentProcessingStarted(segmentId);
+      },
       processCaptured: (segment, signal) => options.processCaptured(segment, signal),
       onRecognitionCompleted: (segmentId, result) => {
         const metadata = this.metadataBySegmentId.get(segmentId);
