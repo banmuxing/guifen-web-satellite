@@ -10,7 +10,6 @@ import { DefaultMessageDeliveryManager } from "./DefaultMessageDeliveryManager.t
 
 export interface ConversationDeliveryTransport {
   sendText(text: string): boolean;
-  notifyWakeWithoutCommand(): boolean;
 }
 
 export interface ConversationDeliveryCoordinatorOptions
@@ -48,10 +47,6 @@ export class ConversationDeliveryCoordinator {
     return this.manager.enqueue({ source: "user-speech", turnId: turn.turnId, text: turn.text });
   }
 
-  enqueueWakeNotification(): string | null {
-    return this.manager.enqueue({ source: "wake-notification" });
-  }
-
   setConnectionState(connected: boolean): void {
     this.manager.setConnectionState(connected);
   }
@@ -84,9 +79,7 @@ export class ConversationDeliveryCoordinator {
 
   private send(message: DeliveryMessage): boolean {
     if (this.disposed) return false;
-    if (message.source === "wake-notification") {
-      return this.transport.notifyWakeWithoutCommand();
-    }
+    if (message.source === "wake-notification") return false;
     return this.transport.sendText(message.text);
   }
 }
