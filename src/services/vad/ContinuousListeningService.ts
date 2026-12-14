@@ -80,6 +80,7 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
   private readonly speechPresenceGate: SpeechPresenceGate;
   private readonly playbackSpeechBuffer: PlaybackSpeechBuffer;
   private playbackInterruptionSignaled = false;
+  private playbackDecisionPending = false;
   private conversationSessionActive = false;
   private readonly callbacks: ContinuousListeningCallbacks;
   private readonly options: ContinuousListeningOptions;
@@ -246,9 +247,20 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     this.speechPresenceGate.reset();
     this.playbackSpeechBuffer.reset();
     this.playbackInterruptionSignaled = false;
+    this.playbackDecisionPending = false;
     this.monitor?.reset({ recalibrate: false });
     this.setState("paused");
     this.callbacks.onStatus?.("桂芬儿正在播报：本地唤醒与人声检测均在运行；播报音频不会提交 ASR");
+  }
+
+  /** Complete the ASR-backed interruption decision while keeping TTS observation active. */
+  resolvePlaybackSpeechCandidate(): void {
+    if (!this.active || !this.suspended) return;
+    this.playbackDecisionPending = false;
+    this.playbackInterruptionSignaled = false;
+    this.playbackSpeechBuffer.reset();
+    this.speechPresenceGate.reset();
+    this.monitor?.reset({ recalibrate: false });
   }
 
   /** TTS 播报结束后恢复检测，不重启麦克风或音频采集链路。 */
@@ -259,6 +271,7 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     this.speechPresenceGate.reset();
     this.playbackSpeechBuffer.reset();
     this.playbackInterruptionSignaled = false;
+    this.playbackDecisionPending = false;
     this.monitor?.reset({ recalibrate: false });
     this.setState("listening");
     this.callbacks.onStatus?.("播报结束，已恢复本地人声过滤");
@@ -316,6 +329,9 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     }
 
     if (this.suspended) {
+      // While ASR decides a captured candidate, keep KWS flowing but do not
+      // open a second candidate against the same playback utterance.
+      if (this.playbackDecisionPending) return;
       // Keep only a bounded in-memory candidate buffer while playback is active.
       // It is never encoded or exposed unless Sherpa confirms the candidate.
       const capture = this.playbackSpeechBuffer.pushFrame(
@@ -373,13 +389,13 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
           );
         }
 
-        this.playbackInterruptionSignaled = false;
-        this.suspended = false;
-        this.monitor?.setSpeechEvidenceEndpointing(this.conversationSessionActive);
-        this.speechPresenceGate.reset();
-        this.playbackSpeechBuffer.reset();
-        this.monitor?.reset({ recalibrate: false });
-        this.setState("listening");
+        this.playbackDecisionPending = captured;
+        if (!captured) {
+          this.playbackInterruptionSignaled = false;
+          this.speechPresenceGate.reset();
+          this.playbackSpeechBuffer.reset();
+          this.monitor?.reset({ recalibrate: false });
+        }
         this.callbacks.onStatus?.(
           captured
             ? "已停止播报并保留插话音频；正在检查唤醒授权"
