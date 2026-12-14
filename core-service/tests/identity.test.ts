@@ -118,6 +118,7 @@ describe("Identity foundation", () => {
     assert.equal(rollback.status, "draft");
     assert.equal(rollback.source, "rollback-from-v2");
     assert.equal(service.getCurrent()?.version, 3);
+    assert.ok(service.listEvents().some((event) => event.eventType === "rolled_back"));
 
     database.close();
   });
