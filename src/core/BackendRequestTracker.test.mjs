@@ -228,3 +228,19 @@ test("tracks the ordered stream cursor separately from eventId and clears it on 
   tracker.dispose();
   assert.equal(tracker.getLastSeenStreamCursor(), null);
 });
+
+test("unrelated request events advance the global stream cursor without changing tracked requests", () => {
+  const { tracker } = createTracker();
+  tracker.registerRequest("r1");
+  assert.equal(tracker.handleEvent(event("request.accepted", "foreign-event", {
+    requestId: "r2",
+    streamCursor: "cursor-foreign",
+  })), "unknown-request");
+  assert.equal(tracker.getLastSeenStreamCursor(), "cursor-foreign");
+  assert.equal(tracker.getRequest("r1")?.status, "submitted");
+  assert.equal(tracker.handleEvent(event("request.accepted", "foreign-event", {
+    requestId: "r2",
+    streamCursor: "cursor-foreign",
+  })), "duplicate");
+});
+
