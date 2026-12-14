@@ -383,6 +383,7 @@ export class BrowserSatelliteAudioController {
             .map((segmentId) => this.playbackCandidateSegmentIds.get(segmentId))
             .find((value): value is string => value !== undefined);
           for (const segmentId of turn.segmentIds) this.playbackCandidateSegmentIds.delete(segmentId);
+
           if (candidateId !== undefined) {
             if (turn.state === "incomplete") {
               const resolved = this.playbackInterruption.resolveCandidate(false, candidateId);
@@ -393,29 +394,19 @@ export class BrowserSatelliteAudioController {
               }
               return;
             }
-            const playbackDecision = decidePlaybackInterruption({ transcript: turn.text });
-            const shouldInterrupt = playbackDecision.action === "interrupt";
-            const resolved = this.playbackInterruption.resolveCandidate(shouldInterrupt, candidateId);
+
+            const decision = decidePlaybackInterruption({ transcript: turn.text });
+            const resolved = this.playbackInterruption.resolveCandidate(
+              decision.action === "interrupt",
+              candidateId,
+            );
             if (resolved) {
               if (this.activePlaybackCandidateId === candidateId) this.activePlaybackCandidateId = null;
               this.releasePlaybackCandidateObservation();
             }
-            if (!shouldInterrupt) return;
+            if (decision.action === "ignore") return;
           }
-          if (turn.state === "incomplete") {
-              this.playbackInterruption.resolveCandidate(false);
-              this.releasePlaybackCandidateObservation();
-              this.state.continuousListeningStatus = "插话识别未能完成，已恢复原播报；请稍后重试";
-              return;
-            }
-            const playbackDecision = decidePlaybackInterruption({ transcript: turn.text });
-            const shouldInterrupt = playbackDecision.action === "interrupt";
-            this.playbackInterruption.resolveCandidate(shouldInterrupt);
-            // The TTS may have ended naturally while ASR was pending. Always
-            // release the capture-side decision hold after this turn resolves.
-            this.releasePlaybackCandidateObservation();
-            if (!shouldInterrupt) return;
-          }
+
           if (turn.state === "incomplete") {
             this.state.continuousListeningStatus = `这一轮语音识别不完整（${turn.failures.length} 段失败），未自动发送；请重新表达或检查识别服务`;
             return;
@@ -659,6 +650,7 @@ export class BrowserSatelliteAudioController {
       this.pendingPlaybackState = value;
       return;
     }
+
     if (value && !this.state.playbackActive) {
       // A new playback generation must never inherit a pending candidate from
       // the previous source. Its late ASR result remains tied to the old ID.
@@ -671,12 +663,6 @@ export class BrowserSatelliteAudioController {
         this.releasePlaybackCandidateObservation();
       }
       this.playbackGeneration += 1;
-    if (this.disposed) return;
-    if (this.initializing) {
-      this.pendingPlaybackState = value;
-      return;
-    }
-    if (value && !this.state.playbackActive) {
       this.state.playbackSpeechCandidateCount = 0;
       this.state.playbackSpeechConfirmedCount = 0;
       this.state.playbackSpeechPresenceStatus = "正在本地观察播报期间的人声活动";
@@ -696,4 +682,5 @@ export class BrowserSatelliteAudioController {
       });
     }
   }
+}
 }
