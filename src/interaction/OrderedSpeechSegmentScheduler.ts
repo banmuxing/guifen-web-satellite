@@ -54,11 +54,20 @@ export class OrderedSpeechSegmentScheduler implements SpeechSegmentScheduler {
     }
 
     if (this.pending.size >= this.options.maxPendingSegments) {
-      this.reportFault(
-        "speech.segment-queue-full",
-        "语音片段处理队列已达到容量上限",
-      );
-      throw new Error("语音片段处理队列已达到容量上限");
+      const failure = {
+        code: "speech.segment-queue-full",
+        message: "语音片段处理队列已达到容量上限；本轮已标记为不完整",
+      };
+      try {
+        this.options.onSegmentRejected?.(metadata, failure);
+      } catch (error) {
+        this.reportFault(
+          "speech.segment-rejection-callback-failed",
+          error instanceof Error ? error.message : "队列溢出失败记录回调失败",
+        );
+      }
+      this.reportFault(failure.code, failure.message);
+      throw new Error(failure.message);
     }
 
     if (this.closedSessions.has(metadata.captureSessionId)) {
