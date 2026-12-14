@@ -273,5 +273,17 @@ test("playback interruption segments receive the same capture metadata contract"
   assert.equal(segments[0][0], playbackSegments[0][0]);
   assert.equal(segments[0][1], playbackSegments[0][1]);
 
+  // Capturing the candidate must not leave playback-observation mode while ASR
+  // is still pending. Further frames cannot create a second candidate.
+  assert.equal(service.currentState, "paused");
+  source.push(0.1, 500);
+  source.push(0.1, 900);
+  source.push(0.001, 920);
+  source.push(0.001, 931);
+  assert.equal(segments.length, 1);
+
+  service.resolvePlaybackSpeechCandidate();
+  assert.equal(service.currentState, "paused");
+
   await service.stop();
 });
