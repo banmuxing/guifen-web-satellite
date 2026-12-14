@@ -28,10 +28,14 @@ const deliverySnapshot = ref<MessageDeliverySnapshot>({
   queuedCount: 0,
   activeMessageId: null,
   blockedByUncertainMessageId: null,
+  blockedByFailedMessageId: null,
   messages: [],
 });
 const uncertainDelivery = computed(() => deliverySnapshot.value.messages.find(
   (message) => message.messageId === deliverySnapshot.value.blockedByUncertainMessageId,
+));
+const failedDelivery = computed(() => deliverySnapshot.value.messages.find(
+  (message) => message.messageId === deliverySnapshot.value.blockedByFailedMessageId,
 ));
 
 let audioController!: BrowserSatelliteAudioController;
@@ -118,7 +122,8 @@ audioController = new BrowserSatelliteAudioController(audioState, {
   isBackendConnected: () => connected.value,
   isMessageSending: () => sending.value
     || deliverySnapshot.value.queuedCount > 0
-    || deliverySnapshot.value.blockedByUncertainMessageId !== null,
+    || deliverySnapshot.value.blockedByUncertainMessageId !== null
+    || deliverySnapshot.value.blockedByFailedMessageId !== null,
   onRecognizedText: sendRecognizedText,
   onWakeAcknowledgementDue: () => {
     // Nestor 0.7.0 has no notificationId-correlated unsolicited response.
@@ -189,6 +194,12 @@ unsubscribeDelivery = deliveryCoordinator.subscribe((snapshot) => {
       ? `“${message.text}”的后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续`
       : "后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续";
     audioController.setSpeechState("error");
+  } else if (snapshot.blockedByFailedMessageId) {
+    const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByFailedMessageId);
+    statusText.value = message && "text" in message
+      ? `“${message.text}”未被后台接受；为保持指令顺序，后续消息已暂停`
+      : "消息未被后台接受；后续消息已暂停";
+    audioController.setSpeechState("error");
   } else if (snapshot.activeMessageId) {
     audioController.setSpeechState("waiting-reply");
     if (snapshot.queuedCount > 0) {
@@ -231,9 +242,14 @@ async function sendRecognizedText(recognizedText: string, turnId?: string): Prom
   }
 
   addMessage("我", recognizedText);
+  if (deliverySnapshot.value.blockedByUncertainMessageId || deliverySnapshot.value.blockedByFailedMessageId) {
+    audioController.setSpeechState("error");
+    microphoneStatus.value = "语音指令已排队；前一条消息需要确认后才能继续";
+    return;
+  }
   audioController.setSpeechState("waiting-reply");
   statusText.value = deliverySnapshot.value.queuedCount > 0
-    ? `语音指令已进入队列，前面还有 ${deliverySnapshot.value.queuedCount} 条消息`
+    ? `语音指令已进入队列，当前有 ${deliverySnapshot.value.queuedCount} 条消息等待处理`
     : "语音指令已交付，等待桂芬儿回复……";
   microphoneStatus.value = "语音识别完成，已进入有序消息队列";
 }
@@ -282,9 +298,13 @@ function sendMessage() {
 
   addMessage("我", text);
   inputText.value = "";
+  if (deliverySnapshot.value.blockedByUncertainMessageId || deliverySnapshot.value.blockedByFailedMessageId) {
+    audioController.setSpeechState("error");
+    return;
+  }
   audioController.setSpeechState("waiting-reply");
   statusText.value = deliverySnapshot.value.queuedCount > 0
-    ? `消息已进入队列，前面还有 ${deliverySnapshot.value.queuedCount} 条消息`
+    ? `消息已进入队列，当前有 ${deliverySnapshot.value.queuedCount} 条消息等待处理`
     : "消息已发送，等待桂芬儿回复……";
 }
 
@@ -301,6 +321,17 @@ function resolveUncertainAsNotSent() {
     "只有在你能确认后台完全没有执行这条消息时才继续。若后台实际已执行，重新发送可能造成重复操作。确定要重新排队吗？",
   );
   if (confirmed) deliveryCoordinator.resolveUncertain(messageId, "confirmed-not-sent");
+}
+function retryFailedDelivery() {
+  const messageId = deliverySnapshot.value.blockedByFailedMessageId;
+  if (messageId) deliveryCoordinator.retryFailed(messageId);
+}
+
+function skipFailedDelivery() {
+  const messageId = deliverySnapshot.value.blockedByFailedMessageId;
+  if (!messageId) return;
+  const confirmed = window.confirm("跳过这条未发送的消息后，后续指令将继续执行。确定跳过吗？");
+  if (confirmed) deliveryCoordinator.skipFailed(messageId);
 }
 
 onMounted(() => {
@@ -476,6 +507,15 @@ onUnmounted(() => {
       <div class="delivery-actions">
         <button type="button" @click="resolveUncertainAsCompleted">我已收到回复，继续队列</button>
         <button type="button" @click="resolveUncertainAsNotSent">确认后台未执行，重新发送</button>
+      </div>
+    </section>
+    <section v-else-if="deliverySnapshot.blockedByFailedMessageId" class="delivery-warning">
+      <strong>消息未被后台接受，队列已暂停</strong>
+      <p>这条消息没有被后台接受。为保证指令顺序，后续消息不会越过它自动发送。</p>
+      <p v-if="failedDelivery && 'text' in failedDelivery">未发送内容：{{ failedDelivery.text }}</p>
+      <div class="delivery-actions">
+        <button type="button" @click="retryFailedDelivery">重新发送此条</button>
+        <button type="button" @click="skipFailedDelivery">跳过此条，继续队列</button>
       </div>
     </section>
     <p v-else-if="deliverySnapshot.queuedCount > 0" class="delivery-queue-status">
