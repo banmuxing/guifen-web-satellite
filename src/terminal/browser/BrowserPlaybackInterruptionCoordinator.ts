@@ -78,6 +78,7 @@ export class BrowserPlaybackInterruptionCoordinator {
   /** Resolve exactly one candidate after the existing authorization and ASR pipeline. */
   resolveCandidate(interrupt: boolean): void {
     if (!this.interrupting) return;
+    this.interrupting = false;
     if (interrupt) {
       this.state.continuousListeningStatus = "已确认有效插话，停止当前播报并交付指令";
       this.interruptPlayback();
@@ -85,7 +86,6 @@ export class BrowserPlaybackInterruptionCoordinator {
       this.restorePlayback();
       this.state.continuousListeningStatus = "确认是短促语气词或无效声音，已恢复原播报";
     }
-    this.interrupting = false;
   }
 
   reset(): void {
