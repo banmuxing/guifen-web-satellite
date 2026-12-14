@@ -61,6 +61,11 @@ export class BrowserPlaybackInterruptionCoordinator {
       : "检测到播报期间的候选声音，正在确认是否为有效插话";
   }
 
+  /** Apply the pending candidate's ducking to a newer source in the same decision window. */
+  duckCurrentPlayback(): boolean {
+    return this.interrupting && this.duckPlayback();
+  }
+
   handleCapturedSegment(audio: AudioPayload, durationMs: number): void {
     this.state.lastRecordingAudio = audio;
     this.state.lastRecordingDurationMs = durationMs;
