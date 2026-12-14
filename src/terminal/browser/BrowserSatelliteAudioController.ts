@@ -53,7 +53,7 @@ export type BrowserSpeechInteractionPort = Pick<SpeechInteraction, "setState" | 
 export type BrowserContinuousListeningPort = Pick<ContinuousListeningService, "isActive" | "currentState" | "setConversationSessionActive" | "start" | "stop" | "suspend" | "resume" | "resolvePlaybackSpeechCandidate" | "dispose" | "reconfigureAudioProcessing">;
 export type BrowserWakeWordSessionPort = Pick<WakeWordSessionCoordinator, "start" | "markAssistantActivity" | "handleWakeWordState" | "handleWake" | "handleSpeechStarted" | "handleSpeechSegment" | "processSpeechSegment" | "cancelPendingWakeAcknowledgement" | "dispose">;
 export type BrowserAudioDiagnosticsPort = Pick<BrowserAudioDiagnostics, "observeFrame" | "beginPlayback" | "endPlayback" | "refreshMicrophoneSettings" | "toggleAec">;
-export type BrowserPlaybackInterruptionPort = Pick<BrowserPlaybackInterruptionCoordinator, "isInterrupting" | "observePresence" | "handleSpeechStart" | "handleCapturedSegment" | "handleCaptureFinished" | "resolveCandidate" | "reset">;
+export type BrowserPlaybackInterruptionPort = Pick<BrowserPlaybackInterruptionCoordinator, "isInterrupting" | "observePresence" | "handleSpeechStart" | "handleCapturedSegment" | "handleCaptureFinished" | "resolveCandidate" | "duckCurrentPlayback" | "reset">;
 
 export type BrowserSpeechTurnPolicy = Pick<
   UserTurnManagerOptions,
@@ -656,6 +656,7 @@ export class BrowserSatelliteAudioController {
       // Candidate IDs retain the playback generation they came from. A late
       // ASR result may finish, but it cannot interrupt a newer playback source.
       this.playbackGeneration += 1;
+      if (this.playbackInterruption.isInterrupting) this.playbackInterruption.duckCurrentPlayback();
       this.state.playbackSpeechCandidateCount = 0;
       this.state.playbackSpeechConfirmedCount = 0;
       this.state.playbackSpeechPresenceStatus = "正在本地观察播报期间的人声活动";
