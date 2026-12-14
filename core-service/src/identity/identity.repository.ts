@@ -113,7 +113,7 @@ export class IdentityRepository {
         VALUES (?, ?, 'draft', ?, ?, ?, ?, ?)
       `).run(id, next.next_version, json, hash, summary, source, now);
 
-      this.insertEvent(id, "draft_created", actor, summary, now);
+      this.insertEvent(id, source.startsWith("rollback-from-v") ? "rolled_back" : "draft_created", actor, summary, now);
       return this.getByVersion(next.next_version);
     });
 
