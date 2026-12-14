@@ -83,6 +83,7 @@ export class SpeechTurnPipeline {
       && this.activeCaptureSessionId !== nextSessionId
     ) {
       this.turnManager.closeCaptureSession(this.activeCaptureSessionId);
+      this.scheduler.closeCaptureSession(this.activeCaptureSessionId);
     }
     this.activeCaptureSessionId = nextSessionId;
     this.scheduler.registerCaptured(segment);
