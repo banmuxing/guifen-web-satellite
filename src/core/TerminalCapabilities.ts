@@ -28,6 +28,10 @@ export interface SpeechOutputCapability {
   speak(text: string): void;
   /** Stop current synthesis/playback and discard queued speech immediately. */
   interrupt(): void;
+  /** Temporarily lower the active audio source without stopping playback. */
+  duckPlayback?(targetGain?: number, rampMs?: number): boolean;
+  /** Restore the active audio source to normal volume. */
+  restorePlayback?(rampMs?: number): boolean;
   /** True while synthesis, playback, or queued speech is being processed. */
   readonly isSpeaking: boolean;
   /** True only while synthesized audio is actively playing through the output. */
