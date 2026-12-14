@@ -401,3 +401,52 @@ footer {
     flex-direction: column;
   }
 }
+
+
+.delivery-warning,
+.delivery-queue-status {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid #765c4a;
+  border-radius: 12px;
+  background: #30261f;
+  color: #e8c8a8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.delivery-warning strong {
+  color: #ffd7a6;
+}
+
+.delivery-warning p {
+  margin: 8px 0;
+}
+
+.delivery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.delivery-actions button {
+  padding: 9px 12px;
+  border: 1px solid #a47b56;
+  border-radius: 9px;
+  background: #493729;
+  color: #ffe1c2;
+  cursor: pointer;
+}
+
+.delivery-actions button:last-child {
+  border-color: #a34f5c;
+  background: #492831;
+  color: #ffd5da;
+}
+
+.delivery-queue-status {
+  border-color: #454064;
+  background: #211f35;
+  color: #c9bfff;
+}
