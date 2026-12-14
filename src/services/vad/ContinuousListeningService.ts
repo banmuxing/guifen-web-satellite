@@ -515,6 +515,7 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
     this.speechPresenceGate.reset();
     this.playbackSpeechBuffer.reset();
     this.playbackInterruptionSignaled = false;
+    this.playbackDecisionPending = false;
     this.clearBuffers();
     this.captureSessionId = null;
     this.nextSegmentSequence = 0;
@@ -523,6 +524,7 @@ export class ContinuousListeningService implements ObservableCapability<Continuo
   private clearBuffers(): void {
     this.playbackSpeechBuffer.reset();
     this.playbackInterruptionSignaled = false;
+    this.playbackDecisionPending = false;
     this.preRoll.length = 0;
     this.segmentFrames = null;
     this.segmentSampleCount = 0;
