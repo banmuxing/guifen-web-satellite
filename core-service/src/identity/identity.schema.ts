@@ -1,4 +1,4 @@
-import type { IdentityDocument } from "./identity.types.js";
+import type { IdentityConfirmationStatus, IdentityDocument } from "./identity.types.js";
 
 export class IdentityValidationError extends Error {
   constructor(message: string) {
@@ -51,7 +51,7 @@ export function validateIdentityDocument(input: unknown): IdentityDocument {
       key: requireString(value.key, `values[${index}].key`, 100),
       statement: requireString(value.statement, `values[${index}].statement`, 2000),
       priority: value.priority as number,
-      confirmationStatus: value.confirmationStatus
+      confirmationStatus: value.confirmationStatus as IdentityConfirmationStatus
     };
   });
 
