@@ -671,3 +671,49 @@ test("a short meaningful playback interruption stops TTS and enters the recogniz
   assert.equal(fixture.calls.listeningResume, 1);
   await fixture.controller.dispose();
 });
+
+
+test("a playback candidate releases the paused listener if TTS ends before ASR finishes", async () => {
+  const fixture = createFixture({
+    speechTurnPolicy: createSpeechTurnPolicy(0),
+    processSpeechSegment: async () => ({ status: "recognized", text: "嗯" }),
+  });
+
+  fixture.setSpeechOutputState(true, true);
+  fixture.terminalOptions.speechCallbacks.onPlayback(true);
+  fixture.continuous.callbacks.onPlaybackSpeechStart();
+  fixture.continuous.callbacks.onPlaybackSpeechCaptureFinished(true);
+  fixture.continuous.callbacks.onSegment(
+    createAudioPayload(),
+    500,
+    Date.now(),
+    true,
+    0,
+    createSegmentMetadata(),
+  );
+
+  // Simulate natural TTS completion before the recognition turn finalizes.
+  fixture.setSpeechOutputState(false, false);
+  fixture.terminalOptions.speechCallbacks.onPlayback(false);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.deepEqual(fixture.calls.recognized, []);
+  assert.equal(fixture.calls.playbackRestores, 1);
+  assert.equal(fixture.calls.listeningResume, 1);
+  assert.equal(fixture.continuous.currentState, "listening");
+  await fixture.controller.dispose();
+});
+
+test("a local wake-word event keeps its immediate interruption path during a ducked candidate", () => {
+  const fixture = createFixture();
+  fixture.setSpeechOutputState(true, true);
+  fixture.terminalOptions.speechCallbacks.onPlayback(true);
+  fixture.continuous.callbacks.onPlaybackSpeechStart();
+
+  fixture.wakeWordCallbacks.onWake();
+
+  assert.equal(fixture.calls.playbackInterruptions, 1);
+  assert.equal(fixture.calls.sessionWake, 1);
+  assert.equal(fixture.calls.listeningResume, 1);
+  assert.equal(fixture.state.playbackActive, false);
+});
