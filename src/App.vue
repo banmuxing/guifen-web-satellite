@@ -185,7 +185,7 @@ unsubscribeDelivery = deliveryCoordinator.subscribe((snapshot) => {
 
   if (snapshot.blockedByUncertainMessageId) {
     const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByUncertainMessageId);
-    statusText.value = message
+    statusText.value = message && "text" in message
       ? `“${message.text}”的后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续`
       : "后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续";
     audioController.setSpeechState("error");
