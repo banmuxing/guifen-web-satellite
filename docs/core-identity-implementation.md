@@ -1,8 +1,36 @@
 # 桂芬儿 Core 1.0 Identity 第一版实现设计
 
-> 状态：实现前设计基线
+> 状态：第一批实现已完成，后续增强与真实部署验收待进行
 > 对应人格草案：`docs/core-identity.md`
 > 目标：在不引入模型调用、不改变当前部署方式的前提下，实现可持久化、可审计、可回退的身份版本管理基础。
+
+
+## 0.1 当前实现进度（2026-12-15）
+
+本设计已经进入代码实现。当前 `feature/core-1.0` 已包含：
+
+- `core-service/src/identity/identity.types.ts`：身份文档、版本、事件和上下文类型。
+- `identity.schema.ts`：不依赖额外运行时库的严格输入校验。
+- `identity.migrations.ts`：Identity v1 SQLite 迁移及初始人格草稿种子。
+- `identity.repository.ts`：版本、审计事件、草稿、审阅、激活和回退草稿的持久化操作。
+- `identity.service.ts`：内部领域服务入口。
+- `identity.projection.ts`：确定性、长度受限的人格上下文投影。
+- `core-service/tests/identity.test.ts`：身份初始化、迁移幂等、schema、生命周期、不可变保护、回退审计和投影测试。
+- `database.ts`：数据库打开时执行 Identity v1 迁移；迁移失败时关闭数据库并向上抛出错误。
+
+当前行为与边界：
+
+1. 新数据库首次启动会创建 version 1 的 `draft`，当前 active 指针保持为空；重复启动不会重复种子。
+2. 身份版本文档内容不可原地更新；状态转换通过受控字段完成。
+3. 激活前重新校验文档结构和 SHA-256 内容哈希。
+4. 激活在一个 SQLite 事务中完成，失败时旧状态应完整保留。
+5. 回退创建新的递增版本草稿，不覆盖历史版本。
+6. 当前没有身份管理 HTTP 路由；所有 Identity 操作仅供 Core 内部代码调用，不能视为已完成用户认证或授权。
+7. 当前迁移实现是 Identity v1 的单个版本化迁移，不应误称为已具备通用迁移注册框架；后续新增迁移必须按顺序加入并保持兼容。
+
+最近一次完整 CI（源代码提交 `97895bb8a73107ad094fbef577322a1ac509f95d`）已通过 TypeScript 构建、10 项自动化测试、依赖审计（0 个已知漏洞）、Docker 镜像构建，以及只读容器启动/同一数据卷重启冒烟测试。后续新增的原子激活失败与哈希篡改测试正在下一轮 CI 中验证。
+
+这只是 GitHub Actions 环境验证，不是 Unraid 真实设备验收；目前没有为这批 Identity 代码发布 GHCR 镜像，也没有更新 Unraid 上运行的 Core 容器。
 
 ## 1. 当前代码基线
 
