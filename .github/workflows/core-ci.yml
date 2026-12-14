@@ -34,3 +34,5 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build and test
         run: npm run check
+      - name: Build Core Docker image
+        run: docker build -t guifen-core:ci .
