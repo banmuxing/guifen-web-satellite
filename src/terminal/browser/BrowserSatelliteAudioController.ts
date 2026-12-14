@@ -222,8 +222,9 @@ export class BrowserSatelliteAudioController {
       },
       onWake: () => {
         if (this.disposed) return;
-        if (this.playbackInterruption.isInterrupting) {
-          this.playbackInterruption.resolveCandidate(true);
+        const candidateId = this.activePlaybackCandidateId;
+        if (candidateId && this.playbackInterruption.resolveCandidate(true, candidateId)) {
+          this.activePlaybackCandidateId = null;
           this.releasePlaybackCandidateObservation();
         }
         this.sessionCoordinator?.handleWake();
@@ -291,11 +292,7 @@ export class BrowserSatelliteAudioController {
           this.speechCaptureSessionId = metadata.captureSessionId;
           if (this.playbackInterruption.isInterrupting && this.activePlaybackCandidateId) {
             this.playbackCandidateSegmentIds.set(metadata.segmentId, this.activePlaybackCandidateId);
-            while (this.playbackCandidateSegmentIds.size > 32) {
-              const oldestSegmentId = this.playbackCandidateSegmentIds.keys().next().value;
-              if (oldestSegmentId === undefined) break;
-              this.playbackCandidateSegmentIds.delete(oldestSegmentId);
-            }
+
           }
           this.speechTurnPipeline.registerCaptured({
             metadata,
