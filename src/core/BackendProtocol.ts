@@ -24,7 +24,7 @@ export interface BackendEventBase {
   readonly protocolVersion: 1;
   /** Unique identity of this individual event, used for duplicate suppression. */
   readonly eventId: string;
-  /** Opaque ordered event-stream cursor; distinct from eventId deduplication identity. */
+  /** Opaque checkpoint in the global ordered event stream; distinct from eventId. It is safe only when every prior stream event has been delivered in order. */
   readonly streamCursor?: string;
 }
 
