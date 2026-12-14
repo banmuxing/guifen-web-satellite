@@ -262,3 +262,27 @@ test("dispose cancels timers and suppresses late turn notifications", () => {
   assert.equal(scheduler.jobs.size, 0);
   assert.throws(() => manager.registerSegment(metadata("segment-2", 2, 200, 300)), /已销毁/);
 });
+
+test("a rejected capture is recorded as an incomplete turn without consuming pending capacity", () => {
+  const { manager, scheduler, turns } = createHarness({ maxPendingSegments: 1 });
+  const first = metadata("segment-1", 1, 0, 100);
+  const rejected = metadata("segment-2", 2, 150, 250);
+
+  manager.registerSegment(first);
+  manager.recordRejectedSegment(rejected, {
+    code: "speech.segment-queue-full",
+    message: "语音片段处理队列已达到容量上限",
+  });
+  assert.equal(manager.getSnapshot().pendingSegmentCount, 1);
+
+  manager.completeSegment(recognized(first, "仅第一段识别成功"));
+  scheduler.advance(500);
+
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].state, "incomplete");
+  assert.deepEqual(turns[0].segmentIds, ["segment-1", "segment-2"]);
+  assert.equal(turns[0].text, "仅第一段识别成功");
+  assert.equal(turns[0].failures[0].code, "speech.segment-queue-full");
+  manager.dispose();
+});
+
