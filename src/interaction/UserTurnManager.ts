@@ -158,6 +158,55 @@ export class DefaultUserTurnManager implements UserTurnManager {
     this.scheduleSettling(turn);
   }
 
+  recordRejectedSegment(
+    metadata: SpeechSegmentMetadata,
+    failure: { readonly code: string; readonly message: string },
+  ): void {
+    this.assertActive();
+    validateMetadata(metadata);
+    if (this.segmentIndex.has(metadata.segmentId)) return;
+    if (this.closedSessionIds.has(metadata.captureSessionId)) {
+      throw new Error(`采集会话已关闭：${metadata.captureSessionId}`);
+    }
+
+    let session = this.sessions.get(metadata.captureSessionId);
+    if (!session) {
+      session = { lastSequence: -1, closed: false, activeTurnId: null };
+      this.sessions.set(metadata.captureSessionId, session);
+    }
+    if (session.closed || metadata.sequence <= session.lastSequence) {
+      throw new Error("被拒绝的语音片段属于已关闭会话或序号倒退");
+    }
+
+    let turn = session.activeTurnId ? this.turns.get(session.activeTurnId) ?? null : null;
+    if (turn && metadata.startedAtMonotonic > turn.settlingDeadline) {
+      this.sealTurn(turn);
+      turn = null;
+    }
+    if (!turn) {
+      turn = this.createTurn(metadata);
+      session.activeTurnId = turn.turnId;
+      this.turns.set(turn.turnId, turn);
+    }
+
+    turn.segments.set(metadata.segmentId, {
+      metadata,
+      recognition: {
+        status: "failed",
+        error: failure,
+      },
+      timeoutHandle: null,
+    });
+    turn.startedAtMonotonic = Math.min(turn.startedAtMonotonic, metadata.startedAtMonotonic);
+    turn.endedAtMonotonic = Math.max(turn.endedAtMonotonic, metadata.endedAtMonotonic);
+    turn.settlingDeadline = Math.max(turn.settlingDeadline, metadata.endedAtMonotonic + this.options.settlingMs);
+    session.lastSequence = metadata.sequence;
+
+    // Backpressure means part of the user's expression was not captured for
+    // processing. Seal the turn so a partial transcript can never auto-send.
+    this.sealTurn(turn);
+  }
+
   markSegmentProcessingStarted(segmentId: string): void {
     this.assertActive();
     const indexed = this.segmentIndex.get(segmentId);
