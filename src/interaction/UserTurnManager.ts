@@ -82,6 +82,9 @@ function sameMetadata(a: SpeechSegmentMetadata, b: SpeechSegmentMetadata): boole
  */
 export class DefaultUserTurnManager implements UserTurnManager {
   private readonly sessions = new Map<string, CaptureSession>();
+  private readonly closedSessionIds = new Set<string>();
+  private readonly closedSessionOrder: string[] = [];
+  private static readonly MAX_CLOSED_SESSION_TOMBSTONES = 128;
   private readonly turns = new Map<string, MutableTurn>();
   private readonly segmentIndex = new Map<string, { turn: MutableTurn; segment: MutableSegment }>();
   private readonly listeners = new Set<(turn: UserTurn) => void>();
@@ -109,6 +112,10 @@ export class DefaultUserTurnManager implements UserTurnManager {
 
     if (this.pendingSegmentCount >= this.options.maxPendingSegments) {
       throw new Error("语音识别队列已达到容量上限");
+    }
+
+    if (this.closedSessionIds.has(metadata.captureSessionId)) {
+      throw new Error(`采集会话已关闭：${metadata.captureSessionId}`);
     }
 
     let session = this.sessions.get(metadata.captureSessionId);
@@ -183,6 +190,7 @@ export class DefaultUserTurnManager implements UserTurnManager {
     if (!session || session.closed) return;
     session.closed = true;
     session.activeTurnId = null;
+    this.rememberClosedSession(captureSessionId);
 
     for (const turn of this.turns.values()) {
       if (turn.captureSessionId !== captureSessionId) continue;
@@ -194,6 +202,7 @@ export class DefaultUserTurnManager implements UserTurnManager {
       // converts them to explicit failures if they never return.
       this.finalizeIfReady(turn);
     }
+    this.cleanupClosedSessionIfIdle(captureSessionId);
   }
 
   getSnapshot(): UserTurnManagerSnapshot {
@@ -224,6 +233,8 @@ export class DefaultUserTurnManager implements UserTurnManager {
     }
     this.listeners.clear();
     this.sessions.clear();
+    this.closedSessionIds.clear();
+    this.closedSessionOrder.length = 0;
     this.turns.clear();
     this.segmentIndex.clear();
     this.pendingSegmentCount = 0;
@@ -332,6 +343,26 @@ export class DefaultUserTurnManager implements UserTurnManager {
         // One consumer must not prevent other subscribers from receiving a finalized turn.
       }
     }
+    this.cleanupClosedSessionIfIdle(turn.captureSessionId);
+  }
+
+  private rememberClosedSession(captureSessionId: string): void {
+    if (this.closedSessionIds.has(captureSessionId)) return;
+    this.closedSessionIds.add(captureSessionId);
+    this.closedSessionOrder.push(captureSessionId);
+    while (this.closedSessionOrder.length > DefaultUserTurnManager.MAX_CLOSED_SESSION_TOMBSTONES) {
+      const oldest = this.closedSessionOrder.shift();
+      if (oldest !== undefined) this.closedSessionIds.delete(oldest);
+    }
+  }
+
+  private cleanupClosedSessionIfIdle(captureSessionId: string): void {
+    const session = this.sessions.get(captureSessionId);
+    if (!session?.closed) return;
+    for (const turn of this.turns.values()) {
+      if (turn.captureSessionId === captureSessionId) return;
+    }
+    this.sessions.delete(captureSessionId);
   }
 
   private cancelHandle(handle: unknown | null): void {
