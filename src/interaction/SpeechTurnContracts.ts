@@ -38,7 +38,7 @@ export interface SpeechSegment {
 export interface SpeechSegmentSchedulerOptions {
   readonly maxPendingSegments: number;
   readonly onSegmentRegistered: (metadata: SpeechSegmentMetadata) => void;
-  readonly processCaptured: (segment: CapturedSpeechSegment) => Promise<SpeechRecognitionResult>;
+  readonly processCaptured: (segment: CapturedSpeechSegment, signal?: AbortSignal) => Promise<SpeechRecognitionResult>;
   readonly onRecognitionCompleted: (segmentId: string, result: SpeechRecognitionResult) => void;
   readonly onFault?: (fault: { readonly code: string; readonly message: string }) => void;
 }
@@ -168,4 +168,6 @@ export interface UserTurnManagerOptions {
   readonly recognitionTimeoutMs: number;
   readonly maxPendingSegments: number;
   readonly scheduler: UserTurnTimerScheduler;
+  /** Cancels queued/in-flight segment work after the turn manager declares a timeout. */
+  readonly onRecognitionTimeout?: (segmentId: string) => void;
 }
