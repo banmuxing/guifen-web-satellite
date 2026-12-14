@@ -180,6 +180,7 @@ test("recognition timeout creates an incomplete turn with an explicit failure", 
   const { manager, scheduler, turns } = createHarness();
   const first = metadata("segment-1", 1, 0, 100);
   manager.registerSegment(first);
+  manager.markSegmentProcessingStarted(first.segmentId);
   scheduler.advance(2000);
 
   assert.equal(turns.length, 1);
@@ -229,6 +230,7 @@ test("closing a capture session seals the turn but still accepts its in-flight A
 test("a closed capture session converts a missing ASR result to an explicit timeout failure", () => {
   const { manager, scheduler, turns } = createHarness();
   manager.registerSegment(metadata("segment-1", 1, 0, 100));
+  manager.markSegmentProcessingStarted("segment-1");
   manager.closeCaptureSession("capture-1");
   scheduler.advance(2000);
 
