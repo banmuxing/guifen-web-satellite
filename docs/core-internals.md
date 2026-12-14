@@ -319,17 +319,3 @@ ASR、Edge-TTS、Windows ASR、云模型仍是外部服务或适配目标，不�
 - 调用结果不确定时由 Continuity 持久化 `unknown` 状态并阻止自动盲目重放；是否安全重试需依据“确定未发出”或供应商确认的幂等保障。
 - 健康检查由 transport/http 暴露：`/health/live` 检查进程，`/health/ready` 检查数据库、迁移与必要配置；Docker 使用 readiness 检查。
 
-## 10. 阶段 0.2 验收结论
-
-- [x] 明确现有 `src/core/` 属于 Satellite，不能与 Core 服务混用。
-- [x] 明确独立 `core-service/` 工程边界。
-- [x] 明确六个模块的职责和禁止越界事项。
-- [x] 明确 Domain / Application / Ports / Infrastructure 依赖方向。
-- [x] 明确唯一主要组合根和依赖注入原则。
-- [x] 明确独立 package、构建、测试和 Docker 生命周期。
-- [x] 明确 Core 数据独立持久化，不与 Satellite 共用可写目录。
-- [x] 明确不改变现有 Caddy、ASR、Edge-TTS 和 Satellite Docker 职责。
-- [x] 明确模块级、集成级和架构级测试要求。
-
-**验收状态：目录与依赖边界设计已完成；Core 工程目录、模块代码、Docker 和数据库尚未创建。**
-
