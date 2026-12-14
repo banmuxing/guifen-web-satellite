@@ -136,12 +136,12 @@ const createBackendAdapter: BackendAdapterFactory = (options) => createNestorBac
 
 conversationController = new ConversationController(connectionState, createBackendAdapter, {
   onMessage: (text) => {
-    deliveryCoordinator.handleBackendMessage(text);
     addMessage("桂芬儿", text);
     audioController.markAssistantActivity();
     audioController.setSpeechState("idle");
     statusText.value = connected.value ? "已收到桂芬儿的回复" : "回复已收到，连接正在恢复";
     audioController.speak(text);
+    deliveryCoordinator.handleBackendMessage(text);
   },
   onPairingCode: (code, message) => {
     pairingCode.value = code;
