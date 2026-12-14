@@ -223,7 +223,7 @@ export class BrowserSatelliteAudioController {
       onWake: () => {
         if (this.disposed) return;
         const candidateId = this.activePlaybackCandidateId;
-        if (candidateId && this.playbackInterruption.resolveCandidate(true, candidateId)) {
+        if (candidateId && this.playbackInterruption.cancelCandidate(candidateId, false)) {
           this.activePlaybackCandidateId = null;
           this.releasePlaybackCandidateObservation();
         }
