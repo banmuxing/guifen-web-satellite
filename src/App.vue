@@ -128,6 +128,13 @@ audioController = new BrowserSatelliteAudioController(audioState, {
   onWakeAcknowledgementDue: () => {
     // Nestor 0.7.0 has no notificationId-correlated unsolicited response.
     // Do not send a wake acknowledgement that could be mistaken for a user reply.
+    if (deliverySnapshot.value.activeMessageId
+      || deliverySnapshot.value.queuedCount > 0
+      || deliverySnapshot.value.blockedByUncertainMessageId
+      || deliverySnapshot.value.blockedByFailedMessageId) {
+      continuousListeningStatus.value = "已唤醒；上一条消息仍在处理，新指令将按顺序排队";
+      return;
+    }
     continuousListeningStatus.value = "已唤醒，请直接说出你的指令";
     statusText.value = "桂芬儿已唤醒，正在等待你的指令";
   },
