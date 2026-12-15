@@ -117,7 +117,7 @@ v1 对未知 capability 的策略：拒绝请求并返回稳定的 validation er
 | 同 principal 下 terminalId 已有活动绑定 | 409 | `DEVICE_TERMINAL_ALREADY_PAIRED` |
 | 请求频率超限 | 429 | 保留现有限流错误语义 |
 
-错误响应不得泄露已绑定设备的名称、deviceId、principalId 或 scopes。实际 Fastify 路由已按上述映射实现并由 device.identity.v10.routes.test.ts 验证；请求体 schema 校验失败仍由 Fastify schema handler 按既有规则处理。
+错误响应不得泄露已绑定设备的名称、deviceId、principalId 或 scopes。实际 Fastify 路由已按上述映射实现并由 device.identity.v10.routes.test.ts 验证。注意：配对码字段格式本身不符合 JSON schema（例如长度/字符集错误）时由 Fastify schema 层返回 400；只有格式正确但不存在、过期或已消费的配对码才返回 401。未知 capability 等语义校验由 DeviceService 统一返回 DEVICE_PAIRING_REQUEST_INVALID。
 
 ## 9. 明确不做
 
