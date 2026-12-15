@@ -169,7 +169,7 @@
 - Core 2.0：长期任务规划、主动执行与恢复。
 - 后续：视觉感知、多终端和 20–30cm 桌面双足机器人。
 
-**当前状态：** Core 1.0 阶段 1.2 最小服务骨架已完成代码、自动化检查和 Unraid 真实部署验收；容器健康检查、SQLite 初始化及重启后数据持久化均已通过。阶段 1.3 Identity 设计稿已建立；独立人格与自主智能体愿景已由用户确认并记录于本 README，尚未进入 Identity 业务代码实现。当前开发分支为 `feature/core-1.0`。未经用户明确确认，不修改 `main`、不合并 PR、不创建或移动 Tag/Release。
+**Core 1.0 当前状态（2026-12-15）：** 阶段 1 服务骨架已完成代码、自动化检查和 Unraid 真实部署验收；Identity 版本管理、人格投影、审阅/激活 CLI 已完成代码实现，CI 与 GHCR 发布曾在 `1f179bd0` 验证成功。初始人格 v1 当前为 `review`，尚未激活；用户尚未确认更新 Unraid 到最新镜像。阶段 3 Model 已建立设计文档，并提交 Provider-neutral 类型、接口、请求校验和首批测试；DeepSeek Adapter、真实模型调用、Dialogue、Memory 与聊天 API 均尚未实现。当前分支为 `feature/core-1.0`，最新进度以该分支提交和 Actions 状态为准。未经用户明确确认，不修改 `main`、不合并 PR、不创建或移动 Tag/Release。
 
 ---
 

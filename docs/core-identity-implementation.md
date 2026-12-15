@@ -29,9 +29,9 @@
 6. 当前没有身份管理 HTTP 路由；所有 Identity 操作仅供 Core 内部代码调用，不能视为已完成用户认证或授权。
 7. 当前已具备有序迁移注册表：迁移版本连续、名称稳定，每个迁移与账本记录在同一事务中提交；数据库版本高于当前代码或迁移名称不匹配时启动失败。当前注册表只包含 Identity v1，后续模块必须按序增加迁移并保持兼容。
 
-最近一次完整 CI（提交 `f854a6d4f3669f4185228881c6a652e8bacf6ef8`）已通过 TypeScript 构建、15 项自动化测试（15 通过、0 失败）、依赖审计（0 个已知漏洞）、Docker 镜像构建，以及只读容器启动/同一数据卷重启冒烟测试。测试覆盖身份生命周期、激活事务失败回滚、身份文档哈希篡改拒绝，以及迁移顺序、幂等、名称一致性和失败回滚。CI 运行记录：https://github.com/banmuxing/guifen-web-satellite/actions/runs/49424780574。
+Identity 首批实现的历史基线 CI（提交 `f854a6d4f3669f4185228881c6a652e8bacf6ef8`）通过 15 项自动化测试、依赖审计、Docker 构建和持久化冒烟测试。随后激活 CLI 与审计增强在提交 `1f179bd0b2c27257ebd01933d53269a744aa31db` 完成验证：24 项测试通过、依赖审计通过、Docker 构建与发布工作流成功；GHCR 发布记录：https://github.com/banmuxing/guifen-web-satellite/actions/runs/49436946488。
 
-这只是 GitHub Actions 环境验证，不是 Unraid 真实设备验收；目前没有为这批 Identity 代码发布 GHCR 镜像，也没有更新 Unraid 上运行的 Core 容器。
+以上均为 GitHub Actions 环境验证，不等于 Unraid 已更新到对应镜像。当前部署镜像是否更新，须以用户在 Unraid 的实际操作和验收为准。
 
 ## 1. 当前代码基线
 
@@ -39,7 +39,7 @@
 
 - Core 使用 Node.js 22、TypeScript、Fastify 5.12.9、better-sqlite3 12.4.1。
 - SQLite 初始化位于 `core-service/src/database.ts`，已启用外键、busy timeout、WAL，并创建 `schema_migrations` 账本。
-- 当前迁移账本尚未形成通用迁移执行器；现有表结构仅是数据库启动基础。
+- 当前实现已具备 `runMigrations` 有序迁移执行器；Identity v1 由独立迁移注册，迁移与账本记录在同一事务中提交。此处不再沿用实现前的旧基线描述。
 - `buildApp` 在应用构建时打开数据库，并在 Fastify close hook 中关闭。
 - 当前只有 live/ready 健康检查，没有身份、认证或业务 API。
 - TypeScript 使用 strict、NodeNext；测试使用 Node 原生 test runner。
