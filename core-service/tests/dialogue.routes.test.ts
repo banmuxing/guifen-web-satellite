@@ -204,6 +204,36 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     await state.app.close();
   });
 
+  it("accepts long CJK text within the declared 16,000-character message limit", async () => {
+    const state = setup();
+    const created = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: {}
+    });
+    const conversationId = created.json().conversation.id;
+    const content = "测".repeat(12_000);
+    const response = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: writeHeaders(state.tokenA),
+      payload: { requestId: "large-cjk-message-001", content }
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().turn.status, "completed");
+    assert.equal(state.getModelCalls(), 1);
+
+    const history = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(history.statusCode, 200);
+    assert.equal(history.json().messages[0].content.length, 12_000);
+    await state.app.close();
+  });
+
   it("isolates conversation and turn reads by the authenticated principal", async () => {
     const state = setup();
     const created = await state.app.inject({
