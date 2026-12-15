@@ -9,6 +9,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/src/index.js",
+    "admin": "node dist/src/admin.js",
     "test": "node --test dist/tests/*.test.js",
     "check": "npm run build && npm test"
   },
