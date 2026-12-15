@@ -162,7 +162,7 @@ export interface MemoryEventRecord {
 }
 
 
-export type MemoryAction = "propose" | "remember" | "read" | "confirm" | "correct" | "retract" | "delete";
+export type MemoryAction = "propose" | "remember" | "read" | "search" | "confirm" | "correct" | "retract" | "delete";
 
 export interface MemoryActor {
   principalId: string;
@@ -182,4 +182,15 @@ export interface CorrectMemoryInput {
   importance?: number;
   changeReason: string;
   sources: MemorySourceInput[];
+}
+
+
+export interface MemorySearchOptions {
+  limit?: number;
+  memoryTypes?: MemoryType[];
+}
+
+export interface MemorySearchResult {
+  memory: MemoryAggregate;
+  matchReason: "structured" | "exact" | "substring" | "fts5_trigram";
 }
