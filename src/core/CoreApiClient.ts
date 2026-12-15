@@ -1,0 +1,203 @@
+export type CoreDeviceScope = "dialogue:read" | "dialogue:write" | "memory:read" | "memory:write";
+
+export interface CoreDevice {
+  readonly id: string;
+  readonly deviceName: string;
+  readonly scopes: readonly CoreDeviceScope[];
+  readonly createdAt: string;
+  readonly lastUsedAt: string | null;
+  readonly expiresAt: string;
+}
+
+export interface CoreConversation {
+  readonly id: string;
+  readonly title: string | null;
+  readonly status: "active" | "archived";
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CoreDialogueMessage {
+  readonly id: string;
+  readonly conversationId: string;
+  readonly turnId: string;
+  readonly sequenceNo: number;
+  readonly role: "user" | "assistant";
+  readonly content: string;
+  readonly status: "accepted" | "completed";
+  readonly createdAt: string;
+}
+
+export interface CoreDialogueTurn {
+  readonly id: string;
+  readonly conversationId: string;
+  readonly requestId: string;
+  readonly status: "accepted" | "processing" | "completed" | "failed" | "indeterminate";
+  readonly errorCode: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly completedAt: string | null;
+}
+
+export interface CoreMessageResult {
+  readonly turn: CoreDialogueTurn;
+  readonly assistantMessage: CoreDialogueMessage | null;
+}
+
+export interface CoreConversationList {
+  readonly conversations: readonly CoreConversation[];
+}
+
+export interface CoreMessageHistory {
+  readonly messages: readonly CoreDialogueMessage[];
+}
+
+export interface CorePendingTurns {
+  readonly turns: readonly CoreDialogueTurn[];
+}
+
+export class CoreApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string) {
+    super(`Core API 请求失败：${code} (HTTP ${status})`);
+    this.name = "CoreApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export type CoreFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Same-origin Core REST client.
+ *
+ * Device credentials are held by the browser as an HttpOnly cookie. This client
+ * deliberately never reads, stores, logs, or exposes the device token.
+ */
+export class CoreApiClient {
+  private readonly baseUrl: string;
+  private readonly fetcher: CoreFetch;
+
+  constructor(baseUrl: string, fetcher: CoreFetch = fetch) {
+    const parsed = new URL(baseUrl);
+    if (parsed.protocol !== "https:" && parsed.hostname !== "localhost" && parsed.hostname !== "127.0.0.1") {
+      throw new Error("CORE_API_HTTPS_REQUIRED");
+    }
+    if (parsed.pathname !== "/" || parsed.search || parsed.hash) {
+      throw new Error("CORE_API_BASE_MUST_BE_ORIGIN");
+    }
+    this.baseUrl = parsed.origin;
+    this.fetcher = fetcher;
+  }
+
+  async pair(pairingCode: string, deviceName: string): Promise<{ device: CoreDevice }> {
+    return this.request("/core/v1/pair", {
+      method: "POST",
+      body: JSON.stringify({ pairingCode, deviceName }),
+    });
+  }
+
+  async getMe(): Promise<{ device: CoreDevice }> {
+    return this.request("/core/v1/me", { method: "GET" });
+  }
+
+  async logout(): Promise<void> {
+    await this.request<void>("/core/v1/logout", { method: "POST" });
+  }
+
+  async listConversations(limit = 50, beforeUpdatedAt?: string): Promise<CoreConversationList> {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (beforeUpdatedAt) query.set("beforeUpdatedAt", beforeUpdatedAt);
+    return this.request(`/core/v1/conversations?${query.toString()}`, { method: "GET" });
+  }
+
+  async createConversation(title?: string | null): Promise<{ conversation: CoreConversation }> {
+    return this.request("/core/v1/conversations", {
+      method: "POST",
+      body: JSON.stringify(title === undefined ? {} : { title }),
+    });
+  }
+
+  async getMessages(
+    conversationId: string,
+    limit = 100,
+    beforeSequence?: number,
+  ): Promise<CoreMessageHistory> {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (beforeSequence !== undefined) query.set("beforeSequence", String(beforeSequence));
+    return this.request(
+      `/core/v1/conversations/${encodeURIComponent(conversationId)}/messages?${query.toString()}`,
+      { method: "GET" },
+    );
+  }
+
+  async sendMessage(
+    conversationId: string,
+    requestId: string,
+    content: string,
+  ): Promise<CoreMessageResult> {
+    return this.request(
+      `/core/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
+      { method: "POST", body: JSON.stringify({ requestId, content }) },
+    );
+  }
+
+  async getRequest(requestId: string): Promise<CoreMessageResult> {
+    return this.request(`/core/v1/requests/${encodeURIComponent(requestId)}`, { method: "GET" });
+  }
+
+  async listPendingTurns(limit = 100): Promise<CorePendingTurns> {
+    const query = new URLSearchParams({ limit: String(limit) });
+    return this.request(`/core/v1/turns?${query.toString()}`, { method: "GET" });
+  }
+
+  async getTurn(turnId: string): Promise<{ turn: CoreDialogueTurn }> {
+    return this.request(`/core/v1/turns/${encodeURIComponent(turnId)}`, { method: "GET" });
+  }
+
+  private async request<T>(
+    path: string,
+    options: { method: "GET" | "POST"; body?: string },
+  ): Promise<T> {
+    const headers = new Headers({ accept: "application/json" });
+    if (options.body !== undefined) headers.set("content-type", "application/json");
+
+    let response: Response;
+    try {
+      response = await this.fetcher(this.baseUrl + path, {
+        method: options.method,
+        headers,
+        ...(options.body !== undefined ? { body: options.body } : {}),
+        credentials: "include",
+        cache: "no-store",
+        redirect: "error",
+      });
+    } catch {
+      throw new CoreApiError(0, "CORE_NETWORK_UNAVAILABLE");
+    }
+
+    if (response.status === 204) return undefined as T;
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new CoreApiError(response.status, "CORE_INVALID_RESPONSE");
+    }
+
+    if (!response.ok) {
+      const code = typeof payload === "object" && payload !== null &&
+        "error" in payload && typeof payload.error === "string"
+        ? payload.error
+        : "CORE_REQUEST_FAILED";
+      throw new CoreApiError(response.status, code);
+    }
+
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+      throw new CoreApiError(response.status, "CORE_INVALID_RESPONSE");
+    }
+    return payload as T;
+  }
+}
