@@ -14,6 +14,7 @@ import { CoreBackendAdapter } from "../adapters/core/CoreBackendAdapter";
 import { CorrelatedConversationCoordinator } from "../interaction/CorrelatedConversationCoordinator";
 import type { MessageDeliverySnapshot } from "../interaction/SpeechTurnContracts";
 import { createBrowserTimerScheduler } from "../terminal/browser/createBrowserTimerScheduler";
+import { getOrCreateDeviceId } from "../utils/deviceIdentity";
 
 interface DisplayMessage {
   readonly id: string;
@@ -448,7 +449,7 @@ async function pairDevice(): Promise<void> {
   pairing.value = true;
   statusText.value = "正在安全配对……";
   try {
-    device.value = await api.pair(code, "桂芬儿 Web Satellite");
+    device.value = await api.pair(code, getOrCreateDeviceId());
     pairingCode.value = "";
     await restoreSession();
   } catch (error) {
