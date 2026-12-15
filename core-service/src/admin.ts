@@ -34,6 +34,8 @@ function usage(): string {
     "",
     "记忆管理（要求 schema v6；CLI 不会自动迁移数据库）：",
     "  node dist/src/admin.js memory principals",
+    "  node dist/src/admin.js memory hash \"<text>\"",
+    "  node dist/src/admin.js memory sources <principalId> [limit]",
     "  node dist/src/admin.js memory list <principalId>",
     "  node dist/src/admin.js memory show <principalId> <memoryId>",
     "  node dist/src/admin.js memory search <principalId> \"<query>\"",
@@ -196,10 +198,15 @@ function assertMemorySchemaV6(database: ReturnType<typeof openDatabaseReadOnly>)
 async function runMemoryAdmin(args: string[]): Promise<void> {
   const action = args[0];
   const writeActions = new Set(["remember", "confirm", "correct", "retract", "delete"]);
-  const readActions = new Set(["principals", "list", "show", "search"]);
+  const readActions = new Set(["principals", "hash", "sources", "list", "show", "search"]);
   if (!writeActions.has(action ?? "") && !readActions.has(action ?? "")) {
     process.stdout.write(usage() + "\n");
     process.exitCode = 2;
+    return;
+  }
+  if (action === "hash") {
+    if (args.length !== 2) throw new Error("用法：memory hash \"<text>\"");
+    process.stdout.write(memoryContentHash(args[1]!) + "\n");
     return;
   }
   if (writeActions.has(action ?? "") && (!stdin.isTTY || !stdout.isTTY)) {
@@ -212,6 +219,16 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
     : openDatabaseReadOnly(databasePath);
 
   try {
+    if (action === "sources" && (args.length === 2 || args.length === 3)) {
+      const limit = args[2] === undefined ? 20 : Number(args[2]);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("sources limit 必须是 1–50 的整数。");
+      const rows = database.prepare("SELECT m.id, m.created_at, m.content FROM dialogue_messages m INNER JOIN conversations c ON c.id = m.conversation_id WHERE c.principal_id = ? AND m.role = 'user' ORDER BY m.created_at DESC, m.id DESC LIMIT ?")
+        .all(args[1]!, limit) as Array<{ id: string; created_at: string; content: string }>;
+      if (rows.length === 0) process.stdout.write("没有用户消息来源。\n");
+      for (const row of rows) process.stdout.write(row.id + " | " + row.created_at + "\n" + row.content + "\n\n");
+      return;
+    }
+
     if (action === "principals") {
       if (args.length !== 1) throw new Error("用法：memory principals");
       const rows = database.prepare("SELECT id, created_at FROM principals ORDER BY created_at, id")
