@@ -152,7 +152,7 @@
 - principalId 只来自已验证 device token 对应的数据库记录。
 - conversationId、turnId 查询必须同时带服务端 principalId 过滤。
 - 消息请求必须提供 requestId；沿用 D3 幂等语义，同 requestId 不同内容返回冲突。
-- 只允许纯文本，限制 body size、content 长度和 requestId 长度。
+- 只允许纯文本，消息上限 16,000 字符；Fastify 路由 body limit 与 Satellite Nginx `/core/` `client_max_body_size` 均为 64 KB，以兼容多字节 UTF-8 中文内容；requestId 长度受限。
 - 不允许客户端传入 system prompt、model ID、Token budget、provider、reasoning、memory IDs 或 actor。
 - API 不直接暴露 MemoryRepository、IdentityService、ModelService 或任意 SQL。
 - 所有未知错误返回稳定错误码；内部异常、数据库路径、API Key 和供应商原始响应不得泄漏给客户端。
@@ -195,13 +195,13 @@
 - 会话创建/列表/历史读取、消息发送、轮次状态查询。
 - 新增按 `requestId` 查询请求状态与已完成回复，支持客户端丢失 POST 响应后的安全恢复；同一 requestId 不会触发第二次模型调用。
 - principal 隔离、幂等冲突、Identity 未激活、跨 Origin、请求恢复等测试。
-- Core CI run `49537542377`：201/201 tests、npm audit 0、Docker build/smoke 成功；GHCR publish run `49537542388` 成功。镜像 `ghcr.io/banmuxing/guifen-core:sha-900dcc33dea59471dbb1c6d435db9f1d1cffdfd5`，Digest `sha256:2cc1c3f550a0a49b9e16272982fb4fffa43607a25dc0d33a107574dad825d454`。
+- Core CI run `49538429097`：202/202 tests、npm audit 0、Docker build/smoke 成功；GHCR publish run `49538429250` 成功。镜像 `ghcr.io/banmuxing/guifen-core:sha-fe39bc012eacb4f6bd42160529bc226a7bc09908`，Digest `sha256:b0c55c4b0f3423d065a4783e031f802a7d05c0a9d68fc4ac29d6e035b7139e30`。
 - 不开放工具、Memory 写入或 Identity 管理接口。
 
 ### M7.4 Satellite 同源接入（代码与自动化完成，真实设备验收待完成）
 - 已增加 Nginx `/core/` 同源代理和独立文本配对/聊天测试面板。
 - 已新增 Core HTTP 客户端与 requestId 关联适配器，复用 Satellite 已有的严格关联交付管理器。
-- Satellite CI run `49537542356`：329/329 tests、architecture check、Vue type-check/build 通过；Docker publish run `49537542316` 成功。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-900dcc3`，Digest `sha256:515a24bdb7e529310e39a929e0191d01992a7748022961b0a8be03458b724c88`。
+- Satellite CI run `49538428939`：329/329 tests、architecture check、Vue type-check/build 通过；Docker publish run `49538428953` 成功。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-fe39bc0`，Digest `sha256:fbbb6236429c2754a4a932269a5409403d944a657f3bdcd982de9c57cb423dc3`。
 - 尚需真实浏览器/Unraid 测试 Cookie、刷新、退出、撤销、重连和多设备。
 - 原 ASR/TTS 仍由 Satellite 使用，不因 Core 面板上线而自动切换；用户验收后再将语音输入/播报接到 Core。
 - 当前 Identity v1 仍处于 `review`；配对和会话创建可用，但发送消息会返回 `IDENTITY_NOT_ACTIVE`，不会写入用户消息或调用模型。只有用户明确决定并在 TTY 完成激活后才会开放模型对话。
