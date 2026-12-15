@@ -8,14 +8,14 @@
 
 ### Core
 
-- 镜像：`ghcr.io/banmuxing/guifen-core:sha-c3699418b8d0904db9efce356ff33ddb4d75b06b`
-- Digest：`sha256:c51a642d89349c09fbf640af1e589746f1a245d7d47ada5506512db7275d3ffa`
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-900dcc33dea59471dbb1c6d435db9f1d1cffdfd5`
+- Digest：`sha256:2cc1c3f550a0a49b9e16272982fb4fffa43607a25dc0d33a107574dad825d454`
 - 包含 SQLite migration v8、设备配对、设备 Cookie、对话 HTTP API、requestId 状态恢复和未完成轮次列表。
 
 ### Web Satellite
 
-- 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-ef3c827`
-- Digest：`sha256:7ebdf1b3ce785c9d6eb02949165f31befd7c6d4efb17cd489af83e392b1c4792`
+- 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-900dcc3`
+- Digest：`sha256:515a24bdb7e529310e39a929e0191d01992a7748022961b0a8be03458b724c88`
 - 包含 `/core/` Nginx 代理、独立 Core 文本测试面板和 Core HTTP 适配器。
 - 原 Nestor 主面板、ASR/TTS 和现有语音流程保持不变。
 - Caddy 网络、端口、配置均不需要修改。
