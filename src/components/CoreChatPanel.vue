@@ -86,6 +86,7 @@ async function refreshHistory(): Promise<void> {
   if (!currentConversationId) return;
   try {
     const history = await api.getMessages(currentConversationId, 200);
+    if (conversationId.value !== currentConversationId) return;
     const systemMessages = messages.value.filter(message => message.role === "系统");
     messages.value = [
       ...history.map(message => ({
@@ -554,7 +555,7 @@ onUnmounted(() => {
           {{ pairing ? "正在配对" : "配对 Core" }}
         </button>
       </div>
-      <small>配对成功后，长期设备凭据只保存在 HttpOnly Cookie 中，网页脚本无法读取。</small>
+      <small>配对成功后，长期设备凭据只保存在 HttpOnly Cookie 中，网页脚本无法读取。记忆管理需要管理员使用带 <code>--memory</code> 权限的配对码。</small>
     </div>
 
     <template v-else>
