@@ -23,7 +23,7 @@
 
 ## 2. 当前真实边界
 
-- Fastify 5.12.9 已运行；除 `/health/live` 与 `/health/ready` 外，现已开放 `/core/v1/pair`、`/core/v1/me`、`/core/v1/logout`。尚无 conversation/chat/history HTTP 路由。
+- Fastify 5.12.9 已运行；除健康检查外，已开放配对/me/logout、会话创建/列表、消息历史、发送消息、按 requestId 查询结果、未完成轮次列表和轮次状态查询。所有业务路由从设备 Cookie 解析 principal，不接受客户端指定 principal。
 - CognitionService 已提供内部 `respond({ principalId, conversationId, requestId, content })`。
 - DialogueService 已提供 principal provisioning、会话创建/列表、历史读取、轮次查询和消息接收。
 - principalId 目前只是内部主体标识，不是身份凭据；不能从 HTTP body、query 或 URL 接受客户端提供的 principalId。
@@ -138,12 +138,13 @@
 | 路由 | 方法 | 权限 | 用途 |
 |---|---|---|---|
 | `/core/v1/pair` | POST | 一次性配对码 | [已实现] 配对设备并设置 HttpOnly Cookie |
-| `/core/v1/logout` | POST | 已认证设备 | <badge color="success">已实现</badge> 撤销当前设备并清 Cookie |
+| `/core/v1/logout` | POST | 已认证设备 | [已实现] 撤销当前设备并清 Cookie |
 | `/core/v1/me` | GET | dialogue:read | <badge color="success">已实现</badge> 返回设备非敏感信息，不暴露 principalId |
 | `/core/v1/conversations` | GET | dialogue:read | 列出当前 principal 的会话 |
 | `/core/v1/conversations` | POST | dialogue:write | 创建会话 |
 | `/core/v1/conversations/:id/messages` | GET | dialogue:read | 读取会话历史 |
 | `/core/v1/conversations/:id/messages` | POST | dialogue:write | 发送用户消息并调用 Cognition |
+| `/core/v1/turns` | GET | dialogue:read | 列出当前 principal 未完成的轮次，支持刷新恢复 |
 | `/core/v1/turns/:id` | GET | dialogue:read | 查询轮次状态，尤其是 indeterminate |
 | `/core/v1/requests/:requestId` | GET | dialogue:read | 按幂等键恢复请求状态与已完成回复 |
 
@@ -183,26 +184,27 @@
 - TTY、并发消费、过期、撤销、哈希不泄漏、principal 隔离及 v7→v8 迁移兼容测试。
 - M7.1 阶段 188/188 tests、npm audit 0、Docker build/smoke 通过。
 
-### M7.2 配对 HTTP 最小闭环（代码与 CI 已通过，GHCR 发布待核对）
+### M7.2 配对 HTTP 最小闭环（已实现并发布）
 - \`POST /core/v1/pair\`、\`GET /core/v1/me\`、\`POST /core/v1/logout\`。
 - 精确 HTTPS Origin、Secure/HttpOnly/SameSite Cookie、重复 Cookie 拒绝、Cache-Control no-store、日志脱敏。
 - 进程内固定窗口配对限流；Fastify \`trustProxy: false\`，不信任客户端转发头。
 - CI run \`49534081544\`：194/194 tests、npm audit 0、Docker build/smoke success。
 - 对应 GHCR run \`49534081487\` 在本记录更新时仍在运行；发布成功后再更新镜像引用。
 
-### M7.3 对话 HTTP API（已实现）
+### M7.3 对话 HTTP API（已实现并发布）
 - 会话创建/列表/历史读取、消息发送、轮次状态查询。
 - 新增按 `requestId` 查询请求状态与已完成回复，支持客户端丢失 POST 响应后的安全恢复；同一 requestId 不会触发第二次模型调用。
 - principal 隔离、幂等冲突、Identity 未激活、跨 Origin、请求恢复等测试。
-- Core CI 201/201 tests、npm audit 0、Docker build/smoke 与 GHCR 发布成功。
+- Core CI run `49536962158`：201/201 tests、npm audit 0、Docker build/smoke 成功；GHCR publish run `49536962012` 成功。镜像 `ghcr.io/banmuxing/guifen-core:sha-c3699418b8d0904db9efce356ff33ddb4d75b06b`，Digest `sha256:c51a642d89349c09fbf640af1e589746f1a245d7d47ada5506512db7275d3ffa`。
 - 不开放工具、Memory 写入或 Identity 管理接口。
 
-### M7.4 Satellite 同源接入（代码集成完成，实机验收待完成）
+### M7.4 Satellite 同源接入（代码与自动化完成，真实设备验收待完成）
 - 已增加 Nginx `/core/` 同源代理和独立文本配对/聊天测试面板。
 - 已新增 Core HTTP 客户端与 requestId 关联适配器，复用 Satellite 已有的严格关联交付管理器。
-- Satellite CI 328/328 tests、architecture check、Vue type-check/build 通过；Docker image 已发布。
+- Satellite CI run `49537043654`：329/329 tests、architecture check、Vue type-check/build 通过；Docker publish run `49537043677` 成功。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-ef3c827`，Digest `sha256:7ebdf1b3ce785c9d6eb02949165f31befd7c6d4efb17cd489af83e392b1c4792`。
 - 尚需真实浏览器/Unraid 测试 Cookie、刷新、退出、撤销、重连和多设备。
 - 原 ASR/TTS 仍由 Satellite 使用，不因 Core 面板上线而自动切换；用户验收后再将语音输入/播报接到 Core。
+- 当前 Identity v1 仍处于 `review`；配对和会话创建可用，但发送消息会返回 `IDENTITY_NOT_ACTIVE`，不会写入用户消息或调用模型。只有用户明确决定并在 TTY 完成激活后才会开放模型对话。
 - 用户验收后再考虑 SSE。
 
 ## 10. M7 验收门槛
