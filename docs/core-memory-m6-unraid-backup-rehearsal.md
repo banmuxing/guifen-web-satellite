@@ -43,7 +43,10 @@ for file in "$DATA_DIR"/core.sqlite* "$DATA_DIR"/memory-deletion-ledger.jsonl; d
 done
 
 cd "$BACKUP_DIR"
-sha256sum core.sqlite* memory-deletion-ledger.jsonl 2>/dev/null > SHA256SUMS
+: > SHA256SUMS
+for file in core.sqlite* memory-deletion-ledger.jsonl; do
+  [ -f "$file" ] && sha256sum "$file" >> SHA256SUMS
+done
 cat SHA256SUMS
 
 docker start guifen-core
