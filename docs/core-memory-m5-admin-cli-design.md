@@ -68,7 +68,7 @@
 - `memory remember`：必须引用同一 principal 的真实 user Dialogue message，形成 explicit_remember_request。
 - `memory confirm/correct/retract/delete`：全部经 MemoryService，写入 host-admin 用户审计。
 - 所有写操作必须在 TTY 输入精确二次确认短语；缺失或不匹配的 64 位 SHA-256 拒绝执行。
-- 读写连接均打开已有数据库；实际 Memory 命令检查 schema v6，不执行 migrations、不创建数据库。
+- 读写连接均打开已有数据库；实际 Memory 命令检查 schema v7，不执行 migrations、不创建数据库。
 
 验收：
 - Commit：`8760cb1466de106f598142c39b012e331ed84477`
