@@ -27,9 +27,10 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 截至 2026-12-15，已知用户在 Unraid 验收：
 
 - 容器 `guifen-core` 为 `running / healthy`。
-- 已部署镜像：`ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`。
+- 已部署镜像：`ghcr.io/banmuxing/guifen-core:sha-94d8d6dc72fe106de4dfca90ea354bde03601192`（Identity 草稿 CLI 更新）。
 - schema v9 / M8.1 Memory API 与 Memory Scopes 已部署。
-- Identity v1 为 `review`，尚未激活。
+- Identity v2 为 `draft`，等待完整审阅；v1 保留为 `review`。当前没有生效人格，任何版本均未激活。
+- Identity v2 内容 SHA-256：`584b3fc34f157219514d5eb47f85c4fb1f52663fa1c7dee0010d47e0cd8ddaf6`。
 - deletion ledger 为 `verified`，sequence=1，checkpointSequence=1，pendingReleaseIntents=0。
 - 已有一个 principal；最近已知尚无配对设备。
 - 最近已知尚无真实 Memory 条目和来源。
@@ -43,9 +44,11 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 
 只读核实容器镜像、health、schema、principal、Identity、deletion ledger、`CORE_ALLOWED_ORIGIN` 和 Satellite 同源代理。不得自动迁移数据库、激活人格或扩大权限。发现配置缺失时先修正配置，不生成配对码。
 
-### 1. Identity v1 用户审阅
+### 1. Identity v2 用户审阅（当前进行中）
 
-使用只读 CLI 展示版本列表、完整人格文档、内容哈希和变更摘要。与用户逐项审阅身份、自我描述、价值观优先级、表达风格、关系边界、情绪表达、能力边界。审阅通过后仍需用户单独明确指示激活；不得把“继续开发”解释为激活授权。
+v2 草稿已通过 `identity create-draft` 从 v1 创建，创建命令完成来源哈希核验和交互式二次确认；当前状态为 `draft`，内容 SHA-256 为 `584b3fc34f157219514d5eb47f85c4fb1f52663fa1c7dee0010d47e0cd8ddaf6`。v1 保留为 `review`，未被覆盖；当前没有生效人格。
+
+使用只读 CLI 展示版本列表、完整人格文档、内容哈希和变更摘要。与用户逐项审阅身份、自我描述、价值观优先级、现实主义气质、自主成长原则、表达风格、关系边界、情绪表达和能力边界。审阅通过后，提交与激活仍是两个独立决定，均需用户明确指示；不得把“继续开发”解释为提交或激活授权。
 
 ### 2. 首台测试终端配对
 
