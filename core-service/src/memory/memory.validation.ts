@@ -1,5 +1,4 @@
 import {
-  MEMORY_CONFIRMATION_STATES,
   MEMORY_EVENT_TYPES,
   MEMORY_SENSITIVITIES,
   MEMORY_SOURCE_KINDS,
@@ -67,16 +66,13 @@ export function validateCreateMemoryInput(input: CreateMemoryInput): void {
   if (input.sensitivity === "secret") {
     throw new Error("MEMORY_SECRET_CANNOT_BE_STORED");
   }
-  if (input.sensitivity === "sensitive" && input.sensitiveSaveAuthorized !== true) {
-    throw new Error("MEMORY_SENSITIVE_SAVE_REQUIRES_EXPLICIT_AUTHORIZATION");
+  if (input.sensitivity === "sensitive") {
+    throw new Error("MEMORY_SENSITIVE_STORAGE_NOT_YET_SUPPORTED");
   }
   if (typeof input.content !== "string" ||
       !input.content.trim() ||
       Array.from(input.content).length > MAX_CONTENT_CODE_POINTS) {
     throw new Error("MEMORY_INVALID_CONTENT");
-  }
-  if (!isOneOf(MEMORY_CONFIRMATION_STATES, input.confirmationState)) {
-    throw new Error("MEMORY_INVALID_CONFIRMATION_STATE");
   }
   if (input.confidence != null &&
       (!Number.isFinite(input.confidence) || input.confidence < 0 || input.confidence > 1)) {
@@ -87,12 +83,6 @@ export function validateCreateMemoryInput(input: CreateMemoryInput): void {
   }
   if (!input.changeReason.trim() || input.changeReason.length > MAX_REASON_LENGTH) {
     throw new Error("MEMORY_INVALID_CHANGE_REASON");
-  }
-  if (!input.actorType.trim() || input.actorType.length > MAX_ACTOR_LENGTH) {
-    throw new Error("MEMORY_INVALID_ACTOR_TYPE");
-  }
-  if (input.actorId != null && input.actorId.length > MAX_ACTOR_LENGTH) {
-    throw new Error("MEMORY_INVALID_ACTOR_ID");
   }
   if (!isOptionalIsoDate(input.validFrom) ||
       !isOptionalIsoDate(input.validUntil) ||
