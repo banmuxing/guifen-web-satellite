@@ -98,6 +98,7 @@ export function formatIdentityDiff(from: IdentityVersionRecord, to: IdentityVers
   ].join("\n");
 }
 
+// Re-check both lifecycle state and the exact reviewed bytes immediately before requesting TTY confirmation.
 export function validateActivationTarget(target: IdentityVersionRecord, confirmedHash: string): IdentityVersionRecord {
   if (target.status !== "review") throw new Error("只有 review 状态的版本可以激活。");
   if (!/^[a-f0-9]{64}$/.test(confirmedHash)) {
