@@ -6,9 +6,9 @@
 
 | 分支 | 已知 HEAD | 职责 |
 |---|---|---|
-| `main` | `d409d7464ea4ede83767d92f2a9335b2355f9834`（本次文档提交后会更新） | 项目宪章与治理 |
-| `core/main` | `bee8587a5fbf730d79a1c3c48026346cc889434e`（本次文档提交后会更新） | Core 中枢 |
-| `satellite/main` | `0959bdedf862b7b763cf80f32b0106a23fa8bdbf`（本次文档提交后会更新） | Satellite 终端 |
+| `main` | `1a1e19080093a45dffcea0f954ff294a9fcdbb8d` | 项目宪章与治理 |
+| `core/main` | `861699db4838bd587a2541de44b1d5c69dce35a7` | Core 中枢 |
+| `satellite/main` | `085653daaae416537570d013cf57becc9f0a2f18` | Satellite 终端 |
 
 旧分支尚未清理；PR #9 仍引用 `feature/v0.8.2-tts-interruption-race` 与 `ci-base/request-correlation-2026-12-13`，不得删除这些引用分支。
 
@@ -30,6 +30,12 @@
 - 当前主语音链路仍为 ConversationController → NestorAdapter → Nestor。
 - CoreChatPanel 是独立 Core 文本测试面板，不代表主语音链路已经迁移。
 - Nestor 0.7.0 为 legacy-uncorrelated，不支持严格 requestId 关联。
+
+## CI 验证
+
+- Satellite 当前主线验证：GitHub Actions run `49572748687`，架构边界检查、单元测试、TypeScript 与生产构建全部成功。
+- Core 当前主线验证：GitHub Actions run `49572921872`，依赖安装、安全审计、测试、Docker 构建和容器持久化 Smoke Test 全部成功。
+- 迁移期间，旧版 main Docker 工作流曾在文档提交时误触发；后续构建失败于旧应用 Dockerfile 的 `npm install` 步骤，未完成镜像推送。工作流现已限制到 `satellite/main` 的应用文件变更，治理文档提交不再触发应用镜像构建。
 
 ## 本轮治理动作
 
