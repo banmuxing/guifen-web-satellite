@@ -83,3 +83,34 @@ export const deviceMemoryScopesMigrationV9: CoreMigration = {
     `);
   }
 };
+
+
+/**
+ * Adds optional, client-declared terminal metadata. Legacy rows intentionally
+ * remain NULL and the lookup index is non-unique; active uniqueness is checked
+ * transactionally by DeviceService using the current expiry timestamp.
+ */
+export const deviceTerminalIdentityMigrationV10: CoreMigration = {
+  version: 10,
+  name: "device_terminal_identity_metadata",
+  up(database: CoreDatabase): void {
+    database.exec(`
+      ALTER TABLE device_tokens
+        ADD COLUMN terminal_id TEXT;
+      ALTER TABLE device_tokens
+        ADD COLUMN protocol_version INTEGER;
+      ALTER TABLE device_tokens
+        ADD COLUMN terminal_type TEXT;
+      ALTER TABLE device_tokens
+        ADD COLUMN platform TEXT;
+      ALTER TABLE device_tokens
+        ADD COLUMN client_version TEXT;
+      ALTER TABLE device_tokens
+        ADD COLUMN capabilities_json TEXT
+        CHECK(capabilities_json IS NULL OR json_valid(capabilities_json));
+
+      CREATE INDEX device_tokens_principal_terminal_active
+        ON device_tokens(principal_id, terminal_id, revoked_at, expires_at);
+    `);
+  }
+};
