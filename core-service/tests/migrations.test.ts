@@ -28,8 +28,8 @@ describe("Core migration runner", () => {
     const writer = openDatabase(path);
     const reader = openDatabaseReadOnly(path);
 
-    assert.equal(reader.prepare("SELECT COUNT(*) AS count FROM identity_versions").get() &&
-      (reader.prepare("SELECT COUNT(*) AS count FROM identity_versions").get() as { count: number }).count, 1);
+    const result = reader.prepare("SELECT COUNT(*) AS count FROM identity_versions").get() as { count: number };
+    assert.equal(result.count, 1);
     assert.throws(
       () => reader.exec("CREATE TABLE forbidden_admin_write (value TEXT)"),
       /readonly/i
