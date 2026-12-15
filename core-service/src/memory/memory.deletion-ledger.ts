@@ -453,6 +453,34 @@ export class MemoryDeletionLedger {
     }
   }
 
+  getStatus(): {
+    ledgerId: string;
+    sequence: number;
+    lastHash: string;
+    totalEntries: number;
+    activeTombstones: number;
+    releasedTombstones: number;
+  } {
+    this.assertReady();
+    const state = this.readState();
+    const entries = this.readEntries();
+    if (state.initialized !== 1 || entries.length !== state.last_sequence ||
+        entries.at(-1)?.entryHash !== state.last_hash) {
+      this.blocked = true;
+      throw new Error("MEMORY_LEDGER_CHECKPOINT_MISMATCH");
+    }
+    const counts = this.database.prepare("SELECT SUM(CASE WHEN released_at IS NULL THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN released_at IS NOT NULL THEN 1 ELSE 0 END) AS released FROM memory_deletion_tombstones")
+      .get() as { active: number | null; released: number | null };
+    return {
+      ledgerId: state.ledger_id,
+      sequence: state.last_sequence,
+      lastHash: state.last_hash,
+      totalEntries: entries.length,
+      activeTombstones: counts.active ?? 0,
+      releasedTombstones: counts.released ?? 0
+    };
+  }
+
   markUnavailable(): void {
     this.blocked = true;
   }
