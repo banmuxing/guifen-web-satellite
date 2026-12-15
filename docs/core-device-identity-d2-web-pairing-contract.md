@@ -119,20 +119,6 @@ v1 对未知 capability 的策略：拒绝请求并返回稳定的 validation er
 
 错误响应不得泄露已绑定设备的名称、deviceId、principalId 或 scopes。实际 Fastify 路由已按上述映射实现并由 device.identity.v10.routes.test.ts 验证；请求体 schema 校验失败仍由 Fastify schema handler 按既有规则处理。
 
-## 11. D2.1 / D2.2 实现状态（PR #21）
-
-当前分支已实现：
-- v10 migration 增加 nullable terminal metadata，历史设备不回填伪造 ID。
-- Core 使用管理员配对码绑定的 principal、设备名称和 scopes；客户端 deviceName 仅为旧客户端兼容字段，服务端忽略。
-- v1 Web 终端声明在 Core 写事务内验证、冲突检查、消费配对码、创建设备记录和审计事件。
-- 终端冲突返回 409；不消费第二张配对码，也不泄露已有设备资料。
-- Satellite 复用 getOrCreateDeviceId() 的稳定浏览器 terminalId，发送协议 v1，不发送 deviceName。
-- 两个独立 Node 进程并发提交不同配对码/同一 terminalId、并发消费同一配对码，以及 SQLite 写锁等待跨过设备/配对码过期边界，均有真实文件数据库自动化测试。
-
-CI 验收见 [PR #21](https://github.com/banmuxing/guifen-web-satellite/pull/21)。代码分支最新验收包含 Core 225/225 tests、依赖审计、Docker build、容器启动与持久化 Smoke Test，以及 Satellite 检查/测试/构建。
-
-当前仍未合并、未发布 GHCR、未执行 Unraid 生产数据库迁移或容器升级。
-
 ## 9. 明确不做
 
 - 不新增通用 registrationId、跨设备审批、轮询和 OAuth/OIDC 服务。
@@ -151,3 +137,17 @@ CI 验收见 [PR #21](https://github.com/banmuxing/guifen-web-satellite/pull/21)
 - migration 应保存的 terminal metadata 字段与 D1 schema 命名保持一致；避免 platform JSON 复杂化，首阶段 platform 只保存枚举字符串。
 - service error、HTTP error 与测试断言统一使用一个常量，不要在 route 和 service 重复维护不同拼写。
 - 开始 runtime PR 前，先确认用户授权进入代码实施；本契约本身不构成生产迁移或部署授权。
+
+## 11. D2.1 / D2.2 实现状态（PR #21）
+
+当前分支已实现：
+- v10 migration 增加 nullable terminal metadata，历史设备不回填伪造 ID。
+- Core 使用管理员配对码绑定的 principal、设备名称和 scopes；客户端 deviceName 仅为旧客户端兼容字段，服务端忽略。
+- v1 Web 终端声明在 Core 写事务内验证、冲突检查、消费配对码、创建设备记录和审计事件。
+- 终端冲突返回 409；不消费第二张配对码，也不泄露已有设备资料。
+- Satellite 复用 getOrCreateDeviceId() 的稳定浏览器 terminalId，发送协议 v1，不发送 deviceName。
+- 两个独立 Node 进程并发提交不同配对码/同一 terminalId、并发消费同一配对码，以及 SQLite 写锁等待跨过设备/配对码过期边界，均有真实文件数据库自动化测试。
+
+CI 验收见 [PR #21](https://github.com/banmuxing/guifen-web-satellite/pull/21)。代码分支最新验收包含 Core 225/225 tests、依赖审计、Docker build、容器启动与持久化 Smoke Test，以及 Satellite 检查/测试/构建。
+
+当前仍未合并、未发布 GHCR、未执行 Unraid 生产数据库迁移或容器升级。
