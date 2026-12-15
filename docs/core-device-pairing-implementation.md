@@ -1,9 +1,11 @@
 # Core M7：设备认证、对话 API 与 Satellite 接入实施记录
 
-> 状态：M7.1–M7.4 Core API、设备配对和 Satellite Core 文本测试通道已实现；M8.1 设备授权 Memory HTTP API 与 M8.2 Satellite 记忆管理界面已实现并通过 CI/镜像发布；两者尚未部署到 Unraid。
-> 分支：`feature/core-1.0`
+> 状态：M7.1–M7.4 Core API、设备配对和 Satellite Core 文本测试通道已实现；M8.1 Memory API/Scopes 已部署到 Unraid，生产 Core healthy；M8.2 Satellite 记忆管理界面代码已实现，生产浏览器验收仍需单独确认。
+> 当前维护分支：`core/main`（下文早期阶段记录中的旧分支名和旧部署状态仅作历史追溯）
 
 ## 1. 已实现
+
+> **生产状态校正（2026-12-15）：** 本文后续早期阶段记录中“生产仍为 M7.4/schema v8”“M8.1 尚未部署”等描述已过时。当前生产 Core 已部署 `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`，用户已验收容器 `running / healthy`；生产数据库为 schema v9，M8.1 Memory API 与设备 Memory Scopes 已部署。Identity v1 仍为 `review`、未激活；最近已知尚无配对设备。M8.2 Satellite Memory UI 已有代码和镜像，但不得据此推断生产浏览器已验收。
 
 ### SQLite v8
 - `device_pairing_codes`：只保存配对码 SHA-256、principal、设备名、创建/过期/使用时间和创建者。
@@ -95,7 +97,7 @@ M8.1 只开放用户显式记住与管理流程；尚未实现自动记忆候选
 - 镜像：`ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`
 - Digest：`sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`
 - Satellite 代码未增加 Memory 管理界面；CoreChatPanel 仍是独立文本测试通道，正式语音链路仍走 Nestor。
-- 当前 M8.1 镜像尚未部署到 Unraid；生产 Core 仍是 M7.4/schema v8。不得把 CI/发布状态表述为生产已验收。
+- **历史状态已被 2026-12-15 的生产部署取代：** 当前 M8.1 镜像已部署到 Unraid，schema v9，容器 healthy。具体生产镜像与验收事实以本文开头的状态校正及 Core README 当前快照为准。
 
 
 ## 6. M8.2：Satellite Memory 图形管理
@@ -114,18 +116,18 @@ M8.1 只开放用户显式记住与管理流程；尚未实现自动记忆候选
 
 ## 7. 尚未完成的验收
 
-- Unraid 生产 Core 当前已运行 M7.4/schema v8 并 healthy；M8.1/schema v9 尚未部署。
+- Unraid 生产 Core 当前已运行 M8.1/schema v9 并 healthy；M8.2 Satellite Memory UI 的生产浏览器验收仍待确认。
 - 尚未在真实浏览器/Unraid 上验收配对、Cookie、登出、设备撤销、Memory 图形管理、聊天和断线恢复。
 - Core 面板目前是独立文本测试通道；Satellite ASR/TTS 仍走现有 Nestor 路径，尚未切换到 Core。
 - 尚未进行多设备真实浏览器验收。
 - 更完整的登录尝试与异常流量观测仍可后续加强；当前限流只保护配对和设备写入入口，且为单实例进程内状态。
 
-M7.4 Core 已在 Unraid 部署并 healthy，生产 principal 已建立；当前尚无设备配对，Identity v1 仍为 `review`。因此即使完成配对，发送消息也会按设计返回 `IDENTITY_NOT_ACTIVE`，不会调用模型。M8.1 API 已在开发分支发布，但未部署到生产；人格激活仍须由用户单独明确决定。
+Core M8.1 已在 Unraid 部署并 healthy，生产 principal 已建立；最近已知尚无设备配对，Identity v1 仍为 `review`。因此即使完成配对，发送消息也会按设计返回 `IDENTITY_NOT_ACTIVE`，不会调用模型；人格激活仍须由用户单独明确决定。
 
 ## 8. 部署边界
 
-- Unraid 生产 Core 当前为 M7.4/schema v8；M8.1 schema v9 尚未部署。
+- Unraid 生产 Core 当前为 M8.1/schema v9；容器 healthy。
 - 不要将本镜像直接替换当前 Unraid 容器。
-- 生产环境已有一个 principal；尚无配对设备、配对码或设备 Token。
+- 生产环境已有一个 principal；最近已知尚无配对设备、配对码或设备 Token。
 - 不修改 Caddy 网络；Satellite Nginx `/core/` 已在开发分支加入，但尚未部署到生产。未激活 Identity，未发送新的真实模型请求。
 - 尚未创建 Memory 权限配对码；尚未进行真实浏览器 Memory API 验收。
