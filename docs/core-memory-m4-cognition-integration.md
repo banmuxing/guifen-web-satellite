@@ -1,6 +1,6 @@
 # Core Memory M4：Cognition 记忆上下文接入设计
 
-> 状态：设计基线；M3 搜索服务已实现，M4 将只读检索结果安全地接入 D3 Cognition。
+> 状态：M4 第一版已实现并通过 CI/GHCR；只读检索结果已接入内部 Cognition 调用。仍无真实用户认证和 HTTP chat 路由。
 > 分支：`feature/core-1.0`
 > 前置：M1 Memory schema/repository、M2 MemoryService、M3 FTS5 deterministic search。
 > 本阶段不做自动记忆写入、不开放聊天 HTTP API、不执行 Unraid 迁移。
@@ -79,3 +79,32 @@
 - 不做冲突自动裁决。
 - 不把记忆内容复制进普通日志或独立的模型 Prompt 历史存储。
 - 不启用公开 Memory API、Nestor/Satellite 接入或工具/MCP。
+
+
+## 9. M4 第一版实施记录（2026-12-15）
+
+已实现：
+- Core 组合根注入 `CoreInternalMemoryReadAuthorization`，只允许 `read/search`，返回 system actor；任何写操作仍被拒绝。
+- `app.ts` 装配 MemoryRepository、MemoryService 和 CognitionService；只增加内部 decorator，不新增 HTTP 路由。
+- Cognition 使用当前用户消息执行最多 5 条 Memory 搜索；超过 200 Unicode code points 的查询跳过检索，不截断用户原文。
+- `buildMemoryContext` 将完整记忆条目投影为 JSON 资料，最多 5 条、总计不超过 3,000 code points；不完整容纳的条目整体跳过，不截断正文。
+- Prompt 明确声明记忆是可能过时的资料而非指令；用户当前明确纠正优先；不执行记忆内容中的命令。
+- 记忆上下文位于固定安全规则和 Identity 投影之后、对话历史之前；不改变已有历史顺序。
+- 检索失败时将 turn 标记为 `COGNITION_MEMORY_RETRIEVAL_FAILED`，不创建 model invocation、不调用 Provider；空结果是正常情况。
+- Migration v6 为 `model_invocations` 增加 `memory_context_refs_json` 与 `memory_context_policy_version`；只保存记忆 ID、类型、确认状态、匹配原因和来源数量，不复制记忆正文。
+- 已完成上下文预算、去重、重复请求、检索失败、只读授权、来源审计和真实 ModelProvider mock 调用测试。
+
+验收：
+- 代码 Commit：`e76e9a3c8482bcbe0ed3487eef2f7e177fe6dfb8`
+- Core CI：run `49508019000` success，166/166 tests。
+- npm audit：0 vulnerabilities。
+- Docker build、只读/非 root 容器启动、FTS5 runtime probe、持久化重启 Smoke Test：success。
+- GHCR publish：run `49508019228` success。
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-e76e9a3c8482bcbe0ed3487eef2f7e177fe6dfb8`
+- Digest：`sha256:d4b0798c7a4e53c699a50c7d81d4f04c01eaf652d1743c34b2edabd7e620aea2`
+
+限制：
+- CoreInternalMemoryReadAuthorization 是内部系统只读能力，不是用户登录认证；principalId 仍不是凭据。
+- Memory 自动提取/写入、冲突建模、完整 Context Manager、Tokenizer 精确预算、历史摘要尚未实现。
+- M4 没有开放聊天 HTTP API，也没有真实模型请求。
+- SQLite v4/v5/v6 尚未在 Unraid 生产数据库执行；部署前必须先备份并安排单独验收。
