@@ -25,6 +25,9 @@ function setup(scopes: typeof memoryScopes | ["dialogue:read", "dialogue:write"]
   const conversation = dialogue.createConversation(principalId);
   const source = dialogue.acceptUserMessage(principalId, conversation.id, "source-remember-1", "我喜欢中文交流。");
   const correctionSource = dialogue.acceptUserMessage(principalId, conversation.id, "source-correct-1", "我更正一下，我更喜欢自然的中文交流。");
+  const otherPrincipalId = devices.provisionPrincipal(actor);
+  const otherConversation = dialogue.createConversation(otherPrincipalId);
+  const otherSource = dialogue.acceptUserMessage(otherPrincipalId, otherConversation.id, "source-other-1", "这是另一个 principal 的消息。");
   database.close();
   const app = buildApp({ databasePath, logger: false, allowedOrigin });
   return {
@@ -32,7 +35,8 @@ function setup(scopes: typeof memoryScopes | ["dialogue:read", "dialogue:write"]
     pairing,
     principalId,
     sourceMessageId: source.userMessage.id,
-    correctionMessageId: correctionSource.userMessage.id
+    correctionMessageId: correctionSource.userMessage.id,
+    otherPrincipalMessageId: otherSource.userMessage.id
   };
 }
 
@@ -143,6 +147,20 @@ describe("Core Memory HTTP API", () => {
       }
     });
     assert.equal(wrongOrigin.statusCode, 403);
+
+    const crossPrincipal = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/memories",
+      headers: { cookie, origin: allowedOrigin },
+      payload: {
+        memoryType: "preference",
+        sensitivity: "ordinary",
+        content: "不应跨 principal 保存",
+        sourceMessageId: state.otherPrincipalMessageId
+      }
+    });
+    assert.equal(crossPrincipal.statusCode, 422);
+    assert.equal(crossPrincipal.json().error, "MEMORY_SOURCE_NOT_FOUND_OR_NOT_OWNED");
 
     const missingOrigin = await state.app.inject({
       method: "POST",
