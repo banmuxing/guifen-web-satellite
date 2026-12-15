@@ -3,7 +3,7 @@ import Database from "better-sqlite3";
 import { identityMigrationV1 } from "../src/identity/identity.migrations.js";
 import { dialogueMigrationV2 } from "../src/dialogue/dialogue.migrations.js";
 import { cognitionMigrationV3 } from "../src/cognition/cognition.migrations.js";
-import { memoryMigrationV4 } from "../src/memory/memory.migrations.js";
+import { memoryMigrationV4, memorySearchMigrationV5 } from "../src/memory/memory.migrations.js";
 import { runMigrations } from "../src/migrations.js";
 import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
@@ -101,12 +101,12 @@ describe("Memory SQLite v4 schema", () => {
         VALUES (?, ?, 'active', ?, ?)
       `).run("conversation-existing", "principal-existing", now, now);
 
-      runMigrations(database, [...v1toV3, memoryMigrationV4]);
+      runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5]);
 
       const rows = database.prepare(
         "SELECT version, name FROM schema_migrations ORDER BY version"
       ).all() as Array<{ version: number; name: string }>;
-      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4]);
+      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5]);
       assert.deepEqual(rows.slice(0, 3).map((row) => row.name), [
         "identity_versioned_storage",
         "dialogue_principals_conversations_turns_messages",
