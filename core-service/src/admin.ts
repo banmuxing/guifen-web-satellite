@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createInterface } from "node:readline/promises";
@@ -143,6 +144,9 @@ function usage(): string {
     "  node dist/src/admin.js identity list",
     "  node dist/src/admin.js identity show <version>",
     "  node dist/src/admin.js identity diff <from-version> <to-version>",
+    "",
+    "创建新人格草稿（需提供 JSON 文件、来源版本哈希和交互式确认）：",
+    "  node dist/src/admin.js identity create-draft <source-version> <document-json-file> --summary \"<summary>\" --confirm-source-hash <sha256>",
     "",
     "需明确确认的管理命令：",
     "  node dist/src/admin.js identity submit <version> --confirm-hash <sha256>",
@@ -542,7 +546,7 @@ export async function runAdmin(args: string[]): Promise<void> {
   }
 
   const action = args[1];
-  const writeActions = new Set(["submit", "activate", "rollback-draft"]);
+  const writeActions = new Set(["create-draft", "submit", "activate", "rollback-draft"]);
   const readActions = new Set(["list", "show", "diff"]);
   if (!writeActions.has(action ?? "") && !readActions.has(action ?? "")) {
     process.stdout.write(usage() + "\n");
@@ -586,6 +590,43 @@ export async function runAdmin(args: string[]): Promise<void> {
       const to = service.getVersion(parseVersion(args[3]));
       if (!from || !to) throw new Error("差异比较所需的身份版本不存在。");
       process.stdout.write(formatIdentityDiff(from, to) + "\n");
+      return;
+    }
+
+    if (action === "create-draft") {
+      if (args.length !== 8 || args[4] !== "--summary" || args[6] !== "--confirm-source-hash") {
+        throw new Error("用法：identity create-draft <source-version> <document-json-file> --summary \"<summary>\" --confirm-source-hash <sha256>");
+      }
+      if (!stdin.isTTY || !stdout.isTTY) {
+        throw new Error("创建人格草稿必须在交互式终端执行；非交互环境拒绝写入。");
+      }
+      const sourceVersion = parseVersion(args[2]);
+      const source = service.getVersion(sourceVersion);
+      if (!source) throw new Error("指定来源身份版本不存在。");
+      const confirmedSourceHash = args[7]!;
+      if (!/^[a-f0-9]{64}$/.test(confirmedSourceHash)) {
+        throw new Error("必须提供完整的 64 位小写来源 SHA-256。");
+      }
+      if (source.contentHash !== confirmedSourceHash) {
+        throw new Error("来源 SHA-256 不匹配；来源版本可能不是你刚刚审阅的内容。");
+      }
+      const summary = args[5]!;
+      if (!summary.trim() || summary.length > 1000) {
+        throw new Error("变更摘要必须为 1–1000 个字符。");
+      }
+      let document: unknown;
+      try {
+        document = JSON.parse(readFileSync(args[3]!, "utf8")) as unknown;
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "未知错误";
+        throw new Error("无法读取或解析人格 JSON 文件：" + detail);
+      }
+      process.stdout.write("来源人格：v" + source.version + "\\n来源 SHA-256：" + source.contentHash + "\\n拟创建内容文件：" + args[3] + "\\n变更摘要：" + summary + "\\n\n");
+      await requireInteractiveConfirmation("CREATE IDENTITY DRAFT FROM v" + sourceVersion);
+      const draft = service.createDraft(document, summary, "user-reviewed-identity-draft", "host-admin");
+      process.stdout.write("已创建人格草稿：v" + draft.version + "，状态：" + draft.status + "\\n");
+      process.stdout.write("新草稿 SHA-256：" + draft.contentHash + "\\n");
+      process.stdout.write("请使用 identity show " + draft.version + " 审阅；创建草稿不会提交或激活人格。\\n");
       return;
     }
 
