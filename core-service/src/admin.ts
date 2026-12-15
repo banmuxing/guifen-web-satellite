@@ -35,7 +35,6 @@ function usage(): string {
     "",
     "记忆管理（要求 schema v7；CLI 不会自动迁移数据库）：",
     "  node dist/src/admin.js memory principals",
-    "  node dist/src/admin.js memory ledger status|verify",
     "  node dist/src/admin.js memory hash \"<text>\"",
     "  node dist/src/admin.js memory sources <principalId> [limit]",
     "  node dist/src/admin.js memory list <principalId>",
