@@ -1,0 +1,200 @@
+import { createHash, randomUUID } from "node:crypto";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
+import { dirname } from "node:path";
+import type { CoreDatabase } from "../database.js";
+
+const ZERO_HASH = "0".repeat(64);
+export interface MemoryDeletionLedgerTombstone {
+  id: string;
+  principalId: string;
+  sourceType: "dialogue_message" | "imported_document" | "public_url" | "core_event";
+  sourceRef: string;
+  sourceLocator: string | null;
+  deletedAt: string;
+}
+interface LedgerEntryBase {
+  sequence: number;
+  ledgerId: string;
+  recordedAt: string;
+  previousHash: string;
+  entryHash: string;
+}
+interface InitializeEntry extends LedgerEntryBase { eventType: "initialize"; }
+interface DeleteEntry extends LedgerEntryBase {
+  eventType: "delete";
+  principalId: string;
+  memoryId: string;
+  reasonCode: string;
+  tombstones: MemoryDeletionLedgerTombstone[];
+}
+type LedgerEntry = InitializeEntry | DeleteEntry;
+interface LedgerStateRow {
+  ledger_id: string;
+  initialized: number;
+  last_sequence: number;
+  last_hash: string;
+}
+function hashEntry(entry: Omit<LedgerEntry, "entryHash">): string {
+  return createHash("sha256").update(JSON.stringify(entry), "utf8").digest("hex");
+}
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function validTombstone(value: unknown): value is MemoryDeletionLedgerTombstone {
+  if (!isRecord(value)) return false;
+  return typeof value.id === "string" && value.id.length > 0 &&
+    typeof value.principalId === "string" && value.principalId.length > 0 &&
+    ["dialogue_message", "imported_document", "public_url", "core_event"].includes(String(value.sourceType)) &&
+    typeof value.sourceRef === "string" && value.sourceRef.length > 0 &&
+    (value.sourceLocator === null || typeof value.sourceLocator === "string") &&
+    typeof value.deletedAt === "string" && !Number.isNaN(Date.parse(value.deletedAt));
+}
+function validEntry(value: unknown): value is LedgerEntry {
+  if (!isRecord(value) || !Number.isSafeInteger(value.sequence) || Number(value.sequence) < 1 ||
+      typeof value.ledgerId !== "string" || !value.ledgerId ||
+      typeof value.recordedAt !== "string" || Number.isNaN(Date.parse(value.recordedAt)) ||
+      typeof value.previousHash !== "string" || !/^[a-f0-9]{64}$/.test(value.previousHash) ||
+      typeof value.entryHash !== "string" || !/^[a-f0-9]{64}$/.test(value.entryHash)) return false;
+  if (value.eventType === "initialize") return value.sequence === 1 && value.previousHash === ZERO_HASH;
+  return value.eventType === "delete" &&
+    typeof value.principalId === "string" && !!value.principalId &&
+    typeof value.memoryId === "string" && !!value.memoryId &&
+    typeof value.reasonCode === "string" && /^[A-Z0-9_]{1,80}$/.test(value.reasonCode) &&
+    Array.isArray(value.tombstones) && value.tombstones.every(validTombstone);
+}
+
+export class MemoryDeletionLedger {
+  private blocked = false;
+  constructor(private readonly database: CoreDatabase, private readonly ledgerPath: string) {}
+
+  private readState(): LedgerStateRow {
+    const row = this.database.prepare("SELECT ledger_id, initialized, last_sequence, last_hash FROM memory_deletion_ledger_state WHERE singleton_id = 1").get() as LedgerStateRow | undefined;
+    if (!row) throw new Error("MEMORY_LEDGER_CHECKPOINT_MISSING");
+    return row;
+  }
+
+  private readEntries(): LedgerEntry[] {
+    if (!existsSync(this.ledgerPath)) return [];
+    const raw = readFileSync(this.ledgerPath, "utf8");
+    if (!raw) return [];
+    if (!raw.endsWith("\n")) throw new Error("MEMORY_LEDGER_TRUNCATED_FINAL_RECORD");
+    const lines = raw.slice(0, -1).split("\n");
+    const entries: LedgerEntry[] = [];
+    let previousHash = ZERO_HASH;
+    for (let index = 0; index < lines.length; index += 1) {
+      let parsed: unknown;
+      try { parsed = JSON.parse(lines[index]!); } catch { throw new Error("MEMORY_LEDGER_INVALID_JSON"); }
+      if (!validEntry(parsed) || parsed.sequence !== index + 1 || parsed.previousHash !== previousHash) {
+        throw new Error("MEMORY_LEDGER_CHAIN_INVALID");
+      }
+      const { entryHash, ...unsigned } = parsed;
+      if (hashEntry(unsigned) !== entryHash) throw new Error("MEMORY_LEDGER_HASH_MISMATCH");
+      if (index === 0 && parsed.eventType !== "initialize") throw new Error("MEMORY_LEDGER_INITIALIZATION_MISSING");
+      if (index > 0 && (parsed.eventType === "initialize" || parsed.ledgerId !== entries[0]!.ledgerId)) {
+        throw new Error("MEMORY_LEDGER_ID_MISMATCH");
+      }
+      entries.push(parsed);
+      previousHash = entryHash;
+    }
+    return entries;
+  }
+
+  private appendEntry<T extends Omit<LedgerEntry, "entryHash">>(entry: T): LedgerEntry {
+    const complete = { ...entry, entryHash: hashEntry(entry) } as LedgerEntry;
+    mkdirSync(dirname(this.ledgerPath), { recursive: true });
+    const descriptor = openSync(this.ledgerPath, "a", 0o600);
+    try { writeSync(descriptor, JSON.stringify(complete) + "\n", undefined, "utf8"); fsyncSync(descriptor); }
+    finally { closeSync(descriptor); }
+    return complete;
+  }
+
+  private applyDelete(entry: DeleteEntry): void {
+    const apply = this.database.transaction(() => {
+      const insert = this.database.prepare("INSERT INTO memory_deletion_tombstones (id, principal_id, source_type, source_ref, source_locator, deleted_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING");
+      for (const t of entry.tombstones) insert.run(t.id, t.principalId, t.sourceType, t.sourceRef, t.sourceLocator, t.deletedAt);
+
+      const find = this.database.prepare("SELECT DISTINCT memory_id FROM memory_sources WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND (? IS NULL OR source_locator IS ?)");
+      const ids = new Set<string>([entry.memoryId]);
+      for (const t of entry.tombstones) {
+        const rows = find.all(t.principalId, t.sourceType, t.sourceRef, t.sourceLocator, t.sourceLocator) as Array<{ memory_id: string }>;
+        for (const row of rows) ids.add(row.memory_id);
+      }
+      const removeFts = this.database.prepare("DELETE FROM memory_fts WHERE principal_id = ? AND memory_id = ?");
+      const detachEvents = this.database.prepare("UPDATE memory_events SET memory_id = NULL WHERE principal_id = ? AND memory_id = ?");
+      const detachSupersedes = this.database.prepare("UPDATE memory_items SET supersedes_memory_id = NULL WHERE principal_id = ? AND supersedes_memory_id = ?");
+      const removeItem = this.database.prepare("DELETE FROM memory_items WHERE principal_id = ? AND id = ?");
+      for (const id of ids) {
+        removeFts.run(entry.principalId, id);
+        detachEvents.run(entry.principalId, id);
+        detachSupersedes.run(entry.principalId, id);
+        removeItem.run(entry.principalId, id);
+      }
+      this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, NULL, 'deleted', 'system', NULL, ?, ?, ?)")
+        .run(randomUUID(), entry.principalId, entry.reasonCode, JSON.stringify({ tombstoneIds: entry.tombstones.map(t => t.id) }), entry.recordedAt);
+      this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
+        .run(entry.ledgerId, entry.sequence, entry.entryHash, entry.recordedAt);
+    });
+    apply();
+  }
+
+  private applyEntry(entry: LedgerEntry): void {
+    if (entry.eventType === "delete") { this.applyDelete(entry); return; }
+    const apply = this.database.transaction(() => {
+      this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
+        .run(entry.ledgerId, entry.sequence, entry.entryHash, entry.recordedAt);
+    });
+    apply();
+  }
+
+  initializeAndReplay(): void {
+    if (this.blocked) throw new Error("MEMORY_LEDGER_UNAVAILABLE");
+    try {
+      const state = this.readState();
+      let entries = this.readEntries();
+      if (entries.length === 0) {
+        if (state.initialized === 1) throw new Error("MEMORY_LEDGER_MISSING");
+        const initial = this.appendEntry({
+          sequence: 1, ledgerId: randomUUID(), eventType: "initialize",
+          recordedAt: new Date().toISOString(), previousHash: ZERO_HASH
+        }) as InitializeEntry;
+        entries = [initial];
+      }
+      const ledgerId = entries[0]!.ledgerId;
+      if (state.initialized === 1 && state.ledger_id !== ledgerId) throw new Error("MEMORY_LEDGER_ID_MISMATCH");
+      if (state.initialized === 1) {
+        if (state.last_sequence > entries.length) throw new Error("MEMORY_LEDGER_CHECKPOINT_AHEAD");
+        if (state.last_sequence > 0 && entries[state.last_sequence - 1]!.entryHash !== state.last_hash) {
+          throw new Error("MEMORY_LEDGER_CHECKPOINT_HASH_MISMATCH");
+        }
+      } else if (state.last_sequence !== 0) throw new Error("MEMORY_LEDGER_UNINITIALIZED_CHECKPOINT_INVALID");
+      for (const entry of entries) if (entry.sequence > state.last_sequence) this.applyEntry(entry);
+      const finalState = this.readState();
+      if (finalState.initialized !== 1 || finalState.ledger_id !== ledgerId ||
+          finalState.last_sequence !== entries.length || finalState.last_hash !== entries.at(-1)!.entryHash) {
+        throw new Error("MEMORY_LEDGER_REPLAY_INCOMPLETE");
+      }
+    } catch (error) { this.blocked = true; throw error; }
+  }
+
+  assertReady(): void { if (this.blocked) throw new Error("MEMORY_LEDGER_UNAVAILABLE"); }
+
+  deleteMemory(input: {
+    principalId: string; memoryId: string; reasonCode: string;
+    tombstones: MemoryDeletionLedgerTombstone[];
+  }): void {
+    this.assertReady();
+    const state = this.readState();
+    if (state.initialized !== 1) throw new Error("MEMORY_LEDGER_NOT_INITIALIZED");
+    const entries = this.readEntries();
+    if (entries.length !== state.last_sequence || entries.at(-1)?.entryHash !== state.last_hash) {
+      this.blocked = true;
+      throw new Error("MEMORY_LEDGER_CHANGED_OR_CHECKPOINT_MISMATCH");
+    }
+    const entry = this.appendEntry({
+      sequence: state.last_sequence + 1, ledgerId: state.ledger_id, eventType: "delete",
+      principalId: input.principalId, memoryId: input.memoryId, reasonCode: input.reasonCode,
+      tombstones: input.tombstones, recordedAt: new Date().toISOString(), previousHash: state.last_hash
+    }) as DeleteEntry;
+    try { this.applyDelete(entry); } catch (error) { this.blocked = true; throw error; }
+  }
+}
