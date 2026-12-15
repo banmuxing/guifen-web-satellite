@@ -83,6 +83,46 @@ describe("Memory independent deletion ledger", () => {
     restored.close();
   });
 
+  it("replays an explicitly committed suppression release over an older backup", async () => {
+    const state = setup();
+    state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "host-admin"
+    });
+    const backupPath = join(state.directory, "after-delete-before-remember.sqlite");
+    await state.database.backup(backupPath);
+    const now = "2026-12-15T00:03:00.000Z";
+    const remembered = state.repository.createRememberedMemory({
+      principalId: "principal-a",
+      memoryType: "preference",
+      sensitivity: "ordinary",
+      content: "用户明确要求重新记住的偏好。",
+      confidence: 1,
+      importance: 80,
+      changeReason: "explicit re-remember",
+      sources: [{
+        sourceKind: "user_remember_request",
+        sourceType: "dialogue_message",
+        sourceRef: "message-a",
+        sourceCapturedAt: now,
+        extractionMethod: "explicit-re-remember"
+      }]
+    }, { principalId: "principal-a", actorType: "user", actorId: "host-admin" });
+    assert.equal(remembered.item.status, "active");
+    state.database.close();
+
+    copyFileSync(backupPath, state.databasePath);
+    const restored = openDatabase(state.databasePath);
+    new MemoryRepository(restored, new MemoryDeletionLedger(restored, state.ledgerPath));
+    const tombstone = restored.prepare("SELECT released_at, release_reason_code FROM memory_deletion_tombstones WHERE principal_id = ?")
+      .get("principal-a") as { released_at: string | null; release_reason_code: string | null };
+    assert.ok(tombstone.released_at);
+    assert.equal(tombstone.release_reason_code, "USER_EXPLICIT_REMEMBER");
+    const releaseEvent = restored.prepare("SELECT COUNT(*) AS count FROM memory_events WHERE event_type = 'suppression_released'")
+      .get() as { count: number };
+    assert.equal(releaseEvent.count, 1);
+    restored.close();
+  });
+
   it("reapplies suppression when a release intent has no commit event", () => {
     const state = setup();
     state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
