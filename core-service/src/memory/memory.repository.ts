@@ -155,13 +155,12 @@ export class MemoryRepository {
           id, principal_id, memory_type, status, sensitivity,
           sensitive_save_authorized, current_version_id,
           valid_from, valid_until, created_at, updated_at, expires_at
-        ) VALUES (?, ?, ?, 'proposed', ?, ?, NULL, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, 'proposed', ?, 0, NULL, ?, ?, ?, ?, ?)
       `).run(
         id,
         input.principalId,
         input.memoryType,
         input.sensitivity,
-        input.sensitiveSaveAuthorized === true ? 1 : 0,
         input.validFrom ?? null,
         input.validUntil ?? null,
         now,
@@ -174,18 +173,15 @@ export class MemoryRepository {
           id, principal_id, memory_id, version_no, content,
           confirmation_state, confidence, importance, change_reason,
           actor_type, actor_id, recorded_at
-        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, 1, ?, 'unconfirmed', ?, ?, ?, 'system', NULL, ?)
       `).run(
         versionId,
         input.principalId,
         id,
         input.content,
-        input.confirmationState,
         input.confidence ?? null,
         input.importance,
         input.changeReason,
-        input.actorType,
-        input.actorId ?? null,
         now
       );
 
@@ -223,8 +219,8 @@ export class MemoryRepository {
         INSERT INTO memory_events (
           id, principal_id, memory_id, event_type, actor_type,
           actor_id, reason_code, metadata_json, recorded_at
-        ) VALUES (?, ?, ?, 'proposed', ?, ?, 'MEMORY_PROPOSED', '{}', ?)
-      `).run(randomUUID(), input.principalId, id, input.actorType, input.actorId ?? null, now);
+        ) VALUES (?, ?, ?, 'proposed', 'system', NULL, 'MEMORY_PROPOSED', '{}', ?)
+      `).run(randomUUID(), input.principalId, id, now);
     });
 
     create();
