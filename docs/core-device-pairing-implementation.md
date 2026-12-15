@@ -47,7 +47,7 @@
 - Core CI run `49537542377` success，**201/201 tests**；npm audit 0 vulnerabilities；Docker build、启动与持久化 Smoke Test success。
 - GHCR publish run `49537542388` success。
 - Core 镜像：`ghcr.io/banmuxing/guifen-core:sha-900dcc33dea59471dbb1c6d435db9f1d1cffdfd5`。
-- Digest：`sha256:c51a642d89349c09fbf640af1e589746f1a245d7d47ada5506512db7275d3ffa`。
+- Digest：`sha256:2cc1c3f550a0a49b9e16272982fb4fffa43607a25dc0d33a107574dad825d454`。
 - 包含配对/me/logout、principal 隔离的会话/消息 API、requestId 状态查询、未完成轮次列表 `GET /core/v1/turns`；重放不会重复调用模型。
 
 ### M7.4 Satellite 同源接入（代码与自动化完成，真实设备验收待完成）
