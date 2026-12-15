@@ -1,6 +1,6 @@
 # Core M7.1：principal 与设备配对基础实现记录
 
-> 状态：M7.1 principal/设备基础与 M7.2 最小配对路由（pair/me/logout）已实现；conversation/chat/history/turn 路由和 Satellite 接入尚未实现。
+> 状态：M7.1 principal/设备基础、M7.2 配对会话路由和 M7.3 对话/请求恢复 API 已实现；Satellite Nginx 与前端接入尚未实现。
 > 分支：`feature/core-1.0`
 
 ## 1. 已实现
@@ -48,11 +48,13 @@
 - Docker build、容器启动与持久化 Smoke Test：success。
 - GHCR publish：run `49534225828` success。
 - M7.1 镜像：`ghcr.io/banmuxing/guifen-core:sha-755f3f4fe4b2f81419d20a993eac53d31d785547`，Digest：`sha256:a44bb64cb3a0a75a1f981fc488b0cc680fb1ef09db4c951e305dbcde93f69fb4`。
-- M7.2 最新代码：`704c6b8f6e44d6542d2acd1f73d13f2cc643fbda`；镜像 `ghcr.io/banmuxing/guifen-core:sha-704c6b8f6e44d6542d2acd1f73d13f2cc643fbda`；Digest `sha256:c3c07cc1e3fcc622f7ce654dbf877eb3e0c01f4c3ad5566608d27b591db305aa`。
+- M7.2 配对路由镜像：`ghcr.io/banmuxing/guifen-core:sha-704c6b8f6e44d6542d2acd1f73d13f2cc643fbda`，Digest `sha256:c3c07cc1e3fcc622f7ce654dbf877eb3e0c01f4c3ad5566608d27b591db305aa`。
+- M7.3 最新代码：`33bc80c4a2692824fa9fce9781d256c41a502790`；CI run `49535213663` success，200/200 tests；GHCR publish run `49535213608` success。
+- M7.3 镜像：`ghcr.io/banmuxing/guifen-core:sha-33bc80c4a2692824fa9fce9781d256c41a502790`；Digest `sha256:17c146ba21b939610f1077238c1be10a7b0ac98848fac626bb627f27df351edf`。
 
 ## 3. 尚未实现
 
-- HTTP conversation/chat/history/turn routes；尚未通过 HTTP 调用 CognitionService。
+- Satellite Nginx `/core/` 反向代理和前端配对/聊天 UI。
 - Satellite Nginx `/core/` 反向代理和前端配对/聊天 UI。
 - Satellite Nginx `/core/` 反向代理和前端配对/聊天 UI。
 - 浏览器端真实设备配对、Cookie 刷新/退出和多设备真实浏览器验收。
