@@ -120,10 +120,35 @@ docker inspect --format '{{.State.Health.Status}}' guifen-core
 
 ## 4. 阶段 B：在副本上演练 v8 迁移（推荐先做）
 
-1. 从阶段 A 的备份复制数据库和存在的删除账本到独立测试目录，例如 `/mnt/cache/appdata/guifen-core-m7-rehearsal`。
-2. 保持原 `guifen-core` 容器运行，不要将测试目录映射到生产目录。
-3. 将测试目录权限设置为 Core 容器用户 `99:100` 可读写。
-4. 使用新 Core 镜像启动一个仅绑定本机回环地址的临时容器，端口 8789：
+1. 将下面的 `BACKUP_DIR` 改成阶段 A 实际使用的备份目录；测试目录必须是全新空目录。
+2. 在 Unraid 终端执行以下命令，先校验备份，再复制到独立测试目录。原生产容器保持运行，绝不把测试目录映射到生产目录：
+
+```bash
+BACKUP_DIR="/mnt/user/backups/guifen-core-m7-20261215"
+REHEARSAL_DIR="/mnt/cache/appdata/guifen-core-m7-rehearsal"
+
+(
+  cd "$BACKUP_DIR"
+  sha256sum -c SHA256SUMS
+)
+
+mkdir -p "$REHEARSAL_DIR"
+if [ -n "$(find "$REHEARSAL_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+  echo "错误：演练目录非空，请先确认并使用全新目录"
+  exit 1
+fi
+
+cp -a "$BACKUP_DIR/core.sqlite" "$REHEARSAL_DIR/"
+for name in core.sqlite-wal core.sqlite-shm memory-deletion-ledger.jsonl; do
+  if [ -f "$BACKUP_DIR/$name" ]; then
+    cp -a "$BACKUP_DIR/$name" "$REHEARSAL_DIR/"
+  fi
+done
+chown -R 99:100 "$REHEARSAL_DIR"
+ls -lah "$REHEARSAL_DIR"
+```
+
+3. 使用新 Core 镜像启动一个仅绑定本机回环地址的临时容器，端口 8789：
 
 ```bash
 docker run --name guifen-core-m7-rehearsal --rm \
