@@ -309,7 +309,11 @@ export class MemoryDeletionLedger {
   }
 
   assertReady(): void {
-    if (this.blocked || this.pendingReleaseIntent) throw new Error("MEMORY_LEDGER_UNAVAILABLE");
+    if (this.blocked) throw new Error("MEMORY_LEDGER_UNAVAILABLE");
+  }
+
+  markUnavailable(): void {
+    this.blocked = true;
   }
 
   beginSuppressionRelease(principalId: string, tombstoneIds: string[]): MemorySuppressionReleaseIntent {
