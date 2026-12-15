@@ -65,3 +65,21 @@ export const deviceMigrationV8: CoreMigration = {
   name: "device_pairing_tokens_and_audit",
   up: applyDeviceSchema
 };
+
+
+/**
+ * Stores the exact permission set granted by a one-time pairing code.
+ * Existing pairing codes remain dialogue-only; memory access is opt-in.
+ */
+export const deviceMemoryScopesMigrationV9: CoreMigration = {
+  version: 9,
+  name: "device_pairing_memory_scopes",
+  up(database: CoreDatabase): void {
+    database.exec(`
+      ALTER TABLE device_pairing_codes
+      ADD COLUMN scopes_json TEXT NOT NULL
+      DEFAULT '["dialogue:read","dialogue:write"]'
+      CHECK(json_valid(scopes_json));
+    `);
+  }
+};
