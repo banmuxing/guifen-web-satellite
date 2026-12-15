@@ -412,7 +412,8 @@ export class MemoryDeletionLedger {
     const entries = this.readEntries();
     if (entries.length === 0) throw new Error("MEMORY_LEDGER_MISSING");
     const ledgerId = entries[0]!.ledgerId;
-    if (state.ledger_id !== ledgerId) throw new Error("MEMORY_LEDGER_ID_MISMATCH");
+    if (state.initialized === 1 && state.ledger_id !== ledgerId) throw new Error("MEMORY_LEDGER_ID_MISMATCH");
+    if (state.initialized === 0 && state.ledger_id !== "pending-initialization") throw new Error("MEMORY_LEDGER_UNINITIALIZED_CHECKPOINT_INVALID");
     if (state.initialized !== 1 && state.initialized !== 0) throw new Error("MEMORY_LEDGER_INITIALIZATION_STATE_INVALID");
     if (state.initialized === 1) {
       if (state.last_sequence > entries.length) throw new Error("MEMORY_LEDGER_CHECKPOINT_AHEAD");
