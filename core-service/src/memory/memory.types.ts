@@ -162,7 +162,7 @@ export interface MemoryEventRecord {
 }
 
 
-export type MemoryAction = "propose" | "read" | "confirm" | "correct" | "retract" | "delete";
+export type MemoryAction = "propose" | "remember" | "read" | "confirm" | "correct" | "retract" | "delete";
 
 export interface MemoryActor {
   principalId: string;
