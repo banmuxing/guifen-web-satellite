@@ -1,0 +1,214 @@
+# Core M7：安全 HTTP 接口与终端配对认证设计
+
+> 状态：设计提案；尚未实现、尚未开放 HTTP 聊天接口。
+> 分支：`feature/core-1.0`
+> 前置：Core Identity / Model / Dialogue / Cognition / Memory M1–M6。
+> 原则：先设计和审查，再实现；不迁移 Unraid 生产数据库，不修改 Caddy 网络。
+
+## 1. 本阶段目标
+
+让现有 Web Satellite 能通过同源 HTTPS 入口使用独立 Core 完成文本对话，同时建立明确的终端身份和最小权限边界。
+
+本阶段只开放：
+- 终端配对与设备撤销。
+- 当前设备身份查询与退出。
+- 会话创建、列表、历史读取。
+- 向已有会话发送文本消息，并读取轮次状态/回复。
+
+明确不开放：
+- Memory 写接口、任意 SQL、身份激活/修改、Model 配置。
+- MCP、Shell、文件系统、Docker、Unraid、智能家居或机器人控制。
+- 模型供应商 Key、内部 principalId 选择和任意系统提示词。
+- 任意外部 URL 抓取、上传、发布或其他对外操作。
+
+## 2. 当前真实边界
+
+- Fastify 5.12.9 已运行，当前只有 `/health/live` 与 `/health/ready`，没有聊天 HTTP 路由。
+- CognitionService 已提供内部 `respond({ principalId, conversationId, requestId, content })`。
+- DialogueService 已提供 principal provisioning、会话创建/列表、历史读取、轮次查询和消息接收。
+- principalId 目前只是内部主体标识，不是身份凭据；不能从 HTTP body、query 或 URL 接受客户端提供的 principalId。
+- 当前人格 v1 仍处于 `review`，没有 active Identity。HTTP 接口不能绕过人格激活流程。
+- Satellite 通过容器内 Nginx 代理现有 Nestor、ASR、Edge-TTS；Caddy 在外部提供 HTTPS。M7 只需在 Satellite Nginx 增加 Core 同源代理，不修改 Caddy 网络或拓扑。
+- Core 容器当前通过 Unraid 主机端口 8788 提供服务；外部访问仍应经过既有 Satellite HTTPS 入口，不能把 Core 管理接口直接暴露到公网。
+
+## 3. 开源调研与取舍
+
+### Fastify 官方生态
+
+- `@fastify/cookie`：Fastify 官方 Cookie 插件，支持解析和设置 Cookie；官方文档明确建议 HttpOnly、Secure、签名 Cookie，并介绍 `__Host-` 前缀限制。当前 Core 使用 Fastify 5；插件兼容表显示 10.x 对应 Fastify 5。参考：[fastify/fastify-cookie](https://github.com/fastify/fastify-cookie)。
+- `@fastify/rate-limit`：Fastify 官方低开销限流插件，支持按请求客户端限流并返回 429；兼容表显示 10.x 对应 Fastify 5，仓库标注 MIT。参考：[fastify/fastify-rate-limit](https://github.com/fastify/fastify-rate-limit)。
+- `@fastify/csrf-protection`、`@fastify/helmet`、`@fastify/cors` 均在官方插件生态中；本阶段先评估是否需要，不为“安全感”盲目增加依赖。参考：[Fastify 官方插件生态](https://fastify.dev/ecosystem/)。
+
+### 采用方向
+
+- 使用 `@fastify/cookie` 管理安全 Cookie。
+- 使用 `@fastify/rate-limit` 限制配对尝试和敏感入口。
+- 设备凭据采用随机不透明 Token，不采用 JWT。Token 需要服务端撤销和 principal 绑定；数据库哈希查找更简单，避免引入 JWT 刷新、过期、密钥轮换和撤销列表等额外状态。
+- Token 生成、SHA-256 哈希、随机配对码和恒定时间比较使用 Node.js 内置 `node:crypto`，不增加通用认证框架。
+- 不采用浏览器 localStorage 保存长期 API Key；不把长期凭据放入前端 JavaScript bundle。
+
+## 4. 设备配对与身份
+
+### 一次性配对流程
+
+1. 管理员在 Unraid 交互式终端运行本地 CLI，为一个已存在的 principal 生成一次性配对码。
+2. 配对码由密码学安全随机数生成，短时有效（建议 5 分钟），仅显示一次；数据库只保存配对码哈希。
+3. 用户在 Satellite 的设备配对页面输入配对码和设备名称。
+4. Satellite 通过同源 `/core/v1/pair` 请求 Core。
+5. Core 校验配对码未使用、未过期，原子地标记使用，并创建一个独立设备凭据。
+6. Core 生成高熵随机设备 Token，数据库只保存 SHA-256 哈希；明文只通过 HttpOnly Cookie 交付浏览器，不放入 JSON 响应。
+7. 后续请求由浏览器自动携带 Cookie；Core 根据 Token 哈希查出设备，再从设备记录取得 principalId 和 scopes。
+
+### Cookie 规则
+
+- 名称建议：`__Secure-guifen_core`。
+- 属性：`Secure; HttpOnly; SameSite=Strict; Path=/core/`，不设置 Domain。
+- 不使用 `__Host-` 前缀，因为该前缀要求 Path=/，而本项目希望将 Cookie 限定在 `/core/`。
+- Cookie 只用于同源 Satellite；不开放通配 CORS。
+- 所有写请求检查 Origin 与部署配置中的允许来源一致；SameSite=Strict 作为额外保护，不替代服务端 Origin 检查。
+- `POST /core/v1/logout` 撤销当前设备凭据并清除 Cookie。
+
+### 设备生命周期
+
+- 每台浏览器/终端独立设备 ID、名称、创建时间、最后使用时间、过期时间和撤销状态。
+- 提供设备列表、单设备撤销和重新配对。
+- Token 只存哈希；数据库泄露不能直接还原有效设备 Token。
+- 撤销必须立即生效；每个请求都检查设备状态，不能仅依赖长时间缓存。
+- 第一版设备 Token 只拥有 `dialogue:read` 与 `dialogue:write` 两项能力。
+- 设备凭据绝不自动获得 Memory 写入、Identity 管理、模型配置或工具执行权限。
+
+## 5. SQLite v8 数据设计提案
+
+拟新增：
+
+### `device_pairing_codes`
+- id
+- principal_id
+- code_hash
+- device_name
+- expires_at
+- used_at
+- created_at
+- created_by
+
+### `device_tokens`
+- id
+- principal_id
+- device_name
+- token_hash
+- scopes_json
+- created_at
+- last_used_at
+- expires_at
+- revoked_at
+
+### `device_events`
+- id
+- principal_id
+- device_id（允许为空）
+- event_type（pair_code_created / paired / revoked / expired）
+- actor_type / actor_id
+- reason_code
+- metadata_json（只保存设备 ID、scope、原因等元数据，不保存明文 Token 或配对码）
+- recorded_at
+
+要求：
+- 所有设备记录必须绑定 principal。
+- 复合外键确保 device 与 principal 一致。
+- token_hash 唯一；撤销状态不可被请求参数覆盖。
+- 配对码一次性消费必须在单个 SQLite 事务内完成，防止并发重放。
+- Pairing code 与 Token 明文绝不写日志、审计 metadata 或数据库。
+- migration v8 由 Core 正常启动迁移；管理 CLI 不自动执行迁移。
+
+## 6. principal 初始化与管理
+
+- 新增本地 TTY 管理命令创建首个 principal；不通过 HTTP 注册任意 principal。
+- principal ID 由 CLI 生成或由管理员明确指定；HTTP 客户端永远不能指定 principal。
+- 配对码生成命令只接受已有 principal。
+- 配对码生成、设备撤销和 principal 创建都需要交互式终端确认，并写入审计事件。
+- 不因首次 HTTP 请求、未知 Cookie 或任意客户端输入自动创建 principal。
+
+## 7. HTTP 路由提案
+
+统一前缀：`/core/v1`。
+
+| 路由 | 方法 | 权限 | 用途 |
+|---|---|---|---|
+| `/core/v1/pair` | POST | 一次性配对码 | 配对设备并设置 HttpOnly Cookie |
+| `/core/v1/logout` | POST | 已认证设备 | 撤销当前设备并清 Cookie |
+| `/core/v1/me` | GET | dialogue:read | 返回设备与 principal 的非敏感信息 |
+| `/core/v1/conversations` | GET | dialogue:read | 列出当前 principal 的会话 |
+| `/core/v1/conversations` | POST | dialogue:write | 创建会话 |
+| `/core/v1/conversations/:id/messages` | GET | dialogue:read | 读取会话历史 |
+| `/core/v1/conversations/:id/messages` | POST | dialogue:write | 发送用户消息并调用 Cognition |
+| `/core/v1/turns/:id` | GET | dialogue:read | 查询轮次状态，尤其是 indeterminate |
+
+安全要求：
+- principalId 只来自已验证 device token 对应的数据库记录。
+- conversationId、turnId 查询必须同时带服务端 principalId 过滤。
+- 消息请求必须提供 requestId；沿用 D3 幂等语义，同 requestId 不同内容返回冲突。
+- 只允许纯文本，限制 body size、content 长度和 requestId 长度。
+- 不允许客户端传入 system prompt、model ID、Token budget、provider、reasoning、memory IDs 或 actor。
+- API 不直接暴露 MemoryRepository、IdentityService、ModelService 或任意 SQL。
+- 所有未知错误返回稳定错误码；内部异常、数据库路径、API Key 和供应商原始响应不得泄漏给客户端。
+- 对 401、403、404、409、413、422、429、503 建立明确错误映射。
+- Model 请求失败或结果不确定时，遵守 D3 的 indeterminate 语义，不自动重发真实模型请求。
+- 首版采用普通 JSON 请求/响应；SSE 流式回复后续单独设计，不能破坏 requestId 幂等和轮次状态。
+
+## 8. Satellite 与 Nginx 入口
+
+- Satellite 页面只访问同源 `/core/v1/*`。
+- Nginx 新增 `location /core/`，反向代理到 Unraid 主机 Core 8788 端口，保留 URI。
+- 保留现有 `/satellites/`、`/asr/`、`/edge-tts/` 行为。
+- 不修改 Caddy host network、端口或反向代理拓扑。
+- 浏览器只持有 HttpOnly Cookie，前端 JavaScript 无法读取设备 Token。
+- 不在静态配置、HTML、JS bundle、URL query 或日志中放置 Core 长期密钥。
+- Nginx 代理仅提供传输，不拥有 principal、身份或授权决策。
+
+## 9. 分步实施顺序
+
+### M7.0 只读设计审查
+- 审查 D3 Cognition/Dialogue 的真实调用契约。
+- 确认 principal 创建、设备配对、Cookie、Origin、Nginx 同源代理和错误映射。
+- 评估 Fastify 官方插件当前兼容版本、许可证和依赖风险。
+
+### M7.1 身份与配对底座
+- migration v8。
+- principal 本地管理 CLI。
+- 配对码生成、一次性消费、设备 Token 哈希、设备列表/撤销。
+- 配对、退出、设备身份查询 API。
+- TTY、并发重放、过期、撤销、日志脱敏和限流测试。
+
+### M7.2 对话 HTTP API
+- 会话创建/列表/历史读取。
+- 发送消息、requestId 幂等、轮次状态查询。
+- principal 隔离、超时/indeterminate、错误映射和 body limit 测试。
+- 不开放工具、Memory 写入或 Identity 管理接口。
+
+### M7.3 Satellite 同源接入
+- 只修改 Satellite Nginx 与最小前端配对/聊天 UI。
+- 真实浏览器测试 Cookie、刷新、退出、撤销、重连和多设备。
+- 用户验收后再考虑 SSE。
+
+## 10. M7 验收门槛
+
+- 未配对设备不能创建会话或发送消息。
+- 篡改/过期/撤销 Token 均拒绝；重放配对码失败。
+- 客户端不能通过修改 body、path 或 query 切换 principal。
+- Cookie 为 Secure、HttpOnly、SameSite=Strict，前端 JS 读不到。
+- 跨 Origin 写请求拒绝；不开放通配 CORS。
+- 同一 requestId 重放不重复调用模型；不同内容冲突。
+- 未激活 Identity 时返回明确错误，不自动激活，也不发送模型请求。
+- API Key、设备 Token、配对码不出现在日志、数据库明文、静态资源或错误响应中。
+- 所有 M7 测试、npm audit、Docker build/smoke 通过后，才进入 Satellite 真实设备验收。
+- 不在 M7 阶段执行 Unraid v8 生产迁移；仍需先完成 SQLite + deletion ledger 双文件备份与恢复演练。
+
+## 11. 明确不做
+
+- 不引入 Nestor 作为必需后端。
+- 不引入 JWT 作为默认设备凭据。
+- 不开放匿名用户注册。
+- 不把浏览器端静态 API Key 当成认证。
+- 不因用户已配对就默认授权 MCP、Shell、文件、Docker 或智能家居操作。
+- 不修改 Caddy 网络或现有 HTTPS 入口。
+- 不迁移 Unraid 生产数据库，不激活人格，不发送新的真实模型请求。
