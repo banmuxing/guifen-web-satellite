@@ -1,6 +1,6 @@
 # Core M7：安全 HTTP 接口与终端配对认证设计
 
-> 状态：M7.0 设计基线；M7.1 principal/设备配对基础、M7.2 配对路由和 M7.3 对话/请求恢复 API 已实现（见 [设备配对实施记录](core-device-pairing-implementation.md)）；Satellite 接入尚未实现。
+> 状态：M7.0 设计基线；M7.1–M7.3 Core 端已实现；M7.4 Satellite 同源 Nginx 代理与独立文本测试面板已完成代码集成（见 [M7 实施记录](core-device-pairing-implementation.md)），尚待真实浏览器/Unraid 验收。
 > 分支：`feature/core-1.0`
 > 前置：Core Identity / Model / Dialogue / Cognition / Memory M1–M6。
 > 原则：先设计和审查，再实现；不迁移 Unraid 生产数据库，不修改 Caddy 网络。
@@ -159,10 +159,11 @@
 - Model 请求失败或结果不确定时，遵守 D3 的 indeterminate 语义，不自动重发真实模型请求。
 - 首版采用普通 JSON 请求/响应；SSE 流式回复后续单独设计，不能破坏 requestId 幂等和轮次状态。
 
-## 8. Satellite 与 Nginx 入口（待实施）
+## 8. Satellite 与 Nginx 入口（代码已集成，待实机验收）
 
-- Satellite 页面只访问同源 `/core/v1/*`；当前 Core Compose 已支持 `CORE_ALLOWED_ORIGIN`，必须设置为部署的精确 HTTPS Origin，否则配对失败关闭。
-- Nginx 新增 `location /core/`，反向代理到 Unraid 主机 Core 8788 端口，保留 URI。
+- Satellite 页面通过独立 `CoreChatPanel.vue` 只访问同源 `/core/v1/*`；原 Nestor 主面板/语音流程未切换。
+- Core Compose 已支持 `CORE_ALLOWED_ORIGIN`，部署时必须精确设置为 `https://guifen.nidie.uk:9443`，否则配对失败关闭。
+- Nginx 已新增 `location /core/`，反向代理到 `192.168.0.2:8788`，保留 URI。
 - 保留现有 `/satellites/`、`/asr/`、`/edge-tts/` 行为。
 - 不修改 Caddy host network、端口或反向代理拓扑。
 - 浏览器只持有 HttpOnly Cookie，前端 JavaScript 无法读取设备 Token。
@@ -196,9 +197,12 @@
 - 200/200 tests、npm audit 0、Docker build/smoke 与 GHCR 发布成功。
 - 不开放工具、Memory 写入或 Identity 管理接口。
 
-### M7.4 Satellite 同源接入
-- 只修改 Satellite Nginx 与最小前端配对/聊天 UI。
-- 真实浏览器测试 Cookie、刷新、退出、撤销、重连和多设备。
+### M7.4 Satellite 同源接入（代码集成完成，实机验收待完成）
+- 已增加 Nginx `/core/` 同源代理和独立文本配对/聊天测试面板。
+- 已新增 Core HTTP 客户端与 requestId 关联适配器，复用 Satellite 已有的严格关联交付管理器。
+- Satellite CI 328/328 tests、architecture check、Vue type-check/build 通过；Docker image 已发布。
+- 尚需真实浏览器/Unraid 测试 Cookie、刷新、退出、撤销、重连和多设备。
+- 原 ASR/TTS 仍由 Satellite 使用，不因 Core 面板上线而自动切换；用户验收后再将语音输入/播报接到 Core。
 - 用户验收后再考虑 SSE。
 
 ## 10. M7 验收门槛
