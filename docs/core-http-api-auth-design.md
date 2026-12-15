@@ -195,13 +195,13 @@
 - 会话创建/列表/历史读取、消息发送、轮次状态查询。
 - 新增按 `requestId` 查询请求状态与已完成回复，支持客户端丢失 POST 响应后的安全恢复；同一 requestId 不会触发第二次模型调用。
 - principal 隔离、幂等冲突、Identity 未激活、跨 Origin、请求恢复等测试。
-- Core CI run `49536962158`：201/201 tests、npm audit 0、Docker build/smoke 成功；GHCR publish run `49536962012` 成功。镜像 `ghcr.io/banmuxing/guifen-core:sha-c3699418b8d0904db9efce356ff33ddb4d75b06b`，Digest `sha256:c51a642d89349c09fbf640af1e589746f1a245d7d47ada5506512db7275d3ffa`。
+- Core CI run `49537542377`：201/201 tests、npm audit 0、Docker build/smoke 成功；GHCR publish run `49537542388` 成功。镜像 `ghcr.io/banmuxing/guifen-core:sha-900dcc33dea59471dbb1c6d435db9f1d1cffdfd5`，Digest `sha256:2cc1c3f550a0a49b9e16272982fb4fffa43607a25dc0d33a107574dad825d454`。
 - 不开放工具、Memory 写入或 Identity 管理接口。
 
 ### M7.4 Satellite 同源接入（代码与自动化完成，真实设备验收待完成）
 - 已增加 Nginx `/core/` 同源代理和独立文本配对/聊天测试面板。
 - 已新增 Core HTTP 客户端与 requestId 关联适配器，复用 Satellite 已有的严格关联交付管理器。
-- Satellite CI run `49537043654`：329/329 tests、architecture check、Vue type-check/build 通过；Docker publish run `49537043677` 成功。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-ef3c827`，Digest `sha256:7ebdf1b3ce785c9d6eb02949165f31befd7c6d4efb17cd489af83e392b1c4792`。
+- Satellite CI run `49537542356`：329/329 tests、architecture check、Vue type-check/build 通过；Docker publish run `49537542316` 成功。镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-900dcc3`，Digest `sha256:515a24bdb7e529310e39a929e0191d01992a7748022961b0a8be03458b724c88`。
 - 尚需真实浏览器/Unraid 测试 Cookie、刷新、退出、撤销、重连和多设备。
 - 原 ASR/TTS 仍由 Satellite 使用，不因 Core 面板上线而自动切换；用户验收后再将语音输入/播报接到 Core。
 - 当前 Identity v1 仍处于 `review`；配对和会话创建可用，但发送消息会返回 `IDENTITY_NOT_ACTIVE`，不会写入用户消息或调用模型。只有用户明确决定并在 TTY 完成激活后才会开放模型对话。
