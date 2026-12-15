@@ -52,7 +52,7 @@ docker compose logs --tail=100 guifen-core
 - M6 使用独立于 SQLite 快照的 JSONL 删除账本、哈希链和 checkpoint；删除先持久化账本，再清除 SQLite 正文、版本、来源和 FTS；恢复旧 SQLite 备份时按较新的账本重放删除抑制。
 - `memory ledger status/verify` 使用只读数据库连接核验账本和 checkpoint；Core readiness 也会检查账本状态。
 - 删除记忆不会删除 Dialogue 原始聊天；也不代表模型供应商侧数据已删除。
-- 尚未在 Unraid 生产数据库执行 v4–v7 迁移；不要仅为试用 Memory 而直接更新生产容器。迁移前必须备份 SQLite 和 JSONL ledger，并完成备份副本恢复演练。
+- 尚未在 Unraid 生产数据库执行 v4–v7 迁移；不要仅为试用 Memory 而直接更新生产容器。迁移前必须备份 SQLite 和 JSONL ledger，并完成备份副本恢复演练；操作步骤见根目录 `docs/core-memory-m6-unraid-backup-rehearsal.md`。
 - 尚未提供公开 Memory API、用户认证、模型自动提取、向量数据库或 MCP 工具调用。
 
 ### Memory 管理 CLI
