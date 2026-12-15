@@ -61,7 +61,7 @@
 - 浏览器刷新后可按 principal 查询未完成轮次并查询原 requestId；不会自动重发不确定请求。
 - Satellite CI run `49538428939` success，**329/329 tests**，architecture check、Vue type-check/build 通过。
 - Satellite image publish run `49538428953` success；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-fe39bc0`，Digest `sha256:fbbb6236429c2754a4a932269a5409403d944a657f3bdcd982de9c57cb423dc3`。
-- 上述镜像尚未部署到 Unraid；真实浏览器配对、Cookie、登出、聊天与断线恢复尚未验收。
+- 上述 Satellite 镜像尚未确认部署到 Unraid；M7.4 Core 镜像已部署并 healthy。真实浏览器配对、Cookie、登出、聊天与断线恢复尚未验收。
 
 
 ## 5. M8.1：设备授权的 Memory HTTP API
