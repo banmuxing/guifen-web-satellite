@@ -120,24 +120,28 @@ describe("Memory SQLite v4 schema", () => {
       assert.ok(database.prepare(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'memory_items'"
       ).get());
+      assert.ok(database.prepare(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'memory_fts'"
+      ).get());
       assert.deepEqual(database.pragma("foreign_key_check"), []);
     } finally {
       database.close();
     }
   });
 
-  it("applies v4 after v1-v3 and leaves earlier migration names unchanged", () => {
+  it("applies v4-v5 after v1-v3 and leaves earlier migration names unchanged", () => {
     const database = openTestDatabase();
     const rows = database.prepare(
       "SELECT version, name FROM schema_migrations ORDER BY version"
     ).all() as Array<{ version: number; name: string }>;
 
-    assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4]);
+    assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5]);
     assert.deepEqual(rows.map((row) => row.name), [
       "identity_versioned_storage",
       "dialogue_principals_conversations_turns_messages",
       "cognition_model_invocation_usage_ledger",
-      "memory_items_versions_sources_events"
+      "memory_items_versions_sources_events",
+      "memory_fts5_trigram_search_index"
     ]);
     assert.deepEqual(database.pragma("foreign_key_check"), []);
   });
