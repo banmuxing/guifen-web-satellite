@@ -16,11 +16,9 @@ const validInput: CreateMemoryInput = {
   memoryType: "preference",
   sensitivity: "ordinary",
   content: "用户偏好使用中文交流。",
-  confirmationState: "explicit_remember_request",
   confidence: 1,
   importance: 80,
   changeReason: "用户明确要求记住",
-  actorType: "user",
   sources: [validSource]
 };
 
@@ -33,27 +31,19 @@ describe("Memory input validation", () => {
     assert.throws(
       () => validateCreateMemoryInput({
         ...validInput,
-        sensitivity: "secret",
-        sensitiveSaveAuthorized: true
+        sensitivity: "secret"
       }),
       /MEMORY_SECRET_CANNOT_BE_STORED/
     );
   });
 
-  it("requires explicit save authorization for sensitive data", () => {
+  it("rejects sensitive data until a trusted authorization service exists", () => {
     assert.throws(
       () => validateCreateMemoryInput({
         ...validInput,
         sensitivity: "sensitive"
       }),
-      /MEMORY_SENSITIVE_SAVE_REQUIRES_EXPLICIT_AUTHORIZATION/
-    );
-    assert.doesNotThrow(
-      () => validateCreateMemoryInput({
-        ...validInput,
-        sensitivity: "sensitive",
-        sensitiveSaveAuthorized: true
-      })
+      /MEMORY_SENSITIVE_STORAGE_NOT_YET_SUPPORTED/
     );
   });
 
