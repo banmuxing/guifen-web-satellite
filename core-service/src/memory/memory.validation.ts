@@ -5,7 +5,6 @@ import {
   MEMORY_SOURCE_KINDS,
   MEMORY_SOURCE_TYPES,
   MEMORY_SOURCE_VALIDATION_STATES,
-  MEMORY_STATUSES,
   MEMORY_TYPES,
   type CreateMemoryInput,
   type MemorySourceInput
@@ -56,9 +55,6 @@ export function validateCreateMemoryInput(input: CreateMemoryInput): void {
   }
   if (!isOneOf(MEMORY_TYPES, input.memoryType)) {
     throw new Error("MEMORY_INVALID_TYPE");
-  }
-  if (!isOneOf(MEMORY_STATUSES, "proposed")) {
-    throw new Error("MEMORY_INVALID_STATUS");
   }
   if (!isOneOf(MEMORY_SENSITIVITIES, input.sensitivity)) {
     throw new Error("MEMORY_INVALID_SENSITIVITY");
