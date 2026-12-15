@@ -1,0 +1,357 @@
+import { randomUUID } from "node:crypto";
+import type { CoreDatabase } from "../database.js";
+import { validateCreateMemoryInput } from "./memory.validation.js";
+import type {
+  CreateMemoryInput,
+  MemoryAggregate,
+  MemoryDeleteResult,
+  MemoryEventRecord,
+  MemoryRecord,
+  MemorySourceRecord,
+  MemoryVersionRecord
+} from "./memory.types.js";
+
+interface MemoryItemRow {
+  id: string;
+  principal_id: string;
+  memory_type: MemoryRecord["memoryType"];
+  status: MemoryRecord["status"];
+  sensitivity: MemoryRecord["sensitivity"];
+  sensitive_save_authorized: number;
+  current_version_id: string | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  created_at: string;
+  updated_at: string;
+  last_verified_at: string | null;
+  expires_at: string | null;
+  supersedes_memory_id: string | null;
+}
+
+interface MemoryVersionRow {
+  id: string;
+  principal_id: string;
+  memory_id: string;
+  version_no: number;
+  content: string;
+  confirmation_state: MemoryVersionRecord["confirmationState"];
+  confidence: number | null;
+  importance: number;
+  change_reason: string;
+  actor_type: string;
+  actor_id: string | null;
+  recorded_at: string;
+}
+
+interface MemorySourceRow {
+  id: string;
+  principal_id: string;
+  memory_id: string;
+  source_kind: MemorySourceRecord["sourceKind"];
+  source_type: MemorySourceRecord["sourceType"];
+  source_ref: string;
+  source_locator: string | null;
+  source_occurred_at: string | null;
+  source_captured_at: string;
+  extraction_method: string;
+  validation_status: MemorySourceRecord["validationStatus"];
+}
+
+interface MemoryEventRow {
+  id: string;
+  principal_id: string;
+  memory_id: string | null;
+  event_type: MemoryEventRecord["eventType"];
+  actor_type: string;
+  actor_id: string | null;
+  reason_code: string;
+  metadata_json: string;
+  recorded_at: string;
+}
+
+function mapItem(row: MemoryItemRow): MemoryRecord {
+  return {
+    id: row.id,
+    principalId: row.principal_id,
+    memoryType: row.memory_type,
+    status: row.status,
+    sensitivity: row.sensitivity,
+    sensitiveSaveAuthorized: row.sensitive_save_authorized === 1,
+    currentVersionId: row.current_version_id,
+    validFrom: row.valid_from,
+    validUntil: row.valid_until,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lastVerifiedAt: row.last_verified_at,
+    expiresAt: row.expires_at,
+    supersedesMemoryId: row.supersedes_memory_id
+  };
+}
+
+function mapVersion(row: MemoryVersionRow): MemoryVersionRecord {
+  return {
+    id: row.id,
+    principalId: row.principal_id,
+    memoryId: row.memory_id,
+    versionNo: row.version_no,
+    content: row.content,
+    confirmationState: row.confirmation_state,
+    confidence: row.confidence,
+    importance: row.importance,
+    changeReason: row.change_reason,
+    actorType: row.actor_type,
+    actorId: row.actor_id,
+    recordedAt: row.recorded_at
+  };
+}
+
+function mapSource(row: MemorySourceRow): MemorySourceRecord {
+  return {
+    id: row.id,
+    principalId: row.principal_id,
+    memoryId: row.memory_id,
+    sourceKind: row.source_kind,
+    sourceType: row.source_type,
+    sourceRef: row.source_ref,
+    sourceLocator: row.source_locator,
+    sourceOccurredAt: row.source_occurred_at,
+    sourceCapturedAt: row.source_captured_at,
+    extractionMethod: row.extraction_method,
+    validationStatus: row.validation_status
+  };
+}
+
+function validatePrincipalId(principalId: string): void {
+  if (typeof principalId !== "string" || !principalId.trim() || principalId.length > 80) {
+    throw new Error("MEMORY_INVALID_PRINCIPAL_ID");
+  }
+}
+
+function validateDeleteActor(actorType: string, reasonCode: string): void {
+  if (!actorType.trim() || actorType.length > 80) {
+    throw new Error("MEMORY_INVALID_ACTOR_TYPE");
+  }
+  if (!/^[A-Z0-9_]{1,80}$/.test(reasonCode)) {
+    throw new Error("MEMORY_INVALID_REASON_CODE");
+  }
+}
+
+export class MemoryRepository {
+  constructor(private readonly database: CoreDatabase) {}
+
+  createProposedMemory(input: CreateMemoryInput): MemoryAggregate {
+    validateCreateMemoryInput(input);
+    const id = randomUUID();
+    const versionId = randomUUID();
+    const now = new Date().toISOString();
+    const create = this.database.transaction(() => {
+      this.database.prepare(`
+        INSERT INTO memory_items (
+          id, principal_id, memory_type, status, sensitivity,
+          sensitive_save_authorized, current_version_id,
+          valid_from, valid_until, created_at, updated_at, expires_at
+        ) VALUES (?, ?, ?, 'proposed', ?, ?, NULL, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        input.principalId,
+        input.memoryType,
+        input.sensitivity,
+        input.sensitiveSaveAuthorized === true ? 1 : 0,
+        input.validFrom ?? null,
+        input.validUntil ?? null,
+        now,
+        now,
+        input.expiresAt ?? null
+      );
+
+      this.database.prepare(`
+        INSERT INTO memory_versions (
+          id, principal_id, memory_id, version_no, content,
+          confirmation_state, confidence, importance, change_reason,
+          actor_type, actor_id, recorded_at
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        versionId,
+        input.principalId,
+        id,
+        input.content,
+        input.confirmationState,
+        input.confidence ?? null,
+        input.importance,
+        input.changeReason,
+        input.actorType,
+        input.actorId ?? null,
+        now
+      );
+
+      this.database.prepare(
+        "UPDATE memory_items SET current_version_id = ? WHERE principal_id = ? AND id = ?"
+      ).run(versionId, input.principalId, id);
+
+      const insertSource = this.database.prepare(`
+        INSERT INTO memory_sources (
+          id, principal_id, memory_id, source_kind, source_type,
+          source_ref, source_locator, source_occurred_at, source_captured_at,
+          extraction_method, validation_status, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unverified', ?)
+      `);
+
+      for (const source of input.sources) {
+        insertSource.run(
+          randomUUID(),
+          input.principalId,
+          id,
+          source.sourceKind,
+          source.sourceType,
+          source.sourceRef,
+          source.sourceLocator ?? null,
+          source.sourceOccurredAt ?? null,
+          source.sourceCapturedAt,
+          source.extractionMethod,
+          now
+        );
+      }
+
+      this.database.prepare(`
+        INSERT INTO memory_events (
+          id, principal_id, memory_id, event_type, actor_type,
+          actor_id, reason_code, metadata_json, recorded_at
+        ) VALUES (?, ?, ?, 'proposed', ?, ?, 'MEMORY_PROPOSED', '{}', ?)
+      `).run(randomUUID(), input.principalId, id, input.actorType, input.actorId ?? null, now);
+    });
+
+    create();
+    const result = this.getMemory(input.principalId, id);
+    if (!result) throw new Error("MEMORY_CREATE_READBACK_FAILED");
+    return result;
+  }
+
+  getMemory(principalId: string, memoryId: string): MemoryAggregate | null {
+    validatePrincipalId(principalId);
+    const row = this.database.prepare(
+      "SELECT * FROM memory_items WHERE principal_id = ? AND id = ?"
+    ).get(principalId, memoryId) as MemoryItemRow | undefined;
+    if (!row) return null;
+
+    const item = mapItem(row);
+    let currentVersion: MemoryVersionRecord | null = null;
+    if (row.current_version_id) {
+      const version = this.database.prepare(`
+        SELECT * FROM memory_versions
+        WHERE principal_id = ? AND memory_id = ? AND id = ?
+      `).get(principalId, memoryId, row.current_version_id) as MemoryVersionRow | undefined;
+      if (!version) throw new Error("MEMORY_CURRENT_VERSION_INTEGRITY_ERROR");
+      currentVersion = mapVersion(version);
+    }
+
+    const sources = this.database.prepare(`
+      SELECT * FROM memory_sources
+      WHERE principal_id = ? AND memory_id = ?
+      ORDER BY created_at ASC, id ASC
+    `).all(principalId, memoryId) as MemorySourceRow[];
+
+    return { item, currentVersion, sources: sources.map(mapSource) };
+  }
+
+  listMemories(principalId: string, limit = 50): MemoryRecord[] {
+    validatePrincipalId(principalId);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+      throw new Error("MEMORY_INVALID_LIST_LIMIT");
+    }
+    const rows = this.database.prepare(`
+      SELECT * FROM memory_items
+      WHERE principal_id = ?
+      ORDER BY updated_at DESC, id DESC
+      LIMIT ?
+    `).all(principalId, limit) as MemoryItemRow[];
+    return rows.map(mapItem);
+  }
+
+  deleteMemory(
+    principalId: string,
+    memoryId: string,
+    actorType: string,
+    reasonCode: string
+  ): MemoryDeleteResult {
+    validatePrincipalId(principalId);
+    validateDeleteActor(actorType, reasonCode);
+    const remove = this.database.transaction((): MemoryDeleteResult => {
+      const item = this.database.prepare(
+        "SELECT id FROM memory_items WHERE principal_id = ? AND id = ?"
+      ).get(principalId, memoryId) as { id: string } | undefined;
+      if (!item) return { deleted: false, tombstoneCount: 0 };
+
+      const sources = this.database.prepare(`
+        SELECT source_type, source_ref, source_locator
+        FROM memory_sources
+        WHERE principal_id = ? AND memory_id = ?
+      `).all(principalId, memoryId) as Array<{
+        source_type: string;
+        source_ref: string;
+        source_locator: string | null;
+      }>;
+
+      let tombstoneCount = 0;
+      const tombstoneIds: string[] = [];
+      const insertTombstone = this.database.prepare(`
+        INSERT INTO memory_deletion_tombstones (
+          id, principal_id, source_type, source_ref, source_locator, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT DO NOTHING
+      `);
+      const findTombstone = this.database.prepare(`
+        SELECT id FROM memory_deletion_tombstones
+        WHERE principal_id = ? AND source_type = ? AND source_ref = ?
+          AND source_locator IS ? AND released_at IS NULL
+        ORDER BY deleted_at DESC
+        LIMIT 1
+      `);
+
+      for (const source of sources) {
+        const tombstoneId = randomUUID();
+        const result = insertTombstone.run(
+          tombstoneId,
+          principalId,
+          source.source_type,
+          source.source_ref,
+          source.source_locator,
+          new Date().toISOString()
+        );
+        if (result.changes > 0) tombstoneCount += 1;
+        const existing = findTombstone.get(
+          principalId,
+          source.source_type,
+          source.source_ref,
+          source.source_locator
+        ) as { id: string } | undefined;
+        if (existing) tombstoneIds.push(existing.id);
+      }
+
+      const now = new Date().toISOString();
+      this.database.prepare(`
+        INSERT INTO memory_events (
+          id, principal_id, memory_id, event_type, actor_type,
+          reason_code, metadata_json, recorded_at
+        ) VALUES (?, ?, ?, 'deleted', ?, ?, ?, ?)
+      `).run(
+        randomUUID(),
+        principalId,
+        memoryId,
+        actorType,
+        reasonCode,
+        JSON.stringify({ tombstoneIds }),
+        now
+      );
+
+      this.database.prepare(
+        "UPDATE memory_events SET memory_id = NULL WHERE principal_id = ? AND memory_id = ?"
+      ).run(principalId, memoryId);
+      this.database.prepare(
+        "DELETE FROM memory_items WHERE principal_id = ? AND id = ?"
+      ).run(principalId, memoryId);
+
+      return { deleted: true, tombstoneCount };
+    });
+    return remove();
+  }
+}
