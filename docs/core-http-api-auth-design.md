@@ -137,7 +137,7 @@
 
 | 路由 | 方法 | 权限 | 用途 |
 |---|---|---|---|
-| `/core/v1/pair` | POST | 一次性配对码 | <badge color="success">已实现</badge> 配对设备并设置 HttpOnly Cookie |
+| `/core/v1/pair` | POST | 一次性配对码 | [已实现] 配对设备并设置 HttpOnly Cookie |
 | `/core/v1/logout` | POST | 已认证设备 | <badge color="success">已实现</badge> 撤销当前设备并清 Cookie |
 | `/core/v1/me` | GET | dialogue:read | <badge color="success">已实现</badge> 返回设备非敏感信息，不暴露 principalId |
 | `/core/v1/conversations` | GET | dialogue:read | 列出当前 principal 的会话 |
@@ -175,12 +175,18 @@
 - 确认 principal 创建、设备配对、Cookie、Origin、Nginx 同源代理和错误映射。
 - 评估 Fastify 官方插件当前兼容版本、许可证和依赖风险。
 
-### M7.1 身份与配对底座（已完成基础实现）
+### M7.1 身份与配对底座（已完成）
 - migration v8、principal 本地管理 CLI。
 - 配对码生成、一次性消费、设备 Token 哈希、设备列表/撤销。
-- TTY、并发消费、过期、撤销、哈希不泄漏和 principal 隔离测试。
-- 187/187 tests、npm audit 0、Docker build/smoke、GHCR 发布通过。
-- 设备配对 HTTP API、Cookie 交付、限流仍属于 M7.2 前置工作，当前尚未开放。
+- TTY、并发消费、过期、撤销、哈希不泄漏、principal 隔离及 v7→v8 迁移兼容测试。
+- M7.1 阶段 188/188 tests、npm audit 0、Docker build/smoke 通过。
+
+### M7.2 配对 HTTP 最小闭环（代码与 CI 已通过，GHCR 发布待核对）
+- \`POST /core/v1/pair\`、\`GET /core/v1/me\`、\`POST /core/v1/logout\`。
+- 精确 HTTPS Origin、Secure/HttpOnly/SameSite Cookie、重复 Cookie 拒绝、Cache-Control no-store、日志脱敏。
+- 进程内固定窗口配对限流；Fastify \`trustProxy: false\`，不信任客户端转发头。
+- CI run \`49534081544\`：194/194 tests、npm audit 0、Docker build/smoke success。
+- 对应 GHCR run \`49534081487\` 在本记录更新时仍在运行；发布成功后再更新镜像引用。
 
 ### M7.3 对话 HTTP API
 - 会话创建/列表/历史读取。
