@@ -1,14 +1,22 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { openDatabase } from "../src/database.js";
 import { MemoryRepository } from "../src/memory/memory.repository.js";
+import { MemoryDeletionLedger } from "../src/memory/memory.deletion-ledger.js";
 import type { CreateMemoryInput } from "../src/memory/memory.types.js";
 
 const databases: ReturnType<typeof openDatabase>[] = [];
+const temporaryDirectories: string[] = [];
 
 function createRepository() {
   const database = openDatabase(":memory:");
   databases.push(database);
+  const directory = mkdtempSync(join(tmpdir(), "guifen-memory-repository-test-"));
+  temporaryDirectories.push(directory);
+  const ledgerPath = join(directory, "memory-deletion-ledger.jsonl");
   database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run(
     "principal-a",
     "2026-12-15T00:00:00.000Z"
@@ -47,7 +55,7 @@ function createRepository() {
   createSourceMessage("principal-a", "a1", "message-123");
   createSourceMessage("principal-a", "a2", "message-456");
   createSourceMessage("principal-b", "b1", "message-b");
-  return { database, repository: new MemoryRepository(database) };
+  return { database, ledgerPath, repository: new MemoryRepository(database, new MemoryDeletionLedger(database, ledgerPath)) };
 }
 
 function memoryInput(overrides: Partial<CreateMemoryInput> = {}): CreateMemoryInput {
@@ -72,6 +80,7 @@ function memoryInput(overrides: Partial<CreateMemoryInput> = {}): CreateMemoryIn
 
 afterEach(() => {
   for (const database of databases.splice(0)) database.close();
+  for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
 
 describe("MemoryRepository", () => {
@@ -270,8 +279,8 @@ describe("MemoryRepository", () => {
     assert.equal((database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").get() as { count: number }).count, 0);
   });
 
-  it("rolls back tombstones, events, and content deletion when the transaction fails", () => {
-    const { database, repository } = createRepository();
+  it("replays a durable deletion after the SQLite transaction fails and fails closed until recovery", () => {
+    const { database, ledgerPath, repository } = createRepository();
     const created = repository.createProposedMemory(memoryInput());
     database.exec(`
       CREATE TRIGGER memory_test_abort_delete
@@ -285,9 +294,14 @@ describe("MemoryRepository", () => {
       () => repository.deleteMemory("principal-a", created.item.id, "USER_REQUESTED_DELETE"),
       /simulated delete failure/
     );
-    assert.ok(repository.getMemory("principal-a", created.item.id));
+    assert.throws(() => repository.getMemory("principal-a", created.item.id), /MEMORY_LEDGER_UNAVAILABLE/);
     assert.equal((database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").get() as { count: number }).count, 0);
-    assert.equal((database.prepare("SELECT COUNT(*) AS count FROM memory_events WHERE event_type = 'deleted'").get() as { count: number }).count, 0);
+
+    database.exec("DROP TRIGGER memory_test_abort_delete");
+    const recovered = new MemoryRepository(database, new MemoryDeletionLedger(database, ledgerPath));
+    assert.equal(recovered.getMemory("principal-a", created.item.id), null);
+    assert.equal((database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").get() as { count: number }).count, 1);
+    assert.equal((database.prepare("SELECT COUNT(*) AS count FROM memory_events WHERE event_type = 'deleted'").get() as { count: number }).count, 1);
   });
 
   it("detaches superseding references before physically deleting an older item", () => {
