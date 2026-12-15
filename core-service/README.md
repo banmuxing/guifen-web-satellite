@@ -1,6 +1,6 @@
 # 桂芬儿 Core Service
 
-独立于 Web Satellite 的 Core 1.0 服务。当前已包含进程健康检查、SQLite 持久化、Identity 身份版本存储与确定性投影、DeepSeek Model Adapter、ModelService、受保护的宿主机模型验收 CLI，以及 Dialogue 的 D1 持久化层和 D2 应用服务边界。Cognition、Memory 和聊天 HTTP API 尚未实现。
+独立于 Web Satellite 的 Core 1.0 服务。当前已包含进程健康检查、SQLite 持久化、Identity 身份版本存储与确定性投影、DeepSeek Model Adapter、ModelService、受保护的宿主机模型验收 CLI、Dialogue D1/D2，以及 Cognition 内部单轮对话编排和模型调用账本。Memory、认证和聊天 HTTP API 尚未实现。
 
 ## 当前边界
 
@@ -40,7 +40,7 @@ docker compose logs --tail=100 guifen-core
 
 ## 数据库注意事项
 
-数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序、逐个事务提交的迁移注册表执行 Identity v1 与 Dialogue v2 迁移：创建身份版本、当前身份指针和审计事件表，并生成桂芬儿初始人格草稿（version 1，状态为 `draft`，不会自动激活）；追加主体、会话、轮次和消息表。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
+数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序、逐个事务提交的迁移注册表执行 Identity v1、Dialogue v2 与 Cognition v3 迁移：创建身份版本、当前身份指针和审计事件表，并生成桂芬儿初始人格草稿（version 1，状态为 `draft`，不会自动激活）；追加主体、会话、轮次和消息表。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
 
 
 ## Identity 当前实现状态
@@ -129,7 +129,7 @@ ghcr.io/banmuxing/guifen-core
 - 可选服务端环境变量：`DEEPSEEK_API_KEY`、`DEEPSEEK_API_KEY_FILE`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`MODEL_DEFAULT_TIMEOUT_MS`、`MODEL_DEFAULT_MAX_OUTPUT_TOKENS`、`MODEL_DEFAULT_THINKING`、`MODEL_DEFAULT_TEMPERATURE`。推荐使用只读挂载的 Key 文件，而不是直接设置环境变量。Key 文件需为绝对路径、普通文件、1–4096 字节；同时设置两种 Key 来源会被拒绝。
 - CI 全部 78 项测试通过，依赖审计 0 已知漏洞，Docker 构建和容器持久化冒烟测试通过。用户已在 Unraid 完成一次真实 DeepSeek 最小请求验收：deepseek-flash 成功返回，输入 25、输出 10、总计 35 Tokens；后续自动化仍只使用 mock，不会在 CI 产生真实费用。
 - 新增仅限宿主机 TTY 的 `model probe` 管理命令：固定单条短文本、64 输出 Token、关闭 thinking、无自动重试；需要 `--confirm-live-request` 参数和二次输入 `SEND ONE TEST REQUEST`。不会通过 HTTP 暴露，也不会发送人格、历史或私人记忆。该命令只有在管理员明确执行并确认后才会发起真实 API 请求。
-- **尚未实现：** Dialogue、Model 业务 HTTP API、用户认证、真实供应商请求和 Satellite 接入。
+- **后续工作：** Memory、完整 Context Manager、用户认证、聊天 HTTP API、SSE/流式响应和 Satellite 接入。真实供应商请求仅由管理员明确确认的 probe 命令发起；D3 自动化全用 Mock。
 
 Model 设计边界见 `docs/core-model-design.md`。真实模型验收需用户先部署包含 probe 命令的镜像并在 Unraid 容器环境配置 `DEEPSEEK_API_KEY_FILE`（推荐）或 `DEEPSEEK_API_KEY`；不得把 Key 发到聊天或提交到仓库。
 
@@ -163,7 +163,7 @@ volumes:
 
 Model 已通过一次用户明确确认的真实 DeepSeek 最小请求验收。返回实际模型 `deepseek-flash`，响应成功，usage 为输入 25、输出 10、总计 35 Tokens；本次缓存命中 0、未命中 25。该结果只证明真实连接和 usage 解析成功，不代表已完成缓存优化验证。
 
-Dialogue 当前先进入设计与领域边界确认，不开放聊天 HTTP API。实施基线见 `docs/core-dialogue-design.md`。第一阶段将采用 principal / conversation / turn / message 四个概念，确保会话归属、消息顺序、requestId 幂等和未知模型调用状态有明确语义。真实认证、Cognition 编排、Memory、Context Manager 和 Satellite 接入仍按后续步骤实施。
+Dialogue D1 数据层和 D2 应用服务层已实现；Cognition D3 已实现内部同步、非流式单轮闭环。当前仍不开放聊天 HTTP API，不代表已完成真实用户认证或 Satellite 接入。
 
 ## Dialogue D1：领域存储（CI 与 Docker smoke 已通过，等待 Unraid 真实数据库升级验收）
 
@@ -187,4 +187,19 @@ D1 自动化覆盖：主体/会话隔离、requestId 幂等与冲突、消息顺
 - 新增 Service 测试覆盖主体隔离、重复投递、indeterminate 不重试、完成轮次、历史顺序、标题/主体校验和归档保留。
 - D2 当前提交 b975b0d0e4456831d184bf463a384a8df59cf9d1 的 CI 100/100 通过，npm audit 0 已知漏洞，Docker 构建、启动与持久化 smoke 通过；GHCR 镜像已推送：ghcr.io/banmuxing/guifen-core:sha-b975b0d0e4456831d184bf463a384a8df59cf9d1，Digest sha256:6fd518d3ee657ba92c932383ca4602923a85add3bdeb7829ef069f36ef284ff7。
 
-下一步 D3 由 Cognition 编排 Dialogue 与 Model：必须使用已激活的人格版本，按固定字符预算选择最近历史；先持久化一次调用意图，再在数据库事务之外调用模型，成功后原子保存助手回复和 usage。无法确认供应商是否处理成功时标记 indeterminate，绝不自动盲目重发。D3 仍不开放 HTTP 路由，也不接入 Memory、工具或 Satellite。
+## Cognition D3：内部单轮对话编排（代码与 CI 已通过，等待 D1–D3 Unraid 数据库升级验收）
+
+- 新增数据库迁移 v3 与 `model_invocations` 调用账本，记录 principal/conversation/turn/requestId、调用状态、provider/model/response ID、input/output/total/cache hit/cache miss/reasoning tokens、耗时、错误分类、身份版本与投影哈希。
+- 新增 `CognitionRepository`：同一事务内 claim turn + 创建 pending invocation；模型网络调用不持有 SQLite 写事务；成功时在一个事务内写入助手消息、usage 和 completed 状态。
+- 新增 `CognitionService`：必须存在 active Identity 才接收新消息；只使用已激活人格投影，未确认价值原则不会进入 system context；模型、Key、输出 Token 上限、timeout 和 thinking 仍由服务端配置控制。
+- 上下文暂定最近 20 条消息、历史内容总计最多 16,000 字符；超预算从最旧历史整条移除，当前消息不会被裁剪，若当前消息本身超限则在调用模型前标记 failed。
+- 同一 requestId 重放返回原状态/原回复和 usage，不重复调用模型；并发重复请求最多 claim 一次。相同会话的较新轮次不能越过较早的 accepted/processing 轮次，避免上下文顺序倒置。
+- timeout、cancelled、provider_unavailable、response_invalid、unknown 默认标记 indeterminate；配置/认证/明确限流/明确拒绝标记 failed。indeterminate 重放不会自动重试。
+- Core 启动时将遗留 pending invocation 转为 indeterminate，不会在重启后盲目重新发送。
+- 已修正归档会话的幂等重放：旧 requestId 可读取原轮次；归档会话仍拒绝新 requestId。
+- Fastify 组合根仅装配内部 CognitionService，不新增聊天 HTTP 路由，不接入 Nestor、Satellite、ASR、TTS、Memory、工具/MCP，也不进行真实模型调用。
+- 自动化覆盖无 active identity、成功完成与 usage、重放、并发重复、会话轮次顺序、超大上下文、超大模型响应、timeout/indeterminate、重启恢复、principal 隔离和原子事务回滚。
+- 当前提交 `162e9ed7c040af40c11947670c5f680fb91fe5ad`：CI 115/115 通过，npm audit 0 已知漏洞，Docker 构建与容器持久化 smoke 通过。GHCR 镜像已发布：`ghcr.io/banmuxing/guifen-core:sha-162e9ed7c040af40c11947670c5f680fb91fe5ad`；Digest：`sha256:248b9330a2a9e3a5febf89450fc1f8bb10f75a00095a68152dd41da266b47e83`。
+- D1/D2/D3 迁移尚未由用户在 Unraid 完成真实数据库升级验收；当前不要求更新生产容器。人格 v1 仍为 review，未激活。
+
+下一步：最终复审 D3 代码和镜像后，等待用户安排 D1–D3 的一次性数据库备份与 Unraid 升级验收；之后再继续 Memory / Context Manager 设计。

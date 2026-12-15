@@ -1,7 +1,19 @@
 # Core Cognition D3：单轮对话编排设计
 
-状态：设计基线，进入实现前复审。
+状态：D3 内部实现已完成，CI 与 Docker smoke 通过；等待 Unraid 数据库迁移验收。
 适用分支：feature/core-1.0
+
+## 实现进度（2026-12-15）
+
+D3 已实现内部 service-level 单轮对话闭环：
+
+- 数据库迁移 v3 新增模型调用账本；Repository 负责原子 claim、usage 持久化、失败分类状态与 pending 恢复。
+- CognitionService 读取 active Identity、构造稳定 system 前缀和受限历史，并通过 ModelService 发起一次非流式调用。
+- 完成时 assistant message、usage 和 invocation completed 同事务提交；不确定结果不自动重试。
+- requestId 幂等、并发重复保护、同会话轮次顺序、归档会话重放和上下文预算均有自动化覆盖。
+- Fastify 仅装配内部 CognitionService，不新增聊天 HTTP 路由；没有用户认证、Memory、工具或 Satellite 接入。
+- 当前提交 `162e9ed7c040af40c11947670c5f680fb91fe5ad` 的 CI 115/115 通过、npm audit 0 已知漏洞、Docker build 与持久化 smoke 通过；GHCR 镜像已发布，Digest 为 `sha256:248b9330a2a9e3a5febf89450fc1f8bb10f75a00095a68152dd41da266b47e83`。
+- D1/D2/D3 数据库迁移尚未由用户在 Unraid 完成真实升级验收；当前不要求更新生产容器。人格 v1 仍为 review，未激活。
 
 ## 1. 目标
 
