@@ -210,8 +210,66 @@ export class MemoryDeletionLedger {
     apply();
   }
 
+  private applyReleaseCommit(entry: ReleaseCommitEntry): void {
+    const apply = this.database.transaction(() => {
+      const update = this.database.prepare("UPDATE memory_deletion_tombstones SET released_at = ?, release_reason_code = 'USER_EXPLICIT_REMEMBER' WHERE id = ? AND principal_id = ?");
+      const event = this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'suppression_released', ?, ?, 'USER_EXPLICIT_REMEMBER', ?, ?)");
+      const memoryExists = this.database.prepare("SELECT 1 FROM memory_items WHERE principal_id = ? AND id = ?");
+      for (const tombstoneId of entry.tombstoneIds) {
+        update.run(entry.recordedAt, tombstoneId, entry.principalId);
+        const memoryId = memoryExists.get(entry.principalId, entry.memoryId) ? entry.memoryId : null;
+        event.run(randomUUID(), entry.principalId, memoryId, entry.actorType, entry.actorId,
+          JSON.stringify({ tombstoneId, intentId: entry.intentId }), entry.recordedAt);
+      }
+      this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
+        .run(entry.ledgerId, entry.sequence, entry.entryHash, entry.recordedAt);
+    });
+    apply();
+  }
+
+  private reconcileIncompleteReleaseIntents(entries: LedgerEntry[]): void {
+    const committed = new Set(entries.filter((entry): entry is ReleaseCommitEntry =>
+      entry.eventType === "release_commit"
+    ).map(entry => entry.intentId));
+    const incomplete = entries.filter((entry): entry is ReleaseIntentEntry =>
+      entry.eventType === "release_intent" && !committed.has(entry.intentId)
+    );
+    for (const intent of incomplete) {
+      const recover = this.database.transaction(() => {
+        const getTombstone = this.database.prepare("SELECT principal_id, source_type, source_ref, source_locator FROM memory_deletion_tombstones WHERE id = ?");
+        const reactivate = this.database.prepare("UPDATE memory_deletion_tombstones SET released_at = NULL, release_reason_code = NULL WHERE id = ? AND principal_id = ?");
+        const find = this.database.prepare("SELECT DISTINCT memory_id FROM memory_sources WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND (? IS NULL OR source_locator IS ?)");
+        const removeFts = this.database.prepare("DELETE FROM memory_fts WHERE principal_id = ? AND memory_id = ?");
+        const detachEvents = this.database.prepare("UPDATE memory_events SET memory_id = NULL WHERE principal_id = ? AND memory_id = ?");
+        const detachSupersedes = this.database.prepare("UPDATE memory_items SET supersedes_memory_id = NULL WHERE principal_id = ? AND supersedes_memory_id = ?");
+        const removeItem = this.database.prepare("DELETE FROM memory_items WHERE principal_id = ? AND id = ?");
+        for (const tombstoneId of intent.tombstoneIds) {
+          const tombstone = getTombstone.get(tombstoneId) as {
+            principal_id: string; source_type: string; source_ref: string; source_locator: string | null;
+          } | undefined;
+          if (!tombstone || tombstone.principal_id !== intent.principalId) {
+            throw new Error("MEMORY_LEDGER_RELEASE_TOMBSTONE_MISSING");
+          }
+          reactivate.run(tombstoneId, intent.principalId);
+          const memories = find.all(
+            intent.principalId, tombstone.source_type, tombstone.source_ref,
+            tombstone.source_locator, tombstone.source_locator
+          ) as Array<{ memory_id: string }>;
+          for (const memory of memories) {
+            removeFts.run(intent.principalId, memory.memory_id);
+            detachEvents.run(intent.principalId, memory.memory_id);
+            detachSupersedes.run(intent.principalId, memory.memory_id);
+            removeItem.run(intent.principalId, memory.memory_id);
+          }
+        }
+      });
+      recover();
+    }
+  }
+
   private applyEntry(entry: LedgerEntry): void {
     if (entry.eventType === "delete") { this.applyDelete(entry); return; }
+    if (entry.eventType === "release_commit") { this.applyReleaseCommit(entry); return; }
     const apply = this.database.transaction(() => {
       this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
         .run(entry.ledgerId, entry.sequence, entry.entryHash, entry.recordedAt);
@@ -241,6 +299,7 @@ export class MemoryDeletionLedger {
         }
       } else if (state.last_sequence !== 0) throw new Error("MEMORY_LEDGER_UNINITIALIZED_CHECKPOINT_INVALID");
       for (const entry of entries) if (entry.sequence > state.last_sequence) this.applyEntry(entry);
+      this.reconcileIncompleteReleaseIntents(entries);
       const finalState = this.readState();
       if (finalState.initialized !== 1 || finalState.ledger_id !== ledgerId ||
           finalState.last_sequence !== entries.length || finalState.last_hash !== entries.at(-1)!.entryHash) {
