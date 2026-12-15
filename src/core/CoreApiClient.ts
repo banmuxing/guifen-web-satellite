@@ -45,13 +45,14 @@ export interface CoreRequestStatus {
 export interface CoreSendMessageResponse extends CoreRequestStatus {}
 
 export class CoreApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message = code
-  ) {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message = code) {
     super(message);
     this.name = "CoreApiError";
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -74,10 +75,13 @@ async function parseResponse(response: Response): Promise<Record<string, unknown
 }
 
 export class CoreApiClient {
-  constructor(
-    private readonly fetchImpl: FetchLike = fetch,
-    private readonly basePath = "/core/v1"
-  ) {}
+  private readonly fetchImpl: FetchLike;
+  private readonly basePath: string;
+
+  constructor(fetchImpl: FetchLike = fetch, basePath = "/core/v1") {
+    this.fetchImpl = fetchImpl;
+    this.basePath = basePath;
+  }
 
   private async request(path: string, init: RequestInit = {}): Promise<{ response: Response; body: Record<string, unknown> }> {
     let response: Response;
