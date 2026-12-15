@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from "fastify";
+import { dirname, join } from "node:path";
 import { checkDatabase, openDatabase } from "./database.js";
 import {
   createConfiguredModelProvider,
@@ -11,6 +12,7 @@ import { CognitionService } from "./cognition/cognition.service.js";
 import { MemoryRepository } from "./memory/memory.repository.js";
 import { MemoryService } from "./memory/memory.service.js";
 import { CoreInternalMemoryReadAuthorization } from "./memory/internal-read-authorization.js";
+import { MemoryDeletionLedger } from "./memory/memory.deletion-ledger.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -26,8 +28,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const databasePath =
     options.databasePath ?? process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
   const database = openDatabase(databasePath);
+  const ledgerPath = process.env.CORE_MEMORY_DELETION_LEDGER_PATH ?? join(dirname(databasePath), "memory-deletion-ledger.jsonl");
+  const deletionLedger = new MemoryDeletionLedger(database, ledgerPath);
   const memoryService = new MemoryService(
-    new MemoryRepository(database),
+    new MemoryRepository(database, deletionLedger),
     new CoreInternalMemoryReadAuthorization()
   );
   const cognitionService = new CognitionService(database, modelService, memoryService);
