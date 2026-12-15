@@ -89,14 +89,10 @@ export interface CreateMemoryInput {
   principalId: string;
   memoryType: MemoryType;
   sensitivity: MemorySensitivity;
-  sensitiveSaveAuthorized?: boolean;
   content: string;
-  confirmationState: MemoryConfirmationState;
   confidence?: number | null;
   importance: number;
   changeReason: string;
-  actorType: string;
-  actorId?: string | null;
   validFrom?: string | null;
   validUntil?: string | null;
   expiresAt?: string | null;
