@@ -72,6 +72,7 @@ D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，�
 
 新增覆盖：
 - 两个独立 Node 子进程在 barrier 后同时提交不同 pairing code、相同 principal/terminalId；必须恰好一个成功、一个得到 `DEVICE_TERMINAL_ALREADY_PAIRED`。
+- 两个独立 Node 子进程同时消费同一 pairing code；必须恰好一个成功，另一个得到无效/已消费配对码错误，且只有一条设备记录与 paired 审计。
 - 并发结束后数据库只能有一条活动 terminal 绑定、一条 paired 审计记录；只有成功方配对码被消费。
 - 独立进程持有真实 `BEGIN IMMEDIATE` 写锁，等待中的配对在锁释放后才判断现有设备是否过期；锁等待跨过 expires_at 后允许 terminalId 重配。
 - 配对码在等待写锁期间过期时，锁释放后必须拒绝配对，且 `used_at` 保持 NULL。
