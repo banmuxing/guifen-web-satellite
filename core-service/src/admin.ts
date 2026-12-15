@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
-import { openDatabase, openDatabaseReadOnly } from "./database.js";
+import { openDatabaseReadOnly, openExistingDatabaseForAdminWrite } from "./database.js";
 import { IdentityService } from "./identity/identity.service.js";
 import type { IdentityVersionRecord } from "./identity/identity.types.js";
 
@@ -115,7 +115,7 @@ export async function runAdmin(args: string[]): Promise<void> {
 
   const databasePath = process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
   const database = writeActions.has(action ?? "")
-    ? openDatabase(databasePath)
+    ? openExistingDatabaseForAdminWrite(databasePath)
     : openDatabaseReadOnly(databasePath);
 
   try {
