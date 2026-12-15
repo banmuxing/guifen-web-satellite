@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { fork, type ChildProcess } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,6 +85,41 @@ function consumeV1Pairing(
     terminal: PairingMetadata
   ) => PairingResult;
   return consume.call(service, pairingCode, metadata);
+}
+
+
+function workerPath(): string {
+  return fileURLToPath(new URL("./device.identity.v10.worker.js", import.meta.url));
+}
+
+function waitForWorkerMessage(
+  child: ChildProcess,
+  predicate: (message: any) => boolean
+): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const onMessage = (message: any) => {
+      if (!predicate(message)) return;
+      child.off("message", onMessage);
+      resolve(message);
+    };
+    child.on("message", onMessage);
+    child.once("error", reject);
+    child.once("exit", code => {
+      if (code !== 0) reject(new Error("SQLite test worker exited with code " + code));
+    });
+  });
+}
+
+function startLockWorker(path: string, holdMs = 350): ChildProcess {
+  return fork(workerPath(), ["hold-lock", path, String(holdMs)], {
+    stdio: ["ignore", "ignore", "inherit", "ipc"]
+  });
+}
+
+function startPairWorker(path: string, pairingCode: string, metadata: PairingMetadata): ChildProcess {
+  return fork(workerPath(), ["pair", path, pairingCode, JSON.stringify(metadata)], {
+    stdio: ["ignore", "ignore", "inherit", "ipc"]
+  });
 }
 
 afterEach(() => {
@@ -283,4 +320,122 @@ describe("Core device terminal binding service", () => {
     assert.equal(old.revoked_at, null, "expiry must not be rewritten as revocation");
     assert.equal(old.expires_at, "2000-01-01T00:00:00.000Z");
   });
+  it("serializes two real concurrent processes competing for the same terminalId", async () => {
+    const directory = createDirectory();
+    const path = join(directory, "concurrent.sqlite");
+    const database = openDatabase(path);
+    const service = new DeviceService(database);
+    const actor = { actorType: "user" as const, actorId: "host-admin" };
+    const principalId = service.provisionPrincipal(actor);
+    const first = service.createPairingCode(principalId, "Concurrent A", actor);
+    const second = service.createPairingCode(principalId, "Concurrent B", actor);
+    database.close();
+
+    const metadata: PairingMetadata = {
+      protocolVersion: 1,
+      terminalId: "guifen-web-123e4567-e89b-42d3-a456-426614174030",
+      terminalType: "web",
+      platform: "browser"
+    };
+    const a = startPairWorker(path, first.pairingCode, metadata);
+    const b = startPairWorker(path, second.pairingCode, metadata);
+    const aReady = waitForWorkerMessage(a, message => message?.ready === true);
+    const bReady = waitForWorkerMessage(b, message => message?.ready === true);
+    await Promise.all([aReady, bReady]);
+
+    const aResult = waitForWorkerMessage(a, message => message?.done === true);
+    const bResult = waitForWorkerMessage(b, message => message?.done === true);
+    a.send("go");
+    b.send("go");
+    const results = await Promise.all([aResult, bResult]);
+
+    assert.equal(results.filter(result => result.outcome === "success").length, 1);
+    assert.equal(results.filter(result => result.error === "DEVICE_TERMINAL_ALREADY_PAIRED").length, 1);
+
+    const verify = new Database(path, { readonly: true });
+    try {
+      const devices = verify.prepare(
+        "SELECT id FROM device_tokens WHERE principal_id = ? AND terminal_id = ? AND revoked_at IS NULL AND expires_at > ?"
+      ).all(principalId, metadata.terminalId, new Date().toISOString());
+      assert.equal(devices.length, 1);
+      const used = verify.prepare(
+        "SELECT COUNT(*) AS count FROM device_pairing_codes WHERE principal_id = ? AND used_at IS NOT NULL"
+      ).get(principalId) as { count: number };
+      assert.equal(used.count, 1);
+      const paired = verify.prepare(
+        "SELECT COUNT(*) AS count FROM device_events WHERE principal_id = ? AND event_type = 'paired'"
+      ).get(principalId) as { count: number };
+      assert.equal(paired.count, 1);
+    } finally {
+      verify.close();
+    }
+  });
+
+  it("uses lock-acquisition time when an existing terminal expires while pairing waits", async () => {
+    const directory = createDirectory();
+    const path = join(directory, "terminal-expiry-lock.sqlite");
+    const database = openDatabase(path);
+    const service = new DeviceService(database);
+    const actor = { actorType: "user" as const, actorId: "host-admin" };
+    const principalId = service.provisionPrincipal(actor);
+    const terminalId = "guifen-web-123e4567-e89b-42d3-a456-426614174031";
+    const metadata: PairingMetadata = {
+      protocolVersion: 1, terminalId, terminalType: "web", platform: "browser"
+    };
+    const original = service.createPairingCode(principalId, "Expiring terminal", actor);
+    const oldDevice = consumeV1Pairing(service, original.pairingCode, metadata);
+    const next = service.createPairingCode(principalId, "Replacement terminal", actor);
+    database.prepare("UPDATE device_tokens SET expires_at = ? WHERE id = ?")
+      .run(new Date(Date.now() + 120).toISOString(), oldDevice.device.id);
+    database.close();
+
+    const lock = startLockWorker(path, 350);
+    await waitForWorkerMessage(lock, message => message?.ready === true);
+    const waitingDatabase = new Database(path);
+    waitingDatabase.pragma("busy_timeout = 5000");
+    try {
+      const waitingService = new DeviceService(waitingDatabase);
+      const replacement = consumeV1Pairing(waitingService, next.pairingCode, metadata);
+      assert.notEqual(replacement.device.id, oldDevice.device.id);
+    } finally {
+      waitingDatabase.close();
+    }
+    await new Promise<void>((resolve, reject) => {
+      lock.once("exit", code => code === 0 ? resolve() : reject(new Error("lock worker failed: " + code)));
+    });
+  });
+
+  it("rejects a pairing code that expires while waiting for the SQLite write lock", async () => {
+    const directory = createDirectory();
+    const path = join(directory, "pairing-expiry-lock.sqlite");
+    const database = openDatabase(path);
+    const service = new DeviceService(database);
+    const actor = { actorType: "user" as const, actorId: "host-admin" };
+    const principalId = service.provisionPrincipal(actor);
+    const pairing = service.createPairingCode(principalId, "Short-lived pairing", actor);
+    database.prepare("UPDATE device_pairing_codes SET expires_at = ? WHERE id = ?")
+      .run(new Date(Date.now() + 120).toISOString(), pairing.pairingCodeId);
+    database.close();
+
+    const lock = startLockWorker(path, 350);
+    await waitForWorkerMessage(lock, message => message?.ready === true);
+    const waitingDatabase = new Database(path);
+    waitingDatabase.pragma("busy_timeout = 5000");
+    try {
+      const waitingService = new DeviceService(waitingDatabase);
+      assert.throws(
+        () => waitingService.consumePairingCode(pairing.pairingCode),
+        /DEVICE_PAIRING_CODE_INVALID_OR_EXPIRED/
+      );
+      const row = waitingDatabase.prepare("SELECT used_at FROM device_pairing_codes WHERE id = ?")
+        .get(pairing.pairingCodeId) as { used_at: string | null };
+      assert.equal(row.used_at, null);
+    } finally {
+      waitingDatabase.close();
+    }
+    await new Promise<void>((resolve, reject) => {
+      lock.once("exit", code => code === 0 ? resolve() : reject(new Error("lock worker failed: " + code)));
+    });
+  });
+
 });
