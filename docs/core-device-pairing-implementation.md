@@ -44,9 +44,9 @@
 
 ### M7.3 Core 对话 API
 - 最新 Core 代码：`c3699418b8d0904db9efce356ff33ddb4d75b06b`。
-- Core CI run `49536962158` success，**201/201 tests**；npm audit 0 vulnerabilities；Docker build、启动与持久化 Smoke Test success。
-- GHCR publish run `49536962012` success。
-- Core 镜像：`ghcr.io/banmuxing/guifen-core:sha-c3699418b8d0904db9efce356ff33ddb4d75b06b`。
+- Core CI run `49537542377` success，**201/201 tests**；npm audit 0 vulnerabilities；Docker build、启动与持久化 Smoke Test success。
+- GHCR publish run `49537542388` success。
+- Core 镜像：`ghcr.io/banmuxing/guifen-core:sha-900dcc33dea59471dbb1c6d435db9f1d1cffdfd5`。
 - Digest：`sha256:c51a642d89349c09fbf640af1e589746f1a245d7d47ada5506512db7275d3ffa`。
 - 包含配对/me/logout、principal 隔离的会话/消息 API、requestId 状态查询、未完成轮次列表 `GET /core/v1/turns`；重放不会重复调用模型。
 
@@ -56,8 +56,8 @@
 - Satellite Nginx 新增 `/core/`，保留 URI 并代理到 `192.168.0.2:8788`；没有修改 Caddy 网络或配置。
 - Core Compose 支持 `CORE_ALLOWED_ORIGIN`；部署时必须精确设置为 `https://guifen.nidie.uk:9443`（不带尾斜杠）。
 - 浏览器刷新后可按 principal 查询未完成轮次并查询原 requestId；不会自动重发不确定请求。
-- Satellite CI run `49537043654` success，**329/329 tests**，architecture check、Vue type-check/build 通过。
-- Satellite image publish run `49537043677` success；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-ef3c827`，Digest `sha256:7ebdf1b3ce785c9d6eb02949165f31befd7c6d4efb17cd489af83e392b1c4792`。
+- Satellite CI run `49537542356` success，**329/329 tests**，architecture check、Vue type-check/build 通过。
+- Satellite image publish run `49537542316` success；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-900dcc3`，Digest `sha256:515a24bdb7e529310e39a929e0191d01992a7748022961b0a8be03458b724c88`。
 - 上述镜像尚未部署到 Unraid；真实浏览器配对、Cookie、登出、聊天与断线恢复尚未验收。
 
 ## 3. 尚未完成的验收
