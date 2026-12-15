@@ -57,9 +57,9 @@ docker compose logs --tail=100 guifen-core
 
 自动化测试和 Docker 持久化冒烟测试由 Core CI 执行。CI 通过不等于 Unraid 真实部署验收；发布新镜像后仍需在 Unraid 上验证迁移、健康检查和重启持久化。
 
-## Identity 管理 CLI（只读审阅）
+## Identity 管理 CLI
 
-当前版本提供宿主机管理边界内的只读审阅命令，不新增 HTTP 管理路由：
+只读审阅命令通过 SQLite `readonly` + `query_only` 打开数据库，不执行迁移、不创建目录，也不能写入身份数据：
 
 ```bash
 docker exec guifen-core node dist/src/admin.js identity list
@@ -67,15 +67,21 @@ docker exec guifen-core node dist/src/admin.js identity show 1
 docker exec guifen-core node dist/src/admin.js identity diff 1 2
 ```
 
-- `list` 查看全部身份版本及当前激活状态。
-- `show` 查看完整身份文档、来源、状态和内容 SHA-256。
-- `diff` 比较两个版本的结构化人格字段。
-- 当前 CLI 只读；提交审阅、激活和回退命令尚未开放。
-- 管理命令通过 `docker exec` 在容器内执行，信任边界是 Unraid Docker 管理权限；不要把它改造成无认证 HTTP 接口。
-- CLI 使用 SQLite `readonly` 打开模式并启用连接级 `query_only`，不执行迁移、不创建数据库目录，也不能通过 CLI 写入身份数据。
-- 初始 version 1 仍为 draft，必须由用户完整审阅后才能进入后续确认流程。
+需要变更身份流程状态的命令，必须提供已审阅版本的完整 SHA-256，并在交互终端输入准确确认短语：
 
-详细设计见仓库文档：`docs/core-identity-admin.md`。
+```bash
+docker exec -it guifen-core node dist/src/admin.js identity submit 1 --confirm-hash <sha256>
+docker exec -it guifen-core node dist/src/admin.js identity rollback-draft 2 --confirm-hash <sha256>
+```
+
+- `submit` 只允许将指定 `draft` 提交为 `review`，不会激活人格。
+- `rollback-draft` 只允许从 `archived` 历史版本创建新的 `draft`，不会改变当前人格。
+- 两种写操作都要求 TTY 交互确认；非交互环境不允许自动确认。
+- 写命令只打开已经存在的数据库，不执行迁移、不创建新数据库；审计 actor 固定记录为 `host-admin`。
+- 当前尚未开放人格激活命令。version 1 仍保持 `draft`，需要用户完整审阅。
+- 所有管理命令通过 `docker exec` 在 Unraid 宿主机管理边界内执行，不新增 HTTP 管理路由，不经过 Caddy。
+
+详细设计见：`docs/core-identity-admin.md`。
 
 ## 依赖可复现性
 
