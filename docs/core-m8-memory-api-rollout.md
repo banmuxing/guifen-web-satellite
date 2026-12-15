@@ -22,7 +22,12 @@
 - Core CI：run `49560410924`，206/206 tests；npm audit、Docker build、启动和持久化 Smoke Test 均通过。
 - GHCR 发布：run `49560410916`，成功。
 
-Satellite 正式语音主链路仍走 Nestor；M8.1 不修改 Satellite 语音代码，不修改 Caddy，不新增端口或容器。
+Satellite M8.2 记忆管理界面已完成代码和自动化验收，尚未部署。正式语音主链路仍走 Nestor；M8.1/M8.2 不修改语音主链路，不修改 Caddy，不新增端口或容器。
+
+- Satellite 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-541cd11`
+- Satellite Digest：`sha256:cf1ae0baf519f572b4da356a44a850051ee9e07d584d0eaa11d23b5bc81bba00`
+- Satellite CI run `49561900494`：331/331 tests、架构检查、类型检查和生产构建成功。
+- Satellite Docker publish run `49561900217`：成功。
 
 ## 3. Schema v9 变化
 
@@ -55,7 +60,7 @@ v9 仅为 `device_pairing_codes` 增加 `scopes_json`：
 
 ## 5. 后续部署顺序
 
-当前先完成 Satellite 侧 Memory 图形管理界面，再安排 Core 与 Satellite 联合部署。界面未完成前，不需要为了 M8.1 单独更新生产 Core，也不需要创建 Memory 权限配对码。
+M8.2 Satellite Memory 图形管理界面已完成代码和自动化验收。建议 Core M8.1 与 Satellite M8.2 联合部署，避免只升级其中一侧；当前仍未执行生产部署或创建 Memory 权限配对码。
 
 联合部署时：
 
