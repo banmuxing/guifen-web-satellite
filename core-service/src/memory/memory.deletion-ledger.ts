@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import type { CoreDatabase } from "../database.js";
 
@@ -107,6 +107,7 @@ function validEntry(value: unknown): value is LedgerEntry {
 export class MemoryDeletionLedger {
   private blocked = false;
   private pendingReleaseIntent = false;
+  private fileSignature: string | null = null;
   private readonly inMemoryEntries: LedgerEntry[] = [];
   constructor(private readonly database: CoreDatabase, private readonly ledgerPath: string) {}
 
@@ -176,7 +177,14 @@ export class MemoryDeletionLedger {
       const directoryDescriptor = openSync(directory, "r");
       try { fsyncSync(directoryDescriptor); } finally { closeSync(directoryDescriptor); }
     }
+    this.captureFileSignature();
     return complete;
+  }
+
+  private captureFileSignature(): void {
+    if (this.ledgerPath === ":memory:") return;
+    const stats = statSync(this.ledgerPath);
+    this.fileSignature = [stats.dev, stats.ino, stats.size, stats.mtimeMs].join(":");
   }
 
   private applyDeleteWithinTransaction(entry: DeleteEntry): void {
@@ -305,11 +313,22 @@ export class MemoryDeletionLedger {
           finalState.last_sequence !== entries.length || finalState.last_hash !== entries.at(-1)!.entryHash) {
         throw new Error("MEMORY_LEDGER_REPLAY_INCOMPLETE");
       }
+      this.captureFileSignature();
     } catch (error) { this.blocked = true; throw error; }
   }
 
   assertReady(): void {
     if (this.blocked) throw new Error("MEMORY_LEDGER_UNAVAILABLE");
+    if (this.ledgerPath !== ":memory:") {
+      try {
+        const stats = statSync(this.ledgerPath);
+        const signature = [stats.dev, stats.ino, stats.size, stats.mtimeMs].join(":");
+        if (!this.fileSignature || signature !== this.fileSignature) throw new Error("MEMORY_LEDGER_RUNTIME_FILE_CHANGED");
+      } catch {
+        this.blocked = true;
+        throw new Error("MEMORY_LEDGER_UNAVAILABLE");
+      }
+    }
   }
 
   markUnavailable(): void {
