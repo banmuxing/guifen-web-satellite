@@ -37,8 +37,16 @@ export class MemoryService {
   }
 
   propose(input: CreateMemoryInput): MemoryAggregate {
+    if (input.sources.some(source => source.sourceKind === "user_remember_request")) {
+      throw new Error("MEMORY_EXPLICIT_REMEMBER_REQUIRES_REMEMBER_ACTION");
+    }
     const actor = this.authorize(input.principalId, "propose");
     return this.repository.createProposedMemory(input, actor);
+  }
+
+  remember(input: CreateMemoryInput): MemoryAggregate {
+    const actor = this.authorize(input.principalId, "remember", true);
+    return this.repository.createRememberedMemory(input, actor);
   }
 
   getMemory(principalId: string, memoryId: string): MemoryAggregate | null {
