@@ -90,10 +90,10 @@ M8.1 只开放用户显式记住与管理流程；尚未实现自动记忆候选
 
 ### CI 与镜像
 
-- Core CI run `49559111003`：206/206 tests、npm audit、Docker build、启动与持久化 Smoke Test 全部成功。
-- Core publish run `49559111001`：成功。
-- 镜像：`ghcr.io/banmuxing/guifen-core:sha-a0a061a45824140dc29b73649214e8168b57a2b2`
-- Digest：`sha256:4fe055523bb2bd31ede27d27258549525f9b87a719677b634d2d8d730f935a94`
+- Core CI run `49560410924`：206/206 tests、npm audit、Docker build、启动与持久化 Smoke Test 全部成功。
+- Core publish run `49560410916`：成功。
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`
+- Digest：`sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`
 - Satellite 代码未增加 Memory 管理界面；CoreChatPanel 仍是独立文本测试通道，正式语音链路仍走 Nestor。
 - 当前 M8.1 镜像尚未部署到 Unraid；生产 Core 仍是 M7.4/schema v8。不得把 CI/发布状态表述为生产已验收。
 
