@@ -100,7 +100,7 @@ export class CognitionService {
     );
 
     const existingInvocation = this.repository.getInvocationByTurn(input.principalId, accepted.turn.id);
-    if (accepted.duplicate) {
+    if (accepted.duplicate && accepted.turn.status !== "accepted") {
       return {
         status: accepted.turn.status,
         duplicate: true,
