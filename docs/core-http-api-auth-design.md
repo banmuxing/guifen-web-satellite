@@ -172,7 +172,7 @@
 - 确认 principal 创建、设备配对、Cookie、Origin、Nginx 同源代理和错误映射。
 - 评估 Fastify 官方插件当前兼容版本、许可证和依赖风险。
 
-### M7.1 身份与配对底座 <badge>已完成基础实现</badge>
+### M7.1 身份与配对底座（已完成基础实现）
 - migration v8、principal 本地管理 CLI。
 - 配对码生成、一次性消费、设备 Token 哈希、设备列表/撤销。
 - TTY、并发消费、过期、撤销、哈希不泄漏和 principal 隔离测试。
