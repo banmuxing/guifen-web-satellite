@@ -1,6 +1,6 @@
 # Core M7.1：principal 与设备配对基础实现记录
 
-> 状态：M7.1 principal/设备基础与 M7.2 最小配对会话路由已实现；对话/聊天路由和 Satellite 接入尚未实现。
+> 状态：M7.1 principal/设备基础与 M7.2 最小配对路由（pair/me/logout）已实现；conversation/chat/history/turn 路由和 Satellite 接入尚未实现。
 > 分支：`feature/core-1.0`
 
 ## 1. 已实现
@@ -46,9 +46,9 @@
 - Core CI：run `49534081544` success，194/194 tests（含配对 Cookie、Origin、登出、重复 Cookie 和限流测试）。
 - npm audit：0 vulnerabilities。
 - Docker build、容器启动与持久化 Smoke Test：success。
-- GHCR publish：对应最新 M7.2 commit 的 run `49534081487` 在该记录更新时仍在运行；较早 M7.1 发布已成功。
+- GHCR publish：run `49534225828` success。
 - M7.1 镜像：`ghcr.io/banmuxing/guifen-core:sha-755f3f4fe4b2f81419d20a993eac53d31d785547`，Digest：`sha256:a44bb64cb3a0a75a1f981fc488b0cc680fb1ef09db4c951e305dbcde93f69fb4`。
-- M7.2 最新配对路由代码：`d52d7f9926fc00c654ae34a4b9c8dee25bd446f5`；CI 194/194 success，GHCR publish 正在确认。
+- M7.2 最新代码：`704c6b8f6e44d6542d2acd1f73d13f2cc643fbda`；镜像 `ghcr.io/banmuxing/guifen-core:sha-704c6b8f6e44d6542d2acd1f73d13f2cc643fbda`；Digest `sha256:c3c07cc1e3fcc622f7ce654dbf877eb3e0c01f4c3ad5566608d27b591db305aa`。
 
 ## 3. 尚未实现
 
