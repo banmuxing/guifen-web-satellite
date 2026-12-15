@@ -20,9 +20,10 @@ function setup() {
   const actor = { actorType: "user" as const, actorId: "host-admin" };
   const principalId = devices.provisionPrincipal(actor);
   const pairing = devices.createPairingCode(principalId, "管理员批准的 Satellite", actor);
+  const collisionPairing = devices.createPairingCode(principalId, "第二个管理员批准终端", actor);
   database.close();
   const app = buildApp({ databasePath, logger: false, allowedOrigin });
-  return { app, databasePath, pairing };
+  return { app, databasePath, pairing, collisionPairing };
 }
 
 afterEach(() => {
@@ -32,6 +33,58 @@ afterEach(() => {
 });
 
 describe("Core v1 terminal pairing HTTP contract", () => {
+
+  it("returns a non-disclosing 409 for an already-bound terminal and preserves the second code", async () => {
+    const state = setup();
+    const terminal = {
+      protocolVersion: 1,
+      terminalId: "guifen-web-123e4567-e89b-42d3-a456-426614174020",
+      terminalType: "web",
+      platform: "browser",
+      capabilities: ["dialogue"]
+    };
+    const first = await state.app.inject({
+      method: "POST", url: "/core/v1/pair", headers: { origin: allowedOrigin },
+      payload: { ...terminal, pairingCode: state.pairing.pairingCode }
+    });
+    assert.equal(first.statusCode, 201, first.body);
+
+    const conflict = await state.app.inject({
+      method: "POST", url: "/core/v1/pair", headers: { origin: allowedOrigin },
+      payload: { ...terminal, pairingCode: state.collisionPairing.pairingCode }
+    });
+    assert.equal(conflict.statusCode, 409);
+    assert.deepEqual(conflict.json(), { error: "DEVICE_TERMINAL_ALREADY_PAIRED" });
+    assert.doesNotMatch(conflict.body, /管理员批准|principal|deviceId|scopes/);
+
+    const database = new Database(state.databasePath, { readonly: true });
+    try {
+      const code = database.prepare("SELECT used_at FROM device_pairing_codes WHERE id = ?")
+        .get(state.collisionPairing.pairingCodeId) as { used_at: string | null };
+      assert.equal(code.used_at, null);
+    } finally {
+      database.close();
+      await state.app.close();
+    }
+  });
+
+  it("rejects unknown capability declarations without consuming the pairing code", async () => {
+    const state = setup();
+    const response = await state.app.inject({
+      method: "POST", url: "/core/v1/pair", headers: { origin: allowedOrigin },
+      payload: {
+        protocolVersion: 1,
+        terminalId: "guifen-web-123e4567-e89b-42d3-a456-426614174021",
+        terminalType: "web",
+        platform: "browser",
+        capabilities: ["dialogue", "mcp.unrestricted"],
+        pairingCode: state.pairing.pairingCode
+      }
+    });
+    assert.equal(response.statusCode, 400);
+    await state.app.close();
+  });
+
   it("accepts a v1 terminal declaration and ignores a legacy client deviceName override", async () => {
     const state = setup();
     const response = await state.app.inject({
