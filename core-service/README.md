@@ -71,6 +71,7 @@ docker exec guifen-core node dist/src/admin.js identity diff 1 2
 - `diff` 比较两个版本的结构化人格字段。
 - 当前 CLI 只读；提交审阅、激活和回退命令尚未开放。
 - 管理命令通过 `docker exec` 在容器内执行，信任边界是 Unraid Docker 管理权限；不要把它改造成无认证 HTTP 接口。
+- CLI 使用 SQLite `readonly` 打开模式并启用连接级 `query_only`，不执行迁移、不创建数据库目录，也不能通过 CLI 写入身份数据。
 - 初始 version 1 仍为 draft，必须由用户完整审阅后才能进入后续确认流程。
 
 详细设计见仓库文档：`docs/core-identity-admin.md`。
