@@ -1,0 +1,36 @@
+services:
+  guifen-core:
+    container_name: guifen-core
+    image: guifen-core:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    user: "99:100"
+    environment:
+      NODE_ENV: production
+      CORE_HOST: 0.0.0.0
+      CORE_PORT: 8788
+      CORE_DATABASE_PATH: /app/data/core.sqlite
+    ports:
+      - "${GUIFEN_CORE_BIND_IP:-0.0.0.0}:${GUIFEN_CORE_PORT:-8788}:8788"
+    volumes:
+      - ${GUIFEN_CORE_DATA_DIR:-/mnt/cache/appdata/guifen-core}:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8788/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3

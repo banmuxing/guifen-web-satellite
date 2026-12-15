@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ModelService } from "../src/model/model.service.js";
+import { ModelProviderError } from "../src/model/model.error.js";
+import type { ModelProvider } from "../src/model/model.provider.js";
+import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
+
+const config = {
+  deepseekModelId: "deepseek-flash",
+  defaultTimeoutMs: 12_000,
+  defaultMaxOutputTokens: 512,
+  defaultReasoning: "disabled" as const,
+  defaultTemperature: 0.3
+};
+
+function fakeProvider(onGenerate: (request: ModelRequest) => Promise<ModelResponse>, onStream: (request: ModelRequest) => AsyncIterable<ModelStreamEvent>): ModelProvider {
+  return {
+    providerId: "fake",
+    generate: onGenerate,
+    stream: onStream
+  };
+}
+
+const response: ModelResponse = {
+  requestId: "req-service-1",
+  provider: "fake",
+  model: "fake-model",
+  providerResponseId: null,
+  text: "你好",
+  finishReason: "stop",
+  usage: {
+    inputTokens: 4,
+    outputTokens: 2,
+    totalTokens: 6,
+    cacheHitInputTokens: null,
+    cacheMissInputTokens: null,
+    reasoningTokens: null
+  },
+  durationMs: 10
+};
+
+test("applies server-owned defaults and delegates a non-streaming request", async () => {
+  let captured: ModelRequest | undefined;
+  const service = new ModelService(fakeProvider(async request => {
+    captured = request;
+    return response;
+  }, async function* () {}), config);
+
+  const result = await service.generate({
+    requestId: "req-service-1",
+    messages: [{ role: "user", content: "你好" }]
+  });
+
+  assert.equal(result.text, "你好");
+  assert.equal(captured?.model, "default");
+  assert.equal(captured?.maxOutputTokens, 512);
+  assert.equal(captured?.timeoutMs, 12_000);
+  assert.equal(captured?.reasoning, "disabled");
+  assert.equal(captured?.temperature, 0.3);
+  assert.equal(captured?.stream, false);
+});
+
+test("does not allow callers to supply or increase the server token budget", async () => {
+  let captured: ModelRequest | undefined;
+  const service = new ModelService(fakeProvider(async request => {
+    captured = request;
+    return response;
+  }, async function* () {}), config);
+
+  await service.generate({
+    requestId: "req-service-2",
+    messages: [{ role: "user", content: "继续" }],
+    maxOutputTokens: 999_999
+  } as never);
+
+  assert.equal(captured?.maxOutputTokens, 512);
+});
+
+test("rejects invalid messages without invoking the provider", async () => {
+  let called = false;
+  const service = new ModelService(fakeProvider(async () => {
+    called = true;
+    return response;
+  }, async function* () {}), config);
+
+  await assert.rejects(
+    service.generate({ requestId: "req-invalid", messages: [{ role: "user", content: " " }] }),
+    (error: unknown) => error instanceof ModelProviderError && error.kind === "request_rejected"
+  );
+  assert.equal(called, false);
+});
+
+test("streams provider events with the same server-owned request policy", async () => {
+  let captured: ModelRequest | undefined;
+  const service = new ModelService(fakeProvider(async () => response, async function* (request) {
+    captured = request;
+    yield { type: "text_delta", requestId: request.requestId, text: "你" };
+    yield {
+      type: "completed",
+      requestId: request.requestId,
+      provider: "fake",
+      model: "fake-model",
+      providerResponseId: null,
+      finishReason: "stop",
+      usage: response.usage,
+      durationMs: 10
+    };
+  }), config);
+
+  const events: ModelStreamEvent[] = [];
+  for await (const event of service.stream({
+    requestId: "req-stream",
+    messages: [{ role: "user", content: "你好" }]
+  })) events.push(event);
+
+  assert.equal(captured?.stream, true);
+  assert.equal(captured?.maxOutputTokens, 512);
+  assert.deepEqual(events.map(event => event.type), ["text_delta", "completed"]);
+});
+
+test("returns a safe failed event for invalid streaming input", async () => {
+  let called = false;
+  const service = new ModelService(fakeProvider(async () => response, async function* () {
+    called = true;
+  }), config);
+
+  const events: ModelStreamEvent[] = [];
+  for await (const event of service.stream({
+    requestId: "req-bad-stream",
+    messages: [{ role: "user", content: "" }]
+  })) events.push(event);
+
+  assert.equal(called, false);
+  assert.equal(events[0]?.type, "failed");
+  if (events[0]?.type === "failed") {
+    assert.equal(events[0].kind, "request_rejected");
+    assert.equal(events[0].message, "Model invocation was invalid");
+  }
+});

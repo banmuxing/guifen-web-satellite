@@ -1,0 +1,93 @@
+name: Core Service CI
+
+on:
+  push:
+    branches:
+      - feature/core-1.0
+    paths:
+      - "core-service/**"
+      - ".github/workflows/core-ci.yml"
+      - ".github/workflows/core-publish.yml"
+  pull_request:
+    branches:
+      - feature/core-1.0
+    paths:
+      - "core-service/**"
+      - ".github/workflows/core-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  core-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core-service
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: core-service/package-lock.json
+      - name: Install exact locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+      - name: Build and test
+        run: npm run check
+      - name: Build Core Docker image
+        run: docker build -t guifen-core:ci .
+      - name: Smoke test container startup and persistent data volume
+        run: |
+          data_dir="${RUNNER_TEMP}/guifen-core-data"
+          mkdir -p "$data_dir"
+          sudo chown 99:100 "$data_dir"
+
+          cleanup() {
+            docker rm -f guifen-core-smoke >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          wait_ready() {
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent http://127.0.0.1:18788/health/ready >/dev/null; then
+                return 0
+              fi
+              sleep 1
+            done
+            docker logs guifen-core-smoke
+            return 1
+          }
+
+          docker run -d \
+            --name guifen-core-smoke \
+            --user 99:100 \
+            --read-only \
+            --tmpfs /tmp \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -p 127.0.0.1:18788:8788 \
+            -v "$data_dir:/app/data" \
+            guifen-core:ci
+
+          wait_ready
+          docker stop guifen-core-smoke
+          docker rm guifen-core-smoke
+
+          docker run -d \
+            --name guifen-core-smoke \
+            --user 99:100 \
+            --read-only \
+            --tmpfs /tmp \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -p 127.0.0.1:18788:8788 \
+            -v "$data_dir:/app/data" \
+            guifen-core:ci
+
+          wait_ready
+          test -s "$data_dir/core.sqlite"

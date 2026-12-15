@@ -1,0 +1,8 @@
+
+services:
+  guifen-web-satellite:
+    image: ghcr.io/banmuxing/guifen-web-satellite:latest
+    container_name: guifen-web-satellite
+    ports:
+      - "8088:8080"
+    restart: unless-stopped

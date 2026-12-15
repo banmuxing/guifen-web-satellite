@@ -1,0 +1,12 @@
+import { OpenAICompatibleASRProvider } from "./OpenAICompatibleASRProvider";
+
+/** 当前台式机 Faster-Whisper 服务的适配器。 */
+export class FasterWhisperProvider extends OpenAICompatibleASRProvider {
+  constructor(endpoint = "/asr/v1/audio/transcriptions") {
+    super({
+      id: "faster-whisper-local",
+      name: "本地 Faster-Whisper",
+      endpoint,
+    });
+  }
+}

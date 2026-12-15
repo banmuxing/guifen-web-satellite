@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { DeepSeekAdapter, type FetchLike } from "../src/model/deepseek.adapter.js";
+import { ModelProviderError } from "../src/model/model.error.js";
+import type { ModelRequest } from "../src/model/model.types.js";
+
+const request: ModelRequest = {
+  requestId: "req-deepseek-1",
+  model: "logical-default",
+  messages: [
+    { role: "system", content: "You are Guifen." },
+    { role: "user", content: "你好" }
+  ],
+  maxOutputTokens: 256,
+  reasoning: "disabled",
+  stream: false,
+  timeoutMs: 1_000
+};
+
+function response(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "content-type": "application/json" }
+  });
+}
+
+function adapter(fetchImpl: FetchLike, overrides: Record<string, unknown> = {}): DeepSeekAdapter {
+  return new DeepSeekAdapter({
+    apiKey: "test-secret",
+    modelId: "deepseek-flash",
+    ...overrides
+  }, fetchImpl);
+}
+
+test("sends a server-configured model, explicit thinking mode and bounded output", async () => {
+  let capturedUrl = "";
+  let capturedInit: RequestInit | undefined;
+  const client = adapter(async (input, init) => {
+    capturedUrl = String(input);
+    capturedInit = init;
+    return response({
+      id: "chatcmpl-test",
+      model: "deepseek-flash",
+      choices: [{ message: { content: "你好，我在。" }, finish_reason: "stop" }],
+      usage: {
+        prompt_tokens: 12,
+        completion_tokens: 8,
+        total_tokens: 20,
+        prompt_cache_hit_tokens: 4,
+        prompt_cache_miss_tokens: 8,
+        completion_tokens_details: { reasoning_tokens: 0 }
+      }
+    });
+  });
+
+  const result = await client.generate(request);
+  assert.equal(capturedUrl, "https://api.deepseek.com/chat/completions");
+  assert.equal((capturedInit?.headers as Record<string, string>).authorization, "Bearer test-secret");
+  const body = JSON.parse(String(capturedInit?.body));
+  assert.equal(body.model, "deepseek-flash");
+  assert.equal(body.max_tokens, 256);
+  assert.deepEqual(body.thinking, { type: "disabled" });
+  assert.deepEqual(body.messages, request.messages);
+  assert.equal(body.stream, false);
+  assert.equal(result.text, "你好，我在。");
+  assert.equal(result.usage.inputTokens, 12);
+  assert.equal(result.usage.cacheHitInputTokens, 4);
+  assert.equal(result.usage.cacheMissInputTokens, 8);
+  assert.equal(result.usage.reasoningTokens, 0);
+});
+
+test("does not require a key at construction but refuses a model call clearly", async () => {
+  const client = new DeepSeekAdapter({ modelId: "deepseek-flash" }, async () => response({}));
+  await assert.rejects(client.generate(request), (error: unknown) =>
+    error instanceof ModelProviderError && error.kind === "configuration_error"
+  );
+});
+
+test("maps missing usage fields to null rather than zero", async () => {
+  const client = adapter(async () => response({
+    choices: [{ message: { content: "ok" }, finish_reason: "stop" }]
+  }));
+  const result = await client.generate(request);
+  assert.deepEqual(result.usage, {
+    inputTokens: null,
+    outputTokens: null,
+    totalTokens: null,
+    cacheHitInputTokens: null,
+    cacheMissInputTokens: null,
+    reasoningTokens: null
+  });
+});
+
+test("maps authentication, rate limit, provider and request errors", async (t) => {
+  for (const [status, kind] of [
+    [401, "authentication_error"],
+    [429, "rate_limited"],
+    [503, "provider_unavailable"],
+    [400, "request_rejected"]
+  ] as const) {
+    await t.test(String(status), async () => {
+      const client = adapter(async () => new Response("private provider detail", { status }));
+      await assert.rejects(client.generate(request), (error: unknown) =>
+        error instanceof ModelProviderError && error.kind === kind && !error.message.includes("private")
+      );
+    });
+  }
+});
+
+test("rejects malformed provider JSON and malformed completion shape", async (t) => {
+  await t.test("invalid JSON", async () => {
+    const client = adapter(async () => new Response("{not-json"));
+    await assert.rejects(client.generate(request), (error: unknown) =>
+      error instanceof ModelProviderError && error.kind === "response_invalid"
+    );
+  });
+  await t.test("missing assistant content", async () => {
+    const client = adapter(async () => response({ choices: [{ message: { role: "assistant" } }] }));
+    await assert.rejects(client.generate(request), (error: unknown) =>
+      error instanceof ModelProviderError && error.kind === "response_invalid"
+    );
+  });
+});
+
+test("rejects responses larger than the configured bound", async () => {
+  const client = adapter(async () => new Response(JSON.stringify({
+    choices: [{ message: { content: "x".repeat(4096) } }]
+  })), { maxResponseBytes: 1024 });
+  await assert.rejects(client.generate(request), (error: unknown) =>
+    error instanceof ModelProviderError && error.kind === "response_invalid"
+  );
+});
+
+test("maps network failures without leaking transport details", async () => {
+  const client = adapter(async () => {
+    throw new Error("socket failed with private details");
+  });
+  await assert.rejects(client.generate(request), (error: unknown) =>
+    error instanceof ModelProviderError &&
+    error.kind === "provider_unavailable" &&
+    !error.message.includes("private")
+  );
+});
+
+test("honors caller cancellation", async () => {
+  const controller = new AbortController();
+  const client = adapter((_input, init) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+  }));
+  const pending = client.generate({ ...request, signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, (error: unknown) =>
+    error instanceof ModelProviderError && error.kind === "cancelled"
+  );
+});
+
+test("honors request timeout", async () => {
+  const client = adapter((_input, init) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+  }));
+  await assert.rejects(client.generate({ ...request, timeoutMs: 10 }), (error: unknown) =>
+    error instanceof ModelProviderError && error.kind === "timeout"
+  );
+});
+
+test("rejects untrusted base URL configuration", () => {
+  assert.throws(
+    () => new DeepSeekAdapter({ modelId: "deepseek-flash", baseUrl: "http://127.0.0.1:8080" }),
+    (error: unknown) => error instanceof ModelProviderError && error.kind === "configuration_error"
+  );
+});
+
+test("rejects streaming requests on the non-streaming method", async () => {
+  const client = adapter(async () => response({}));
+  await assert.rejects(client.generate({ ...request, stream: true }), (error: unknown) =>
+    error instanceof ModelProviderError && error.kind === "request_rejected"
+  );
+});
