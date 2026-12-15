@@ -10,6 +10,8 @@ import type {
   MemoryDeleteResult,
   MemoryEventRecord,
   MemoryRecord,
+  MemorySearchOptions,
+  MemorySearchResult,
   MemorySourceRecord,
   MemoryVersionRecord
 } from "./memory.types.js";
@@ -139,6 +141,11 @@ function validateMemoryActor(actor: MemoryActor, principalId: string, requireUse
   }
 }
 
+function quoteFtsPhrase(query: string): string {
+  const quote = String.fromCharCode(34);
+  return quote + query.replaceAll(quote, quote + quote) + quote;
+}
+
 function validateDeleteReasonCode(reasonCode: string): void {
   if (!/^[A-Z0-9_]{1,80}$/.test(reasonCode)) {
     throw new Error("MEMORY_INVALID_REASON_CODE");
@@ -150,6 +157,15 @@ export class MemoryRepository {
 
   constructor(private readonly database: CoreDatabase) {
     this.sourceResolver = new MemorySourceResolver(database);
+  }
+
+  private removeSearchIndex(principalId: string, memoryId: string): void {
+    this.database.prepare("DELETE FROM memory_fts WHERE principal_id = ? AND memory_id = ?").run(principalId, memoryId);
+  }
+
+  private syncSearchIndex(principalId: string, memoryId: string, content: string): void {
+    this.removeSearchIndex(principalId, memoryId);
+    this.database.prepare("INSERT INTO memory_fts (principal_id, memory_id, content) VALUES (?, ?, ?)").run(principalId, memoryId, content);
   }
 
   createProposedMemory(input: CreateMemoryInput, actorInput?: MemoryActor): MemoryAggregate {
@@ -268,6 +284,7 @@ export class MemoryRepository {
         .run(versionId, input.principalId, proposed.item.id, proposed.currentVersion.versionNo + 1, proposed.currentVersion.content, proposed.currentVersion.confidence, proposed.currentVersion.importance, actor.actorType, actor.actorId, now);
       this.database.prepare("UPDATE memory_items SET status = 'active', current_version_id = ?, updated_at = ?, last_verified_at = ? WHERE principal_id = ? AND id = ?")
         .run(versionId, now, now, input.principalId, proposed.item.id);
+      this.syncSearchIndex(input.principalId, proposed.item.id, proposed.currentVersion.content);
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'confirmed', ?, ?, 'USER_EXPLICITLY_REQUESTED_REMEMBER', '{}', ?)")
         .run(randomUUID(), input.principalId, proposed.item.id, actor.actorType, actor.actorId, now);
       for (const tombstoneId of releasedTombstones) {
@@ -340,6 +357,7 @@ export class MemoryRepository {
         .run(nextVersionId, principalId, memoryId, current.version_no + 1, current.content, current.confidence, current.importance, actor.actorType, actor.actorId, now);
       this.database.prepare("UPDATE memory_items SET status = 'active', current_version_id = ?, updated_at = ?, last_verified_at = ? WHERE principal_id = ? AND id = ?")
         .run(nextVersionId, now, now, principalId, memoryId);
+      this.syncSearchIndex(principalId, memoryId, current.content);
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'confirmed', ?, ?, 'USER_CONFIRMED_MEMORY', '{}', ?)")
         .run(randomUUID(), principalId, memoryId, actor.actorType, actor.actorId, now);
     });
@@ -371,6 +389,7 @@ export class MemoryRepository {
       }
       this.database.prepare("UPDATE memory_items SET current_version_id = ?, updated_at = ?, last_verified_at = ? WHERE principal_id = ? AND id = ?")
         .run(versionId, now, now, input.principalId, input.memoryId);
+      this.syncSearchIndex(input.principalId, input.memoryId, input.content);
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'corrected', ?, ?, 'USER_CORRECTED_MEMORY', '{}', ?)")
         .run(randomUUID(), input.principalId, input.memoryId, actor.actorType, actor.actorId, now);
     });
@@ -391,6 +410,7 @@ export class MemoryRepository {
       if (item.status !== "proposed" && item.status !== "active") throw new Error("MEMORY_NOT_RETRACTABLE");
       this.database.prepare("UPDATE memory_items SET status = 'retracted', updated_at = ? WHERE principal_id = ? AND id = ?")
         .run(now, principalId, memoryId);
+      this.removeSearchIndex(principalId, memoryId);
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'retracted', ?, ?, 'USER_RETRACTED_MEMORY', '{}', ?)")
         .run(randomUUID(), principalId, memoryId, actor.actorType, actor.actorId, now);
     });
@@ -480,6 +500,7 @@ export class MemoryRepository {
         now
       );
 
+      this.removeSearchIndex(principalId, memoryId);
       this.database.prepare(
         "UPDATE memory_events SET memory_id = NULL WHERE principal_id = ? AND memory_id = ?"
       ).run(principalId, memoryId);
