@@ -224,7 +224,8 @@ export class MemoryDeletionLedger {
       const event = this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'suppression_released', ?, ?, 'USER_EXPLICIT_REMEMBER', ?, ?)");
       const memoryExists = this.database.prepare("SELECT 1 FROM memory_items WHERE principal_id = ? AND id = ?");
       for (const tombstoneId of entry.tombstoneIds) {
-        update.run(entry.recordedAt, tombstoneId, entry.principalId);
+        const updated = update.run(entry.recordedAt, tombstoneId, entry.principalId);
+        if (updated.changes !== 1) throw new Error("MEMORY_LEDGER_RELEASE_TOMBSTONE_MISSING");
         const memoryId = memoryExists.get(entry.principalId, entry.memoryId) ? entry.memoryId : null;
         event.run(randomUUID(), entry.principalId, memoryId, entry.actorType, entry.actorId,
           JSON.stringify({ tombstoneId, intentId: entry.intentId }), entry.recordedAt);
