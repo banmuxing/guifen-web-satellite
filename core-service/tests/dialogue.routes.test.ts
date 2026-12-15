@@ -181,6 +181,15 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     });
     assert.equal(turn.statusCode, 200);
     assert.equal(turn.json().turn.status, "completed");
+
+    const recovery = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/requests/" + payload.requestId,
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(recovery.statusCode, 200);
+    assert.equal(recovery.json().turn.id, first.json().turn.id);
+    assert.equal(recovery.json().assistantMessage.content, "桂芬儿：收到，我在呢。");
     await state.app.close();
   });
 
@@ -214,6 +223,13 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       headers: { cookie: cookie(state.tokenB) }
     });
     assert.equal(foreignTurn.statusCode, 404);
+
+    const foreignRequest = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/requests/principal-isolation-1",
+      headers: { cookie: cookie(state.tokenB) }
+    });
+    assert.equal(foreignRequest.statusCode, 404);
 
     const foreignList = await state.app.inject({
       method: "GET",
