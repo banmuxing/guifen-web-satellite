@@ -218,7 +218,7 @@ describe("Memory SQLite v4 schema", () => {
       .run("version-a", "memory-a");
 
     const remove = database.transaction(() => {
-      database.prepare("UPDATE memory_items SET status = 'deleted' WHERE id = ?").run("memory-a");
+      database.prepare("UPDATE memory_items SET status = 'retracted' WHERE id = ?").run("memory-a");
       throw new Error("simulated delete failure");
     });
     assert.throws(() => remove(), /simulated delete failure/);
