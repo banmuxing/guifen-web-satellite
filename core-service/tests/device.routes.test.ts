@@ -45,6 +45,7 @@ describe("Core device HTTP pairing routes", () => {
     });
 
     assert.equal(response.statusCode, 201);
+    assert.equal(response.headers["cache-control"], "no-store");
     const setCookie = response.headers["set-cookie"];
     assert.equal(typeof setCookie, "string");
     assert.match(setCookie as string, /^__Secure-guifen_core=[A-Za-z0-9_-]{43};/);
@@ -141,7 +142,7 @@ describe("Core device HTTP pairing routes", () => {
     const me = await state.app.inject({
       method: "GET",
       url: "/core/v1/me",
-      headers: { cookie: token + "; " + token }
+      headers: { cookie: token + "; __Secure-guifen_core =" + token.split("=")[1] }
     });
     assert.equal(me.statusCode, 401);
     await state.app.close();
@@ -159,6 +160,20 @@ describe("Core device HTTP pairing routes", () => {
     });
     assert.equal(response.statusCode, 503);
     await app.close();
+
+    const insecure = buildApp({
+      databasePath: join(directories[0]!, "core.sqlite"),
+      logger: false,
+      allowedOrigin: "http://guifen.example.test"
+    });
+    const insecureResponse = await insecure.inject({
+      method: "POST",
+      url: "/core/v1/pair",
+      headers: originHeaders(),
+      payload: { pairingCode: state.pairing.pairingCode }
+    });
+    assert.equal(insecureResponse.statusCode, 503);
+    await insecure.close();
   });
 
   it("rate limits repeated pairing attempts per direct proxy peer", async () => {
