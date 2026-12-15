@@ -12,8 +12,6 @@ on:
       - feature/v0.5.4-speech-gate
       - feature/v0.8.2-tts-interruption-race
       - satellite/main
-    tags:
-      - "v*"
     paths:
       - "src/**"
       - "package.json"
@@ -30,6 +28,7 @@ permissions:
 
 jobs:
   build-and-publish:
+    if: github.ref == 'refs/heads/satellite/main'
     runs-on: ubuntu-latest
 
     steps:
