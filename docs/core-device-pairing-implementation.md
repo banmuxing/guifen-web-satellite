@@ -1,6 +1,6 @@
 # Core M7：设备认证、对话 API 与 Satellite 接入实施记录
 
-> 状态：M7.1–M7.4 Core API、设备配对和 Satellite Core 文本测试通道已实现；M8.1 设备授权 Memory HTTP API 已实现并通过 CI/镜像发布。M8.1 尚未部署到 Unraid，Memory 图形管理界面仍待 Satellite 阶段实现。
+> 状态：M7.1–M7.4 Core API、设备配对和 Satellite Core 文本测试通道已实现；M8.1 设备授权 Memory HTTP API 与 M8.2 Satellite 记忆管理界面已实现并通过 CI/镜像发布；两者尚未部署到 Unraid。
 > 分支：`feature/core-1.0`
 
 ## 1. 已实现
@@ -97,17 +97,32 @@ M8.1 只开放用户显式记住与管理流程；尚未实现自动记忆候选
 - Satellite 代码未增加 Memory 管理界面；CoreChatPanel 仍是独立文本测试通道，正式语音链路仍走 Nestor。
 - 当前 M8.1 镜像尚未部署到 Unraid；生产 Core 仍是 M7.4/schema v8。不得把 CI/发布状态表述为生产已验收。
 
-## 6. 尚未完成的验收
+
+## 6. M8.2：Satellite Memory 图形管理
+
+- `CoreApiClient` 新增 Memory 类型与列表、详情、搜索、显式记住、确认、纠正、撤回和删除调用。
+- `CoreChatPanel.vue` 增加“记忆管理”页签；仅在设备拥有 `memory:read` scope 时显示。
+- 只有已持久化的用户消息显示“记住这条”；保存前可修改内容、记忆类别和 ordinary/personal 隐私级别。
+- 记忆页支持列表、搜索、候选确认、纠正、撤回和二次点击确认删除。
+- 纠正操作必须选择一条已持久化的本人消息作为来源；没有来源时不允许提交。
+- 默认 dialogue-only 设备不会显示 Memory 管理入口；必须通过带 `--memory` 的一次性配对码明确授权。
+- Satellite CI run `49561900494`：331/331 tests，架构边界检查、TypeScript 与生产构建全部通过。
+- Satellite Docker publish run `49561900217`：成功。
+- 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-541cd11`
+- Digest：`sha256:cf1ae0baf519f572b4da356a44a850051ee9e07d584d0eaa11d23b5bc81bba00`
+- 该界面仍位于独立 Core 文本测试面板；不代表 Satellite 主语音链路已切换到 Core。生产浏览器验收待部署后进行。
+
+## 7. 尚未完成的验收
 
 - Unraid 生产 Core 当前已运行 M7.4/schema v8 并 healthy；M8.1/schema v9 尚未部署。
-- 尚未在真实浏览器/Unraid 上验收配对、Cookie、登出、设备撤销、聊天和断线恢复。
+- 尚未在真实浏览器/Unraid 上验收配对、Cookie、登出、设备撤销、Memory 图形管理、聊天和断线恢复。
 - Core 面板目前是独立文本测试通道；Satellite ASR/TTS 仍走现有 Nestor 路径，尚未切换到 Core。
 - 尚未进行多设备真实浏览器验收。
 - 更完整的登录尝试与异常流量观测仍可后续加强；当前限流只保护配对和设备写入入口，且为单实例进程内状态。
 
 M7.4 Core 已在 Unraid 部署并 healthy，生产 principal 已建立；当前尚无设备配对，Identity v1 仍为 `review`。因此即使完成配对，发送消息也会按设计返回 `IDENTITY_NOT_ACTIVE`，不会调用模型。M8.1 API 已在开发分支发布，但未部署到生产；人格激活仍须由用户单独明确决定。
 
-## 7. 部署边界
+## 8. 部署边界
 
 - Unraid 生产 Core 当前为 M7.4/schema v8；M8.1 schema v9 尚未部署。
 - 不要将本镜像直接替换当前 Unraid 容器。
