@@ -172,6 +172,18 @@ describe("Memory deterministic search", () => {
     assert.ok(authorization.actions.includes("search"));
   });
 
+
+  it("excludes entries whose only remaining source is under active deletion suppression", () => {
+    const { database, repository, createActive } = setup();
+    const active = createActive("principal-a", "message-a1", "用户使用 Unraid 服务器。");
+    database.prepare("INSERT INTO memory_deletion_tombstones (id, principal_id, source_type, source_ref, source_locator, deleted_at) VALUES (?, ?, ?, ?, NULL, ?)")
+      .run("suppression-a", "principal-a", "dialogue_message", "message-a1", "2026-12-15T00:02:00.000Z");
+    assert.deepEqual(repository.searchMemories("principal-a", "Unraid"), []);
+    database.prepare("UPDATE memory_deletion_tombstones SET released_at = ?, release_reason_code = ? WHERE id = ?")
+      .run("2026-12-15T00:03:00.000Z", "USER_EXPLICIT_REMEMBER", "suppression-a");
+    assert.equal(repository.searchMemories("principal-a", "Unraid")[0]?.memory.item.id, active.item.id);
+  });
+
   it("validates query length and result limits", () => {
     const { repository } = setup();
     assert.throws(() => repository.searchMemories("principal-a", "词".repeat(201)), /MEMORY_INVALID_SEARCH_QUERY/);
