@@ -41,9 +41,9 @@
 
 ## 4. 数据库边界
 
-- `memory hash` 不访问数据库；`memory principals/sources` 只读访问现有表；实际 Memory list/show/search/写操作要求 schema version 6。
+- `memory hash` 不访问数据库；`memory principals/sources` 只读访问现有表；实际 Memory list/show/search/写操作要求 schema version 7。
 - CLI 只打开已有数据库，不运行 migrations，不创建数据库，不自动升级。
-- 只读命令使用 read-only/query-only connection。
+- `memory ledger status/verify` 使用 read-only/query-only connection；principals/sources 当前通过管理数据库连接执行只读 SQL；Memory list/show/search 在构造 Repository 时会执行账本检查与必要的安全重放，因此使用可写数据库连接。
 - 写命令使用既有数据库写连接，必须 fileMustExist。
 - 如果 Unraid 仍是 v3，CLI 明确报告需要先完成独立备份和迁移验收；绝不自动迁移。
 - 删除仍保留无正文 tombstone 与最小审计；原始 Dialogue 消息不删除。
@@ -82,7 +82,7 @@
 限制：
 - CLI 是本地 host-admin 操作边界，不是账号登录系统；不代表未来 HTTP 用户认证已经完成。
 - 用户当前 Unraid Core 数据库仍是 v3；Memory CLI 的数据操作要求 v7，因此当前不能直接在现有数据库使用。
-- 最新镜像包含 v4/v5/v6 migrations；Core 启动时会执行待处理迁移。部署前必须备份并单独验收，当前未在 Unraid 执行。
+- 最新镜像包含 v4–v7 migrations；Core 启动时会执行待处理迁移。部署前必须备份并单独验收，当前未在 Unraid 执行。
 - 不开放 HTTP Memory API，不接 MCP，不发送真实模型请求。
 
 
