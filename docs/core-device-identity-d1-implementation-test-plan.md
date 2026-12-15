@@ -29,6 +29,19 @@ D1.5 将 D1 的原则转成可执行的自动化验收清单。此阶段只确�
 | Satellite 客户端测试 | 终端 ID 持久化、请求 payload、协议字段、旧数据兼容 | 先确认现有测试工具和覆盖，再补最小测试 |
 | CI | build、完整测试、Docker 构建和 smoke | 只在 runtime PR 阶段执行；本文件提交不代表 CI 已运行 |
 
+## 2.1 D2.1 已落地的测试用例（测试先行分支）
+
+以下测试文件已在独立分支新增，尚未实现对应 runtime 行为，因此预期部分断言会失败；这不是通过状态，也不能合并为生产发布版本。
+
+| 文件 | 新增覆盖 |
+|---|---|
+| `core-service/tests/device.identity.v10.test.ts` | 真实 v9→v10、v7→v10；历史设备 metadata 保持 NULL；原设备字段/配对码/scopes/审计/外键完整；普通非唯一索引；v1 terminal metadata 持久化；capabilities 不扩大 scopes；同 principal 冲突不消费配对码；跨 principal 可重用 terminalId；撤销/过期后允许重配 |
+| `core-service/tests/device.identity.v10.routes.test.ts` | v1 HTTP 配对；旧 deviceName 字段不能覆盖管理员名称；legacy metadata 保持 NULL；不完整 v1 不得降级；未知协议版本拒绝且不消费配对码 |
+
+D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，列顺序为 `principal_id, terminal_id, revoked_at, expires_at`，并断言 `unique=0`。
+
+现有 `migrations.test.ts` 已覆盖 migration runner 的重复执行、名称一致性、失败回滚和版本缺口；本轮不重复实现一套迁移测试框架。后续 runtime 实施时仍需增加更精细的锁等待跨过 expires_at 边界和并发双配对测试。
+
 ## 3. Migration / 旧数据兼容矩阵
 
 ### MIG-01：真实 v9 → v10
