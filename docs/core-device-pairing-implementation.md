@@ -44,20 +44,21 @@
 
 ### M7.3 Core 对话 API
 - 最新 Core 代码：`c3699418b8d0904db9efce356ff33ddb4d75b06b`。
-- Core CI run `49537542377` success，**201/201 tests**；npm audit 0 vulnerabilities；Docker build、启动与持久化 Smoke Test success。
-- GHCR publish run `49537542388` success。
-- Core 镜像：`ghcr.io/banmuxing/guifen-core:sha-900dcc33dea59471dbb1c6d435db9f1d1cffdfd5`。
-- Digest：`sha256:2cc1c3f550a0a49b9e16272982fb4fffa43607a25dc0d33a107574dad825d454`。
+- Core CI run `49538429097` success，**202/202 tests**；npm audit 0 vulnerabilities；Docker build、启动与持久化 Smoke Test success。
+- GHCR publish run `49538429250` success。
+- Core 镜像：`ghcr.io/banmuxing/guifen-core:sha-fe39bc012eacb4f6bd42160529bc226a7bc09908`。
+- Digest：`sha256:b0c55c4b0f3423d065a4783e031f802a7d05c0a9d68fc4ac29d6e035b7139e30`。
 - 包含配对/me/logout、principal 隔离的会话/消息 API、requestId 状态查询、未完成轮次列表 `GET /core/v1/turns`；重放不会重复调用模型。
 
 ### M7.4 Satellite 同源接入（代码与自动化完成，真实设备验收待完成）
+- Core/Nginx 的 UTF-8 消息体限制已统一为 64 KB；Core 新增 12,000 个中文字符的 HTTP 回归测试。
 - 新增 `CoreChatPanel.vue` 独立文本测试面板；原 Nestor 主面板和语音流程保持不变。
 - 新增 `CoreApiClient`、`CoreBackendAdapter`，复用既有 `CorrelatedConversationCoordinator` 与 requestId 幂等交付管理器。
 - Satellite Nginx 新增 `/core/`，保留 URI 并代理到 `192.168.0.2:8788`；没有修改 Caddy 网络或配置。
 - Core Compose 支持 `CORE_ALLOWED_ORIGIN`；部署时必须精确设置为 `https://guifen.nidie.uk:9443`（不带尾斜杠）。
 - 浏览器刷新后可按 principal 查询未完成轮次并查询原 requestId；不会自动重发不确定请求。
-- Satellite CI run `49537542356` success，**329/329 tests**，architecture check、Vue type-check/build 通过。
-- Satellite image publish run `49537542316` success；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-900dcc3`，Digest `sha256:515a24bdb7e529310e39a929e0191d01992a7748022961b0a8be03458b724c88`。
+- Satellite CI run `49538428939` success，**329/329 tests**，architecture check、Vue type-check/build 通过。
+- Satellite image publish run `49538428953` success；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-fe39bc0`，Digest `sha256:fbbb6236429c2754a4a932269a5409403d944a657f3bdcd982de9c57cb423dc3`。
 - 上述镜像尚未部署到 Unraid；真实浏览器配对、Cookie、登出、聊天与断线恢复尚未验收。
 
 ## 3. 尚未完成的验收
