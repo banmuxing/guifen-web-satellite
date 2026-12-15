@@ -1,6 +1,6 @@
 # Core Memory M3：确定性检索与候选排序设计
 
-> 状态：设计基线，先验证 SQLite FTS5/trigram 的实际运行能力，再决定是否启用索引；不代表检索已实现。
+> 状态：检索设计完成；FTS5/trigram 已在 CI 测试进程与实际 Core Docker 容器中验证创建、写入和查询成功。记忆检索服务、FTS 持久索引与 migration 尚未实现。
 > 分支：`feature/core-1.0`
 > 前置：M1 数据模型与 M2 MemoryService。
 > 目标：为 Cognition 提供受 principal 隔离、带来源和状态元数据的有限候选；Memory 不直接组装 Prompt。
@@ -11,7 +11,7 @@
 - SQLite FTS5 是现有 SQLite 能力，不增加常驻服务或 npm 依赖。
 - FTS5 trigram 适合中文子串召回实验，但不是中文分词器，也不是语义检索。
 - Mem0 的生命周期 API、Letta 的分层与版本轨迹、Graphiti 的双时态与来源链作为设计参考；不整套引入。
-- 实现前必须在 CI/最终容器验证 trigram tokenizer 可创建、写入、查询；失败时先退回结构化 SQL，不得假设可用。
+- 已在 CI 测试进程与只读、非 root Core Docker 容器中验证 trigram tokenizer 可创建、写入、查询；后续仍需在目标 Unraid 镜像与数据库迁移阶段复核，不得假设所有环境天然一致。
 
 默认检索顺序：结构化过滤 → 精确字段/短词匹配 → 可选 FTS5 trigram 召回 → 确定性排序。不得为了用 FTS5 而引入它。
 
@@ -77,7 +77,8 @@ FTS 索引是可重建派生数据，不是权威存储：
 - 中文样本：单字、两字、三字及更长词；设备型号、域名、SHA、英文混合文本。
 - 特殊输入：双引号、单引号、括号、冒号、星号、AND/OR/NOT、空白和超长输入。
 - principal A 的查询绝不返回 principal B 的候选。
-- proposed/retracted/superseded/过期/未确认/敏感条目不会进入结果。\n- 冲突关系尚未进入当前 schema；本阶段不把冲突自动过滤作为已实现验收项。
+- proposed/retracted/superseded/过期/未确认/敏感条目不会进入结果。
+- 冲突关系尚未进入当前 schema；本阶段不把冲突自动过滤作为已实现验收项。
 - 确认、纠正、撤回、删除后检索结果及时变化。
 - FTS 重建前后结果一致。
 - FTS 查询失败时不得扩大检索范围。
@@ -90,3 +91,14 @@ FTS 索引是可重建派生数据，不是权威存储：
 - 不自动把搜索结果注入模型上下文。
 - 不修改 Identity、Dialogue 原始历史或 Unraid 生产数据库。
 - 不将搜索结果直接当作客观事实；来源和确认状态必须始终可见。
+
+
+## 9. FTS5 运行能力验证记录（2026-12-15）
+
+- 新增 `core-service/tests/memory.fts5.test.ts`：验证 trigram 虚拟表创建、中文写入与匹配、principal 条件隔离、两字短查询边界和 FTS 表达式字面量转义。
+- Core CI run `49503427687`：152/152 tests success，npm audit 0 vulnerabilities。
+- 在 `core-ci.yml` 容器 Smoke Test 中增加 `docker exec` 探针，使用生产运行镜像内的 `better-sqlite3` 创建内存 FTS5 trigram 表、写入并查询中文文本。
+- 容器探针所在 CI run `49503823261` success；Docker build、健康检查、容器重启后的持久化检查均通过。
+- 当前已验证的是 SQLite 运行时能力，不是 Memory 搜索实现；尚未创建 migration v5、FTS 持久索引或 MemorySearchService。
+- Core 代码镜像：`ghcr.io/banmuxing/guifen-core:sha-90c7f4cef0917236b12660d9fa2a75c5274c8bc7`。
+- Digest：`sha256:dd45378e2a87224f274403ec95b15631b87849c80e9d287fca6964264a8c8c47`。
