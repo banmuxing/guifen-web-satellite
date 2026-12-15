@@ -73,7 +73,7 @@ async function runDeviceAdmin(args: string[]): Promise<void> {
         process.stdout.write([
           device.id,
           device.deviceName,
-          device.revokedAt ? "revoked" : "active",
+          device.revokedAt ? "revoked" : Date.parse(device.expiresAt) <= Date.now() ? "expired" : "active",
           device.scopes.join(","),
           "created=" + device.createdAt,
           "lastUsed=" + (device.lastUsedAt ?? "never"),
