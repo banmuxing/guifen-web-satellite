@@ -202,7 +202,7 @@ describe("MemoryRepository", () => {
   it("hard-deletes memory content and creates source suppression without retaining content", () => {
     const { database, repository } = createRepository();
     const created = repository.createProposedMemory(memoryInput());
-    const result = repository.deleteMemory("principal-a", created.item.id, "user", "USER_REQUESTED_DELETE");
+    const result = repository.deleteMemory("principal-a", created.item.id, "USER_REQUESTED_DELETE");
 
     assert.deepEqual(result, { deleted: true, tombstoneCount: 1 });
     assert.equal(repository.getMemory("principal-a", created.item.id), null);
@@ -210,11 +210,13 @@ describe("MemoryRepository", () => {
     assert.equal(database.prepare("SELECT 1 FROM memory_sources WHERE memory_id = ?").get(created.item.id), undefined);
 
     const event = database.prepare(
-      "SELECT principal_id, memory_id, event_type, metadata_json FROM memory_events WHERE event_type = 'deleted'"
-    ).get() as { principal_id: string; memory_id: string | null; event_type: string; metadata_json: string };
+      "SELECT principal_id, memory_id, event_type, actor_type, actor_id, metadata_json FROM memory_events WHERE event_type = 'deleted'"
+    ).get() as { principal_id: string; memory_id: string | null; event_type: string; actor_type: string; actor_id: string | null; metadata_json: string };
     assert.equal(event.principal_id, "principal-a");
     assert.equal(event.memory_id, null);
     assert.equal(event.event_type, "deleted");
+    assert.equal(event.actor_type, "system");
+    assert.equal(event.actor_id, null);
     assert.deepEqual(JSON.parse(event.metadata_json).tombstoneIds.length, 1);
     assert.equal(event.metadata_json.includes("用户偏好使用中文交流"), false);
 
@@ -240,7 +242,7 @@ describe("MemoryRepository", () => {
   it("does not allow a locator-specific re-ingest to bypass whole-source suppression", () => {
     const { repository } = createRepository();
     const created = repository.createProposedMemory(memoryInput());
-    repository.deleteMemory("principal-a", created.item.id, "user", "USER_REQUESTED_DELETE");
+    repository.deleteMemory("principal-a", created.item.id, "USER_REQUESTED_DELETE");
 
     assert.throws(
       () => repository.createProposedMemory(memoryInput({
@@ -261,7 +263,7 @@ describe("MemoryRepository", () => {
     const { database, repository } = createRepository();
     const created = repository.createProposedMemory(memoryInput());
     assert.deepEqual(
-      repository.deleteMemory("principal-b", created.item.id, "user", "USER_REQUESTED_DELETE"),
+      repository.deleteMemory("principal-b", created.item.id, "USER_REQUESTED_DELETE"),
       { deleted: false, tombstoneCount: 0 }
     );
     assert.ok(repository.getMemory("principal-a", created.item.id));
@@ -280,7 +282,7 @@ describe("MemoryRepository", () => {
     `);
 
     assert.throws(
-      () => repository.deleteMemory("principal-a", created.item.id, "user", "USER_REQUESTED_DELETE"),
+      () => repository.deleteMemory("principal-a", created.item.id, "USER_REQUESTED_DELETE"),
       /simulated delete failure/
     );
     assert.ok(repository.getMemory("principal-a", created.item.id));
@@ -306,7 +308,7 @@ describe("MemoryRepository", () => {
     ).run(older.item.id, "principal-a", newer.item.id);
 
     assert.equal(
-      repository.deleteMemory("principal-a", older.item.id, "user", "USER_REQUESTED_DELETE").deleted,
+      repository.deleteMemory("principal-a", older.item.id, "USER_REQUESTED_DELETE").deleted,
       true
     );
     const row = database.prepare(
