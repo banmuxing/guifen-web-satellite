@@ -121,3 +121,21 @@ SQLite 记录的是已应用账本 checkpoint，不是删除事件的唯一来�
 - 尚未对真实 Unraid appdata 做备份/恢复演练，也没有真实设备验收。
 - 哈希链主要用于检测意外损坏、截断、乱序和不一致，不是对抗能同时改写账本和数据库校验材料的恶意管理员的数字签名系统。
 - 账本备份必须与数据库备份分别保留；不得只备份 SQLite 而遗漏 ledger 文件。
+
+
+## 10. M6 本地账本检查命令（2026-12-15）
+
+新增只读管理命令：
+- `node dist/src/admin.js memory ledger status`
+- `node dist/src/admin.js memory ledger verify`
+
+这两个命令使用只读 SQLite 连接，不创建账本、不执行 migrations、不重放事件、不修复数据库。输出账本 ID、账本序号、SQLite checkpoint、最后哈希、是否需要重放、未完成 release intent 数量，以及有效/已释放 tombstone 数量。若账本落后于数据库、哈希链损坏或文件缺失，会明确报错；若账本领先，则报告需要重放，由 Core 正常启动流程执行恢复。
+
+最新验收：
+- 最新代码提交：`b6c3d9751f7324bc193acfd6480974f721b40487`
+- Core CI：run `49531880502` success，183/183 tests。
+- GHCR publish：run `49531880536` success。
+- 最新镜像：`ghcr.io/banmuxing/guifen-core:sha-b6c3d9751f7324bc193acfd6480974f721b40487`
+- Digest：`sha256:04016bdd4402100790a253acbf2bd4a958af473b591d6914e2dfd74d6a939cce`
+
+此更新不改变生产门槛：Unraid v3 数据库尚未迁移；不得直接拉取该镜像覆盖当前容器，必须先备份 SQLite 与独立账本、演练恢复，并经用户明确确认后再安排迁移。
