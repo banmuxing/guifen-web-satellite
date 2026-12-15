@@ -143,13 +143,13 @@ describe("Memory SQLite v4 schema", () => {
     }
   });
 
-  it("applies v4-v5 after v1-v3 and leaves earlier migration names unchanged", () => {
+  it("applies v4-v6 after v1-v3 and leaves earlier migration names unchanged", () => {
     const database = openTestDatabase();
     const rows = database.prepare(
       "SELECT version, name FROM schema_migrations ORDER BY version"
     ).all() as Array<{ version: number; name: string }>;
 
-    assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5]);
+    assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6]);
     assert.deepEqual(rows.map((row) => row.name), [
       "identity_versioned_storage",
       "dialogue_principals_conversations_turns_messages",
