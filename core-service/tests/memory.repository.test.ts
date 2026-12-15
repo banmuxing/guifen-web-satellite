@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { openDatabase } from "../src/database.js";
+import { MemoryRepository } from "../src/memory/memory.repository.js";
+import type { CreateMemoryInput } from "../src/memory/memory.types.js";
+
+const databases: ReturnType<typeof openDatabase>[] = [];
+
+function createRepository() {
+  const database = openDatabase(":memory:");
+  databases.push(database);
+  database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run(
+    "principal-a",
+    "2026-12-15T00:00:00.000Z"
+  );
+  database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run(
+    "principal-b",
+    "2026-12-15T00:00:00.000Z"
+  );
+  return { database, repository: new MemoryRepository(database) };
+}
+
+function memoryInput(overrides: Partial<CreateMemoryInput> = {}): CreateMemoryInput {
+  return {
+    principalId: "principal-a",
+    memoryType: "preference",
+    sensitivity: "ordinary",
+    content: "用户偏好使用中文交流。",
+    confirmationState: "explicit_remember_request",
+    confidence: 1,
+    importance: 80,
+    changeReason: "用户明确要求记住",
+    actorType: "user",
+    sources: [{
+      sourceKind: "user_remember_request",
+      sourceType: "dialogue_message",
+      sourceRef: "message-123",
+      sourceCapturedAt: "2026-12-15T00:00:00.000Z",
+      extractionMethod: "explicit-command"
+    }],
+    ...overrides
+  };
+}
+
+afterEach(() => {
+  for (const database of databases.splice(0)) database.close();
+});
+
+describe("MemoryRepository", () => {
+  it("creates proposed memory, initial version, unverified source and audit event atomically", () => {
+    const { database, repository } = createRepository();
+    const created = repository.createProposedMemory(memoryInput());
+
+    assert.equal(created.item.status, "proposed");
+    assert.equal(created.item.principalId, "principal-a");
+    assert.equal(created.item.sensitivity, "ordinary");
+    assert.equal(created.currentVersion?.versionNo, 1);
+    assert.equal(created.currentVersion?.content, "用户偏好使用中文交流。");
+    assert.equal(created.sources.length, 1);
+    assert.equal(created.sources[0]?.validationStatus, "unverified");
+
+    const events = database.prepare(
+      "SELECT event_type, reason_code, metadata_json FROM memory_events WHERE principal_id = ?"
+    ).all("principal-a") as Array<{ event_type: string; reason_code: string; metadata_json: string }>;
+    assert.deepEqual(events, [{
+      event_type: "proposed",
+      reason_code: "MEMORY_PROPOSED",
+      metadata_json: "{}"
+    }]);
+  });
+
+  it("isolates reads and lists by principal", () => {
+    const { repository } = createRepository();
+    const created = repository.createProposedMemory(memoryInput());
+
+    assert.equal(repository.getMemory("principal-a", created.item.id)?.item.id, created.item.id);
+    assert.equal(repository.getMemory("principal-b", created.item.id), null);
+    assert.deepEqual(repository.listMemories("principal-b"), []);
+    assert.throws(() => repository.listMemories("principal-a", 201), /MEMORY_INVALID_LIST_LIMIT/);
+  });
+
+  it("requires sensitive save authorization and never stores secrets", () => {
+    const { repository } = createRepository();
+    assert.throws(
+      () => repository.createProposedMemory(memoryInput({ sensitivity: "sensitive" })),
+      /MEMORY_SENSITIVE_SAVE_REQUIRES_EXPLICIT_AUTHORIZATION/
+    );
+    assert.throws(
+      () => repository.createProposedMemory(memoryInput({
+        sensitivity: "secret",
+        sensitiveSaveAuthorized: true
+      })),
+      /MEMORY_SECRET_CANNOT_BE_STORED/
+    );
+    const saved = repository.createProposedMemory(memoryInput({
+      sensitivity: "sensitive",
+      sensitiveSaveAuthorized: true
+    }));
+    assert.equal(saved.item.sensitiveSaveAuthorized, true);
+  });
+
+  it("hard-deletes memory content and creates source suppression without retaining content", () => {
+    const { database, repository } = createRepository();
+    const created = repository.createProposedMemory(memoryInput());
+    const result = repository.deleteMemory("principal-a", created.item.id, "user", "USER_REQUESTED_DELETE");
+
+    assert.deepEqual(result, { deleted: true, tombstoneCount: 1 });
+    assert.equal(repository.getMemory("principal-a", created.item.id), null);
+    assert.equal(database.prepare("SELECT 1 FROM memory_versions WHERE memory_id = ?").get(created.item.id), undefined);
+    assert.equal(database.prepare("SELECT 1 FROM memory_sources WHERE memory_id = ?").get(created.item.id), undefined);
+
+    const event = database.prepare(
+      "SELECT principal_id, memory_id, event_type, metadata_json FROM memory_events WHERE event_type = 'deleted'"
+    ).get() as { principal_id: string; memory_id: string | null; event_type: string; metadata_json: string };
+    assert.equal(event.principal_id, "principal-a");
+    assert.equal(event.memory_id, null);
+    assert.equal(event.event_type, "deleted");
+    assert.deepEqual(JSON.parse(event.metadata_json).tombstoneIds.length, 1);
+    assert.equal(event.metadata_json.includes("用户偏好使用中文交流"), false);
+
+    const tombstone = database.prepare(
+      "SELECT source_type, source_ref, source_locator FROM memory_deletion_tombstones"
+    ).get() as { source_type: string; source_ref: string; source_locator: string | null };
+    assert.deepEqual(tombstone, {
+      source_type: "dialogue_message",
+      source_ref: "message-123",
+      source_locator: null
+    });
+  });
+
+  it("does not reveal or delete another principal's memory", () => {
+    const { database, repository } = createRepository();
+    const created = repository.createProposedMemory(memoryInput());
+    assert.deepEqual(
+      repository.deleteMemory("principal-b", created.item.id, "user", "USER_REQUESTED_DELETE"),
+      { deleted: false, tombstoneCount: 0 }
+    );
+    assert.ok(repository.getMemory("principal-a", created.item.id));
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").get() as { count: number }.count, 0);
+  });
+
+  it("rolls back tombstones, events, and content deletion when the transaction fails", () => {
+    const { database, repository } = createRepository();
+    const created = repository.createProposedMemory(memoryInput());
+    database.exec(`
+      CREATE TRIGGER memory_test_abort_delete
+      BEFORE DELETE ON memory_items
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated delete failure');
+      END;
+    `);
+
+    assert.throws(
+      () => repository.deleteMemory("principal-a", created.item.id, "user", "USER_REQUESTED_DELETE"),
+      /simulated delete failure/
+    );
+    assert.ok(repository.getMemory("principal-a", created.item.id));
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").get() as { count: number }.count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM memory_events WHERE event_type = 'deleted'").get() as { count: number }.count, 0);
+  });
+
+  it("detaches superseding references before physically deleting an older item", () => {
+    const { database, repository } = createRepository();
+    const older = repository.createProposedMemory(memoryInput());
+    const newer = repository.createProposedMemory(memoryInput({
+      content: "用户后来纠正：偏好中文交流。",
+      sources: [{
+        sourceKind: "user_correction",
+        sourceType: "dialogue_message",
+        sourceRef: "message-456",
+        sourceCapturedAt: "2026-12-15T00:01:00.000Z",
+        extractionMethod: "explicit-correction"
+      }]
+    }));
+    database.prepare(
+      "UPDATE memory_items SET supersedes_memory_id = ? WHERE principal_id = ? AND id = ?"
+    ).run(older.item.id, "principal-a", newer.item.id);
+
+    assert.equal(
+      repository.deleteMemory("principal-a", older.item.id, "user", "USER_REQUESTED_DELETE").deleted,
+      true
+    );
+    const row = database.prepare(
+      "SELECT supersedes_memory_id FROM memory_items WHERE principal_id = ? AND id = ?"
+    ).get("principal-a", newer.item.id) as { supersedes_memory_id: string | null };
+    assert.equal(row.supersedes_memory_id, null);
+  });
+});
