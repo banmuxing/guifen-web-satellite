@@ -48,6 +48,30 @@ describe("Core service foundation", () => {
     await app.close();
   });
 
+  it("starts with model configuration but does not call the provider or expose model routes", async () => {
+    let called = false;
+    const app = buildApp({
+      databasePath: temporaryDatabasePath(),
+      logger: false,
+      modelConfig: {
+        deepseekBaseUrl: "https://api.deepseek.com",
+        deepseekModelId: "deepseek-flash",
+        defaultTimeoutMs: 30_000,
+        defaultMaxOutputTokens: 1024,
+        defaultReasoning: "disabled"
+      },
+      modelFetch: async () => {
+        called = true;
+        throw new Error("provider must not be called during startup");
+      }
+    });
+
+    assert.equal(app.hasDecorator("modelProvider"), true);
+    assert.equal(called, false);
+    assert.equal((await app.inject({ method: "GET", url: "/health/ready" })).statusCode, 200);
+    assert.equal((await app.inject({ method: "POST", url: "/chat" })).statusCode, 404);
+    await app.close();
+  });
 
   it("preserves committed data after closing and reopening the database", () => {
     const databasePath = temporaryDatabasePath();

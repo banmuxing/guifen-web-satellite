@@ -127,7 +127,9 @@ ghcr.io/banmuxing/guifen-core
 - 已实现 input/output/total/cache hit/cache miss/reasoning Token 的可空归一化；缺失字段为 `null`，不伪装为 0。
 - 已新增全 mock fetch 的 Adapter 测试，不需要真实 API Key，也不访问 DeepSeek。
 - **尚未实现：** SSE 解析、启动环境变量配置与组合根装配、Model 服务接入、聊天 HTTP API、Dialogue、真实供应商请求。
-- 已实现 SSE 流式读取：支持任意 UTF-8 网络分块、CRLF/LF 事件边界、多段 data、`[DONE]`、最终 usage chunk、响应体大小限制、超时、调用方取消和安全失败事件；当前等待 CI 验证。
-- **尚未实现：** 启动环境变量配置与组合根装配、Model 服务接入、聊天 HTTP API、Dialogue、真实供应商请求。
+- 已实现 SSE 流式读取：支持任意 UTF-8 网络分块、CRLF/LF 事件边界、多段 data、`[DONE]`、最终 usage chunk、响应体大小限制、超时、调用方取消和安全失败事件；全量 CI 已通过。
+- 已实现启动环境配置读取与校验，并在 Fastify 组合根中装配 DeepSeek Adapter；缺少 API Key 不影响健康检查和服务启动，构造 Adapter 不会产生网络请求。
+- 可选服务端环境变量：`DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`MODEL_DEFAULT_TIMEOUT_MS`、`MODEL_DEFAULT_MAX_OUTPUT_TOKENS`、`MODEL_DEFAULT_THINKING`、`MODEL_DEFAULT_TEMPERATURE`。不得把真实 Key 提交到仓库或写进镜像。
+- **尚未实现：** Model 业务服务调用、聊天 HTTP API、Dialogue、真实供应商请求。
 
 Model 设计边界见 `docs/core-model-design.md`。本阶段仍不需要更新 Unraid，也不需要配置或提供 API Key。

@@ -102,3 +102,55 @@ test("emits a configuration failure without making a network request", async () 
   assert.equal(called, false);
   assert.equal(events[0]?.type, "failed");
 });
+
+test("maps a streaming timeout to a failed event", async () => {
+  const client = adapter(async (_input, init) => {
+    const signal = init?.signal as AbortSignal;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        signal.addEventListener("abort", () => controller.error(new Error("aborted")), { once: true });
+      }
+    });
+    return new Response(body, { headers: { "content-type": "text/event-stream" } });
+  });
+  const events: ModelStreamEvent[] = [];
+  for await (const event of client.stream({ ...request, timeoutMs: 10 })) events.push(event);
+  const last = events.at(-1);
+  assert.equal(last?.type, "failed");
+  if (last?.type === "failed") assert.equal(last.kind, "timeout");
+});
+
+test("maps caller cancellation during streaming to a failed event", async () => {
+  const controller = new AbortController();
+  const client = adapter(async (_input, init) => {
+    const signal = init?.signal as AbortSignal;
+    const body = new ReadableStream<Uint8Array>({
+      start(streamController) {
+        signal.addEventListener("abort", () => streamController.error(new Error("aborted")), { once: true });
+      }
+    });
+    return new Response(body, { headers: { "content-type": "text/event-stream" } });
+  });
+  const events: ModelStreamEvent[] = [];
+  const pending = (async () => {
+    for await (const event of client.stream({ ...request, signal: controller.signal })) events.push(event);
+  })();
+  controller.abort();
+  await pending;
+  const last = events.at(-1);
+  assert.equal(last?.type, "failed");
+  if (last?.type === "failed") assert.equal(last.kind, "cancelled");
+});
+
+test("enforces the streaming response byte limit", async () => {
+  const client = new DeepSeekAdapter({
+    apiKey: "test-secret",
+    modelId: "deepseek-flash",
+    maxResponseBytes: 1024
+  }, async () => streamResponse([bytes("data: " + "x".repeat(2048))]));
+  const events: ModelStreamEvent[] = [];
+  for await (const event of client.stream(request)) events.push(event);
+  const last = events.at(-1);
+  assert.equal(last?.type, "failed");
+  if (last?.type === "failed") assert.equal(last.kind, "response_invalid");
+});

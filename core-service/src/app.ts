@@ -1,16 +1,28 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { checkDatabase, openDatabase } from "./database.js";
+import {
+  createConfiguredModelProvider,
+  loadModelRuntimeConfig,
+  type ModelRuntimeConfig
+} from "./model/runtime-config.js";
+import type { FetchLike } from "./model/deepseek.adapter.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
   logger?: boolean;
+  modelConfig?: ModelRuntimeConfig;
+  modelFetch?: FetchLike;
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
+  const modelConfig = options.modelConfig ?? loadModelRuntimeConfig();
+  const modelProvider = createConfiguredModelProvider(modelConfig, options.modelFetch);
   const databasePath =
     options.databasePath ?? process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
   const database = openDatabase(databasePath);
   const app = Fastify({ logger: options.logger ?? true });
+
+  app.decorate("modelProvider", modelProvider);
 
   app.addHook("onClose", async () => {
     database.close();
