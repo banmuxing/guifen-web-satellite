@@ -3,7 +3,6 @@ name: Build and Publish Docker Image
 on:
   push:
     branches:
-      - main
       - architecture/refactor
       - feature/v0.5.1-vad
       - feature/v0.5.2-wake-word
@@ -12,9 +11,17 @@ on:
       - feature/v0.5.3-vad-sensitivity
       - feature/v0.5.4-speech-gate
       - feature/v0.8.2-tts-interruption-race
-      - feature/core-1.0
+      - satellite/main
     tags:
       - "v*"
+    paths:
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "Dockerfile"
+      - "nginx.conf"
+      - "vite.config.ts"
+      - "index.html"
   workflow_dispatch:
 
 permissions:
@@ -45,7 +52,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=satellite-edge,enable=${{ github.ref == 'refs/heads/satellite/main' }}
             type=raw,value=architecture-refactor,enable=${{ github.ref == 'refs/heads/architecture/refactor' }}
             type=raw,value=feature-v0.5.1-vad,enable=${{ github.ref == 'refs/heads/feature/v0.5.1-vad' }}
             type=raw,value=feature-v0.5.2-wake-word,enable=${{ github.ref == 'refs/heads/feature/v0.5.2-wake-word' }}
