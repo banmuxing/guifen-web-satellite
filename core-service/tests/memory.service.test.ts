@@ -89,7 +89,7 @@ describe("MemoryService", () => {
 
 
   it("stores an explicit remember request as active and audits deliberate tombstone release", () => {
-    const { database, service, input } = setup();
+    const { database, repository, service, input } = setup();
     const explicitInput: CreateMemoryInput = {
       ...input,
       sources: input.sources.map(source => ({ ...source, sourceKind: "user_remember_request" }))
