@@ -141,7 +141,8 @@
 - 普通事实查询、状态读取和简单规则任务尽量由程序完成；只有需要语义理解、推理或生成时才调用模型。
 - 记忆提取不必每句话都额外调用模型；按重要性、批次和成本策略执行，并记录 Token 用量。
 - Memory 开源调研与选型依据见 [Core Memory 开源项目调研](docs/core-memory-open-source-research.md)，当前优先复用 SQLite 能力，暂不引入额外记忆服务。
-- Memory M0 架构审查记录见 [Core Memory M0 设计审查](docs/core-memory-m0-review.md)；目前为有条件通过，关键政策确认前不开始 v4 编码。
+- Memory M0 架构审查记录见 [Core Memory M0 设计审查](docs/core-memory-m0-review.md)；五项政策已确认，M0 已关闭。
+- M1 领域模型与 SQLite v4 迁移设计见 [Core Memory M1 设计稿](docs/core-memory-m1-schema.md)；目前是设计阶段，尚未创建 migration v4 或 MemoryService。
 
 ### Core 1.0 实施阶段与验收
 
