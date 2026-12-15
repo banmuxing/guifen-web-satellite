@@ -35,6 +35,18 @@ interface DeviceTokenRow {
   revoked_at: string | null;
 }
 
+function withImmediateTransaction<T>(database: CoreDatabase, operation: () => T): T {
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const result = operation();
+    database.exec("COMMIT");
+    return result;
+  } catch (error) {
+    try { database.exec("ROLLBACK"); } catch { /* transaction already rolled back */ }
+    throw error;
+  }
+}
+
 const PAIRING_CODE_TTL_MS = 5 * 60 * 1000;
 const DEVICE_TOKEN_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const DEFAULT_SCOPES: DeviceScope[] = ["dialogue:read", "dialogue:write"];
@@ -80,12 +92,11 @@ export class DeviceService {
     if (actor.actorType !== "user" || !actor.actorId) throw new Error("DEVICE_ADMIN_ACTOR_REQUIRED");
     const principalId = randomUUID();
     const now = new Date().toISOString();
-    const create = this.database.transaction(() => {
+    withImmediateTransaction(this.database, () => {
       this.database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run(principalId, now);
       this.database.prepare("INSERT INTO device_events (id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, NULL, 'principal_created', ?, ?, 'LOCAL_ADMIN_CREATED_PRINCIPAL', '{}', ?)")
         .run(randomUUID(), principalId, actor.actorType, actor.actorId, now);
     });
-    create();
     return principalId;
   }
 
@@ -101,14 +112,13 @@ export class DeviceService {
     const now = new Date();
     const createdAt = now.toISOString();
     const expiresAt = new Date(now.getTime() + PAIRING_CODE_TTL_MS).toISOString();
-    const create = this.database.transaction(() => {
+    withImmediateTransaction(this.database, () => {
       this.database.prepare("INSERT INTO device_pairing_codes (id, principal_id, code_hash, device_name, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(pairingCodeId, principalId, hashSecret(pairingCode), deviceName, createdAt, expiresAt, actor.actorId);
       this.database.prepare("INSERT INTO device_events (id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, NULL, 'pairing_code_created', ?, ?, 'LOCAL_ADMIN_CREATED_PAIRING_CODE', ?, ?)")
         .run(randomUUID(), principalId, actor.actorType, actor.actorId,
           JSON.stringify({ pairingCodeId, deviceName, expiresAt }), createdAt);
     });
-    create();
     return { pairingCode, pairingCodeId, expiresAt };
   }
 
@@ -120,7 +130,7 @@ export class DeviceService {
     if (!/^[A-Za-z0-9_-]{32}$/.test(pairingCode)) throw new Error("DEVICE_PAIRING_CODE_INVALID_OR_EXPIRED");
     const codeHash = hashSecret(pairingCode);
     const now = new Date().toISOString();
-    const consume = this.database.transaction(() => {
+    return withImmediateTransaction(this.database, () => {
       const row = this.database.prepare("SELECT id, principal_id, device_name, expires_at FROM device_pairing_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?")
         .get(codeHash, now) as PairingCodeRow | undefined;
       if (!row) throw new Error("DEVICE_PAIRING_CODE_INVALID_OR_EXPIRED");
@@ -142,7 +152,6 @@ export class DeviceService {
         .get(deviceId) as DeviceTokenRow;
       return { token, device: toDeviceRecord(device) };
     });
-    return consume();
   }
 
   authenticateToken(tokenInput: string): AuthenticatedDevice | null {
@@ -172,25 +181,23 @@ export class DeviceService {
   revokeDevice(principalId: string, deviceId: string, actor: DeviceActor): void {
     if (actor.actorType !== "user" || !actor.actorId) throw new Error("DEVICE_ADMIN_ACTOR_REQUIRED");
     const now = new Date().toISOString();
-    const revoke = this.database.transaction(() => {
+    withImmediateTransaction(this.database, () => {
       const result = this.database.prepare("UPDATE device_tokens SET revoked_at = ? WHERE principal_id = ? AND id = ? AND revoked_at IS NULL")
         .run(now, principalId, deviceId);
       if (result.changes !== 1) throw new Error("DEVICE_NOT_FOUND_OR_ALREADY_REVOKED");
       this.database.prepare("INSERT INTO device_events (id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'revoked', ?, ?, 'LOCAL_ADMIN_REVOKED_DEVICE', '{}', ?)")
         .run(randomUUID(), principalId, deviceId, actor.actorType, actor.actorId, now);
     });
-    revoke();
   }
 
   revokeAuthenticatedDevice(device: AuthenticatedDevice): void {
     const now = new Date().toISOString();
-    const revoke = this.database.transaction(() => {
+    withImmediateTransaction(this.database, () => {
       const result = this.database.prepare("UPDATE device_tokens SET revoked_at = ? WHERE principal_id = ? AND id = ? AND revoked_at IS NULL")
         .run(now, device.principalId, device.id);
       if (result.changes !== 1) throw new Error("DEVICE_NOT_FOUND_OR_ALREADY_REVOKED");
       this.database.prepare("INSERT INTO device_events (id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'revoked', 'device', ?, 'DEVICE_LOGGED_OUT', '{}', ?)")
         .run(randomUUID(), device.principalId, device.id, device.id, now);
     });
-    revoke();
   }
 }
