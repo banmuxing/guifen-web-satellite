@@ -20,6 +20,21 @@ interface LedgerEntryBase {
   entryHash: string;
 }
 interface InitializeEntry extends LedgerEntryBase { eventType: "initialize"; }
+interface ReleaseIntentEntry extends LedgerEntryBase {
+  eventType: "release_intent";
+  intentId: string;
+  principalId: string;
+  tombstoneIds: string[];
+}
+interface ReleaseCommitEntry extends LedgerEntryBase {
+  eventType: "release_commit";
+  intentId: string;
+  principalId: string;
+  memoryId: string;
+  tombstoneIds: string[];
+  actorType: "user" | "system";
+  actorId: string | null;
+}
 interface DeleteEntry extends LedgerEntryBase {
   eventType: "delete";
   principalId: string;
@@ -29,7 +44,7 @@ interface DeleteEntry extends LedgerEntryBase {
   actorId: string | null;
   tombstones: MemoryDeletionLedgerTombstone[];
 }
-type LedgerEntry = InitializeEntry | DeleteEntry;
+type LedgerEntry = InitializeEntry | DeleteEntry | ReleaseIntentEntry | ReleaseCommitEntry;
 interface LedgerStateRow {
   ledger_id: string;
   initialized: number;
@@ -58,6 +73,18 @@ function validEntry(value: unknown): value is LedgerEntry {
       typeof value.previousHash !== "string" || !/^[a-f0-9]{64}$/.test(value.previousHash) ||
       typeof value.entryHash !== "string" || !/^[a-f0-9]{64}$/.test(value.entryHash)) return false;
   if (value.eventType === "initialize") return value.sequence === 1 && value.previousHash === ZERO_HASH;
+  if (value.eventType === "release_intent" || value.eventType === "release_commit") {
+    if (typeof value.intentId !== "string" || !value.intentId ||
+        typeof value.principalId !== "string" || !value.principalId ||
+        !Array.isArray(value.tombstoneIds) || value.tombstoneIds.length === 0 ||
+        !value.tombstoneIds.every(id => typeof id === "string" && id.length > 0)) return false;
+    if (value.eventType === "release_commit") {
+      return typeof value.memoryId === "string" && !!value.memoryId &&
+        (value.actorType === "user" || value.actorType === "system") &&
+        (value.actorId === null || typeof value.actorId === "string");
+    }
+    return true;
+  }
   return value.eventType === "delete" &&
     typeof value.principalId === "string" && !!value.principalId &&
     typeof value.memoryId === "string" && !!value.memoryId &&
