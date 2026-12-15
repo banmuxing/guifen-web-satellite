@@ -59,7 +59,7 @@ docker compose logs --tail=100 guifen-core
 
 ## Identity 管理 CLI
 
-只读审阅命令通过 SQLite `readonly` + `query_only` 打开数据库，不执行迁移、不创建目录，也不能写入身份数据：
+只读审阅命令通过 SQLite `readonly` + `query_only` 打开数据库：
 
 ```bash
 docker exec guifen-core node dist/src/admin.js identity list
@@ -67,19 +67,19 @@ docker exec guifen-core node dist/src/admin.js identity show 1
 docker exec guifen-core node dist/src/admin.js identity diff 1 2
 ```
 
-需要变更身份流程状态的命令，必须提供已审阅版本的完整 SHA-256，并在交互终端输入准确确认短语：
+提交审阅、激活和创建回退草稿均要求完整 SHA-256，并在交互式终端输入精确确认短语：
 
 ```bash
 docker exec -it guifen-core node dist/src/admin.js identity submit 1 --confirm-hash <sha256>
+docker exec -it guifen-core node dist/src/admin.js identity activate 1 --confirm-hash <sha256>
 docker exec -it guifen-core node dist/src/admin.js identity rollback-draft 2 --confirm-hash <sha256>
 ```
 
-- `submit` 只允许将指定 `draft` 提交为 `review`，不会激活人格。
-- `rollback-draft` 只允许从 `archived` 历史版本创建新的 `draft`，不会改变当前人格。
-- 两种写操作都要求 TTY 交互确认；非交互环境不允许自动确认。
-- 写命令只打开已经存在的数据库，不执行迁移、不创建新数据库；审计 actor 固定记录为 `host-admin`。
-- 当前尚未开放人格激活命令。version 1 仍保持 `draft`，需要用户完整审阅。
-- 所有管理命令通过 `docker exec` 在 Unraid 宿主机管理边界内执行，不新增 HTTP 管理路由，不经过 Caddy。
+- `submit` 只允许 `draft` → `review`，不会激活。
+- `activate` 只允许 `review` 版本；先显示完整人格和哈希，再要求输入 `ACTIVATE vN`。确认后通过 Identity Service 原子更新版本、当前指针和审计事件，并再次核验结果。
+- `rollback-draft` 从 `archived` 历史版本创建新草稿，不改变当前人格。
+- 所有写命令要求 TTY；非交互环境拒绝执行。actor 固定记录为 `host-admin`。
+- 管理命令仅在 Unraid Docker 管理边界内执行，不新增 HTTP 路由，不经过 Caddy。
 
 详细设计见：`docs/core-identity-admin.md`。
 

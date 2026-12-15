@@ -97,6 +97,17 @@ export function formatIdentityDiff(from: IdentityVersionRecord, to: IdentityVers
   ].join("\n");
 }
 
+export function validateActivationTarget(target: IdentityVersionRecord, confirmedHash: string): IdentityVersionRecord {
+  if (target.status !== "review") throw new Error("只有 review 状态的版本可以激活。");
+  if (!/^[a-f0-9]{64}$/.test(confirmedHash)) {
+    throw new Error("必须提供完整的 64 位小写 SHA-256。");
+  }
+  if (target.contentHash !== confirmedHash) {
+    throw new Error("SHA-256 不匹配；版本内容可能不是你刚刚审阅的内容。");
+  }
+  return target;
+}
+
 export async function runAdmin(args: string[]): Promise<void> {
   if (args[0] !== "identity") {
     process.stdout.write(usage() + "\n");
@@ -172,8 +183,7 @@ export async function runAdmin(args: string[]): Promise<void> {
       const confirmedHash = parseConfirmedHash(args);
       const target = service.getVersion(version);
       if (!target) throw new Error("指定身份版本不存在。");
-      if (target.status !== "review") throw new Error("只有 review 状态的版本可以激活。");
-      if (target.contentHash !== confirmedHash) throw new Error("SHA-256 不匹配；版本内容可能不是你刚刚审阅的内容。");
+      validateActivationTarget(target, confirmedHash);
 
       process.stdout.write(formatRecord(target) + "\\n");
       await requireInteractiveConfirmation(`ACTIVATE v${version}`);
