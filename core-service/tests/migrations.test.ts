@@ -83,6 +83,11 @@ describe("Core migration runner", () => {
       },
       {
         version: 5,
+        name: "memory_fts5_trigram_search_index",
+        up: () => { throw new Error("already applied migration must not execute"); }
+      },
+      {
+        version: 6,
         name: "migration_runner_test",
         up: (db: typeof database) => {
           executions += 1;
@@ -95,7 +100,7 @@ describe("Core migration runner", () => {
     runMigrations(database, migrations);
     assert.equal(executions, 1);
     assert.ok(database.prepare(
-      "SELECT 1 FROM schema_migrations WHERE version = 5 AND name = 'migration_runner_test'"
+      "SELECT 1 FROM schema_migrations WHERE version = 6 AND name = 'migration_runner_test'"
     ).get());
 
     assert.throws(
@@ -104,7 +109,8 @@ describe("Core migration runner", () => {
         { version: 2, name: "dialogue_principals_conversations_turns_messages", up: () => undefined },
         { version: 3, name: "cognition_model_invocation_usage_ledger", up: () => undefined },
         { version: 4, name: "memory_items_versions_sources_events", up: () => undefined },
-        { version: 5, name: "migration_runner_test", up: () => undefined }
+        { version: 5, name: "memory_fts5_trigram_search_index", up: () => undefined },
+        { version: 6, name: "migration_runner_test", up: () => undefined }
       ]),
       /CORE_MIGRATION_NAME_MISMATCH/
     );
@@ -125,6 +131,11 @@ describe("Core migration runner", () => {
       },
       {
         version: 5,
+        name: "memory_fts5_trigram_search_index",
+        up: () => undefined
+      },
+      {
+        version: 6,
         name: "failing_migration",
         up: (db: typeof database) => {
           db.exec("CREATE TABLE migration_partial_probe (value TEXT NOT NULL)");
@@ -137,7 +148,7 @@ describe("Core migration runner", () => {
       "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'migration_partial_probe'"
     ).get(), undefined);
     assert.equal(database.prepare(
-      "SELECT 1 FROM schema_migrations WHERE version = 5"
+      "SELECT 1 FROM schema_migrations WHERE version = 6"
     ).get(), undefined);
     database.close();
   });
