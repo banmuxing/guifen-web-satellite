@@ -210,6 +210,15 @@ describe("MemoryRepository", () => {
       source_ref: "message-123",
       source_locator: null
     });
+
+    assert.throws(
+      () => repository.createProposedMemory(memoryInput()),
+      /MEMORY_SOURCE_SUPPRESSED/
+    );
+    assert.equal(
+      (database.prepare("SELECT COUNT(*) AS count FROM memory_items").get() as { count: number }).count,
+      0
+    );
   });
 
   it("does not reveal or delete another principal's memory", () => {
