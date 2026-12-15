@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { parseCookie, stringifySetCookie } from "cookie";
 import { DeviceService, type DeviceScope } from "./device.service.js";
 
@@ -56,7 +56,7 @@ function readDeviceToken(request: FastifyRequest): string | null {
   return typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 
-function setDeviceCookie(reply: Parameters<FastifyInstance["get"]>[1] extends never ? never : any, token: string): void {
+function setDeviceCookie(reply: FastifyReply, token: string): void {
   const value = stringifySetCookie({
     name: DEVICE_COOKIE_NAME,
     value: token,
@@ -69,7 +69,7 @@ function setDeviceCookie(reply: Parameters<FastifyInstance["get"]>[1] extends ne
   reply.header("set-cookie", value);
 }
 
-function clearDeviceCookie(reply: any): void {
+function clearDeviceCookie(reply: FastifyReply): void {
   reply.header("set-cookie", stringifySetCookie({
     name: DEVICE_COOKIE_NAME,
     value: "",
