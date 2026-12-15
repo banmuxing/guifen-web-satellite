@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import Database from "better-sqlite3";
+import Database from "better-sqlite3";
 import { openDatabase } from "../src/database.js";
 import { DeviceService } from "../src/device/device.service.js";
 import { buildApp } from "../src/app.js";
