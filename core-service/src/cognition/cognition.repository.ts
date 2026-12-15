@@ -143,6 +143,17 @@ export class CognitionRepository {
       if (!conversation) throw new Error("DIALOGUE_CONVERSATION_NOT_FOUND");
       if (conversation.status !== "active") throw new Error("DIALOGUE_CONVERSATION_ARCHIVED");
 
+      const earlierOrActive = this.database.prepare(`
+        SELECT t.id FROM dialogue_turns t
+        JOIN dialogue_messages m ON m.id = t.user_message_id
+        WHERE t.conversation_id = ? AND t.id <> ?
+          AND (t.status = 'processing' OR (t.status = 'accepted' AND m.sequence_no < (
+            SELECT sequence_no FROM dialogue_messages WHERE id = ?
+          )))
+        LIMIT 1
+      `).get(turnRow.conversation_id, turnId, turnRow.user_message_id) as { id: string } | undefined;
+      if (earlierOrActive) throw new Error("COGNITION_CONVERSATION_BUSY");
+
       const now = new Date().toISOString();
       const invocationId = randomUUID();
       this.database.prepare(
@@ -169,14 +180,19 @@ export class CognitionRepository {
     return claim.immediate();
   }
 
-  listRecentMessages(principalId: string, conversationId: string, limit = 20): DialogueMessageRecord[] {
+  listRecentMessages(
+    principalId: string,
+    conversationId: string,
+    throughSequence: number,
+    limit = 20
+  ): DialogueMessageRecord[] {
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 20));
     const rows = this.database.prepare(`
       SELECT m.* FROM dialogue_messages m
       JOIN conversations c ON c.id = m.conversation_id
-      WHERE c.principal_id = ? AND c.id = ?
+      WHERE c.principal_id = ? AND c.id = ? AND m.sequence_no <= ?
       ORDER BY m.sequence_no DESC LIMIT ?
-    `).all(principalId, conversationId, safeLimit) as MessageRow[];
+    `).all(principalId, conversationId, throughSequence, safeLimit) as MessageRow[];
     return rows.reverse().map(row => mapMessage(row)!);
   }
 

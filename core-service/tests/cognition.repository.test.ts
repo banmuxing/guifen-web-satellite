@@ -67,6 +67,26 @@ describe("CognitionRepository", () => {
     database.close();
   });
 
+
+  it("keeps later turns queued behind an earlier accepted or processing turn", () => {
+    const { database, dialogue, conversation, accepted, repository } = prepare();
+    repository.claimInvocation("principal-a", accepted.turn.id, identity);
+    const later = dialogue.acceptUserMessage(
+      "principal-a", conversation.id, "request-2", "第二条消息"
+    );
+
+    assert.throws(
+      () => repository.claimInvocation("principal-a", later.turn.id, identity),
+      /COGNITION_CONVERSATION_BUSY/
+    );
+
+    repository.completeInvocation("principal-a", accepted.turn.id, response);
+    const next = repository.claimInvocation("principal-a", later.turn.id, identity);
+    assert.equal(next.claimed, true);
+    assert.equal(next.turn.status, "processing");
+    database.close();
+  });
+
   it("isolates invocation reads by principal", () => {
     const { database, accepted, repository } = prepare();
     repository.claimInvocation("principal-a", accepted.turn.id, identity);

@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { openDatabase } from "../src/database.js";
+import { DialogueService } from "../src/dialogue/dialogue.service.js";
+import { IdentityService } from "../src/identity/identity.service.js";
+import { CognitionService } from "../src/cognition/cognition.service.js";
+import { ModelProviderError } from "../src/model/model.error.js";
+import { ModelService } from "../src/model/model.service.js";
+import type { ModelProvider } from "../src/model/model.provider.js";
+import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
+
+const directories: string[] = [];
+function openTestDatabase() {
+  const directory = mkdtempSync(join(tmpdir(), "guifen-cognition-service-"));
+  directories.push(directory);
+  return { directory, databasePath: join(directory, "core.sqlite") };
+}
+afterEach(() => {
+  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+const config = {
+  deepseekModelId: "deepseek-flash",
+  defaultTimeoutMs: 10_000,
+  defaultMaxOutputTokens: 256,
+  defaultReasoning: "disabled" as const
+};
+
+function response(request: ModelRequest): ModelResponse {
+  return {
+    requestId: request.requestId,
+    provider: "fake",
+    model: "fake-model",
+    providerResponseId: "fake-response",
+    text: "你好，我是桂芬儿。",
+    finishReason: "stop",
+    usage: {
+      inputTokens: 18, outputTokens: 9, totalTokens: 27,
+      cacheHitInputTokens: 0, cacheMissInputTokens: 18, reasoningTokens: 0
+    },
+    durationMs: 15
+  };
+}
+
+function setup(generate: (request: ModelRequest) => Promise<ModelResponse>) {
+  const { databasePath } = openTestDatabase();
+  const database = openDatabase(databasePath);
+  const identity = new IdentityService(database);
+  identity.submitForReview(1, "test-admin");
+  identity.activate(1, "test-admin");
+  const dialogue = new DialogueService(database);
+  dialogue.provisionPrincipal("principal-a");
+  const conversation = dialogue.createConversation("principal-a");
+  let calls = 0;
+  const provider: ModelProvider = {
+    providerId: "fake",
+    generate: async request => {
+      calls += 1;
+      return generate(request);
+    },
+    stream: async function* (): AsyncIterable<ModelStreamEvent> {}
+  };
+  const model = new ModelService(provider, config);
+  const cognition = new CognitionService(database, model);
+  return { database, dialogue, conversation, cognition, getCalls: () => calls };
+}
+
+describe("CognitionService", () => {
+  it("refuses to accept a message or call the model without an active identity", async () => {
+    const { databasePath } = openTestDatabase();
+    const database = openDatabase(databasePath);
+    const dialogue = new DialogueService(database);
+    dialogue.provisionPrincipal("principal-a");
+    const conversation = dialogue.createConversation("principal-a");
+    let calls = 0;
+    const provider: ModelProvider = {
+      providerId: "fake",
+      generate: async request => { calls += 1; return response(request); },
+      stream: async function* (): AsyncIterable<ModelStreamEvent> {}
+    };
+    const cognition = new CognitionService(database, new ModelService(provider, config));
+
+    await assert.rejects(
+      cognition.respond({
+        principalId: "principal-a", conversationId: conversation.id,
+        requestId: "no-identity-1", content: "你好"
+      }),
+      /COGNITION_ACTIVE_IDENTITY_REQUIRED/
+    );
+    assert.equal(calls, 0);
+    assert.equal(dialogue.getHistory("principal-a", conversation.id).length, 0);
+    database.close();
+  });
+
+  it("completes one turn, records usage and replays without a second model call", async () => {
+    const state = setup(async request => response(request));
+    const input = {
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "turn-success-1", content: "你好，桂芬儿"
+    };
+
+    const first = await state.cognition.respond(input);
+    const replay = await state.cognition.respond(input);
+
+    assert.equal(first.status, "completed");
+    assert.equal(first.assistantMessage?.content, "你好，我是桂芬儿。");
+    assert.equal(first.invocation?.usage.totalTokens, 27);
+    assert.equal(first.invocation?.identityVersion, 1);
+    assert.equal(replay.status, "completed");
+    assert.equal(replay.duplicate, true);
+    assert.equal(replay.assistantMessage?.id, first.assistantMessage?.id);
+    assert.equal(state.getCalls(), 1);
+    state.database.close();
+  });
+
+  it("claims a concurrent duplicate request only once", async () => {
+    const state = setup(async request => {
+      await Promise.resolve();
+      return response(request);
+    });
+    const input = {
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "turn-concurrent-1", content: "同一条请求"
+    };
+
+    const [first, second] = await Promise.all([
+      state.cognition.respond(input),
+      state.cognition.respond(input)
+    ]);
+
+    assert.equal(state.getCalls(), 1);
+    assert.ok([first.status, second.status].includes("completed"));
+    assert.ok([first.status, second.status].includes("processing") ||
+      [first.status, second.status].includes("completed"));
+    state.database.close();
+  });
+
+  it("keeps uncertain provider outcomes indeterminate and never retries on replay", async () => {
+    const state = setup(async () => {
+      throw new ModelProviderError("timeout", "simulated timeout");
+    });
+    const input = {
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "turn-timeout-1", content: "这次可能超时"
+    };
+
+    const first = await state.cognition.respond(input);
+    const replay = await state.cognition.respond(input);
+
+    assert.equal(first.status, "indeterminate");
+    assert.equal(replay.status, "indeterminate");
+    assert.equal(replay.duplicate, true);
+    assert.equal(state.getCalls(), 1);
+    state.database.close();
+  });
+
+
+  it("does not send a later turn ahead of an earlier in-flight turn", async () => {
+    let releaseFirst: (() => void) | undefined;
+    const state = setup(async request => {
+      await new Promise<void>(resolve => { releaseFirst = resolve; });
+      return response(request);
+    });
+    const firstInput = {
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "ordered-turn-1", content: "第一条"
+    };
+    const secondInput = {
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "ordered-turn-2", content: "第二条"
+    };
+
+    const firstPromise = state.cognition.respond(firstInput);
+    await Promise.resolve();
+    await assert.rejects(
+      state.cognition.respond(secondInput),
+      /COGNITION_CONVERSATION_BUSY/
+    );
+    releaseFirst?.();
+    const first = await firstPromise;
+    assert.equal(first.status, "completed");
+
+    const second = await state.cognition.respond(secondInput);
+    assert.equal(second.status, "completed");
+    assert.equal(state.getCalls(), 2);
+    state.database.close();
+  });
+
+  it("rejects a current message larger than the context budget before creating an invocation", async () => {
+    const state = setup(async request => response(request));
+    const result = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "turn-too-large-1", content: "字".repeat(16_001)
+    });
+
+    assert.equal(result.status, "failed");
+    assert.equal(result.invocation, null);
+    assert.equal(state.getCalls(), 0);
+    state.database.close();
+  });
+});
