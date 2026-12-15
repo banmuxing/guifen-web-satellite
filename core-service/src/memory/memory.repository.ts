@@ -347,6 +347,9 @@ export class MemoryRepository {
         "UPDATE memory_events SET memory_id = NULL WHERE principal_id = ? AND memory_id = ?"
       ).run(principalId, memoryId);
       this.database.prepare(
+        "UPDATE memory_items SET supersedes_memory_id = NULL WHERE principal_id = ? AND supersedes_memory_id = ?"
+      ).run(principalId, memoryId);
+      this.database.prepare(
         "DELETE FROM memory_items WHERE principal_id = ? AND id = ?"
       ).run(principalId, memoryId);
 
