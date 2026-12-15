@@ -34,7 +34,7 @@ function setup() {
     .run("principal-a", "memory-a", "这是一条不应进入删除账本的私人记忆正文。");
   const ledger = new MemoryDeletionLedger(database, ledgerPath);
   const repository = new MemoryRepository(database, ledger);
-  return { directory, databasePath, ledgerPath, database, repository };
+  return { directory, databasePath, ledgerPath, database, ledger, repository };
 }
 
 afterEach(() => {
@@ -130,8 +130,7 @@ describe("Memory independent deletion ledger", () => {
     });
     const tombstone = state.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ?")
       .get("principal-a") as { id: string };
-    const ledger = new MemoryDeletionLedger(state.database, state.ledgerPath);
-    ledger.beginSuppressionRelease("principal-a", [tombstone.id]);
+    state.ledger.beginSuppressionRelease("principal-a", [tombstone.id]);
 
     const now = "2026-12-15T00:02:00.000Z";
     state.database.prepare("UPDATE memory_deletion_tombstones SET released_at = ?, release_reason_code = 'USER_EXPLICIT_REMEMBER' WHERE id = ?")
