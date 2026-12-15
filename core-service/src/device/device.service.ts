@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 
-export type DeviceScope = "dialogue:read" | "dialogue:write";
+export type DeviceScope = "dialogue:read" | "dialogue:write" | "memory:read" | "memory:write";
 export interface DeviceActor {
   actorType: "user" | "system";
   actorId: string | null;
@@ -23,6 +23,7 @@ interface PairingCodeRow {
   principal_id: string;
   device_name: string;
   expires_at: string;
+  scopes_json: string;
 }
 interface DeviceTokenRow {
   id: string;
@@ -50,6 +51,18 @@ function withImmediateTransaction<T>(database: CoreDatabase, operation: () => T)
 const PAIRING_CODE_TTL_MS = 5 * 60 * 1000;
 const DEVICE_TOKEN_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const DEFAULT_SCOPES: DeviceScope[] = ["dialogue:read", "dialogue:write"];
+const VALID_SCOPES = new Set<DeviceScope>(["dialogue:read", "dialogue:write", "memory:read", "memory:write"]);
+
+function validateScopes(input: DeviceScope[]): DeviceScope[] {
+  if (!Array.isArray(input) || input.length < 1 || input.length > VALID_SCOPES.size ||
+      input.some(scope => !VALID_SCOPES.has(scope)) ||
+      new Set(input).size !== input.length ||
+      !input.includes("dialogue:read") || !input.includes("dialogue:write") ||
+      (input.includes("memory:write") && !input.includes("memory:read"))) {
+    throw new Error("DEVICE_SCOPES_INVALID");
+  }
+  return [...input];
+}
 
 function hashSecret(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
@@ -66,7 +79,9 @@ function validateDeviceName(value: string): string {
 function parseScopes(value: string): DeviceScope[] {
   let parsed: unknown;
   try { parsed = JSON.parse(value); } catch { throw new Error("DEVICE_SCOPES_CORRUPT"); }
-  if (!Array.isArray(parsed) || parsed.some(scope => scope !== "dialogue:read" && scope !== "dialogue:write")) {
+  if (!Array.isArray(parsed) || parsed.some(scope => typeof scope !== "string" || !VALID_SCOPES.has(scope as DeviceScope)) ||
+      !parsed.includes("dialogue:read") || !parsed.includes("dialogue:write") ||
+      (parsed.includes("memory:write") && !parsed.includes("memory:read"))) {
     throw new Error("DEVICE_SCOPES_CORRUPT");
   }
   return [...new Set(parsed)] as DeviceScope[];
@@ -107,14 +122,15 @@ export class DeviceService {
   } {
     if (actor.actorType !== "user" || !actor.actorId) throw new Error("DEVICE_ADMIN_ACTOR_REQUIRED");
     const deviceName = validateDeviceName(deviceNameInput);
+    const scopes = validateScopes(scopesInput);
     const pairingCode = randomBytes(24).toString("base64url");
     const pairingCodeId = randomUUID();
     const now = new Date();
     const createdAt = now.toISOString();
     const expiresAt = new Date(now.getTime() + PAIRING_CODE_TTL_MS).toISOString();
     withImmediateTransaction(this.database, () => {
-      this.database.prepare("INSERT INTO device_pairing_codes (id, principal_id, code_hash, device_name, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(pairingCodeId, principalId, hashSecret(pairingCode), deviceName, createdAt, expiresAt, actor.actorId);
+      this.database.prepare("INSERT INTO device_pairing_codes (id, principal_id, code_hash, device_name, scopes_json, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(pairingCodeId, principalId, hashSecret(pairingCode), deviceName, JSON.stringify(scopes), createdAt, expiresAt, actor.actorId);
       this.database.prepare("INSERT INTO device_events (id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, NULL, 'pairing_code_created', ?, ?, 'LOCAL_ADMIN_CREATED_PAIRING_CODE', ?, ?)")
         .run(randomUUID(), principalId, actor.actorType, actor.actorId,
           JSON.stringify({ pairingCodeId, deviceName, expiresAt }), createdAt);
@@ -131,7 +147,7 @@ export class DeviceService {
     const codeHash = hashSecret(pairingCode);
     const now = new Date().toISOString();
     return withImmediateTransaction(this.database, () => {
-      const row = this.database.prepare("SELECT id, principal_id, device_name, expires_at FROM device_pairing_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?")
+      const row = this.database.prepare("SELECT id, principal_id, device_name, expires_at, scopes_json FROM device_pairing_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?")
         .get(codeHash, now) as PairingCodeRow | undefined;
       if (!row) throw new Error("DEVICE_PAIRING_CODE_INVALID_OR_EXPIRED");
       const deviceName = deviceNameInput === undefined
@@ -145,7 +161,7 @@ export class DeviceService {
       const deviceId = randomUUID();
       const expiresAt = new Date(Date.now() + DEVICE_TOKEN_TTL_MS).toISOString();
       this.database.prepare("INSERT INTO device_tokens (id, principal_id, device_name, token_hash, scopes_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(deviceId, row.principal_id, deviceName, hashSecret(token), JSON.stringify(DEFAULT_SCOPES), now, expiresAt);
+        .run(deviceId, row.principal_id, deviceName, hashSecret(token), JSON.stringify(parseScopes(row.scopes_json)), now, expiresAt);
       this.database.prepare("INSERT INTO device_events (id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'paired', 'system', ?, 'ONE_TIME_PAIRING_CODE_CONSUMED', '{}', ?)")
         .run(randomUUID(), row.principal_id, deviceId, deviceId, now);
       const device = this.database.prepare("SELECT id, principal_id, device_name, scopes_json, created_at, last_used_at, expires_at, revoked_at FROM device_tokens WHERE id = ?")
@@ -162,7 +178,7 @@ export class DeviceService {
         .get(hashSecret(tokenInput), now) as DeviceTokenRow | undefined;
       if (!row) return null;
       const device = toDeviceRecord(row);
-      if (!device.scopes.includes("dialogue:read") && !device.scopes.includes("dialogue:write")) {
+      if (device.scopes.length === 0) {
         throw new Error("DEVICE_SCOPES_CORRUPT");
       }
       if (!row.last_used_at || Date.parse(row.last_used_at) < Date.now() - 60_000) {
