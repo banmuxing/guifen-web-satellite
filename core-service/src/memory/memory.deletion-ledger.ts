@@ -377,6 +377,10 @@ export class MemoryDeletionLedger {
           entries.push(bootstrap);
         }
       }
+      if (state.initialized === 0 && entries.length > 1 && !entries.some(entry => entry.eventType === "bootstrap")) {
+        const legacyCount = this.database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").get() as { count: number };
+        if (legacyCount.count > 0) throw new Error("MEMORY_LEDGER_LEGACY_TOMBSTONES_UNACCOUNTED");
+      }
       const ledgerId = entries[0]!.ledgerId;
       if (state.initialized === 1 && state.ledger_id !== ledgerId) throw new Error("MEMORY_LEDGER_ID_MISMATCH");
       if (state.initialized === 1) {
