@@ -128,10 +128,7 @@ function validatePrincipalId(principalId: string): void {
   }
 }
 
-function validateDeleteActor(actorType: string, reasonCode: string): void {
-  if (!actorType.trim() || actorType.length > 80) {
-    throw new Error("MEMORY_INVALID_ACTOR_TYPE");
-  }
+function validateDeleteReasonCode(reasonCode: string): void {
   if (!/^[A-Z0-9_]{1,80}$/.test(reasonCode)) {
     throw new Error("MEMORY_INVALID_REASON_CODE");
   }
@@ -273,11 +270,10 @@ export class MemoryRepository {
   deleteMemory(
     principalId: string,
     memoryId: string,
-    actorType: string,
     reasonCode: string
   ): MemoryDeleteResult {
     validatePrincipalId(principalId);
-    validateDeleteActor(actorType, reasonCode);
+    validateDeleteReasonCode(reasonCode);
     const remove = this.database.transaction((): MemoryDeleteResult => {
       const item = this.database.prepare(
         "SELECT id FROM memory_items WHERE principal_id = ? AND id = ?"
@@ -335,12 +331,11 @@ export class MemoryRepository {
         INSERT INTO memory_events (
           id, principal_id, memory_id, event_type, actor_type,
           reason_code, metadata_json, recorded_at
-        ) VALUES (?, ?, ?, 'deleted', ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, 'deleted', 'system', ?, ?, ?)
       `).run(
         randomUUID(),
         principalId,
         memoryId,
-        actorType,
         reasonCode,
         JSON.stringify({ tombstoneIds }),
         now
