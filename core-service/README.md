@@ -2,7 +2,7 @@
 
 独立于 Web Satellite 的 Core 1.0 服务。当前代码已包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、Satellite Core 文本测试通道，以及 M8.1 设备授权的 Memory HTTP API。自动记忆候选提取、Satellite 记忆管理界面、正式语音主链路切换和 Agency 仍未完成。
 
-**代码与生产状态必须区分：** 2026-12-15 Unraid 生产环境已运行 M7.4 Core 镜像并 healthy；生产数据库已达到 schema v8，已有一个 principal，尚无配对设备，Identity v1 仍为 review，Memory 尚无真实对话记录。当前分支的 M8.1 schema v9 与 Memory API 已通过 CI 并发布镜像，但尚未部署到 Unraid。
+**代码与生产状态必须区分：** 2026-12-15 Unraid 生产环境已运行 M7.4 Core 镜像并 healthy；生产数据库已达到 schema v8，已有一个 principal，尚无配对设备，Identity v1 仍为 review，Memory 尚无真实对话记录。当前分支的 M8.1 schema v9 与 Memory API 已通过 CI 并发布镜像，但尚未部署到 Unraid。 固定镜像为 `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`，Digest `sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`。
 
 ## 当前边界
 
