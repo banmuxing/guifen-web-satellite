@@ -126,9 +126,34 @@ ghcr.io/banmuxing/guifen-core
 - 已实现启动环境配置读取与校验，并在 Fastify 组合根装配 Provider 和 ModelService。
 - 已实现 `ModelService`：为调用方提供供应商无关的 generate/stream 入口；模型选择、输出 Token 上限、超时、思考模式和温度由服务端策略统一控制；调用方不能传入自定义 URL、Key 或扩大 Token 预算。
 - 缺少 API Key 不影响健康检查和服务启动；构造 Provider 与 ModelService 不会产生网络请求。
-- 可选服务端环境变量：`DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`MODEL_DEFAULT_TIMEOUT_MS`、`MODEL_DEFAULT_MAX_OUTPUT_TOKENS`、`MODEL_DEFAULT_THINKING`、`MODEL_DEFAULT_TEMPERATURE`。不得把真实 Key 提交到仓库或写进镜像。
+- 可选服务端环境变量：`DEEPSEEK_API_KEY`、`DEEPSEEK_API_KEY_FILE`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`MODEL_DEFAULT_TIMEOUT_MS`、`MODEL_DEFAULT_MAX_OUTPUT_TOKENS`、`MODEL_DEFAULT_THINKING`、`MODEL_DEFAULT_TEMPERATURE`。推荐使用只读挂载的 Key 文件，而不是直接设置环境变量。Key 文件需为绝对路径、普通文件、1–4096 字节；同时设置两种 Key 来源会被拒绝。
 - CI 全部 78 项测试通过，依赖审计 0 已知漏洞，Docker 构建和容器持久化冒烟测试通过。
 - 新增仅限宿主机 TTY 的 `model probe` 管理命令：固定单条短文本、64 输出 Token、关闭 thinking、无自动重试；需要 `--confirm-live-request` 参数和二次输入 `SEND ONE TEST REQUEST`。不会通过 HTTP 暴露，也不会发送人格、历史或私人记忆。该命令只有在管理员明确执行并确认后才会发起真实 API 请求。
 - **尚未实现：** Dialogue、Model 业务 HTTP API、用户认证、真实供应商请求和 Satellite 接入。
 
-Model 设计边界见 `docs/core-model-design.md`。真实模型验收需用户先部署包含 probe 命令的镜像并在 Unraid 容器环境配置 `DEEPSEEK_API_KEY`；不得把 Key 发到聊天或提交到仓库。
+Model 设计边界见 `docs/core-model-design.md`。真实模型验收需用户先部署包含 probe 命令的镜像并在 Unraid 容器环境配置 `DEEPSEEK_API_KEY_FILE`（推荐）或 `DEEPSEEK_API_KEY`；不得把 Key 发到聊天或提交到仓库。
+
+### DeepSeek Key 文件注入示例（推荐）
+
+在 Unraid 主机创建只允许管理员读取的 Key 文件，例如：
+
+```bash
+mkdir -p /mnt/cache/appdata/guifen-core/secrets
+read -rsp "DeepSeek API Key: " DEEPSEEK_KEY
+echo
+printf '%s' "$DEEPSEEK_KEY" > /mnt/cache/appdata/guifen-core/secrets/deepseek_api_key
+unset DEEPSEEK_KEY
+chown 99:100 /mnt/cache/appdata/guifen-core/secrets/deepseek_api_key
+chmod 0400 /mnt/cache/appdata/guifen-core/secrets/deepseek_api_key
+```
+
+Compose 服务增加以下环境变量和只读文件挂载（不要把 Key 本身写入 YAML）：
+
+```yaml
+environment:
+  DEEPSEEK_API_KEY_FILE: /run/secrets/deepseek_api_key
+volumes:
+  - /mnt/cache/appdata/guifen-core/secrets/deepseek_api_key:/run/secrets/deepseek_api_key:ro
+```
+
+不要把这个文件映射到 Web 根目录或任何对外共享目录。完成验收后可保留文件供后续模型调用；撤销 Key 时应先在 DeepSeek 控制台吊销，再删除本地文件。

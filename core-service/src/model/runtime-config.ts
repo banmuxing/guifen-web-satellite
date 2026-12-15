@@ -1,3 +1,5 @@
+import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { ModelProviderError } from "./model.error.js";
 import { DeepSeekAdapter, type FetchLike } from "./deepseek.adapter.js";
 import type { ModelReasoningMode } from "./model.types.js";
@@ -52,7 +54,32 @@ function validateBaseUrl(value: string | undefined): string {
 }
 
 export function loadModelRuntimeConfig(env: Environment = process.env): ModelRuntimeConfig {
-  const apiKey = optionalText(env.DEEPSEEK_API_KEY);
+  const inlineApiKey = optionalText(env.DEEPSEEK_API_KEY);
+  const apiKeyFile = optionalText(env.DEEPSEEK_API_KEY_FILE);
+  if (inlineApiKey && apiKeyFile) {
+    throw new ModelProviderError("configuration_error", "Configure only one of DEEPSEEK_API_KEY or DEEPSEEK_API_KEY_FILE");
+  }
+
+  let apiKey = inlineApiKey;
+  if (apiKeyFile) {
+    if (!isAbsolute(apiKeyFile)) {
+      throw new ModelProviderError("configuration_error", "DEEPSEEK_API_KEY_FILE must be an absolute path");
+    }
+    let descriptor: number | undefined;
+    try {
+      descriptor = openSync(apiKeyFile, "r");
+      const stat = fstatSync(descriptor);
+      if (!stat.isFile() || stat.size < 1 || stat.size > 4096) {
+        throw new Error("invalid secret file");
+      }
+      apiKey = readFileSync(descriptor, "utf8").trim();
+    } catch {
+      throw new ModelProviderError("configuration_error", "DEEPSEEK_API_KEY_FILE could not be read safely");
+    } finally {
+      if (descriptor !== undefined) closeSync(descriptor);
+    }
+  }
+
   if (apiKey && apiKey.length > 4096) {
     throw new ModelProviderError("configuration_error", "DEEPSEEK_API_KEY is too long");
   }

@@ -169,7 +169,7 @@
 - Core 2.0：长期任务规划、主动执行与恢复。
 - 后续：视觉感知、多终端和 20–30cm 桌面双足机器人。
 
-**Core 1.0 当前状态（2026-12-15）：** 阶段 1 服务骨架已完成代码、自动化检查和 Unraid 真实部署验收；Identity 版本管理、人格投影、审阅/激活 CLI 已完成代码实现，CI 与 GHCR 发布曾在 `1f179bd0` 验证成功。初始人格 v1 当前为 `review`，尚未激活；用户尚未确认更新 Unraid 到最新镜像。阶段 3 Model 已建立设计文档，并提交 Provider-neutral 类型、接口、请求校验、DeepSeek 非流式与 SSE 流式 Adapter、标准错误映射、Token usage 归一化和全 mock 测试；Model 启动配置与 DeepSeek Adapter 装配已完成；ModelService 业务调用编排和宿主机 TTY 保护的最小模型验收命令已实现；真实模型请求尚待用户配置 Key 并明确执行，Dialogue、Memory 与聊天 API 尚未完成。当前分支为 `feature/core-1.0`，最新进度以该分支提交和 Actions 状态为准。未经用户明确确认，不修改 `main`、不合并 PR、不创建或移动 Tag/Release。
+**Core 1.0 当前状态（2026-12-15）：** 阶段 1 服务骨架已完成代码、自动化检查和 Unraid 真实部署验收；Identity 版本管理、人格投影、审阅/激活 CLI 已完成代码实现，CI 与 GHCR 发布曾在 `1f179bd0` 验证成功。初始人格 v1 当前为 `review`，尚未激活；用户尚未确认更新 Unraid 到最新镜像。阶段 3 Model 已建立设计文档，并提交 Provider-neutral 类型、接口、请求校验、DeepSeek 非流式与 SSE 流式 Adapter、标准错误映射、Token usage 归一化和全 mock 测试；Model 启动配置与 DeepSeek Adapter 装配已完成；ModelService 业务调用编排和宿主机 TTY 保护的最小模型验收命令及只读 Key 文件注入已实现；真实模型请求尚待用户配置 Key 并明确执行，Dialogue、Memory 与聊天 API 尚未完成。当前分支为 `feature/core-1.0`，最新进度以该分支提交和 Actions 状态为准。未经用户明确确认，不修改 `main`、不合并 PR、不创建或移动 Tag/Release。
 
 ---
 

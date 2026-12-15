@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { createConfiguredModelProvider, loadModelRuntimeConfig } from "../src/model/runtime-config.js";
 import { ModelProviderError } from "../src/model/model.error.js";
@@ -64,4 +67,50 @@ test("configured provider construction does not perform a network request", () =
   });
   assert.equal(provider.providerId, "deepseek");
   assert.equal(called, false);
+});
+
+test("loads the API key from an absolute secret file path", () => {
+  const directory = mkdtempSync(join(tmpdir(), "guifen-core-secret-"));
+  const secretPath = join(directory, "deepseek_api_key");
+  try {
+    writeFileSync(secretPath, "  file-secret-value  ", { mode: 0o600 });
+    const config = loadModelRuntimeConfig({ DEEPSEEK_API_KEY_FILE: secretPath });
+    assert.equal(config.deepseekApiKey, "file-secret-value");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("rejects ambiguous, relative, missing, and oversized API key files", async (t) => {
+  await t.test("both key sources configured", () => {
+    assert.throws(
+      () => loadModelRuntimeConfig({ DEEPSEEK_API_KEY: "one", DEEPSEEK_API_KEY_FILE: "/run/secrets/key" }),
+      /Configure only one/
+    );
+  });
+  await t.test("relative secret path", () => {
+    assert.throws(
+      () => loadModelRuntimeConfig({ DEEPSEEK_API_KEY_FILE: "secrets/key" }),
+      /absolute path/
+    );
+  });
+  await t.test("missing secret file", () => {
+    assert.throws(
+      () => loadModelRuntimeConfig({ DEEPSEEK_API_KEY_FILE: "/definitely/not/a/secret/file" }),
+      /could not be read safely/
+    );
+  });
+  await t.test("oversized secret file", () => {
+    const directory = mkdtempSync(join(tmpdir(), "guifen-core-secret-large-"));
+    const secretPath = join(directory, "key");
+    try {
+      writeFileSync(secretPath, "x".repeat(4097), { mode: 0o600 });
+      assert.throws(
+        () => loadModelRuntimeConfig({ DEEPSEEK_API_KEY_FILE: secretPath }),
+        /could not be read safely/
+      );
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });

@@ -169,7 +169,8 @@ DeepSeek Chat Completions 的 `prompt_tokens`、`completion_tokens`、`total_tok
 
 建议服务端环境配置：
 
-- `DEEPSEEK_API_KEY`：必需秘密，不写入仓库。
+- `DEEPSEEK_API_KEY`：可选的直接环境变量注入方式。
+- `DEEPSEEK_API_KEY_FILE`：推荐的绝对路径只读秘密文件注入方式；文件必须为普通文件且大小 1–4096 字节。两种 Key 来源同时设置会拒绝启动。
 - `DEEPSEEK_BASE_URL`：可选，默认官方 API Base URL；仅管理员部署配置可改。
 - `DEEPSEEK_MODEL`：可选，默认模型 ID。
 - `MODEL_DEFAULT_TIMEOUT_MS`：请求超时。
@@ -179,7 +180,7 @@ DeepSeek Chat Completions 的 `prompt_tokens`、`completion_tokens`、`total_tok
 
 配置必须在启动时校验。缺少 API Key 时，Core 仍可启动并提供健康检查，但模型调用应返回清晰的 configuration_error；不得在启动时为了验证密钥而产生真实 API 请求。
 
-API Key 不得写入 SQLite、人格文档、Context Package、Docker 镜像层、GitHub Actions 日志或前端构建变量。部署时通过 Unraid/Docker 服务端环境变量或受控 secret 文件注入；不在 Compose YAML 中硬编码真实值。
+API Key 不得写入 SQLite、人格文档、Context Package、Docker 镜像层、GitHub Actions 日志或前端构建变量。部署时优先通过 Unraid/Docker 只读挂载文件并设置 `DEEPSEEK_API_KEY_FILE` 注入；也支持服务端环境变量。不要在 Compose YAML 中硬编码真实值。
 
 ## 7. 用户隔离与供应商字段
 
