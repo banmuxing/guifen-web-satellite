@@ -15,6 +15,8 @@
 
 只读：
 - `memory principals`：列出已有 principal。
+- `memory hash "<text>"`：计算正文 SHA-256，便于显式确认。
+- `memory sources <principalId> [limit]`：列出最近的用户消息及 messageId，作为可验证来源。
 - `memory list <principalId>`：列出状态和元数据，不默认输出正文。
 - `memory show <principalId> <memoryId>`：显示当前版本、来源、确认状态和正文（敏感等级默认隐藏）。
 - `memory search <principalId> "<query>"`：使用 M3 确定性搜索。
@@ -39,7 +41,7 @@
 
 ## 4. 数据库边界
 
-- 所有 Memory 命令都要求 schema version 6。
+- `memory hash` 不访问数据库；`memory principals/sources` 只读访问现有表；实际 Memory list/show/search/写操作要求 schema version 6。
 - CLI 只打开已有数据库，不运行 migrations，不创建数据库，不自动升级。
 - 只读命令使用 read-only/query-only connection。
 - 写命令使用既有数据库写连接，必须 fileMustExist。
