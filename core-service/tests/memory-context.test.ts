@@ -27,7 +27,8 @@ describe("Cognition memory context projection", () => {
     assert.ok(snapshot.characterCount <= MEMORY_CONTEXT_MAX_CODE_POINTS);
     const serialized = snapshot.message?.content.split("\n").slice(1).join("\n") ?? "[]";
     const entries = JSON.parse(serialized) as Array<{ content: string }>;
-    assert.deepEqual(entries.map(entry => entry.content), snapshot.references.map((_, index) => source[index]?.memory.currentVersion?.content).filter(Boolean));
+    const contentById = new Map(source.map(item => [item.memory.item.id, item.memory.currentVersion?.content]));
+    assert.deepEqual(entries.map(entry => entry.content), snapshot.references.map(reference => contentById.get(reference.memoryId)));
     assert.ok(entries.every(entry => entry.content.length > 0));
   });
 
