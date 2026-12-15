@@ -31,7 +31,7 @@ D1.5 将 D1 的原则转成可执行的自动化验收清单。此阶段只确�
 
 ## 2.1 D2.1 已落地的测试用例（测试先行分支）
 
-以下测试文件已在独立分支新增，尚未实现对应 runtime 行为，因此预期部分断言会失败；这不是通过状态，也不能合并为生产发布版本。
+以下测试文件先行新增；随后已在同一 Draft PR 分支开始实现对应 runtime 行为。测试是否通过以最新 CI 结果为准；本 PR 仍不可作为生产发布版本。
 
 | 文件 | 新增覆盖 |
 |---|---|
@@ -41,6 +41,29 @@ D1.5 将 D1 的原则转成可执行的自动化验收清单。此阶段只确�
 D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，列顺序为 `principal_id, terminal_id, revoked_at, expires_at`，并断言 `unique=0`。
 
 现有 `migrations.test.ts` 已覆盖 migration runner 的重复执行、名称一致性、失败回滚和版本缺口；本轮不重复实现一套迁移测试框架。后续 runtime 实施时仍需增加更精细的锁等待跨过 expires_at 边界和并发双配对测试。
+
+
+## 2.2 D2.1 runtime 实施进度（独立 Draft PR）
+
+分支：`test/core-device-identity-v10`；PR：[#21](https://github.com/banmuxing/guifen-web-satellite/pull/21)。
+
+已开始实现：
+- schema v10 migration：增加 nullable terminal metadata 字段与普通非唯一查询索引 `device_tokens_principal_terminal_active`。
+- Core 启动 migration registry 注册 v10；设备管理 CLI schema guard 提升至 v10，但仍不自动迁移。
+- DeviceService 在 `BEGIN IMMEDIATE` 获得写锁后生成统一时间点；检查有效 pairing code、检查活动 terminalId 冲突，再消费配对码并创建设备记录。
+- terminalId 冲突拒绝时不消费 pairing code；旧设备记录和 legacy 配对仍保持 metadata NULL。
+- capabilities 仅存储为终端声明，不改变 pairing code 决定的 scopes。
+- HTTP route 支持 v1 与 legacy 两条明确路径；不完整 v1、未知版本、未知能力拒绝；冲突返回 409，不泄露现有设备资料。
+- 旧版 `deviceName` 字段只做 schema 兼容接收，服务端始终采用 pairing code 中的管理员名称。
+- Satellite 发送稳定的浏览器 terminalId 与协议 v1 声明；不再向 Core 提交 deviceName。
+- Satellite CI 增加针对 PR base `core/main` 的验证触发。
+
+尚待完成：
+- 最新 Core CI 通过后继续补充并发/锁等待边界测试与安全回归。
+- Docker build、容器 Smoke Test 必须通过。
+- 完成源码交叉审查和 PR 描述/文档状态核对。
+
+以上仅是代码分支工作；没有在 Unraid 生产数据库执行 migration，没有升级或重启生产容器，没有发布 GHCR 镜像。
 
 ## 3. Migration / 旧数据兼容矩阵
 
