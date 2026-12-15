@@ -217,12 +217,12 @@ export class DialogueRepository {
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 200));
     const rows = beforeSequence === undefined
       ? this.database.prepare(
-          "SELECT * FROM dialogue_messages WHERE conversation_id = ? ORDER BY sequence_no ASC LIMIT ?"
+          "SELECT * FROM dialogue_messages WHERE conversation_id = ? ORDER BY sequence_no DESC LIMIT ?"
         ).all(conversationId, safeLimit) as MessageRow[]
       : this.database.prepare(
           "SELECT * FROM dialogue_messages WHERE conversation_id = ? AND sequence_no < ? ORDER BY sequence_no DESC LIMIT ?"
-        ).all(conversationId, beforeSequence, safeLimit).reverse() as MessageRow[];
-    return rows.map((row) => mapMessage(row)!);
+        ).all(conversationId, beforeSequence, safeLimit) as MessageRow[];
+    return rows.reverse().map((row) => mapMessage(row)!);
   }
 
   archiveConversation(principalId: string, conversationId: string): ConversationRecord {

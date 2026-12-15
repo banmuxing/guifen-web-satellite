@@ -160,4 +160,31 @@ describe("DialogueRepository", () => {
     );
     db.close();
   });
+  it("returns the most recent messages first as an ascending page for context consumers", () => {
+    const { databasePath } = openTestDatabase();
+    const db = openDatabase(databasePath);
+    const repository = new DialogueRepository(db);
+    repository.createPrincipal("principal-a");
+    const conversation = repository.createConversation("principal-a");
+
+    for (let index = 1; index <= 3; index += 1) {
+      const accepted = repository.acceptUserTurn(
+        "principal-a", conversation.id, `req-page-${index}`, `问题${index}`
+      );
+      repository.completeTurn("principal-a", accepted.turn.id, `回答${index}`);
+    }
+
+    const latest = repository.listMessages("principal-a", conversation.id, 2);
+    assert.deepEqual(latest.map((message) => [message.sequenceNo, message.content]), [
+      [5, "问题3"],
+      [6, "回答3"]
+    ]);
+    const previous = repository.listMessages("principal-a", conversation.id, 2, 5);
+    assert.deepEqual(previous.map((message) => [message.sequenceNo, message.content]), [
+      [3, "问题2"],
+      [4, "回答2"]
+    ]);
+    db.close();
+  });
+
 });
