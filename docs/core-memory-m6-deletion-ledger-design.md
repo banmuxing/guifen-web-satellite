@@ -80,7 +80,11 @@ SQLite 记录的是已应用账本 checkpoint，不是删除事件的唯一来�
 - 重放幂等，多次启动不会重复事件或改变结果。
 - 恢复过程不重新引入记忆正文、旧版本、来源副本或已删除索引。
 
-## 8. 生产上线门槛
+## 8. Unraid 备份与迁移演练手册
+
+具体的停机备份、哈希校验、独立副本迁移和演练容器命令见 [M6 Unraid 备份与迁移演练手册](core-memory-m6-unraid-backup-rehearsal.md)。该手册只用于独立副本演练，不构成生产迁移授权。
+
+## 9. 生产上线门槛
 
 在以下条件全部满足前，不得在 Unraid 对现有 Core 数据库执行 v4/v5/v6/v7 migrations：
 - M6 账本实现、恢复工具与故障注入测试完成。
@@ -93,7 +97,7 @@ SQLite 记录的是已应用账本 checkpoint，不是删除事件的唯一来�
 不修改 Caddy 网络，不删除 Dialogue 原始聊天，不把 Memory 删除误称为模型供应商侧删除。
 
 
-## 9. M6 第一版实现与自动化验收（2026-12-15）
+## 10. M6 第一版实现与自动化验收（2026-12-15）
 
 实现范围：
 - Migration v7 新增 `memory_deletion_ledger_state`，保存 ledgerId、initialized、last_sequence、last_hash。
