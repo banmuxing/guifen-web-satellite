@@ -6,12 +6,13 @@ import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
 import { DeviceService } from "../src/device/device.service.js";
 import { IdentityService } from "../src/identity/identity.service.js";
+import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { buildApp } from "../src/app.js";
 
 const directories: string[] = [];
 const allowedOrigin = "https://guifen.example.test";
 
-function setup(options: { activeIdentity?: boolean } = {}) {
+function setup(options: { activeIdentity?: boolean; pendingTurn?: boolean } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "guifen-dialogue-routes-"));
   directories.push(directory);
   const databasePath = join(directory, "core.sqlite");
@@ -28,6 +29,15 @@ function setup(options: { activeIdentity?: boolean } = {}) {
   const principalA = devices.provisionPrincipal(actor);
   const pairingA = devices.createPairingCode(principalA, "Browser A", actor);
   const tokenA = devices.consumePairingCode(pairingA.pairingCode).token;
+  let pendingRequestId: string | null = null;
+  if (options.pendingTurn) {
+    const dialogue = new DialogueService(database);
+    const conversation = dialogue.createConversation(principalA, "Pending recovery");
+    const accepted = dialogue.acceptUserMessage(principalA, conversation.id, "pending-recovery-001", "上一条请求正在处理");
+    dialogue.markProcessing(principalA, accepted.turn.id);
+    dialogue.markIndeterminate(principalA, accepted.turn.id, "CORE_RESTART_DURING_MODEL_CALL");
+    pendingRequestId = accepted.turn.requestId;
+  }
   const principalB = devices.provisionPrincipal(actor);
   const pairingB = devices.createPairingCode(principalB, "Browser B", actor);
   const tokenB = devices.consumePairingCode(pairingB.pairingCode).token;
@@ -74,6 +84,7 @@ function setup(options: { activeIdentity?: boolean } = {}) {
     tokenB,
     principalA,
     principalB,
+    pendingRequestId,
     getModelCalls: () => modelCalls
   };
 }
@@ -292,6 +303,30 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       headers: { cookie: cookie(state.tokenA) }
     });
     assert.equal(history.json().messages.length, 0);
+    await state.app.close();
+  });
+
+  it("lists only the authenticated principal's unresolved turns for refresh recovery", async () => {
+    const state = setup({ pendingTurn: true });
+    const own = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/turns",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(own.statusCode, 200);
+    assert.equal(own.json().turns.length, 1);
+    assert.equal(own.json().turns[0].requestId, state.pendingRequestId);
+    assert.equal(own.json().turns[0].status, "indeterminate");
+    assert.equal("principalId" in own.json().turns[0], false);
+
+    const foreign = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/turns",
+      headers: { cookie: cookie(state.tokenB) }
+    });
+    assert.equal(foreign.statusCode, 200);
+    assert.equal(foreign.json().turns.length, 0);
+    assert.equal(state.getModelCalls(), 0);
     await state.app.close();
   });
 
