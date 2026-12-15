@@ -112,7 +112,16 @@ function createCoordinator(currentConversationId: string): void {
 
 async function reconcilePendingTurns(): Promise<void> {
   const unresolved: CoreTurn[] = [];
-  const turns = await api.listPendingTurns(100);
+  let turns: readonly CoreTurn[];
+  try {
+    turns = await api.listPendingTurns(100);
+  } catch (error) {
+    pendingTurns.value = [];
+    statusText.value = error instanceof Error
+      ? "已连接 Core，但暂时无法检查上次未完成的请求：" + error.message
+      : "已连接 Core，但暂时无法检查上次未完成的请求。";
+    return;
+  }
   for (const turn of turns) {
     try {
       const result = await api.getRequestStatus(turn.requestId);
