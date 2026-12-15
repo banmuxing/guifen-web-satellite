@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { openDatabase } from "../src/database.js";
+import { openDatabase, openDatabaseReadOnly } from "../src/database.js";
 import { runMigrations } from "../src/migrations.js";
 
 const directories: string[] = [];
@@ -21,6 +21,24 @@ afterEach(() => {
 });
 
 describe("Core migration runner", () => {
+  it("opens the management database in strict read-only mode", () => {
+    const directory = mkdtempSync(join(tmpdir(), "guifen-readonly-test-"));
+    directories.push(directory);
+    const path = join(directory, "core.sqlite");
+    const writer = openDatabase(path);
+    const reader = openDatabaseReadOnly(path);
+
+    assert.equal(reader.prepare("SELECT COUNT(*) AS count FROM identity_versions").get() &&
+      (reader.prepare("SELECT COUNT(*) AS count FROM identity_versions").get() as { count: number }).count, 1);
+    assert.throws(
+      () => reader.exec("CREATE TABLE forbidden_admin_write (value TEXT)"),
+      /readonly/i
+    );
+
+    reader.close();
+    writer.close();
+  });
+
   it("applies each migration once and verifies stable migration names", () => {
     const database = openTestDatabase();
     let executions = 0;
