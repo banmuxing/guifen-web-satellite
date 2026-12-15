@@ -50,15 +50,15 @@
 - M7.1 镜像：`ghcr.io/banmuxing/guifen-core:sha-755f3f4fe4b2f81419d20a993eac53d31d785547`，Digest：`sha256:a44bb64cb3a0a75a1f981fc488b0cc680fb1ef09db4c951e305dbcde93f69fb4`。
 - M7.2 配对路由镜像：`ghcr.io/banmuxing/guifen-core:sha-704c6b8f6e44d6542d2acd1f73d13f2cc643fbda`，Digest `sha256:c3c07cc1e3fcc622f7ce654dbf877eb3e0c01f4c3ad5566608d27b591db305aa`。
 - M7.3 最新代码：`33bc80c4a2692824fa9fce9781d256c41a502790`；CI run `49535213663` success，200/200 tests；GHCR publish run `49535213608` success。
-- M7.3 Core 镜像：`ghcr.io/banmuxing/guifen-core:sha-33bc80c4a2692824fa9fce9781d256c41a502790`；Digest `sha256:17c146ba21b939610f1077238c1be10a7b0ac98848fac626bb627f27df351edf`。
+- M7.3 Core 镜像：`ghcr.io/banmuxing/guifen-core:sha-c3699418b8d0904db9efce356ff33ddb4d75b06b`；Digest `sha256:c51a642d89349c09fbf640af1e589746f1a245d7d47ada5506512db7275d3ffa`。该版本还包含按 principal 查询未完成轮次的 `GET /core/v1/turns`，支持浏览器刷新后的恢复。
 
 ### M7.4 Satellite 同源接入（代码集成完成，待实机验收）
 - 新增 `CoreChatPanel.vue` 独立文本测试面板；原 Nestor 主面板和语音流程保持不变。
 - 新增 `CoreApiClient`、`CoreBackendAdapter`，复用既有 `CorrelatedConversationCoordinator` 和 requestId 幂等/状态恢复管理器。
 - Satellite Nginx 新增 `/core/`，保留 URI 并代理到 `192.168.0.2:8788`；没有修改 Caddy 网络或配置。
 - Core Compose 新增 `CORE_ALLOWED_ORIGIN`，部署时必须精确设置为 `https://guifen.nidie.uk:9443`（不带尾斜杠）。
-- Satellite CI run `49536389506` success，328/328 tests，architecture check 和 Vue type-check/build 通过。
-- Satellite image publish run `49536389678` success；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-61781b7`，Digest `sha256:2a8232d865f6e94fcaa930731f0165264d5bfb1a0898c381939fe1ae79afc228`。
+- Satellite CI run `49537043654` success，329/329 tests，architecture check 和 Vue type-check/build 通过。
+- Satellite image publish run `49537043677` success；镜像 `ghcr.io/banmuxing/guifen-web-satellite:feature-core-1.0` / `sha-ef3c827`，Digest `sha256:7ebdf1b3ce785c9d6eb02949165f31befd7c6d4efb17cd489af83e392b1c4792`。
 - 此镜像尚未部署到 Unraid；Core API 也尚未做真实浏览器配对/聊天验收。
 
 ## 3. 尚未完成的验收
