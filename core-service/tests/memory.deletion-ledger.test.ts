@@ -83,6 +83,39 @@ describe("Memory independent deletion ledger", () => {
     restored.close();
   });
 
+  it("reapplies suppression when a release intent has no commit event", () => {
+    const state = setup();
+    state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "host-admin"
+    });
+    const tombstone = state.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ?")
+      .get("principal-a") as { id: string };
+    const ledger = new MemoryDeletionLedger(state.database, state.ledgerPath);
+    ledger.beginSuppressionRelease("principal-a", [tombstone.id]);
+
+    const now = "2026-12-15T00:02:00.000Z";
+    state.database.prepare("UPDATE memory_deletion_tombstones SET released_at = ?, release_reason_code = 'USER_EXPLICIT_REMEMBER' WHERE id = ?")
+      .run(now, tombstone.id);
+    state.database.prepare("INSERT INTO memory_items (id, principal_id, memory_type, status, sensitivity, sensitive_save_authorized, created_at, updated_at) VALUES ('memory-new', 'principal-a', 'preference', 'active', 'ordinary', 0, ?, ?)")
+      .run(now, now);
+    state.database.prepare("INSERT INTO memory_versions (id, principal_id, memory_id, version_no, content, confirmation_state, importance, change_reason, actor_type, actor_id, recorded_at) VALUES ('version-new', 'principal-a', 'memory-new', 1, '重新摄入的记忆内容', 'explicit_remember_request', 80, 'test', 'user', 'host-admin', ?)")
+      .run(now);
+    state.database.prepare("UPDATE memory_items SET current_version_id = 'version-new' WHERE id = 'memory-new'");
+    state.database.prepare("INSERT INTO memory_sources (id, principal_id, memory_id, source_kind, source_type, source_ref, source_locator, source_captured_at, extraction_method, validation_status, created_at) VALUES ('source-new', 'principal-a', 'memory-new', 'user_remember_request', 'dialogue_message', 'message-a', NULL, ?, 'test', 'verified', ?)")
+      .run(now, now);
+    state.database.prepare("INSERT INTO memory_fts (principal_id, memory_id, content) VALUES ('principal-a', 'memory-new', '重新摄入的记忆内容')");
+
+    state.database.close();
+    const restored = openDatabase(state.databasePath);
+    const repository = new MemoryRepository(restored, new MemoryDeletionLedger(restored, state.ledgerPath));
+    assert.equal(repository.getMemory("principal-a", "memory-new"), null);
+    const activeTombstone = restored.prepare("SELECT released_at FROM memory_deletion_tombstones WHERE id = ?")
+      .get(tombstone.id) as { released_at: string | null };
+    assert.equal(activeTombstone.released_at, null);
+    assert.equal((restored.prepare("SELECT COUNT(*) AS count FROM memory_fts WHERE memory_id = 'memory-new'").get() as { count: number }).count, 0);
+    restored.close();
+  });
+
   it("fails closed when an initialized ledger is missing", () => {
     const state = setup();
     state.database.close();
