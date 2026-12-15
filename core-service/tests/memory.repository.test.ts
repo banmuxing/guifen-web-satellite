@@ -221,6 +221,26 @@ describe("MemoryRepository", () => {
     );
   });
 
+  it("does not allow a locator-specific re-ingest to bypass whole-source suppression", () => {
+    const { repository } = createRepository();
+    const created = repository.createProposedMemory(memoryInput());
+    repository.deleteMemory("principal-a", created.item.id, "user", "USER_REQUESTED_DELETE");
+
+    assert.throws(
+      () => repository.createProposedMemory(memoryInput({
+        sources: [{
+          sourceKind: "user_remember_request",
+          sourceType: "dialogue_message",
+          sourceRef: "message-123",
+          sourceLocator: "paragraph:2",
+          sourceCapturedAt: "2026-12-15T00:01:00.000Z",
+          extractionMethod: "explicit-command"
+        }]
+      })),
+      /MEMORY_SOURCE_SUPPRESSED/
+    );
+  });
+
   it("does not reveal or delete another principal's memory", () => {
     const { database, repository } = createRepository();
     const created = repository.createProposedMemory(memoryInput());
