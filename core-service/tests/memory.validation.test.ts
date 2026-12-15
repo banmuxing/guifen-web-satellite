@@ -65,6 +65,13 @@ describe("Memory input validation", () => {
       }),
       /MEMORY_INVALID_SOURCE_TIME/
     );
+    assert.throws(
+      () => validateMemorySourceInput({
+        ...validSource,
+        sourceCapturedAt: "2026-12-15T08:00:00+08:00"
+      }),
+      /MEMORY_INVALID_SOURCE_TIME/
+    );
   });
 
   it("rejects content exceeding the code-point limit and invalid valid-time ranges", () => {
