@@ -1,6 +1,6 @@
 # Core M7：安全 HTTP 接口与终端配对认证设计
 
-> 状态：M7.0 设计基线；M7.1 principal/设备配对基础已实现（见 [M7.1 实施记录](core-device-pairing-implementation.md)）；HTTP 路由、Cookie 与 Satellite 接入尚未实现。
+> 状态：M7.0 设计基线；M7.1 principal/设备配对基础与 M7.2 最小配对 HTTP 路由已实现（见 [设备配对实施记录](core-device-pairing-implementation.md)）；会话/聊天 HTTP 路由与 Satellite 接入尚未实现。
 > 分支：`feature/core-1.0`
 > 前置：Core Identity / Model / Dialogue / Cognition / Memory M1–M6。
 > 原则：先设计和审查，再实现；不迁移 Unraid 生产数据库，不修改 Caddy 网络。
@@ -23,7 +23,7 @@
 
 ## 2. 当前真实边界
 
-- Fastify 5.12.9 已运行，当前只有 `/health/live` 与 `/health/ready`，没有聊天 HTTP 路由。
+- Fastify 5.12.9 已运行；除 `/health/live` 与 `/health/ready` 外，现已开放 `/core/v1/pair`、`/core/v1/me`、`/core/v1/logout`。尚无 conversation/chat/history HTTP 路由。
 - CognitionService 已提供内部 `respond({ principalId, conversationId, requestId, content })`。
 - DialogueService 已提供 principal provisioning、会话创建/列表、历史读取、轮次查询和消息接收。
 - principalId 目前只是内部主体标识，不是身份凭据；不能从 HTTP body、query 或 URL 接受客户端提供的 principalId。
@@ -80,7 +80,7 @@
 - 第一版设备 Token 只拥有 `dialogue:read` 与 `dialogue:write` 两项能力。
 - 设备凭据绝不自动获得 Memory 写入、Identity 管理、模型配置或工具执行权限。
 
-## 5. SQLite v8 数据设计提案
+## 5. SQLite v8 数据设计（已实现）
 
 拟新增：
 
@@ -131,15 +131,15 @@
 - 配对码生成、设备撤销和 principal 创建都需要交互式终端确认，并写入审计事件。
 - 不因首次 HTTP 请求、未知 Cookie 或任意客户端输入自动创建 principal。
 
-## 7. HTTP 路由提案
+## 7. HTTP 路由（实现状态）
 
 统一前缀：`/core/v1`。
 
 | 路由 | 方法 | 权限 | 用途 |
 |---|---|---|---|
-| `/core/v1/pair` | POST | 一次性配对码 | 配对设备并设置 HttpOnly Cookie |
-| `/core/v1/logout` | POST | 已认证设备 | 撤销当前设备并清 Cookie |
-| `/core/v1/me` | GET | dialogue:read | 返回设备与 principal 的非敏感信息 |
+| `/core/v1/pair` | POST | 一次性配对码 | <badge color="success">已实现</badge> 配对设备并设置 HttpOnly Cookie |
+| `/core/v1/logout` | POST | 已认证设备 | <badge color="success">已实现</badge> 撤销当前设备并清 Cookie |
+| `/core/v1/me` | GET | dialogue:read | <badge color="success">已实现</badge> 返回设备非敏感信息，不暴露 principalId |
 | `/core/v1/conversations` | GET | dialogue:read | 列出当前 principal 的会话 |
 | `/core/v1/conversations` | POST | dialogue:write | 创建会话 |
 | `/core/v1/conversations/:id/messages` | GET | dialogue:read | 读取会话历史 |
@@ -158,9 +158,9 @@
 - Model 请求失败或结果不确定时，遵守 D3 的 indeterminate 语义，不自动重发真实模型请求。
 - 首版采用普通 JSON 请求/响应；SSE 流式回复后续单独设计，不能破坏 requestId 幂等和轮次状态。
 
-## 8. Satellite 与 Nginx 入口
+## 8. Satellite 与 Nginx 入口（待实施）
 
-- Satellite 页面只访问同源 `/core/v1/*`。
+- Satellite 页面只访问同源 `/core/v1/*`；当前 Core Compose 已支持 `CORE_ALLOWED_ORIGIN`，必须设置为部署的精确 HTTPS Origin，否则配对失败关闭。
 - Nginx 新增 `location /core/`，反向代理到 Unraid 主机 Core 8788 端口，保留 URI。
 - 保留现有 `/satellites/`、`/asr/`、`/edge-tts/` 行为。
 - 不修改 Caddy host network、端口或反向代理拓扑。
@@ -182,13 +182,13 @@
 - 187/187 tests、npm audit 0、Docker build/smoke、GHCR 发布通过。
 - 设备配对 HTTP API、Cookie 交付、限流仍属于 M7.2 前置工作，当前尚未开放。
 
-### M7.2 对话 HTTP API
+### M7.3 对话 HTTP API
 - 会话创建/列表/历史读取。
 - 发送消息、requestId 幂等、轮次状态查询。
 - principal 隔离、超时/indeterminate、错误映射和 body limit 测试。
 - 不开放工具、Memory 写入或 Identity 管理接口。
 
-### M7.3 Satellite 同源接入
+### M7.4 Satellite 同源接入
 - 只修改 Satellite Nginx 与最小前端配对/聊天 UI。
 - 真实浏览器测试 Cookie、刷新、退出、撤销、重连和多设备。
 - 用户验收后再考虑 SSE。
