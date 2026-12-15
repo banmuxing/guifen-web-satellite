@@ -7,6 +7,7 @@ import { cognitionMigrationV3 } from "./cognition/cognition.migrations.js";
 import { memoryMigrationV4, memorySearchMigrationV5, memoryDeletionLedgerMigrationV7 } from "./memory/memory.migrations.js";
 import { cognitionMemoryContextMigrationV6 } from "./cognition/cognition.migrations.js";
 import { runMigrations } from "./migrations.js";
+import { deviceMigrationV8 } from "./device/device.migrations.js";
 
 export type CoreDatabase = InstanceType<typeof Database>;
 
