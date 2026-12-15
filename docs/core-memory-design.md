@@ -262,7 +262,7 @@ M6：再设计 Memory 与 Context Manager / Cognition 的最小集成；先控�
 - [ ] 迁移 v4 追加执行，不修改 v1–v3；容器重启后数据持续存在。
 - [ ] 不引入额外常驻基础设施，不影响 Satellite、Caddy、Nginx、ASR 和 TTS。
 
-**当前结论：M0 已于 2026-12-15 关闭；M1 已完成首轮持久化实现并通过自动化 CI。migration v4、领域类型、schema 测试、最小 MemoryRepository 和 Dialogue SourceResolver 已进入开发分支，CI 137/137 tests、npm audit 0 vulnerabilities、Docker build/smoke 通过；MemoryService 与自动提取尚未实现，也未部署或在 Unraid 数据库执行迁移。详见 [M0 设计审查记录](core-memory-m0-review.md) 与 [M1 领域模型和 v4 迁移设计](core-memory-m1-schema.md)。
+**当前结论：M0 已于 2026-12-15 关闭；M1 已完成首轮持久化实现并通过自动化 CI。migration v4、领域类型、schema 测试、最小 MemoryRepository、Dialogue 来源归属验证及删除来源抑制检查已进入开发分支，CI 137/137 tests、npm audit 0 vulnerabilities、Docker build/smoke 通过；MemoryService 与自动提取尚未实现，也未部署或在 Unraid 数据库执行迁移。详见 [M0 设计审查记录](core-memory-m0-review.md) 与 [M1 领域模型和 v4 迁移设计](core-memory-m1-schema.md)。
 
 
 ## 14. 开源项目调研结论（2026-12-15）
