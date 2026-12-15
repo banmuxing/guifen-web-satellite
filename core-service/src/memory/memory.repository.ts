@@ -275,7 +275,10 @@ export class MemoryRepository {
     let releaseIntent: ReturnType<MemoryDeletionLedger["beginSuppressionRelease"]> | null = null;
     let releaseIntentCreated = false;
     let rememberedMemoryId: string | null = null;
-    const remember = this.database.transaction(() => {
+    const remember = () => {
+      this.database.exec("BEGIN IMMEDIATE");
+      try {
+        const result = (() => {
       const tombstoneIds = new Set<string>();
       const findFullSource = this.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND source_locator IS NULL AND released_at IS NULL");
       const findExact = this.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND source_locator IS ? AND released_at IS NULL");
@@ -310,7 +313,14 @@ export class MemoryRepository {
         .run(randomUUID(), input.principalId, proposed.item.id, actor.actorType, actor.actorId, now);
       rememberedMemoryId = proposed.item.id;
       return proposed.item.id;
-    }).immediate();
+        })();
+        this.database.exec("COMMIT");
+        return result;
+      } catch (error) {
+        try { this.database.exec("ROLLBACK"); } catch { /* transaction already rolled back */ }
+        throw error;
+      }
+    };
 
     try {
       remember();
@@ -539,7 +549,10 @@ export class MemoryRepository {
     const actor = actorInput ?? { principalId, actorType: "system" as const, actorId: null };
     validateMemoryActor(actor, principalId, false);
     let ledgerApplied = false;
-    const remove = this.database.transaction((): MemoryDeleteResult => {
+    const remove = (): MemoryDeleteResult => {
+      this.database.exec("BEGIN IMMEDIATE");
+      try {
+        const result = (() => {
       const item = this.database.prepare(
         "SELECT id FROM memory_items WHERE principal_id = ? AND id = ?"
       ).get(principalId, memoryId) as { id: string } | undefined;
@@ -577,7 +590,14 @@ export class MemoryRepository {
       });
       ledgerApplied = true;
       return { deleted: true, tombstoneCount: tombstones.length };
-    }).immediate();
+        })();
+        this.database.exec("COMMIT");
+        return result;
+      } catch (error) {
+        try { this.database.exec("ROLLBACK"); } catch { /* transaction already rolled back */ }
+        throw error;
+      }
+    };
     try {
       return remove();
     } catch (error) {
