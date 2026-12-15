@@ -268,4 +268,4 @@ Dialogue 来源当前没有 memory 可直接引用的统一 source table。不�
 - 内容长度上限当前固定为 8,000 字符，需在服务层与测试保持一致。
 - SQLite FTS5 是否可用，M1 不依赖它。
 
-**M1 当前状态：** 领域类型、输入校验、SQLite v4 migration、schema 约束测试、最小 MemoryRepository（创建候选、按 principal 读取/列表、真实删除）和 Dialogue SourceResolver 已提交到开发分支。SourceResolver 验证 Dialogue message 存在、属于同一 principal 且角色为 user；外部 URL/导入来源保持 `unverified`，调用方不能自行声明 `verified`。代码提交 `c1f68d01fc408ab3f3955252593dca1ee00e0dd9` 的 GitHub Actions run `49493222283` 已通过：137/137 tests、npm audit 0 vulnerabilities、Docker build 和容器启动/持久化 smoke 均成功。MemoryService、确认/纠正服务尚未实现。未部署或在 Unraid 数据库执行迁移。
+**M1 当前状态：** 领域类型、输入校验、SQLite v4 migration、schema 约束测试、最小 MemoryRepository（创建候选、按 principal 读取/列表、真实删除）、Dialogue 来源归属验证及删除来源抑制检查已提交到开发分支。SourceResolver 验证 Dialogue message 存在、属于同一 principal 且角色为 user；外部 URL/导入来源保持 `unverified`；调用方不能自行声明 `verified`；已删除来源在显式释放抑制标记前不能再次收录。最新提交 `98e56fe898c902f1cedfeebfa1c88b1393960964` 的 GitHub Actions run `49495541384` 已通过：137/137 tests、npm audit 0 vulnerabilities、Docker build 和容器启动/持久化 smoke 均成功。对应 GHCR 发布 run `49495541370` 正在排队。MemoryService、确认/纠正服务尚未实现。未部署或在 Unraid 数据库执行迁移。
