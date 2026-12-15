@@ -21,7 +21,7 @@
 - `getHistory(principalId, conversationId, limit?, beforeSequence?)`
 - `archiveConversation(principalId, conversationId)`
 
-所有操作均要求显式 principal ID。Service 不自行创建 principal，不提供默认主体，也不把 principal ID 当作身份认证凭据。当前调用者认证尚未实现。
+所有会话操作均要求显式 principal ID。Service 提供仅供内部引导使用的 `provisionPrincipal(principalId)`，但不提供默认主体，也不把 principal ID 当作身份认证凭据；该方法不是注册或认证 API，不会暴露为 HTTP 路由。当前调用者认证尚未实现。
 
 ## 幂等与失败语义
 

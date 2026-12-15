@@ -36,6 +36,11 @@ export class DialogueService {
     this.repository = new DialogueRepository(database);
   }
 
+  /** Internal bootstrap hook; this is not an authentication or public registration API. */
+  provisionPrincipal(principalId: string): void {
+    this.repository.createPrincipal(validatePrincipalId(principalId));
+  }
+
   createConversation(principalId: string, title: string | null = null): ConversationRecord {
     return this.repository.createConversation(
       validatePrincipalId(principalId),

@@ -21,6 +21,8 @@ describe("DialogueService", () => {
     const { databasePath } = openTestDatabase();
     const database = openDatabase(databasePath);
     const service = new DialogueService(database);
+    service.provisionPrincipal("principal-a");
+    service.provisionPrincipal("principal-b");
     const conversation = service.createConversation("principal-a", "  日常交流  ");
 
     assert.equal(conversation.title, "日常交流");
@@ -37,6 +39,7 @@ describe("DialogueService", () => {
     const { databasePath } = openTestDatabase();
     const database = openDatabase(databasePath);
     const service = new DialogueService(database);
+    service.provisionPrincipal("principal-a");
     const conversation = service.createConversation("principal-a");
 
     const first = service.acceptUserMessage(
@@ -101,6 +104,7 @@ describe("DialogueService", () => {
     const database = openDatabase(databasePath);
     const service = new DialogueService(database);
 
+    assert.throws(() => service.provisionPrincipal("   "), /DIALOGUE_INVALID_PRINCIPAL_ID/);
     assert.throws(() => service.createConversation("   "), /DIALOGUE_INVALID_PRINCIPAL_ID/);
     assert.throws(
       () => service.createConversation("principal-a", "x".repeat(201)),
