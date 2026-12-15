@@ -82,6 +82,7 @@ describe("Core v1 terminal pairing HTTP contract", () => {
       }
     });
     assert.equal(response.statusCode, 400);
+    assert.deepEqual(response.json(), { error: "DEVICE_PAIRING_REQUEST_INVALID" });
     await state.app.close();
   });
 
