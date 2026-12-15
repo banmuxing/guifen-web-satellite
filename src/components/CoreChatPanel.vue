@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { CoreApiClient, CoreApiError, type CoreDevice } from "../core/CoreApiClient";
+import { CoreApiClient, CoreApiError, type CoreDevice, type CoreMessage, type CoreTurn } from "../core/CoreApiClient";
 import { CoreBackendAdapter } from "../adapters/core/CoreBackendAdapter";
 import { CorrelatedConversationCoordinator } from "../interaction/CorrelatedConversationCoordinator";
 import type { MessageDeliverySnapshot } from "../interaction/SpeechTurnContracts";
@@ -18,6 +18,7 @@ const draft = ref("");
 const device = ref<CoreDevice | null>(null);
 const conversationId = ref<string | null>(null);
 const messages = ref<DisplayMessage[]>([]);
+const pendingTurns = ref<CoreTurn[]>([]);
 const statusText = ref("正在检查 Core 连接……");
 const loading = ref(false);
 const pairing = ref(false);
@@ -32,6 +33,11 @@ let coordinator: CorrelatedConversationCoordinator | null = null;
 let unsubscribe = () => {};
 const terminalRequests = new Set<string>();
 let localMessageSequence = 0;
+
+function addAssistantMessage(message: CoreMessage): void {
+  if (messages.value.some(item => item.id === message.id)) return;
+  messages.value.push({ id: message.id, role: "桂芬儿", text: message.content });
+}
 
 function addSystemMessage(text: string): void {
   messages.value.push({
@@ -83,15 +89,13 @@ function createCoordinator(currentConversationId: string): void {
           .sort((left, right) => left.sequence - right.sequence)
           .map(output => output.text)
           .join("");
-        if (text) {
-          messages.value.push({
-            id: "assistant-" + request.requestId,
-            role: "桂芬儿",
-            text
-          });
+        pendingTurns.value = pendingTurns.value.filter(turn => turn.requestId !== request.requestId);
+        if (text && !messages.value.some(item => item.id === "assistant-" + request.requestId)) {
+          messages.value.push({ id: "assistant-" + request.requestId, role: "桂芬儿", text });
         }
       } else if (request.status === "failed" && !terminalRequests.has(request.requestId)) {
         terminalRequests.add(request.requestId);
+        pendingTurns.value = pendingTurns.value.filter(turn => turn.requestId !== request.requestId);
         addSystemMessage("这条消息没有执行：" + (request.failure?.code ?? "CORE_REQUEST_FAILED"));
       }
     }
@@ -104,6 +108,47 @@ function createCoordinator(currentConversationId: string): void {
     }
   });
   coordinator.connect();
+}
+
+async function reconcilePendingTurns(): Promise<void> {
+  const unresolved: CoreTurn[] = [];
+  const turns = await api.listPendingTurns(100);
+  for (const turn of turns) {
+    try {
+      const result = await api.getRequestStatus(turn.requestId);
+      if (result.turn.status === "completed" && result.assistantMessage) {
+        addAssistantMessage(result.assistantMessage);
+      } else if (result.turn.status === "failed") {
+        addSystemMessage("此前一条请求未能执行：" + (result.turn.errorCode ?? "CORE_REQUEST_FAILED"));
+      } else {
+        unresolved.push(result.turn);
+      }
+    } catch {
+      unresolved.push(turn);
+    }
+  }
+  pendingTurns.value = unresolved;
+}
+
+async function queryPendingTurn(requestId: string): Promise<void> {
+  try {
+    const result = await api.getRequestStatus(requestId);
+    if (result.turn.status === "completed" && result.assistantMessage) {
+      addAssistantMessage(result.assistantMessage);
+      pendingTurns.value = pendingTurns.value.filter(turn => turn.requestId !== requestId);
+      statusText.value = "已恢复这条请求的最终回复。";
+    } else if (result.turn.status === "failed") {
+      pendingTurns.value = pendingTurns.value.filter(turn => turn.requestId !== requestId);
+      addSystemMessage("此前一条请求未能执行：" + (result.turn.errorCode ?? "CORE_REQUEST_FAILED"));
+    } else {
+      pendingTurns.value = pendingTurns.value.map(turn => turn.requestId === requestId ? result.turn : turn);
+      statusText.value = result.turn.status === "indeterminate"
+        ? "Core 仍无法确认该请求是否完成；不会自动重发。"
+        : "Core 仍在处理该请求；稍后可以再次查询。";
+    }
+  } catch (error) {
+    statusText.value = error instanceof Error ? error.message : "查询请求状态失败。";
+  }
 }
 
 async function restoreSession(): Promise<void> {
@@ -122,6 +167,7 @@ async function restoreSession(): Promise<void> {
       role: message.role === "user" ? "我" : "桂芬儿",
       text: message.content
     }));
+    await reconcilePendingTurns();
     terminalRequests.clear();
     createCoordinator(conversation.id);
   } catch (error) {
@@ -186,6 +232,7 @@ async function logout(): Promise<void> {
     device.value = null;
     conversationId.value = null;
     messages.value = [];
+    pendingTurns.value = [];
     statusText.value = "已退出 Core 设备配对。";
   } catch (error) {
     statusText.value = error instanceof Error ? error.message : "退出失败，请检查连接。";
@@ -258,6 +305,15 @@ onUnmounted(() => {
           <strong>{{ message.role }}</strong>
           <p>{{ message.text }}</p>
         </article>
+      </div>
+
+      <div v-if="pendingTurns.length > 0" class="core-warning core-pending">
+        <strong>发现上次会话中尚未结束的请求</strong>
+        <p>刷新页面不会丢失 Core 已持久化的请求。这里会查询原 requestId，不会重新发送消息。</p>
+        <div v-for="turn in pendingTurns" :key="turn.id" class="core-pending-row">
+          <span>{{ turn.status === "indeterminate" ? "结果不确定" : "仍在处理中" }} · {{ turn.requestId.slice(0, 12) }}</span>
+          <button type="button" @click="queryPendingTurn(turn.requestId)">查询状态</button>
+        </div>
       </div>
 
       <div v-if="uncertain" class="core-warning">
@@ -368,6 +424,8 @@ onUnmounted(() => {
 .core-message p { margin: 5px 0 0; white-space: pre-wrap; line-height: 1.55; }
 .core-warning { margin: 8px 0; padding: 12px; border: 1px solid #e5c58c; border-radius: 10px; background: #fff9ef; }
 .core-warning p { margin: 6px 0 10px; font-size: .88rem; }
+.core-pending-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 7px; font-size: .86rem; }
+.core-pending-row button { border: 1px solid #cbd2dc; border-radius: 8px; padding: 6px 9px; background: white; color: #435066; cursor: pointer; }
 .core-composer { display: flex; align-items: flex-end; gap: 10px; }
 .core-composer textarea { resize: vertical; }
 .core-reconnect { margin-top: 10px; }
