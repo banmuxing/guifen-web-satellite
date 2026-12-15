@@ -1,6 +1,6 @@
 # D1.5 统一终端身份实施前测试计划
 
-状态：实施前测试设计；尚未修改运行时代码、数据库迁移或生产环境。
+状态：测试计划持续更新；D2.1 runtime 已在独立 Draft PR 分支实施，D2.2 正在补充真实并发与锁等待边界测试。生产环境尚未修改。
 所属分支：`core/main`
 前置设计：[D1 数据模型与迁移方案](./core-device-identity-d1-data-model.md)
 前置审计：[D0 设备身份源码审计](./core-device-identity-d0-audit.md)
@@ -64,6 +64,19 @@ D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，�
 - 完成源码交叉审查和 PR 描述/文档状态核对。
 
 以上仅是代码分支工作；没有在 Unraid 生产数据库执行 migration，没有升级或重启生产容器，没有发布 GHCR 镜像。
+
+
+## 2.3 D2.2 并发与锁等待验收
+
+新增测试辅助进程：`core-service/tests/device.identity.v10.worker.ts`。它不是独立测试框架；仅用于从独立 Node 进程打开同一 SQLite 文件，避免在单线程中用 Promise.all 伪造并发。
+
+新增覆盖：
+- 两个独立 Node 子进程在 barrier 后同时提交不同 pairing code、相同 principal/terminalId；必须恰好一个成功、一个得到 `DEVICE_TERMINAL_ALREADY_PAIRED`。
+- 并发结束后数据库只能有一条活动 terminal 绑定、一条 paired 审计记录；只有成功方配对码被消费。
+- 独立进程持有真实 `BEGIN IMMEDIATE` 写锁，等待中的配对在锁释放后才判断现有设备是否过期；锁等待跨过 expires_at 后允许 terminalId 重配。
+- 配对码在等待写锁期间过期时，锁释放后必须拒绝配对，且 `used_at` 保持 NULL。
+
+CI 必须实际运行这三项测试，并继续通过完整 Core 测试、依赖审计、Docker 构建及容器持久化 Smoke Test。若测试进程异常退出或 SQLite busy timeout 泄漏，不得把它归类为预期冲突。
 
 ## 3. Migration / 旧数据兼容矩阵
 
