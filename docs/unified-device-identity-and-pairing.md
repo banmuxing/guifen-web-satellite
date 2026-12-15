@@ -90,7 +90,11 @@ Core 统一验证凭证、设备状态、principal 归属和 scopes。不同平�
 
 当前浏览器到 Core 的 Cookie 配对流程是已有实现，不代表上述统一设备身份体系已经全部完成。
 
-## 8. 实施顺序与约束
+## 8. 协议设计文档
+
+统一终端注册、配对、认证与授权的具体 v1 契约见 [`device-registration-pairing-protocol-v1.md`](./device-registration-pairing-protocol-v1.md)。该文档当前仍为设计草案，不能视为服务端实现或生产验收完成。
+
+## 9. 实施顺序与约束
 
 1. 先审计现有 Core DeviceService、HTTP 配对路由、Satellite 本地设备 ID 和 Cookie 生命周期。
 2. 形成平台无关的设备注册/配对/认证/授权协议契约。
@@ -107,7 +111,7 @@ Core 统一验证凭证、设备状态、principal 归属和 scopes。不同平�
 - 不改变现有 Nestor 语音主链路，直到 Core 设备身份与文字闭环通过验收。
 - 不把本设计文档视为实现完成或生产已验收的证明。
 
-## 9. 验收定义
+## 10. 验收定义
 
 统一配对体系完成至少应证明：
 
