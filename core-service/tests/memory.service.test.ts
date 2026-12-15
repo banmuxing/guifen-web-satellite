@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
 import { MemoryRepository } from "../src/memory/memory.repository.js";
+import { MemoryDeletionLedger } from "../src/memory/memory.deletion-ledger.js";
 import { MemoryService } from "../src/memory/memory.service.js";
 import type {
   MemoryAction,
@@ -40,7 +41,7 @@ function setup() {
   database.prepare("INSERT INTO dialogue_messages (id, conversation_id, turn_id, sequence_no, role, content, status, created_at) VALUES (?, ?, ?, 2, 'user', ?, 'accepted', ?)")
     .run("message-b", "conversation-a", "turn-b", "用户明确表达", now);
   const authorization = new FakeAuthorizationPort();
-  const repository = new MemoryRepository(database);
+  const repository = new MemoryRepository(database, new MemoryDeletionLedger(database, ":memory:"));
   const service = new MemoryService(repository, authorization);
   const input: CreateMemoryInput = {
     principalId: "principal-a",
