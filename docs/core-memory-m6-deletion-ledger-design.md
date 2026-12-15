@@ -1,6 +1,6 @@
 # Core Memory M6：删除抑制账本与备份恢复安全设计
 
-> 状态：设计基线。M6 是 Unraid 生产迁移前的强制安全门槛；当前尚未实现。
+> 状态：第一版实现与 CI 验证进行中；完整 Unraid 生产迁移仍须等待最终 CI/GHCR、恢复演练和人工备份验收。
 > 分支：`feature/core-1.0`
 > 前置：M1–M5 Memory 生命周期、FTS5 检索、Cognition 只读接入和本地管理 CLI。
 
