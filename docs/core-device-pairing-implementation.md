@@ -1,6 +1,6 @@
 # Core M7.1：principal 与设备配对基础实现记录
 
-> 状态：M7.1 第一版已实现并通过 CI/GHCR；尚未开放任何 HTTP 配对或聊天路由。
+> 状态：M7.1 principal/设备基础与 M7.2 最小配对会话路由已实现；对话/聊天路由和 Satellite 接入尚未实现。
 > 分支：`feature/core-1.0`
 
 ## 1. 已实现
@@ -22,6 +22,15 @@
 - 设备认证通过 Token 哈希查找数据库记录；撤销/过期设备即时失效；最后使用时间最多每分钟更新一次。
 - 设备列表不返回 Token 哈希或配对码。
 
+### HTTP 配对会话
+- `POST /core/v1/pair`：校验精确 HTTPS Origin、一次性配对码与 20 次/5 分钟的进程内固定窗口限流；成功只通过 `Secure; HttpOnly; SameSite=Strict; Path=/core/` Cookie 交付 Token，JSON 不返回 Token 或 principalId。
+- `GET /core/v1/me`：校验 Cookie Token，返回最小设备信息，不暴露 principalId。
+- `POST /core/v1/logout`：校验 Origin、撤销当前设备并清除 Cookie。
+- Cookie 使用已锁定的 `cookie@2.0.2`；重复同名 Cookie、格式错误 Token 一律拒绝；认证与撤销通过 SQLite `BEGIN IMMEDIATE` 串行化。
+- 所有配对/身份响应设置 `Cache-Control: no-store`；日志对 Cookie、Set-Cookie 和 pairingCode 做字段脱敏。
+- Fastify `trustProxy: false`，不信任客户端传入的 `X-Forwarded-For`。由于当前 Nginx 反代请求会共用直接上游地址，配对限流也会共用该上游桶；当前每 5 分钟 20 次足够用于偶尔配对。若将来多实例部署或需按真实客户端 IP 精细限流，应先配置并实测可信代理边界，再采用成熟共享限流方案。
+- Compose 新增 `CORE_ALLOWED_ORIGIN`；必须配置成精确 HTTPS Origin（例如部署域名及端口，不带路径或尾部斜杠）。未配置或配置为 HTTP 时配对失败关闭。
+
 ### 本地 CLI
 - `node dist/src/admin.js principal list`
 - `node dist/src/admin.js principal create`
@@ -34,23 +43,22 @@
 ## 2. 验收
 
 - 最新代码提交：`755f3f4fe4b2f81419d20a993eac53d31d785547`
-- Core CI：run `49532989403` success，187/187 tests。
+- Core CI：run `49534081544` success，194/194 tests（含配对 Cookie、Origin、登出、重复 Cookie 和限流测试）。
 - npm audit：0 vulnerabilities。
 - Docker build、容器启动与持久化 Smoke Test：success。
-- GHCR publish：run `49532989932` success。
-- 镜像：`ghcr.io/banmuxing/guifen-core:sha-755f3f4fe4b2f81419d20a993eac53d31d785547`
-- Digest：`sha256:a44bb64cb3a0a75a1f981fc488b0cc680fb1ef09db4c951e305dbcde93f69fb4`
+- GHCR publish：对应最新 M7.2 commit 的 run `49534081487` 在该记录更新时仍在运行；较早 M7.1 发布已成功。
+- M7.1 镜像：`ghcr.io/banmuxing/guifen-core:sha-755f3f4fe4b2f81419d20a993eac53d31d785547`，Digest：`sha256:a44bb64cb3a0a75a1f981fc488b0cc680fb1ef09db4c951e305dbcde93f69fb4`。
+- M7.2 最新配对路由代码：`d52d7f9926fc00c654ae34a4b9c8dee25bd446f5`；CI 194/194 success，GHCR publish 正在确认。
 
 ## 3. 尚未实现
 
-- Fastify HTTP pairing/logout/me routes。
-- Cookie 插件、Origin/CSRF 检查、API 限流。
-- HTTP conversation/chat/history routes。
+- HTTP conversation/chat/history/turn routes；尚未通过 HTTP 调用 CognitionService。
 - Satellite Nginx `/core/` 反向代理和前端配对/聊天 UI。
-- 设备 Token 的 HTTP Cookie 交付和浏览器端验证。
-- 真实用户认证和多设备真实浏览器验收。
+- Satellite Nginx `/core/` 反向代理和前端配对/聊天 UI。
+- 浏览器端真实设备配对、Cookie 刷新/退出和多设备真实浏览器验收。
+- 更完整的登录尝试与异常流量观测；当前限流只保护配对入口，且为单实例进程内状态。
 
-因此当前不能通过浏览器配对或使用 Core HTTP 聊天。DeviceService 是内部基础能力，不是已开放的 API。
+因此当前可以在测试环境完成配对、查看当前设备和登出，但尚不能通过浏览器创建会话或聊天。
 
 ## 4. 部署边界
 
