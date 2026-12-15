@@ -135,4 +135,28 @@ describe("DialogueService", () => {
     assert.equal(service.getTurn("principal-a", accepted.turn.id)?.id, accepted.turn.id);
     database.close();
   });
+  it("replays the original idempotent request after its conversation is archived", () => {
+    const { databasePath } = openTestDatabase();
+    const database = openDatabase(databasePath);
+    const service = new DialogueService(database);
+    service.provisionPrincipal("principal-a");
+    const conversation = service.createConversation("principal-a");
+    const accepted = service.acceptUserMessage(
+      "principal-a", conversation.id, "archived-replay-1", "这条请求已经收到"
+    );
+    service.archiveConversation("principal-a", conversation.id);
+
+    const replay = service.acceptUserMessage(
+      "principal-a", conversation.id, "archived-replay-1", "这条请求已经收到"
+    );
+
+    assert.equal(replay.duplicate, true);
+    assert.equal(replay.turn.id, accepted.turn.id);
+    assert.throws(
+      () => service.acceptUserMessage("principal-a", conversation.id, "archived-replay-2", "新请求"),
+      /DIALOGUE_CONVERSATION_ARCHIVED/
+    );
+    database.close();
+  });
+
 });

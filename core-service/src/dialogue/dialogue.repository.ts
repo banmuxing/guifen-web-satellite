@@ -105,14 +105,12 @@ export class DialogueRepository {
     const requestFingerprint = fingerprint(content);
 
     const accept = this.database.transaction((): AcceptUserTurnResult => {
-      const conversation = this.getConversation(principalId, conversationId);
-      if (!conversation) throw new Error("DIALOGUE_CONVERSATION_NOT_FOUND");
-      if (conversation.status !== "active") throw new Error("DIALOGUE_CONVERSATION_ARCHIVED");
-
       const existing = this.database.prepare(
         "SELECT * FROM dialogue_turns WHERE principal_id = ? AND request_id = ?"
       ).get(principalId, requestId) as TurnRow | undefined;
       if (existing) {
+        const conversation = this.getConversation(principalId, conversationId);
+        if (!conversation) throw new Error("DIALOGUE_CONVERSATION_NOT_FOUND");
         if (existing.request_fingerprint !== requestFingerprint ||
             existing.conversation_id !== conversationId) {
           throw new Error("DIALOGUE_IDEMPOTENCY_CONFLICT");
@@ -125,6 +123,10 @@ export class DialogueRepository {
         if (!userMessage) throw new Error("DIALOGUE_IDEMPOTENCY_RECORD_CORRUPT");
         return { turn, userMessage, duplicate: true };
       }
+
+      const conversation = this.getConversation(principalId, conversationId);
+      if (!conversation) throw new Error("DIALOGUE_CONVERSATION_NOT_FOUND");
+      if (conversation.status !== "active") throw new Error("DIALOGUE_CONVERSATION_ARCHIVED");
 
       const turnId = randomUUID();
       const messageId = randomUUID();
