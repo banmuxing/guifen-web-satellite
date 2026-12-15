@@ -68,6 +68,16 @@ describe("Core device pairing and token lifecycle", () => {
     assert.deepEqual(memoryDevice.device.scopes, [
       "dialogue:read", "dialogue:write", "memory:read", "memory:write"
     ]);
+    const pairingAudit = database.prepare("SELECT metadata_json FROM device_events WHERE event_type = 'pairing_code_created' ORDER BY recorded_at DESC LIMIT 1")
+      .get() as { metadata_json: string };
+    assert.deepEqual(JSON.parse(pairingAudit.metadata_json).scopes, [
+      "dialogue:read", "dialogue:write", "memory:read", "memory:write"
+    ]);
+    const pairedAudit = database.prepare("SELECT metadata_json FROM device_events WHERE event_type = 'paired' ORDER BY recorded_at DESC LIMIT 1")
+      .get() as { metadata_json: string };
+    assert.deepEqual(JSON.parse(pairedAudit.metadata_json).scopes, [
+      "dialogue:read", "dialogue:write", "memory:read", "memory:write"
+    ]);
     assert.throws(
       () => service.createPairingCode(principalId, "Invalid", actor, ["memory:write"] as never),
       /DEVICE_SCOPES_INVALID/
