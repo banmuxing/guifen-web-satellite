@@ -96,6 +96,62 @@ describe("Memory independent deletion ledger", () => {
     state.database.close();
   });
 
+
+  it("replays a durable delete event after the SQLite delete transaction rolls back", () => {
+    const state = setup();
+    state.database.exec(`
+      CREATE TRIGGER fail_memory_delete_audit
+      BEFORE INSERT ON memory_events
+      WHEN NEW.event_type = 'deleted'
+      BEGIN
+        SELECT RAISE(ABORT, 'injected audit failure');
+      END;
+    `);
+    assert.throws(() => state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "host-admin"
+    }), /injected audit failure/);
+    assert.ok(readFileSync(state.ledgerPath, "utf8").includes('"eventType":"delete"'));
+    assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM memory_items WHERE id = 'memory-a'").get() as { count: number }).count, 1);
+    assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").get() as { count: number }).count, 0);
+    state.database.exec("DROP TRIGGER fail_memory_delete_audit");
+    state.database.close();
+
+    const recovered = openDatabase(state.databasePath);
+    const repository = new MemoryRepository(recovered, new MemoryDeletionLedger(recovered, state.ledgerPath));
+    assert.equal(repository.getMemory("principal-a", "memory-a"), null);
+    assert.equal((recovered.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones WHERE released_at IS NULL").get() as { count: number }).count, 1);
+    const checkpoint = recovered.prepare("SELECT last_sequence FROM memory_deletion_ledger_state WHERE singleton_id = 1")
+      .get() as { last_sequence: number };
+    assert.equal(checkpoint.last_sequence, 2);
+    recovered.close();
+  });
+
+  it("detects a truncated final ledger record instead of silently ignoring it", () => {
+    const state = setup();
+    state.ledger.beginSuppressionRelease("principal-a", ["not-yet-released"]);
+    state.database.close();
+    const raw = readFileSync(state.ledgerPath, "utf8");
+    writeFileSync(state.ledgerPath, raw.slice(0, -1));
+    const reopened = openDatabase(state.databasePath);
+    assert.throws(
+      () => new MemoryRepository(reopened, new MemoryDeletionLedger(reopened, state.ledgerPath)),
+      /MEMORY_LEDGER_TRUNCATED_FINAL_RECORD/
+    );
+    reopened.close();
+  });
+
+  it("reports an appended release intent as replay-required without mutating the checkpoint", () => {
+    const state = setup();
+    const intent = state.ledger.beginSuppressionRelease("principal-a", ["pending-tombstone"]);
+    const result = state.ledger.verify();
+    assert.equal(result.replayRequired, true);
+    assert.equal(result.sequence, 2);
+    assert.equal(result.checkpointSequence, 1);
+    assert.equal(result.pendingReleaseIntents, 1);
+    assert.equal(result.lastHash, intent.entryHash);
+    state.database.close();
+  });
+
   it("replays a newer deletion ledger over an older restored SQLite backup", async () => {
     const state = setup();
     const backupPath = join(state.directory, "before-delete.sqlite");
