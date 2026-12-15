@@ -35,6 +35,14 @@ export function openDatabase(databasePath: string): CoreDatabase {
   return database;
 }
 
+export function openExistingDatabaseForAdminWrite(databasePath: string): CoreDatabase {
+  const database = new Database(databasePath, { fileMustExist: true });
+  database.pragma("foreign_keys = ON");
+  database.pragma("busy_timeout = 5000");
+  database.pragma("synchronous = NORMAL");
+  return database;
+}
+
 export function openDatabaseReadOnly(databasePath: string): CoreDatabase {
   const database = new Database(databasePath, {
     readonly: true,
