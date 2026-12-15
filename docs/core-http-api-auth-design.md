@@ -41,8 +41,11 @@
 
 ### 采用方向
 
-- 使用 `@fastify/cookie@11.1.5` 管理安全 Cookie。
-- 使用 `@fastify/rate-limit@11.3.0` 限制配对尝试和敏感入口；只使用默认原子计数路径。反向代理 IP 信任配置必须基于实测的 Nginx 来源地址，绝不盲目信任客户端可控的 `X-Forwarded-For`。
+- 当前实现直接使用已锁定的 `cookie@2.0.2`（MIT，Node >=22）解析和序列化 Cookie；该库原本已作为依赖存在，已提升为直接依赖，不再额外引入 Fastify Cookie 包装层。只接受唯一、符合 base64url 格式的设备 Cookie；重复同名 Cookie 一律拒绝。
+- 已评估 `@fastify/cookie@11.1.5`（Fastify 5 兼容，MIT），但其当前实现不需要签名 Cookie：设备 Token 本身是高熵随机凭据，数据库只存哈希，因而暂不额外引入包装插件。
+- 已评估 `@fastify/rate-limit@11.3.0`（Fastify 5 兼容，MIT）。当前只有单实例 Core，配对码有 192-bit 随机熵；配对入口采用范围很小的进程内固定窗口限流，避免引入多余依赖。若未来运行多实例或需要跨重启共享限流状态，必须改用成熟的共享存储限流方案，而不是扩展当前 Map。
+- 安全注意：`@fastify/rate-limit` 11.1.0–11.2.2 在失败认证的 peek-then-consume 用法存在并发绕过，已在 11.3.0 修复；本项目不采用 peek-then-consume 模式。参考：[安全公告 GHSA-24mh-2vvh-5r45](https://github.com/fastify/fastify-rate-limit/security/advisories/GHSA-24mh-2vvh-5r45)。
+- Fastify 明确设置 `trustProxy: false`；限流按 Core 看到的直接上游地址计数。不得盲目信任客户端可控的 `X-Forwarded-For`。
 - 设备凭据采用随机不透明 Token，不采用 JWT。Token 需要服务端撤销和 principal 绑定；数据库哈希查找更简单，避免引入 JWT 刷新、过期、密钥轮换和撤销列表等额外状态。
 - Token 生成、SHA-256 哈希、随机配对码和恒定时间比较使用 Node.js 内置 `node:crypto`，不增加通用认证框架。
 - 不采用浏览器 localStorage 保存长期 API Key；不把长期凭据放入前端 JavaScript bundle。
