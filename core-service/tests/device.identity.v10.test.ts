@@ -438,4 +438,52 @@ describe("Core device terminal binding service", () => {
     });
   });
 
+  it("allows only one of two real concurrent processes to consume the same pairing code", async () => {
+    const directory = createDirectory();
+    const path = join(directory, "same-code-concurrent.sqlite");
+    const database = openDatabase(path);
+    const service = new DeviceService(database);
+    const actor = { actorType: "user" as const, actorId: "host-admin" };
+    const principalId = service.provisionPrincipal(actor);
+    const pairing = service.createPairingCode(principalId, "One-time terminal", actor);
+    database.close();
+
+    const metadata: PairingMetadata = {
+      protocolVersion: 1,
+      terminalId: "guifen-web-123e4567-e89b-42d3-a456-426614174032",
+      terminalType: "web",
+      platform: "browser"
+    };
+    const a = startPairWorker(path, pairing.pairingCode, metadata);
+    const b = startPairWorker(path, pairing.pairingCode, metadata);
+    const aReady = waitForWorkerMessage(a, message => message?.ready === true);
+    const bReady = waitForWorkerMessage(b, message => message?.ready === true);
+    await Promise.all([aReady, bReady]);
+
+    const aResult = waitForWorkerMessage(a, message => message?.done === true);
+    const bResult = waitForWorkerMessage(b, message => message?.done === true);
+    a.send("go");
+    b.send("go");
+    const results = await Promise.all([aResult, bResult]);
+
+    assert.equal(results.filter(result => result.outcome === "success").length, 1);
+    assert.equal(results.filter(result =>
+      result.error === "DEVICE_PAIRING_CODE_INVALID_OR_EXPIRED"
+    ).length, 1);
+
+    const verify = new Database(path, { readonly: true });
+    try {
+      const devices = verify.prepare(
+        "SELECT id FROM device_tokens WHERE principal_id = ?"
+      ).all(principalId);
+      assert.equal(devices.length, 1);
+      const paired = verify.prepare(
+        "SELECT COUNT(*) AS count FROM device_events WHERE principal_id = ? AND event_type = 'paired'"
+      ).get(principalId) as { count: number };
+      assert.equal(paired.count, 1);
+    } finally {
+      verify.close();
+    }
+  });
+
 });
