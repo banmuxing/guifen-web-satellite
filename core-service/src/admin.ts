@@ -229,7 +229,7 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
         checkpointSequence: result.checkpointSequence,
         lastHash: result.lastHash,
         pendingReleaseIntents: result.pendingReleaseIntents
-      }, null, 2) + "\\n");
+      }, null, 2) + "\n");
     } finally {
       database.close();
     }
