@@ -87,6 +87,33 @@ describe("MemoryService", () => {
     assert.throws(() => service.confirm("principal-a", proposed.item.id), /MEMORY_USER_ACTOR_REQUIRED/);
   });
 
+
+  it("stores an explicit remember request as active and audits deliberate tombstone release", () => {
+    const { database, service, input } = setup();
+    const original = service.remember(input);
+    assert.equal(original.item.status, "active");
+    assert.equal(original.currentVersion?.confirmationState, "explicit_remember_request");
+    assert.equal(original.currentVersion?.versionNo, 2);
+    assert.throws(() => service.propose(input), /MEMORY_EXPLICIT_REMEMBER_REQUIRES_REMEMBER_ACTION/);
+
+    service.delete("principal-a", original.item.id, "USER_REQUESTED_DELETE");
+    assert.throws(() => service.propose(input), /MEMORY_SOURCE_SUPPRESSED/);
+    const recreated = service.remember(input);
+    assert.notEqual(recreated.item.id, original.item.id);
+    assert.equal(recreated.item.status, "active");
+    assert.equal(recreated.currentVersion?.confirmationState, "explicit_remember_request");
+    const tombstone = database.prepare("SELECT released_at, release_reason_code FROM memory_deletion_tombstones WHERE principal_id = ?")
+      .get("principal-a") as { released_at: string | null; release_reason_code: string | null };
+    assert.ok(tombstone.released_at);
+    assert.equal(tombstone.release_reason_code, "USER_EXPLICIT_REMEMBER");
+    const event = database.prepare("SELECT event_type, actor_type, actor_id, metadata_json FROM memory_events WHERE event_type = 'suppression_released'")
+      .get() as { event_type: string; actor_type: string; actor_id: string; metadata_json: string };
+    assert.equal(event.event_type, "suppression_released");
+    assert.equal(event.actor_type, "user");
+    assert.equal(event.actor_id, "user-a");
+    assert.ok(JSON.parse(event.metadata_json).tombstoneId);
+  });
+
   it("confirms by appending an immutable user-confirmed version and audit event", () => {
     const { database, service, input } = setup();
     const proposed = service.propose(input);
