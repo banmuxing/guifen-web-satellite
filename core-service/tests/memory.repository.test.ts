@@ -37,6 +37,11 @@ function createRepository() {
         id, conversation_id, turn_id, sequence_no, role, content, status, created_at
       ) VALUES (?, ?, ?, 1, 'user', '用户明确表达的内容', 'accepted', ?)
     `).run(messageId, conversationId, turnId, now);
+    database.prepare(`
+      INSERT INTO dialogue_messages (
+        id, conversation_id, turn_id, sequence_no, role, content, status, created_at
+      ) VALUES (?, ?, ?, 2, 'assistant', '模型生成的回复', 'completed', ?)
+    `).run(`${messageId}-assistant`, conversationId, turnId, now);
   };
 
   createSourceMessage("principal-a", "a1", "message-123");
@@ -125,6 +130,22 @@ describe("MemoryRepository", () => {
     assert.equal(
       (database.prepare("SELECT COUNT(*) AS count FROM memory_sources").get() as { count: number }).count,
       0
+    );
+  });
+
+  it("rejects assistant-generated Dialogue messages as personal fact sources", () => {
+    const { repository } = createRepository();
+    assert.throws(
+      () => repository.createProposedMemory(memoryInput({
+        sources: [{
+          sourceKind: "assistant_inference",
+          sourceType: "dialogue_message",
+          sourceRef: "message-123-assistant",
+          sourceCapturedAt: "2026-12-15T00:00:00.000Z",
+          extractionMethod: "assistant-inference"
+        }]
+      })),
+      /MEMORY_SOURCE_NOT_FOUND_OR_NOT_OWNED/
     );
   });
 
