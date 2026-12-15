@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -46,6 +46,17 @@ describe("Core service foundation", () => {
       memoryLedger: "ok"
     });
 
+    await app.close();
+  });
+
+  it("reports not-ready when the deletion ledger changes after startup", async () => {
+    const databasePath = temporaryDatabasePath();
+    const app = buildApp({ databasePath, logger: false });
+    const ledgerPath = join(databasePath, "..", "memory-deletion-ledger.jsonl");
+    writeFileSync(ledgerPath, readFileSync(ledgerPath, "utf8") + "tampered\\n");
+    const response = await app.inject({ method: "GET", url: "/health/ready" });
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.json().memoryLedger, "unavailable");
     await app.close();
   });
 
