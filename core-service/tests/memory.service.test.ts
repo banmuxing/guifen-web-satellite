@@ -51,7 +51,7 @@ function setup() {
     importance: 80,
     changeReason: "用户明确要求记住",
     sources: [{
-      sourceKind: "user_remember_request",
+      sourceKind: "assistant_inference",
       sourceType: "dialogue_message",
       sourceRef: "message-a",
       sourceCapturedAt: now,
@@ -90,16 +90,20 @@ describe("MemoryService", () => {
 
   it("stores an explicit remember request as active and audits deliberate tombstone release", () => {
     const { database, service, input } = setup();
-    const original = service.remember(input);
+    const explicitInput: CreateMemoryInput = {
+      ...input,
+      sources: input.sources.map(source => ({ ...source, sourceKind: "user_remember_request" }))
+    };
+    const original = service.remember(explicitInput);
     assert.equal(original.item.status, "active");
     assert.equal(original.currentVersion?.confirmationState, "explicit_remember_request");
     assert.equal(original.currentVersion?.versionNo, 2);
-    assert.throws(() => service.propose(input), /MEMORY_EXPLICIT_REMEMBER_REQUIRES_REMEMBER_ACTION/);
+    assert.throws(() => service.propose(explicitInput), /MEMORY_EXPLICIT_REMEMBER_REQUIRES_REMEMBER_ACTION/);
 
     service.delete("principal-a", original.item.id, "USER_REQUESTED_DELETE");
-    assert.throws(() => service.propose(input), /MEMORY_EXPLICIT_REMEMBER_REQUIRES_REMEMBER_ACTION/);
-    assert.throws(() => repository.createProposedMemory(input), /MEMORY_SOURCE_SUPPRESSED/);
-    const recreated = service.remember(input);
+    assert.throws(() => service.propose(explicitInput), /MEMORY_EXPLICIT_REMEMBER_REQUIRES_REMEMBER_ACTION/);
+    assert.throws(() => repository.createProposedMemory(explicitInput), /MEMORY_SOURCE_SUPPRESSED/);
+    const recreated = service.remember(explicitInput);
     assert.notEqual(recreated.item.id, original.item.id);
     assert.equal(recreated.item.status, "active");
     assert.equal(recreated.currentVersion?.confirmationState, "explicit_remember_request");
