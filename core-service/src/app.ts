@@ -40,6 +40,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("modelProvider", modelProvider);
   app.decorate("modelService", modelService);
   app.decorate("memoryService", memoryService);
+  app.decorate("memoryDeletionLedger", deletionLedger);
   app.decorate("cognitionService", cognitionService);
 
   app.addHook("onClose", async () => {
@@ -54,16 +55,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.get("/health/ready", async (_request, reply) => {
     try {
       checkDatabase(database);
+      deletionLedger.assertReady();
       return {
         status: "ready",
         service: "guifen-core",
-        database: "ok"
+        database: "ok",
+        memoryLedger: "ok"
       };
     } catch {
       return reply.code(503).send({
         status: "not_ready",
         service: "guifen-core",
-        database: "unavailable"
+        database: "ok",
+        memoryLedger: "unavailable"
       });
     }
   });
