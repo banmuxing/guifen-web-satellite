@@ -1,13 +1,13 @@
 # 项目状态交接｜2026-12-15
 
-本文件是跨分支快速交接页；详细实现进度分别由 Core 与 Satellite README 维护。
+本文件是跨分支快速交接页；详细实现进度分别由 Core 与 Satellite README 维护。main 的 HEAD 会因本文件更新而变化，因此不在此重复固定其自身 SHA。
 
 ## 分支基准
 
 | 分支 | 已知 HEAD | 职责 |
 |---|---|---|
-| `main` | `1a1e19080093a45dffcea0f954ff294a9fcdbb8d` | 项目宪章与治理 |
-| `core/main` | `861699db4838bd587a2541de44b1d5c69dce35a7` | Core 中枢 |
+| `main` | 当前默认分支；以 GitHub 分支引用为准 | 项目宪章与治理 |
+| `core/main` | `40e5b9317ed159ffb0ddf43450f81b9ee5143a44` | Core 中枢 |
 | `satellite/main` | `085653daaae416537570d013cf57becc9f0a2f18` | Satellite 终端 |
 
 旧分支尚未清理；PR #9 仍引用 `feature/v0.8.2-tts-interruption-race` 与 `ci-base/request-correlation-2026-12-13`，不得删除这些引用分支。
