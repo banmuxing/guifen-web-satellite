@@ -13,12 +13,15 @@ import { MemoryRepository } from "./memory/memory.repository.js";
 import { MemoryService } from "./memory/memory.service.js";
 import { CoreInternalMemoryReadAuthorization } from "./memory/internal-read-authorization.js";
 import { MemoryDeletionLedger } from "./memory/memory.deletion-ledger.js";
+import { DeviceService } from "./device/device.service.js";
+import { registerDeviceRoutes } from "./device/device.routes.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
   logger?: boolean;
   modelConfig?: ModelRuntimeConfig;
   modelFetch?: FetchLike;
+  allowedOrigin?: string;
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -35,16 +38,32 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     new CoreInternalMemoryReadAuthorization()
   );
   const cognitionService = new CognitionService(database, modelService, memoryService);
-  const app = Fastify({ logger: options.logger ?? true });
+  const deviceService = new DeviceService(database);
+  const app = Fastify({
+    logger: options.logger === false ? false : {
+      redact: {
+        paths: ["req.headers.cookie", "res.headers.set-cookie", "req.body.pairingCode"],
+        censor: "[REDACTED]"
+      }
+    },
+    trustProxy: false,
+    bodyLimit: 64 * 1024
+  });
 
   app.decorate("modelProvider", modelProvider);
   app.decorate("modelService", modelService);
   app.decorate("memoryService", memoryService);
   app.decorate("memoryDeletionLedger", deletionLedger);
+  app.decorate("deviceService", deviceService);
   app.decorate("cognitionService", cognitionService);
 
   app.addHook("onClose", async () => {
     database.close();
+  });
+
+  registerDeviceRoutes(app, {
+    deviceService,
+    allowedOrigin: options.allowedOrigin ?? process.env.CORE_ALLOWED_ORIGIN
   });
 
   app.get("/health/live", async () => ({
