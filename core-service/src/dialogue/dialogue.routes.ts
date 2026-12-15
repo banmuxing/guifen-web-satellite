@@ -276,7 +276,7 @@ export function registerDialogueRoutes(
   app.post<{ Params: ConversationParams; Body: SendMessageBody }>(
     "/core/v1/conversations/:conversationId/messages",
     {
-      bodyLimit: 24 * 1024,
+      bodyLimit: 64 * 1024,
       schema: {
         params: {
           type: "object",
