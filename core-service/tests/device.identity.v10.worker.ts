@@ -23,11 +23,9 @@ if (mode === "hold-lock") {
     if (message !== "go") return;
     try {
       const result = service.consumePairingCode(pairingCode, metadata);
-      if (typeof process.send === "function") process.send({ done: true, outcome: "success", deviceId: result.device.id });
+      if (typeof process.send === "function") process.send({ done: true, outcome: "success", deviceId: result.device.id }, () => { database.close(); process.disconnect(); });
     } catch (error) {
-      if (typeof process.send === "function") process.send({ done: true, outcome: "error", error: error instanceof Error ? error.message : String(error) });
-    } finally {
-      database.close();
+      if (typeof process.send === "function") process.send({ done: true, outcome: "error", error: error instanceof Error ? error.message : String(error) }, () => { database.close(); process.disconnect(); });
     }
   });
 } else {
