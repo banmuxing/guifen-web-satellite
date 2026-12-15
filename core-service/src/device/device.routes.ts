@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { parseCookie, stringifySetCookie } from "cookie";
-import { DeviceService, type DeviceScope } from "./device.service.js";
+import { DeviceService, type AuthenticatedDevice, type DeviceScope } from "./device.service.js";
 
 const DEVICE_COOKIE_NAME = "__Secure-guifen_core";
 const DEVICE_COOKIE_PATH = "/core/";
@@ -54,6 +54,25 @@ function readDeviceToken(request: FastifyRequest): string | null {
   const parsed = parseCookie(header);
   const token = parsed[DEVICE_COOKIE_NAME];
   return typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+}
+
+export function authenticateDeviceRequest(
+  request: FastifyRequest,
+  deviceService: DeviceService
+): AuthenticatedDevice | null {
+  const token = readDeviceToken(request);
+  return token ? deviceService.authenticateToken(token) : null;
+}
+
+export function deviceHasScope(device: AuthenticatedDevice, scope: DeviceScope): boolean {
+  return device.scopes.includes(scope);
+}
+
+export function requestHasAllowedOrigin(
+  request: FastifyRequest,
+  allowedOrigin: string | undefined
+): boolean {
+  return hasAllowedOrigin(request, allowedOrigin);
 }
 
 function setDeviceCookie(reply: FastifyReply, token: string): void {
@@ -169,8 +188,7 @@ export function registerDeviceRoutes(
 
   app.get("/core/v1/me", async (request, reply) => {
     reply.header("cache-control", "no-store");
-    const token = readDeviceToken(request);
-    const device = token ? options.deviceService.authenticateToken(token) : null;
+    const device = authenticateDeviceRequest(request, options.deviceService);
     if (!device) return reply.code(401).send({ error: "DEVICE_AUTH_REQUIRED" });
     return { device: publicDevice(device) };
   });
@@ -182,8 +200,7 @@ export function registerDeviceRoutes(
         error: isValidAllowedOrigin(options.allowedOrigin) ? "ORIGIN_NOT_ALLOWED" : "DEVICE_PAIRING_NOT_CONFIGURED"
       });
     }
-    const token = readDeviceToken(request);
-    const device = token ? options.deviceService.authenticateToken(token) : null;
+    const device = authenticateDeviceRequest(request, options.deviceService);
     if (device) {
       try {
         options.deviceService.revokeAuthenticatedDevice(device);
