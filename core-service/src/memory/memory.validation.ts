@@ -4,6 +4,7 @@ import {
   MEMORY_SOURCE_KINDS,
   MEMORY_SOURCE_TYPES,
   MEMORY_TYPES,
+  type CorrectMemoryInput,
   type CreateMemoryInput,
   type MemorySourceInput
 } from "./memory.types.js";
@@ -101,5 +102,42 @@ export function validateCreateMemoryInput(input: CreateMemoryInput): void {
 export function validateMemoryEventType(value: unknown): void {
   if (!isOneOf(MEMORY_EVENT_TYPES, value)) {
     throw new Error("MEMORY_INVALID_EVENT_TYPE");
+  }
+}
+
+
+export function validateCorrectMemoryInput(input: CorrectMemoryInput): void {
+  if (typeof input.principalId !== "string" || !input.principalId.trim() || input.principalId.length > MAX_ACTOR_LENGTH) {
+    throw new Error("MEMORY_INVALID_PRINCIPAL_ID");
+  }
+  if (typeof input.memoryId !== "string" || !input.memoryId.trim() || input.memoryId.length > 80) {
+    throw new Error("MEMORY_INVALID_ID");
+  }
+  if (typeof input.content !== "string" ||
+      !input.content.trim() ||
+      Array.from(input.content).length > MAX_CONTENT_CODE_POINTS) {
+    throw new Error("MEMORY_INVALID_CONTENT");
+  }
+  if (input.confidence != null &&
+      (!Number.isFinite(input.confidence) || input.confidence < 0 || input.confidence > 1)) {
+    throw new Error("MEMORY_INVALID_CONFIDENCE");
+  }
+  if (input.importance != null &&
+      (!Number.isInteger(input.importance) || input.importance < 0 || input.importance > 100)) {
+    throw new Error("MEMORY_INVALID_IMPORTANCE");
+  }
+  if (typeof input.changeReason !== "string" ||
+      !input.changeReason.trim() ||
+      input.changeReason.length > MAX_REASON_LENGTH) {
+    throw new Error("MEMORY_INVALID_CHANGE_REASON");
+  }
+  if (!Array.isArray(input.sources) || input.sources.length === 0 || input.sources.length > 20) {
+    throw new Error("MEMORY_INVALID_SOURCE_COUNT");
+  }
+  for (const source of input.sources) {
+    validateMemorySourceInput(source);
+    if (source.sourceKind !== "user_correction") {
+      throw new Error("MEMORY_CORRECTION_REQUIRES_USER_CORRECTION_SOURCE");
+    }
   }
 }
