@@ -108,6 +108,11 @@ describe("Core migration runner", () => {
       },
       {
         version: 9,
+        name: "device_pairing_memory_scopes",
+        up: () => { throw new Error("already applied migration must not execute"); }
+      },
+      {
+        version: 10,
         name: "migration_runner_test",
         up: (db: typeof database) => {
           executions += 1;
@@ -120,7 +125,7 @@ describe("Core migration runner", () => {
     runMigrations(database, migrations);
     assert.equal(executions, 1);
     assert.ok(database.prepare(
-      "SELECT 1 FROM schema_migrations WHERE version = 9 AND name = 'migration_runner_test'"
+      "SELECT 1 FROM schema_migrations WHERE version = 10 AND name = 'migration_runner_test'"
     ).get());
 
     assert.throws(
@@ -133,14 +138,15 @@ describe("Core migration runner", () => {
         { version: 6, name: "cognition_memory_context_audit", up: () => undefined },
         { version: 7, name: "memory_independent_deletion_ledger_checkpoint", up: () => undefined },
         { version: 8, name: "device_pairing_tokens_and_audit", up: () => undefined },
-        { version: 9, name: "migration_runner_test", up: () => undefined }
+        { version: 9, name: "device_pairing_memory_scopes", up: () => undefined },
+        { version: 10, name: "migration_runner_test", up: () => undefined }
       ]),
       /CORE_MIGRATION_NAME_MISMATCH/
     );
     database.close();
   });
 
-  it("upgrades a real v7 database to v8 without changing existing principal data", () => {
+  it("upgrades a real v7 database to v9 without changing existing principal data", () => {
     const directory = mkdtempSync(join(tmpdir(), "guifen-v7-to-v8-test-"));
     directories.push(directory);
     const path = join(directory, "core.sqlite");
@@ -175,12 +181,14 @@ describe("Core migration runner", () => {
       .all() as Array<{ name: string }>;
     const foreignKeyErrors = upgraded.pragma("foreign_key_check") as unknown[];
 
-    assert.equal(migration.version, 8);
-    assert.equal(migration.name, "device_pairing_tokens_and_audit");
+    assert.equal(migration.version, 9);
+    assert.equal(migration.name, "device_pairing_memory_scopes");
     assert.deepEqual(principal, { id: "legacy-principal", created_at: "2026-12-15T00:00:00.000Z" });
     assert.deepEqual(deviceTables.map(row => row.name), ["device_events", "device_pairing_codes", "device_tokens"]);
     assert.deepEqual(foreignKeyErrors, []);
     assert.equal((upgraded.prepare("SELECT COUNT(*) AS count FROM device_tokens").get() as { count: number }).count, 0);
+    const pairingScopes = upgraded.prepare("SELECT scopes_json FROM pragma_table_info('device_pairing_codes') WHERE name = 'scopes_json'").get();
+    assert.ok(pairingScopes);
     upgraded.close();
   });
 
@@ -218,6 +226,11 @@ describe("Core migration runner", () => {
       },
       {
         version: 9,
+        name: "device_pairing_memory_scopes",
+        up: () => undefined
+      },
+      {
+        version: 10,
         name: "failing_migration",
         up: (db: typeof database) => {
           db.exec("CREATE TABLE migration_partial_probe (value TEXT NOT NULL)");
@@ -230,7 +243,7 @@ describe("Core migration runner", () => {
       "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'migration_partial_probe'"
     ).get(), undefined);
     assert.equal(database.prepare(
-      "SELECT 1 FROM schema_migrations WHERE version = 9"
+      "SELECT 1 FROM schema_migrations WHERE version = 10"
     ).get(), undefined);
     database.close();
   });
