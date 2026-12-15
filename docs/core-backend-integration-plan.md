@@ -35,7 +35,8 @@
 - 写请求校验允许 Origin、设备认证、scope 和速率限制。
 - 同 requestId + 同 payload 重放会复用既有轮次；不同 payload 冲突。
 - 请求状态可为 accepted、processing、completed、failed、indeterminate。completed 可取回完整 assistantMessage。
-- 当前没有能力握手端点、事件流、eventId、streamCursor、delta 持久化/续传 API。
+- 已新增受认证的 `GET /core/v1/capabilities`，声明 requestId 幂等、statusQuery=true、eventResume=false。
+- 当前没有事件流、eventId、streamCursor、delta 持久化/续传 API。
 
 ## 3. 核心协议决策
 
@@ -43,8 +44,8 @@
 
 不先引入 WebSocket、Redis、消息队列或新服务。用现有 REST API 做第一版 Core adapter：
 
-1. 通过明确的 Core capability endpoint 获取服务端声明；客户端不得硬编码猜测能力。
-2. 声明只允许 `mode: request-id`、`protocolVersion: 1`、`idempotency: true`、`statusQuery: true`、`eventResume: false`，前提是服务端测试证明对应语义。
+1. 通过已实现的 `GET /core/v1/capabilities` 获取服务端声明；客户端不得硬编码猜测能力。
+2. 当前声明为 `mode: request-id`、`protocolVersion: 1`、`idempotency: true`、`statusQuery: true`、`eventResume: false`；该声明不等于完整协议 v1 conformance 已通过。
 3. 发送时创建唯一 requestId，使用现有 POST 消息端点。
 4. POST 返回 completed 时，适配器把完整 assistantMessage 映射为一个完整输出（sequence 0）和 completed（finalSequence 0）；不伪造 token streaming。
 5. POST 网络超时/连接断开/HTTP 202 时保持 uncertain，通过 GET request status 查询原 requestId。
@@ -56,15 +57,16 @@
 
 ### 第二阶段：Core 设备配对与会话管理 UI
 
-- 在 Satellite 中增加独立 Core pairing flow，不复用 Nestor 配对码。
-- 设备配对凭证由 Core 设备认证方案管理；长期 token 不得写入 localStorage、源码、日志或聊天。
-- 优先使用 Core 支持的 HttpOnly Secure SameSite Cookie 流程；若浏览器跨域/同源代理约束使其不可行，先审查 Core device routes，不得自行设计弱化认证的 token 存储。
+- 已在 Satellite `CoreTextPanel` 中实现独立 Core pairing flow，不复用 Nestor 配对码。
+- 配对使用 Core 的 HttpOnly Secure SameSite Cookie；长期 token 不进入 localStorage、源码、日志或聊天。
 - 配对码只在 Unraid 交互式终端生成，短时有效且只显示一次；用户在本地页面完成兑换。聊天中不传配对码。
 - 默认只授予 dialogue scopes；Memory UI 仅在用户单独批准并授予 memory scopes 后启用。
+- 仍需在生产 Core 镜像更新后完成真实设备配对验收。
 
 ### 第三阶段：文字主链路切换
 
-- 新增明确的 backend selector / configuration：Core 或 Nestor。
+- CoreTextPanel 已提供独立文字闭环测试入口；尚未接管主页面的文字/语音主链路。
+- 下一步实现 status-query Core adapter 与明确的 backend selector / configuration：Core 或 Nestor。
 - 用户验收前保持 Nestor 为现有默认；切换 Core 必须显式选择。
 - 同一用户消息只能进入一个后台；不得双发。
 - Core 不可用时显示明确错误和恢复状态；不得静默回退 Nestor。
