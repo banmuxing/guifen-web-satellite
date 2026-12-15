@@ -19,6 +19,7 @@ interface DisplayMessage {
   readonly id: string;
   readonly role: "我" | "桂芬儿" | "系统";
   readonly text: string;
+  readonly persisted?: boolean;
 }
 
 const api = new CoreApiClient();
@@ -52,7 +53,7 @@ const canReadMemories = computed(() => device.value?.scopes.includes("memory:rea
 const canWriteMemories = computed(() => device.value?.scopes.includes("memory:write") ?? false);
 const displayedMemories = computed(() => memorySearchResults.value ?? memories.value);
 const userSourceMessages = computed(() => messages.value.filter(message =>
-  message.role === "我" && isUuid(message.id)
+  message.role === "我" && message.persisted === true && isUuid(message.id)
 ));
 const uncertain = computed(() => deliverySnapshot.value?.blockedByUncertainMessageId !== null
   && deliverySnapshot.value?.blockedByUncertainMessageId !== undefined);
@@ -90,7 +91,8 @@ async function refreshHistory(): Promise<void> {
       ...history.map(message => ({
         id: message.id,
         role: message.role === "user" ? "我" as const : "桂芬儿" as const,
-        text: message.content
+        text: message.content,
+        persisted: true
       })),
       ...systemMessages
     ];
@@ -145,7 +147,7 @@ function clearMemorySearch(): void {
 }
 
 function beginRemember(message: DisplayMessage): void {
-  if (!canWriteMemories.value || !isUuid(message.id)) return;
+  if (!canWriteMemories.value || message.persisted !== true || !isUuid(message.id)) return;
   rememberTarget.value = message;
   rememberContent.value = message.text;
   rememberType.value = "preference";
@@ -417,7 +419,8 @@ async function restoreSession(): Promise<void> {
     messages.value = history.map(message => ({
       id: message.id,
       role: message.role === "user" ? "我" : "桂芬儿",
-      text: message.content
+      text: message.content,
+      persisted: true
     }));
     await refreshMemories();
     await reconcilePendingTurns();
@@ -462,7 +465,7 @@ function sendMessage(): void {
     statusText.value = "消息队列已满或当前无法接收，本条消息没有发送。";
     return;
   }
-  messages.value.push({ id: messageId, role: "我", text });
+  messages.value.push({ id: messageId, role: "我", text, persisted: false });
   draft.value = "";
 }
 
@@ -614,7 +617,7 @@ onUnmounted(() => {
           <strong>{{ message.role }}</strong>
           <p>{{ message.text }}</p>
           <button
-            v-if="canWriteMemories && message.role === '我' && isUuid(message.id)"
+            v-if="canWriteMemories && message.role === '我' && message.persisted === true && isUuid(message.id)"
             type="button"
             class="core-message-action"
             @click="beginRemember(message)"
