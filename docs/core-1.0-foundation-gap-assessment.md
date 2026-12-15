@@ -1,11 +1,12 @@
 # 桂芬儿 Core 1.0 基础能力现状与缺口评估
 
 > 评估日期：2026-12-15  
-> 评估分支：`feature/core-1.0`  
-> 评估基准提交：`a2962abeaa16afb4bafa5051f6060feffc9e383f`  
-> 本文区分代码已实现、生产已部署、真实体验已验收三种状态；代码存在不等于生产已启用。
+> 当前维护分支：`core/main`  
+> 本文保留早期评估基准；生产部署状态以 2026-12-15 M8.1 校正记录和 `README.md` 当前快照为准。本文区分代码已实现、生产已部署、真实体验已验收三种状态；代码存在不等于生产已启用。
 
 ## 1. 评估结论
+
+> **生产基线校正（2026-12-15）：** 本文早期记录中的“M7.4/schema v8”“M8.1 尚未部署”已过时。当前 Unraid 生产 Core 已运行 `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`，schema v9，`guifen-core` 为 `running / healthy`；M8.1 Memory API 与设备 Memory Scopes 已部署。Identity v1 仍为 `review`、未激活；已有一个 principal，最近已知尚无设备配对；删除抑制账本验证通过。M8.2 Satellite Memory UI 的代码实现不代表生产浏览器已验收。
 
 Core 已具备独立服务、Identity、Dialogue、Memory、Cognition、Model、设备配对认证和 Satellite Core 文本测试通道的基础实现。当前主要问题不是缺少一个新的“大框架”，而是关键能力尚未形成用户可用、可管理、可恢复的完整闭环。
 
@@ -17,9 +18,9 @@ Core 已具备独立服务、Identity、Dialogue、Memory、Cognition、Model、
 
 根据 2026-12-15 本轮部署与终端验收记录：
 
-- Core M7.4 镜像已部署到 Unraid，容器状态为 running、健康状态为 healthy。
+- Core M8.1 镜像已部署到 Unraid，容器状态为 running、健康状态为 healthy。
 - Core 数据卷为 `/mnt/cache/appdata/guifen-core -> /app/data`。
-- Core 管理 CLI 已能读取 schema v8 所需的 principal/device 管理入口。
+- Core 管理 CLI 已能读取 schema v9 所需的 principal/device 管理入口。
 - 已存在一个 principal；当前尚无配对设备。
 - Identity v1 已建立，状态为 `review`，没有激活版本。不得因为配对、迁移或测试自动激活。
 - Memory 列表与 Dialogue 来源列表为空；这是新 principal 尚无真实 Core 对话的当前状态，不代表记忆模块不可用。
