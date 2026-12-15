@@ -262,10 +262,10 @@ Dialogue 来源当前没有 memory 可直接引用的统一 source table。不�
 
 以下事项不能在设计文档中假装已经验证：
 - better-sqlite3 当前生产镜像对 SQLite 版本、CHECK、复合外键、级联和 WAL 的实际行为。
-- 复合外键与 `ON DELETE SET NULL` 对复合列的精确行为；按上述建议避免未经测试直接使用。
-- source locator 的规范化格式与长度上限。
-- 内容最大长度、metadata JSON 白名单和 actor 类型的具体枚举。
-- tombstone 允许多个 NULL locator 时的唯一性实现。
+- SQLite 运行时版本与 Unraid 生产容器的 WAL/重启行为仍需在用户验收阶段确认。
+- source locator 的规范化格式及跨来源适配器策略。
+- metadata JSON 的字段白名单和 actor 类型的最终枚举；当前表只限制其长度/调用方式由后续服务层控制。
+- 内容长度上限当前固定为 8,000 字符，需在服务层与测试保持一致。
 - SQLite FTS5 是否可用，M1 不依赖它。
 
-**M1 当前状态：** 领域类型、输入校验、SQLite v4 migration、schema 约束测试已提交到开发分支；GitHub Actions 正在执行/复核。尚未实现 MemoryRepository / MemoryService，尚未部署或在 Unraid 数据库执行迁移。
+**M1 当前状态：** 领域类型、输入校验、SQLite v4 migration、schema 约束测试已提交到开发分支。代码提交 `29a969d44a528e95dc4b517f30bcfb3c5997ee77` 的 GitHub Actions run `49492276645` 已通过：127/127 tests、npm audit 0 vulnerabilities、Docker build 和容器启动/持久化 smoke 均成功。后续分支提交仅更新文档。尚未实现 MemoryRepository / MemoryService，尚未部署或在 Unraid 数据库执行迁移。
