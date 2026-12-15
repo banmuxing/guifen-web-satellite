@@ -8,6 +8,9 @@ import {
 import { ModelService } from "./model/model.service.js";
 import type { FetchLike } from "./model/deepseek.adapter.js";
 import { CognitionService } from "./cognition/cognition.service.js";
+import { MemoryRepository } from "./memory/memory.repository.js";
+import { MemoryService } from "./memory/memory.service.js";
+import { CoreInternalMemoryReadAuthorization } from "./memory/internal-read-authorization.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -23,11 +26,16 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const databasePath =
     options.databasePath ?? process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
   const database = openDatabase(databasePath);
-  const cognitionService = new CognitionService(database, modelService);
+  const memoryService = new MemoryService(
+    new MemoryRepository(database),
+    new CoreInternalMemoryReadAuthorization()
+  );
+  const cognitionService = new CognitionService(database, modelService, memoryService);
   const app = Fastify({ logger: options.logger ?? true });
 
   app.decorate("modelProvider", modelProvider);
   app.decorate("modelService", modelService);
+  app.decorate("memoryService", memoryService);
   app.decorate("cognitionService", cognitionService);
 
   app.addHook("onClose", async () => {
