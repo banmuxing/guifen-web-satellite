@@ -12,6 +12,7 @@ on:
       - feature/v0.5.3-vad-sensitivity
       - feature/v0.5.4-speech-gate
       - feature/v0.8.2-tts-interruption-race
+      - feature/core-1.0
     tags:
       - "v*"
   workflow_dispatch:
@@ -52,6 +53,7 @@ jobs:
             type=raw,value=feature-v0.5.3-audio-enhancement-lab,enable=${{ github.ref == 'refs/heads/feature/v0.5.3-audio-enhancement-lab' }}
             type=raw,value=feature-v0.5.3-vad-sensitivity,enable=${{ github.ref == 'refs/heads/feature/v0.5.3-vad-sensitivity' }}
             type=raw,value=feature-v0.5.4-speech-gate,enable=${{ github.ref == 'refs/heads/feature/v0.5.4-speech-gate' }}
+            type=raw,value=feature-core-1.0,enable=${{ github.ref == 'refs/heads/feature/core-1.0' }}
             type=ref,event=tag
             type=sha
 
