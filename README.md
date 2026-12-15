@@ -147,7 +147,7 @@
 - M3 检索设计见 [Core Memory M3 确定性检索设计](docs/core-memory-m3-retrieval-design.md)；已实现 principal 隔离的确定性搜索、FTS5 trigram 长查询、1–2 字 instr 回退、有效期/确认/敏感级别/删除抑制过滤、索引同步与重建，migration v5 会为既有 active 记忆回填索引。160/160 tests、npm audit 0、Docker build/smoke 和 GHCR 发布通过；尚未接 Cognition/HTTP，也未在 Unraid 执行 v4/v5 迁移。
 - M4 Cognition 记忆上下文接入见 [Core Memory M4 设计与实施记录](docs/core-memory-m4-cognition-integration.md)；Core 内部只读授权已接入，Cognition 只注入最多 5 条、总计 3,000 code points 的已确认记忆，并在 invocation 中记录引用 ID/策略版本，不保存记忆正文副本。检索失败时不调用模型。166/166 tests、npm audit 0、Docker smoke 与 GHCR 发布通过；无 HTTP chat 路由，未在 Unraid 执行 v4/v5/v6 迁移。
 - M5 本地记忆管理见 [Core Memory M5 管理 CLI 设计与实施记录](docs/core-memory-m5-admin-cli-design.md)；新增 principal/来源浏览、正文 SHA-256、记忆搜索/查看，以及 TTY + hash + 二次口令保护的 remember/confirm/correct/retract/delete。CLI 不自动迁移数据库，Memory 操作要求 schema v7。168/168 tests、npm audit 0、Docker build/smoke 与 GHCR 发布通过；尚未部署到 Unraid。
-- M6 删除抑制账本与备份恢复见 [Core Memory M6 设计](docs/core-memory-m6-deletion-ledger-design.md)；已有独立 JSONL 哈希链、SQLite checkpoint、删除先写账本、intent/commit 释放、旧备份重放和账本故障 fail-closed；readiness 纳入账本检查，并提供只读 `memory ledger status/verify`。183/183 tests、npm audit 0、Docker build/smoke、GHCR 发布均通过；Unraid 生产迁移仍需单独备份与恢复演练及用户确认。 最新镜像 `sha-b6c3d9751f7324bc193acfd6480974f721b40487`，Digest `sha256:04016bdd4402100790a253acbf2bd4a958af473b591d6914e2dfd74d6a939cce`。
+- M6 删除抑制账本与备份恢复见 [Core Memory M6 设计](docs/core-memory-m6-deletion-ledger-design.md)；独立 JSONL 哈希链、SQLite checkpoint、删除先写账本、intent/commit 释放、旧版 tombstone bootstrap、旧备份重放和账本故障 fail-closed 均已实现；Core readiness 纳入账本检查，并提供只读 `memory ledger status/verify`。183/183 tests、npm audit 0、Docker build/smoke、GHCR 发布均通过；当前最新镜像 `sha-b6c3d9751f7324bc193acfd6480974f721b40487`，Unraid 生产迁移仍需单独备份、恢复演练及用户确认。
 
 ### Core 1.0 实施阶段与验收
 
