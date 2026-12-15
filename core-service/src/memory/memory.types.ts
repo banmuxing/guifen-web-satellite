@@ -160,3 +160,26 @@ export interface MemoryEventRecord {
   metadataJson: string;
   recordedAt: string;
 }
+
+
+export type MemoryAction = "propose" | "read" | "confirm" | "correct" | "retract" | "delete";
+
+export interface MemoryActor {
+  principalId: string;
+  actorType: "user" | "system";
+  actorId: string | null;
+}
+
+export interface MemoryAuthorizationPort {
+  authorize(principalId: string, action: MemoryAction): MemoryActor | null;
+}
+
+export interface CorrectMemoryInput {
+  principalId: string;
+  memoryId: string;
+  content: string;
+  confidence?: number | null;
+  importance?: number;
+  changeReason: string;
+  sources: MemorySourceInput[];
+}
