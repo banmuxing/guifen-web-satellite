@@ -20,8 +20,12 @@ function isOneOf<const T extends readonly string[]>(values: T, value: unknown): 
   return typeof value === "string" && (values as readonly string[]).includes(value);
 }
 
+function isIsoDate(value: string): boolean {
+  return Number.isFinite(Date.parse(value)) && /^\d{4}-\d{2}-\d{2}T/.test(value);
+}
+
 function isOptionalIsoDate(value: string | null | undefined): boolean {
-  return value == null || (Number.isFinite(Date.parse(value)) && /^\d{4}-\d{2}-\d{2}T/.test(value));
+  return value == null || isIsoDate(value);
 }
 
 export function validateMemorySourceInput(source: MemorySourceInput): void {
@@ -38,7 +42,7 @@ export function validateMemorySourceInput(source: MemorySourceInput): void {
       (!source.sourceLocator.trim() || source.sourceLocator.length > MAX_REFERENCE_LENGTH)) {
     throw new Error("MEMORY_INVALID_SOURCE_LOCATOR");
   }
-  if (!isOptionalIsoDate(source.sourceOccurredAt) || !isOptionalIsoDate(source.sourceCapturedAt)) {
+  if (!isOptionalIsoDate(source.sourceOccurredAt) || !isIsoDate(source.sourceCapturedAt)) {
     throw new Error("MEMORY_INVALID_SOURCE_TIME");
   }
   if (!source.extractionMethod.trim() || source.extractionMethod.length > MAX_METHOD_LENGTH) {
