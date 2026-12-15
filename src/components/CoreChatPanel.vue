@@ -213,6 +213,14 @@ function sendMessage(): void {
   draft.value = "";
 }
 
+async function reconnectAndRecover(): Promise<void> {
+  if (!adapter || !coordinator) {
+    await restoreSession();
+    return;
+  }
+  await recoverRequest();
+}
+
 async function recoverRequest(): Promise<void> {
   if (!adapter || !coordinator) return;
   const online = await adapter.refreshConnection();
