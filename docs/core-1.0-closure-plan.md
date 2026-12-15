@@ -24,12 +24,12 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 
 ## 2. 当前生产基线（以实际复核为准）
 
-截至 2026-12-15，已知用户在 Unraid 验收：
+截至 2026-12-16，最近一次已知用户在 Unraid 验收：
 
 - 容器 `guifen-core` 为 `running / healthy`。
 - 已部署镜像：`ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`。
 - schema v9 / M8.1 Memory API 与 Memory Scopes 已部署。
-- Identity v1 为 `review`，尚未激活。
+- Identity v3 已由用户通过受保护 CLI 从 v2 创建，状态为 `draft`；SHA-256：`07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。v2 为 `draft`，v1 为 `review`；当前仍无生效人格，v3 尚未提交审核或激活。
 - deletion ledger 为 `verified`，sequence=1，checkpointSequence=1，pendingReleaseIntents=0。
 - 已有一个 principal；最近已知尚无配对设备。
 - 最近已知尚无真实 Memory 条目和来源。
@@ -43,9 +43,9 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 
 只读核实容器镜像、health、schema、principal、Identity、deletion ledger、`CORE_ALLOWED_ORIGIN` 和 Satellite 同源代理。不得自动迁移数据库、激活人格或扩大权限。发现配置缺失时先修正配置，不生成配对码。
 
-### 1. Identity v1 用户审阅
+### 1. Identity v3 用户审阅
 
-使用只读 CLI 展示版本列表、完整人格文档、内容哈希和变更摘要。与用户逐项审阅身份、自我描述、价值观优先级、表达风格、关系边界、情绪表达、能力边界。审阅通过后仍需用户单独明确指示激活；不得把“继续开发”解释为激活授权。
+使用只读 CLI 展示 v3 版本列表、完整人格文档、内容哈希和变更摘要。用户已逐项确认自然兴趣、主动交流、观点演化、稳定核心价值、情绪表达、关系边界和独立判断等设计原则；v3 草稿已按这些原则创建并完成内容核对。下一步仍需用户明确授权提交审核；审核通过后还需用户另行明确授权激活。不得把“继续开发”解释为提交或激活授权。
 
 ### 2. 首台测试终端配对
 
@@ -53,7 +53,7 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 
 ### 3. Core 文字对话闭环
 
-通过 Satellite 的独立 Core 文本测试面板完成：配对、创建会话、连续多轮、历史读取、刷新恢复、requestId 重放、模型失败、Core 重启恢复。确认没有把 Core 面板误称为主语音链路。
+先完成真实 Core 设备配对入口和 Satellite Core 后端适配器，再通过真实 Satellite 终端完成：配对、创建会话、连续多轮、历史读取、刷新恢复、requestId 重放、模型失败、Core 重启恢复。当前 `satellite/main` 的 `src/App.vue` 仍只创建 Nestor adapter；Core 文本主链路尚未接入。不得把历史开发摘要或已关闭 PR 的内容当作当前主线代码。
 
 ### 4. Memory 真实闭环
 
@@ -61,7 +61,7 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 
 ### 5. Satellite 主链路迁移
 
-先审查当前 `satellite/main` 实际代码和已部署镜像，不能假设已关闭 PR #9 的内容存在于主线。以 BackendAdapter 选择 Core/Nestor，禁止双发；Core 未就绪时明确提示，不得静默将消息发给另一后台。先切换文字主链路并验收，再接现有语音链路。
+当前代码审计（2026-12-16）确认：`src/App.vue` 仍通过 `createNestorBackendAdapter` 创建唯一后端；`ConversationController` 仅暴露旧版 `BackendAdapter` 的纯文本 `sendText/onMessage` 契约。Satellite 主线虽已有 `BackendProtocol`、`CorrelatedBackendAdapter`、`BackendRequestTracker` 和 `CorrelatedMessageDeliveryManager`，但尚无真实 Core HTTP adapter，也未将严格关联管理器接入 App。Core 端已有基于 requestId 的幂等 POST、按 requestId 查询状态、会话历史和 pending turns REST API；但没有协议 v1 能力握手、持久化事件流、delta/terminal event 端点。因此当前可先评估 status-query-only adapter，不能宣称完整协议 v1 conformance。以 BackendAdapter 选择 Core/Nestor，禁止双发；Core 未就绪时明确提示，不得静默将消息发给另一后台。先切换文字主链路并验收，再接现有语音链路。
 
 ### 6. 语音与严格消息交付
 
@@ -89,3 +89,37 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 - 不修改用户 Caddy 网络与现有反向代理拓扑。
 - 不因历史 PR 已关闭而假设其代码已进入主线。
 - 不为了版本号或代码量提前拆分微服务、引入新的 Agent Runtime 或数据库。
+
+
+## 6.1 2026-12-16 Core ↔ Satellite 合拢审计补充
+
+### 已确认事实
+
+- Core 对话 REST API：
+  - `POST /core/v1/conversations` 创建会话。
+  - `GET /core/v1/conversations` 列出会话。
+  - `GET /core/v1/conversations/:conversationId/messages` 读取历史。
+  - `POST /core/v1/conversations/:conversationId/messages` 以 `requestId` 幂等提交用户消息。
+  - `GET /core/v1/requests/:requestId` 查询请求状态和已完成回复。
+  - `GET /core/v1/turns` 查询未完成/不确定轮次。
+- Core 写请求需要允许的 Origin、已配对设备 Cookie/Token 认证及 `dialogue:write` scope；读请求需要 `dialogue:read`。
+- Core POST 当前等待 Cognition 调用并返回 completed/failed/indeterminate 等状态；这不是协议 v1 的事件推送实现。
+- Core API 没有声明协议能力的握手端点，也没有持久化的 `eventId`、`streamCursor`、delta 序列和事件续传接口。
+- Satellite 已有严格 requestId 消息管理器与协议类型，但 `src/App.vue` 仍只实例化 Nestor 适配器；未发现已合并到 `satellite/main` 的 Core adapter 或 Core 文本面板实现。
+- Nestor 0.7.0 仍是 legacy uncorrelated，不能作为严格关联的替代品。
+
+### 下一切片
+
+1. Core：增加只读的协议能力声明，并通过自动化测试明确其能力范围；不声称支持事件续传。
+2. Satellite：实现真实 Core HTTP adapter，先支持 REST 状态查询恢复；只有在真实服务端握手返回能力声明后才启用 correlated delivery。
+3. Satellite：增加受保护的 Core 设备配对流程，设备凭证只保存在浏览器安全存储/HttpOnly Cookie 设计允许的边界内；不得把配对码或长期 Token 写入聊天、日志或源码。
+4. 接入 App 时采用显式后端选择，默认行为在用户验收前不改变；不双发、不静默回退。
+5. 对 indeterminate/404/网络超时保持 uncertain；不得把状态查询暂时未找到直接解释为未执行，也不得自动重发。
+6. 先完成真实设备文字验收，再将同一 Core adapter 接入语音 FIFO；不移动 ASR/KWS/VAD/TTS 到 Core。
+
+### 暂不承诺
+
+- 当前 REST API 不提供真正的流式 delta；可先将完整 assistantMessage 映射为单个完整输出事件。
+- 事件续传与全局 stream cursor 尚未实现。
+- 当前不能宣称完整 Backend Protocol v1 conformance。
+- 真实设备验收仍需在 Identity 由用户单独提交并激活、设备配对且用户允许真实模型调用后进行。
