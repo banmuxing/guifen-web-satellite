@@ -272,7 +272,9 @@ export class MemoryRepository {
       throw new Error("MEMORY_EXPLICIT_REMEMBER_SOURCE_REQUIRED");
     }
     const now = new Date().toISOString();
+    let releaseIntent: ReturnType<MemoryDeletionLedger["beginSuppressionRelease"]> | null = null;
     let releaseIntentCreated = false;
+    let rememberedMemoryId: string | null = null;
     const remember = this.database.transaction(() => {
       const tombstoneIds = new Set<string>();
       const findFullSource = this.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND source_locator IS NULL AND released_at IS NULL");
@@ -290,7 +292,6 @@ export class MemoryRepository {
         }
       }
 
-      let releaseIntent: ReturnType<MemoryDeletionLedger["beginSuppressionRelease"]> | null = null;
       if (tombstoneIds.size > 0) {
         releaseIntent = this.deletionLedger.beginSuppressionRelease(input.principalId, [...tombstoneIds]);
         releaseIntentCreated = true;
@@ -307,15 +308,19 @@ export class MemoryRepository {
       this.syncSearchIndex(input.principalId, proposed.item.id, proposed.currentVersion.content);
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'confirmed', ?, ?, 'USER_EXPLICITLY_REQUESTED_REMEMBER', '{}', ?)")
         .run(randomUUID(), input.principalId, proposed.item.id, actor.actorType, actor.actorId, now);
+      rememberedMemoryId = proposed.item.id;
+      return proposed.item.id;
+    }).immediate();
+
+    try {
+      remember();
+      if (!rememberedMemoryId) throw new Error("MEMORY_REMEMBER_WRITE_FAILED");
       if (releaseIntent) {
-        this.deletionLedger.commitSuppressionRelease(releaseIntent, proposed.item.id, actor, now);
+        this.deletionLedger.commitSuppressionRelease(releaseIntent, rememberedMemoryId, actor, now);
       }
-      const result = this.getMemory(input.principalId, proposed.item.id);
+      const result = this.getMemory(input.principalId, rememberedMemoryId);
       if (!result) throw new Error("MEMORY_REMEMBER_READBACK_FAILED");
       return result;
-    }).immediate();
-    try {
-      return remember();
     } catch (error) {
       if (releaseIntentCreated) this.deletionLedger.markUnavailable();
       throw error;
