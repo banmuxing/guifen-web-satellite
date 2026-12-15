@@ -1,6 +1,6 @@
 # Core Memory M2：应用服务与授权边界
 
-> 状态：实现前设计基线。M2 不代表 Core 已有真实用户认证，也不开放 HTTP Memory API。
+> 状态：M2 第一版实现已完成并通过自动化 CI/GHCR 发布。M2 不代表 Core 已有真实用户认证，也不开放 HTTP Memory API。
 > 分支：`feature/core-1.0`
 > 前置：M1 SQLite v4 schema/repository 基础与安全加固。
 > 本阶段目标：建立可测试的 MemoryService 应用边界，令所有用户意图操作经过可信授权端口，并以事务方式写入版本和审计事件。
@@ -103,3 +103,31 @@ M2 的 get/list 是受授权的管理读取，不等于 Cognition 可直接注�
 4. 为每个动作增加正向、越权、冲突和事务回滚测试。
 5. 复核 schema/外键/删除抑制行为，更新 README 与 M2 实施记录。
 6. CI 与镜像发布通过后，只报告镜像可用；生产迁移另行确认。
+
+
+## 9. M2 第一版实施记录（2026-12-15）
+
+已实现：
+- `MemoryService` 统一应用入口，提供 propose/get/list/confirm/correct/retract/delete。
+- `MemoryAuthorizationPort` 由构造时注入，服务不接受方法调用方直接传 actor；授权结果必须绑定同一 principal。
+- 确认、纠正、撤回、删除强制 user actor；system actor 不能代替用户确认或删除。
+- 确认追加 `user_confirmed` 版本，原提案版本保留。
+- 纠正追加版本并验证用户纠正来源，旧版本不覆盖。
+- 撤回保留版本历史；删除物理清理正文/版本/来源，审计记录操作者并保留最小 tombstone。
+- 无授权、principal 不匹配、重复确认/撤回、来源抑制、事务失败均有测试覆盖。
+
+验收：
+- Commit：`f247cd4df3f8acdca61ce968f571eb3816526690`
+- Core CI：run `49501889521` success，149/149 tests。
+- npm audit：0 vulnerabilities。
+- Docker build 与容器持久化 smoke：success。
+- GHCR publish：run `49501889315` success。
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-f247cd4df3f8acdca61ce968f571eb3816526690`
+- Digest：`sha256:d9ab0abdb9da66268680884a98ffe1103151e7f87d14e337fdc4d5eae676ea1e`
+
+限制与未完成项：
+- FakeAuthorizationPort 仅用于自动化测试，不是生产身份认证。
+- MemoryService 尚未在 `app.ts` 生产组合根中实例化；在真实认证/授权实现前不开放用户操作入口。
+- 尚未接 Cognition、模型自动提取、上下文检索或 HTTP API。
+- sensitive/secret 继续 fail closed。
+- SQLite v4 未在 Unraid 生产数据库执行；不代表本地部署已升级。
