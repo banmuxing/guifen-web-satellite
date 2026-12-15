@@ -97,7 +97,7 @@ export class IdentityRepository {
     return rows.map(mapEvent);
   }
 
-  createDraft(document: IdentityDocument, summary: string, source: string, actor = "user"): IdentityVersionRecord {
+  createDraft(document: IdentityDocument, summary: string, source: string, actor: string): IdentityVersionRecord {
     const now = new Date().toISOString();
     const id = randomUUID();
     const json = serializeDocument(document);
@@ -123,7 +123,7 @@ export class IdentityRepository {
     return result;
   }
 
-  submitForReview(version: number, actor = "user"): IdentityVersionRecord {
+  submitForReview(version: number, actor: string): IdentityVersionRecord {
     const transition = this.database.transaction(() => {
       const target = this.getByVersion(version);
       if (!target) throw new Error("IDENTITY_VERSION_NOT_FOUND");
@@ -140,7 +140,7 @@ export class IdentityRepository {
     return result;
   }
 
-  activate(version: number, actor = "user"): IdentityVersionRecord {
+  activate(version: number, actor: string): IdentityVersionRecord {
     const transition = this.database.transaction(() => {
       const target = this.getByVersion(version);
       if (!target) throw new Error("IDENTITY_VERSION_NOT_FOUND");
@@ -171,7 +171,7 @@ export class IdentityRepository {
     return result;
   }
 
-  createRollbackDraft(sourceVersion: number, actor = "user"): IdentityVersionRecord {
+  createRollbackDraft(sourceVersion: number, actor: string): IdentityVersionRecord {
     const source = this.getByVersion(sourceVersion);
     if (!source) throw new Error("IDENTITY_VERSION_NOT_FOUND");
     if (source.status !== "archived") throw new Error("IDENTITY_ROLLBACK_SOURCE_NOT_ARCHIVED");
