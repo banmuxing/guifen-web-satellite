@@ -225,4 +225,44 @@ describe("CognitionService", () => {
     assert.equal(state.getCalls(), 0);
     state.database.close();
   });
+
+  it("keeps the fixed safety and identity messages as a stable prefix across turns", async () => {
+    const requests: ModelRequest[] = [];
+    const state = setup(async request => {
+      requests.push(request);
+      return response(request);
+    });
+
+    const first = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "stable-prefix-turn-1",
+      content: "第一轮问题"
+    });
+    const second = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "stable-prefix-turn-2",
+      content: "第二轮问题"
+    });
+
+    assert.equal(first.status, "completed");
+    assert.equal(second.status, "completed");
+    assert.equal(requests.length, 2);
+
+    const stablePrefix = (request: ModelRequest) => request.messages.slice(0, 2);
+    assert.deepEqual(stablePrefix(requests[1]!), stablePrefix(requests[0]!));
+    assert.equal(first.invocation?.identityVersion, second.invocation?.identityVersion);
+    assert.equal(first.invocation?.identityContentHash, second.invocation?.identityContentHash);
+    assert.equal(first.invocation?.projectionVersion, second.invocation?.projectionVersion);
+    assert.equal(first.invocation?.projectionHash, second.invocation?.projectionHash);
+
+    assert.equal(requests[0]?.messages[0]?.role, "system");
+    assert.equal(requests[1]?.messages[1]?.role, "system");
+    assert.equal(requests[1]?.messages.at(-1)?.content, "第二轮问题");
+    assert.ok(requests[1]!.messages.some(message =>
+      message.role === "assistant" && message.content === "你好，我是桂芬儿。"
+    ));
+    state.database.close();
+  });
 });
