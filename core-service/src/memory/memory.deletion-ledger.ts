@@ -400,6 +400,44 @@ export class MemoryDeletionLedger {
     } catch (error) { this.blocked = true; throw error; }
   }
 
+  verify(): {
+    ledgerId: string;
+    sequence: number;
+    checkpointSequence: number;
+    lastHash: string;
+    replayRequired: boolean;
+    pendingReleaseIntents: number;
+  } {
+    const state = this.readState();
+    const entries = this.readEntries();
+    if (entries.length === 0) throw new Error("MEMORY_LEDGER_MISSING");
+    const ledgerId = entries[0]!.ledgerId;
+    if (state.ledger_id !== ledgerId) throw new Error("MEMORY_LEDGER_ID_MISMATCH");
+    if (state.initialized !== 1 && state.initialized !== 0) throw new Error("MEMORY_LEDGER_INITIALIZATION_STATE_INVALID");
+    if (state.initialized === 1) {
+      if (state.last_sequence > entries.length) throw new Error("MEMORY_LEDGER_CHECKPOINT_AHEAD");
+      if (state.last_sequence > 0 && entries[state.last_sequence - 1]!.entryHash !== state.last_hash) {
+        throw new Error("MEMORY_LEDGER_CHECKPOINT_HASH_MISMATCH");
+      }
+    } else if (state.last_sequence !== 0) {
+      throw new Error("MEMORY_LEDGER_UNINITIALIZED_CHECKPOINT_INVALID");
+    }
+    const intents = new Set<string>();
+    const committed = new Set<string>();
+    for (const entry of entries) {
+      if (entry.eventType === "release_intent") intents.add(entry.intentId);
+      if (entry.eventType === "release_commit") committed.add(entry.intentId);
+    }
+    return {
+      ledgerId,
+      sequence: entries.length,
+      checkpointSequence: state.last_sequence,
+      lastHash: entries.at(-1)!.entryHash,
+      replayRequired: state.initialized === 0 || entries.length > state.last_sequence,
+      pendingReleaseIntents: [...intents].filter(id => !committed.has(id)).length
+    };
+  }
+
   assertReady(): void {
     if (this.blocked) throw new Error("MEMORY_LEDGER_UNAVAILABLE");
     if (this.ledgerPath !== ":memory:") {
