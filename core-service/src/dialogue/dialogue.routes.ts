@@ -324,6 +324,32 @@ export function registerDialogueRoutes(
     }
   );
 
+  app.get<{ Params: { requestId: string } }>("/core/v1/requests/:requestId", {
+    schema: {
+      params: {
+        type: "object",
+        required: ["requestId"],
+        properties: { requestId: { type: "string", pattern: "^[A-Za-z0-9._:-]{1,128}$" } }
+      }
+    }
+  }, async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    const device = requireDevice(request, reply, options.devices, "dialogue:read");
+    if (!device) return;
+    const turn = options.dialogue.getTurnByRequestId(device.principalId, request.params.requestId);
+    if (!turn) return reply.code(404).send({ error: "DIALOGUE_RESOURCE_NOT_FOUND" });
+    const assistantMessage = turn.status === "completed" && turn.assistantMessageId
+      ? options.dialogue.getMessage(device.principalId, turn.assistantMessageId)
+      : null;
+    if (turn.status === "completed" && !assistantMessage) {
+      return reply.code(503).send({ error: "DIALOGUE_RECOVERY_RECORD_UNAVAILABLE" });
+    }
+    return {
+      turn: publicTurn(turn),
+      assistantMessage: assistantMessage ? publicMessage(assistantMessage) : null
+    };
+  });
+
   app.get<{ Params: TurnParams }>("/core/v1/turns/:turnId", {
     schema: {
       params: {
