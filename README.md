@@ -19,6 +19,10 @@ Satellite 负责终端侧能力：
 
 Core 负责身份、人格、长期记忆、认知、模型、规划、权限策略和任务执行。Satellite 不应把长期记忆或身份决策复制成另一套权威实现。
 
+**Satellite 是可迁移的终端能力层，不是某个模型或某个中枢的专属前端。** 它不得依赖 DeepSeek、其他模型供应商 SDK、模型 Prompt/API 格式、模型密钥、Nestor SDK 或 Core 内部实现。它通过稳定、版本化的 BackendAdapter/协议与中枢通信；Web 只是第一个实现，未来 Android、ESP32、Windows 和机器人可用不同技术栈实现相同的终端能力契约。不同终端按实际硬件声明 `audio.input`、`audio.output`、`camera`、`display`、`motion` 等能力，不假设所有设备具备相同硬件。HTTPS 是当前传输选择，未来可增加 WebSocket、SSE 或 MQTT 适配，不改变业务语义。
+
+终端可以本地完成唤醒、VAD、音频处理、设备资源管理和实时安全控制；但桂芬儿的权威身份、人格、长期记忆、高层规划与权限决策属于 Core。终端不应复制第二套大脑。
+
 ## 2. 核心原则
 
 1. **本地优先感知，按需上传。** 未唤醒的环境音在本地处理，不默认上传 ASR。
@@ -43,7 +47,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 
 ### 当前重点：阶段 9.2 语音轮次与消息交付可靠性
 
-Draft PR [#9](https://github.com/banmuxing/guifen-web-satellite/pull/9) 承载当前语音轮次、FIFO 与 requestId 协议工作，状态保持 open/Draft，未合并。
+历史 PR [#9](https://github.com/banmuxing/guifen-web-satellite/pull/9) 已于 2026-12-15 关闭且未合并。其代码和设计仅作为历史参考，不代表当前主线已包含或已验收这些改动。后续语音轮次、FIFO 与 requestId 工作必须在新的、明确基于 `satellite/main` 的开发任务中重新核对与推进。
 
 已实现的主要机制包括：
 
@@ -117,8 +121,8 @@ Draft PR [#9](https://github.com/banmuxing/guifen-web-satellite/pull/9) 承载�
 ## 8. 当前分支与发布纪律
 
 - Satellite 长期开发主线：`satellite/main`。
-- 当前 PR #9 head：`0959bdedf862b7b763cf80f32b0106a23fa8bdbf`；base：`ci-base/request-correlation-2026-12-13`；保持 Draft/open。
-- PR #9 尚未完成 9.2 全部真实设备验收；不得合并或发布阶段性 Release，除非用户另行明确授权。
+- 历史 PR #9 已关闭、未合并；旧 head/base 分支已清理，不得把其内容描述为当前主线代码。
+- 9.2 语音轮次与消息交付仍需在当前主线重新盘点、实现/移植审查和真实设备验收；不得直接假设历史 PR 的实现已经进入 `satellite/main`。
 - 每个开发提交应运行架构边界检查、单元测试、TypeScript 和生产构建；适用时执行 Docker 构建/Smoke Test。
 - 镜像 Tag/Digest、CI run、真实设备测试范围必须记录；SHA 镜像与正式 Release 分开。
 - 不修改 Core 分支代码，不改变用户 Caddy 网络与现有反向代理配置。
