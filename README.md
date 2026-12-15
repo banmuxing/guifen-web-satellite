@@ -142,7 +142,7 @@
 - 记忆提取不必每句话都额外调用模型；按重要性、批次和成本策略执行，并记录 Token 用量。
 - Memory 开源调研与选型依据见 [Core Memory 开源项目调研](docs/core-memory-open-source-research.md)，当前优先复用 SQLite 能力，暂不引入额外记忆服务。
 - Memory M0 架构审查记录见 [Core Memory M0 设计审查](docs/core-memory-m0-review.md)；五项政策已确认，M0 已关闭。
-- M1 领域模型与 SQLite v4 迁移设计见 [Core Memory M1 设计稿](docs/core-memory-m1-schema.md)；领域类型、v4 migration、schema 测试、最小 MemoryRepository、Dialogue 来源归属验证及删除来源抑制检查已提交开发分支。\n- M2 应用服务与授权边界见 [Core Memory M2 设计与实施记录](docs/core-memory-m2-service-design.md)；MemoryService 已实现提案/读取/列表/确认/纠正/撤回/删除，确认与纠正采用追加版本，用户操作经 MemoryAuthorizationPort 授权，149/149 tests、npm audit 0、Docker build/smoke 通过；尚未接真实认证、HTTP API 或 Cognition，Unraid 数据库尚未升级。
+- M1 领域模型与 SQLite v4 迁移设计见 [Core Memory M1 设计稿](docs/core-memory-m1-schema.md)；领域类型、v4 migration、schema 测试、最小 MemoryRepository、Dialogue 来源归属验证及删除来源抑制检查已提交开发分支。\n- M2 应用服务与授权边界见 [Core Memory M2 设计与实施记录](docs/core-memory-m2-service-design.md)；MemoryService 已实现提案/显式记住/读取/列表/确认/纠正/撤回/删除，确认与纠正采用追加版本，用户操作经 MemoryAuthorizationPort 授权；显式重新记住可审计解除匹配的删除抑制。150/150 tests、npm audit 0、Docker build/smoke 通过；尚未接真实认证、HTTP API 或 Cognition，Unraid 数据库尚未升级。
 
 ### Core 1.0 实施阶段与验收
 
