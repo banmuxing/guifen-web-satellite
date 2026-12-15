@@ -1,6 +1,6 @@
 # Core M7：安全 HTTP 接口与终端配对认证设计
 
-> 状态：M7.0 设计基线；M7.1–M7.3 Core 端已实现；M7.4 Satellite 同源 Nginx 代理与独立文本测试面板已完成代码集成（见 [M7 实施记录](core-device-pairing-implementation.md)），尚待真实浏览器/Unraid 验收。
+> 状态：M7.0 设计基线；M7.1–M7.3 Core 端已实现；M7.4 Satellite 同源 Nginx 代理与独立文本测试面板已完成代码集成（见 [M7 实施记录](core-device-pairing-implementation.md)），尚待真实浏览器/Unraid 验收。Core 还提供 `GET /core/v1/turns` 列出当前 principal 未完成的请求，便于页面刷新后恢复。
 > 分支：`feature/core-1.0`
 > 前置：Core Identity / Model / Dialogue / Cognition / Memory M1–M6。
 > 原则：先设计和审查，再实现；不迁移 Unraid 生产数据库，不修改 Caddy 网络。
@@ -194,7 +194,7 @@
 - 会话创建/列表/历史读取、消息发送、轮次状态查询。
 - 新增按 `requestId` 查询请求状态与已完成回复，支持客户端丢失 POST 响应后的安全恢复；同一 requestId 不会触发第二次模型调用。
 - principal 隔离、幂等冲突、Identity 未激活、跨 Origin、请求恢复等测试。
-- 200/200 tests、npm audit 0、Docker build/smoke 与 GHCR 发布成功。
+- Core CI 201/201 tests、npm audit 0、Docker build/smoke 与 GHCR 发布成功。
 - 不开放工具、Memory 写入或 Identity 管理接口。
 
 ### M7.4 Satellite 同源接入（代码集成完成，实机验收待完成）
