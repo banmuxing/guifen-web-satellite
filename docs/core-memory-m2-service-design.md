@@ -8,7 +8,7 @@
 ## 1. M2 范围
 
 包含：
-- MemoryService：提案、读取、列表、确认、纠正、撤回、删除。
+- MemoryService：提案、显式记住、读取、列表、确认、纠正、撤回、删除。
 - MemoryAuthorizationPort：由可信组合根注入，按 principal 与动作返回操作者上下文。
 - Repository 原子操作：确认追加版本、纠正追加版本、撤回状态、物理删除与 tombstone。
 - 明确状态转换和幂等/冲突错误。
@@ -31,11 +31,11 @@ type MemoryAction = "propose" | "remember" | "read" | "confirm" | "correct" | "r
 interface MemoryActor {
   principalId: string;
   actorType: "user" | "system";
-  actorId: string;
+  actorId: string | null;
 }
 
 interface MemoryAuthorizationPort {
-  authorize(principalId: string, action: MemoryAction): MemoryActor;
+  authorize(principalId: string, action: MemoryAction): MemoryActor | null;
 }
 ```
 
@@ -47,7 +47,8 @@ interface MemoryAuthorizationPort {
 
 | 当前状态 | 操作 | 新状态 | 约束 |
 |---|---|---|---|
-| proposed | confirm | active | 仅 user actor；当前版本必须 unconfirmed；追加 user_confirmed 版本 |\n| — | remember | active | 用户明确要求记住；来源必须标记 user_remember_request；写入 explicit_remember_request 确认版本 |
+| proposed | confirm | active | 仅 user actor；当前版本必须 unconfirmed；追加 user_confirmed 版本 |
+| — | remember | active | 用户明确要求记住；来源必须标记 user_remember_request；写入 explicit_remember_request 确认版本 |
 | active | correct | active | 仅 user actor；追加新版本，来源必须是用户纠正来源 |
 | proposed / active | retract | retracted | 仅 user actor；保留版本历史，不再作为有效记忆候选 |
 | 任意存在状态 | delete | 物理删除 | 仅 user actor；清除正文/版本/来源，写删除抑制 tombstone |
@@ -62,7 +63,8 @@ interface MemoryAuthorizationPort {
 - user actor 只能由授权端口返回；Repository 不从业务内容接受 actor。
 - 事件 metadata 仅允许有限结构化元数据，不保存正文、摘录、摘要、密钥或可逆内容。
 - 物理删除后，删除事件与 tombstone 不保留记忆正文；事件的 memory_id 置空，tombstone 仅保留 principal/source type/source ref/locator/时间等最小抑制信息。
-- 记忆删除不会删除 Dialogue 原始消息。供应商侧数据删除不在 Core Memory 删除保证范围内。\n- 同一来源被删除抑制后，只有用户再次明确执行 remember，且来源引用与 locator 精确匹配时，才释放对应 tombstone；写入 suppression_released 事件。普通提案、模型推测和其他来源片段不能解除抑制。
+- 记忆删除不会删除 Dialogue 原始消息。供应商侧数据删除不在 Core Memory 删除保证范围内。
+- 同一来源被删除抑制后，只有用户再次明确执行 remember，且来源引用与 locator 精确匹配时，才释放对应 tombstone；写入 suppression_released 事件。普通提案、模型推测和其他来源片段不能解除抑制。
 
 ## 5. 读取边界
 
@@ -108,22 +110,24 @@ M2 的 get/list 是受授权的管理读取，不等于 Cognition 可直接注�
 ## 9. M2 第一版实施记录（2026-12-15）
 
 已实现：
-- `MemoryService` 统一应用入口，提供 propose/get/list/confirm/correct/retract/delete。
+- `MemoryService` 统一应用入口，提供 propose/remember/get/list/confirm/correct/retract/delete。
 - `MemoryAuthorizationPort` 由构造时注入，服务不接受方法调用方直接传 actor；授权结果必须绑定同一 principal。
 - 确认、纠正、撤回、删除强制 user actor；system actor 不能代替用户确认或删除。
 - 确认追加 `user_confirmed` 版本，原提案版本保留。
-- 纠正追加版本并验证用户纠正来源，旧版本不覆盖。\n- 用户明确要求记住时直接形成 active 记忆；若来源曾被删除抑制，只有相同来源与 locator 的明确重新记住才会释放对应 tombstone 并写审计事件。
+- 纠正追加版本并验证用户纠正来源，旧版本不覆盖。
+- 用户明确要求记住时直接形成 active 记忆，确认状态为 `explicit_remember_request`。
+- 若来源曾被删除抑制，只有相同来源与 locator 的明确重新记住才会释放对应 tombstone，并写入 `suppression_released` 审计事件。
 - 撤回保留版本历史；删除物理清理正文/版本/来源，审计记录操作者并保留最小 tombstone。
 - 无授权、principal 不匹配、重复确认/撤回、来源抑制、事务失败均有测试覆盖。
 
 验收：
-- Commit：`f247cd4df3f8acdca61ce968f571eb3816526690`
-- Core CI：run `49501889521` success，149/149 tests。
+- 代码 Commit：`9095b662cc97d85a919ecd16a2545a9afd81cbc1`
+- Core CI：run `49502717629` success，150/150 tests。
 - npm audit：0 vulnerabilities。
 - Docker build 与容器持久化 smoke：success。
-- GHCR publish：run `49501889315` success。
-- 镜像：`ghcr.io/banmuxing/guifen-core:sha-f247cd4df3f8acdca61ce968f571eb3816526690`
-- Digest：`sha256:d9ab0abdb9da66268680884a98ffe1103151e7f87d14e337fdc4d5eae676ea1e`
+- GHCR publish：run `49502717630` success。
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-9095b662cc97d85a919ecd16a2545a9afd81cbc1`
+- Digest：`sha256:ce808ab80b363bfed94e34d5af81cfaa0dfc17915af3775b1af045e19d8fdaa6`
 
 限制与未完成项：
 - FakeAuthorizationPort 仅用于自动化测试，不是生产身份认证。
