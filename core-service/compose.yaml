@@ -13,6 +13,7 @@ services:
       CORE_HOST: 0.0.0.0
       CORE_PORT: 8788
       CORE_DATABASE_PATH: /app/data/core.sqlite
+      CORE_ALLOWED_ORIGIN: ${CORE_ALLOWED_ORIGIN:-}
     ports:
       - "${GUIFEN_CORE_BIND_IP:-0.0.0.0}:${GUIFEN_CORE_PORT:-8788}:8788"
     volumes:
