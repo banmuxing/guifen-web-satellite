@@ -136,7 +136,7 @@ describe("MemoryRepository", () => {
       { deleted: false, tombstoneCount: 0 }
     );
     assert.ok(repository.getMemory("principal-a", created.item.id));
-    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").(get() as { count: number }).count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones")(get() as { count: number }).count, 0);
   });
 
   it("rolls back tombstones, events, and content deletion when the transaction fails", () => {
@@ -155,8 +155,8 @@ describe("MemoryRepository", () => {
       /simulated delete failure/
     );
     assert.ok(repository.getMemory("principal-a", created.item.id));
-    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").(get() as { count: number }).count, 0);
-    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM memory_events WHERE event_type = 'deleted'").(get() as { count: number }).count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones")(get() as { count: number }).count, 0);
+    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM memory_events WHERE event_type = 'deleted'")(get() as { count: number }).count, 0);
   });
 
   it("detaches superseding references before physically deleting an older item", () => {
