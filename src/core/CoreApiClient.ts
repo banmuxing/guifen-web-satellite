@@ -94,6 +94,7 @@ export class CoreApiClient {
     } catch {
       throw new CoreApiError(0, "CORE_NETWORK_UNAVAILABLE", "无法连接桂芬儿 Core");
     }
+    if (response.status === 204) return { response, body: {} };
     const body = await parseResponse(response);
     if (!response.ok) {
       const code = typeof body.error === "string" ? body.error : "CORE_REQUEST_FAILED";
