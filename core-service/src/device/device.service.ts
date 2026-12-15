@@ -156,20 +156,22 @@ export class DeviceService {
 
   authenticateToken(tokenInput: string): AuthenticatedDevice | null {
     if (!/^[A-Za-z0-9_-]{43}$/.test(tokenInput)) return null;
-    const now = new Date().toISOString();
-    const row = this.database.prepare("SELECT id, principal_id, device_name, scopes_json, created_at, last_used_at, expires_at, revoked_at FROM device_tokens WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?")
-      .get(hashSecret(tokenInput), now) as DeviceTokenRow | undefined;
-    if (!row) return null;
-    const device = toDeviceRecord(row);
-    if (!device.scopes.includes("dialogue:read") && !device.scopes.includes("dialogue:write")) {
-      throw new Error("DEVICE_SCOPES_CORRUPT");
-    }
-    if (!row.last_used_at || Date.parse(row.last_used_at) < Date.now() - 60_000) {
-      this.database.prepare("UPDATE device_tokens SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL")
-        .run(now, row.id);
-      device.lastUsedAt = now;
-    }
-    return device;
+    return withImmediateTransaction(this.database, () => {
+      const now = new Date().toISOString();
+      const row = this.database.prepare("SELECT id, principal_id, device_name, scopes_json, created_at, last_used_at, expires_at, revoked_at FROM device_tokens WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?")
+        .get(hashSecret(tokenInput), now) as DeviceTokenRow | undefined;
+      if (!row) return null;
+      const device = toDeviceRecord(row);
+      if (!device.scopes.includes("dialogue:read") && !device.scopes.includes("dialogue:write")) {
+        throw new Error("DEVICE_SCOPES_CORRUPT");
+      }
+      if (!row.last_used_at || Date.parse(row.last_used_at) < Date.now() - 60_000) {
+        this.database.prepare("UPDATE device_tokens SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL")
+          .run(now, row.id);
+        device.lastUsedAt = now;
+      }
+      return device;
+    });
   }
 
   listDevices(principalId: string): DeviceRecord[] {
