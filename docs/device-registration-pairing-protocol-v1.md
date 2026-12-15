@@ -340,3 +340,22 @@ v1 默认只允许基本对话所需 scopes。Memory scopes 必须明确审批�
 - OAuth 2.1 Internet-Draft: https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/
 - OWASP Session Management Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 - OWASP REST Security Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html
+
+## 13. 与现有 Core 实现的兼容边界（D0 审计后补充）
+
+现有 Core 已有设备配对与认证基础，但尚未实现本文提出的完整统一注册协议。当前真实行为与目标协议之间的差异、可复用能力及风险，见 [core-device-identity-d0-audit.md](./core-device-identity-d0-audit.md)。
+
+v1 第一阶段不应直接把本文第 6 节所有注册申请、管理 HTTP 审批和轮询端点一次性实现。应按 D0 审计结果收敛为最小兼容演进：
+
+1. 保留当前本地管理员 TTY 创建一次性配对码的授权入口。
+2. 在现有 Web 配对端点上增加严格版本化的终端身份声明，并在配对成功时由 Core 建立 terminalId 与 deviceId/principalId 的绑定。
+3. 配对码所绑定的 principal、设备名称和 scopes 仍由 Core 管理员创建；客户端不能扩大 scopes，也不能静默覆盖管理员确认的设备名称。
+4. 对旧设备以明确的 legacy/unknown 元数据迁移，不生成虚假的 terminalId。
+5. 完成 Web 设备注册、认证、撤销、恢复闭环后，再为确有需要的受限硬件增加 RFC 8628 风格设备码授权流程。
+6. 只有在出现多个独立会话、凭据轮换或密钥绑定需求时，才增量拆分 device credential/session 数据模型。
+
+当前 POST /core/v1/logout 的语义是撤销当前设备凭据并清除 Cookie，不是只清除浏览器会话。v1 暂时保留此强撤销行为，并在产品文案中称为“解除此设备配对/撤销此设备”。未来若引入独立 session 层，才设计仅结束当前会话的 logout；不得在没有 session 撤销模型时静默弱化当前语义。
+
+当前配对限流是进程内存 Map，并按 Core 直接看到的 request.ip 计数。Core 当前设置 trustProxy: false。在任何代理配置变更前，必须核实真实代理链；不得直接信任任意 X-Forwarded-For。第一阶段应测试同一反向代理下多个浏览器的限流影响，再决定可信代理配置或服务端持久化限流方案。
+
+因此，本文中的通用 registrationId/polling/admin HTTP endpoints 仍属于后续平台扩展提案，不应被误认为当前已经实现，也不是 Web 第一阶段的强制范围。
