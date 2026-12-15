@@ -268,4 +268,4 @@ Dialogue 来源当前没有 memory 可直接引用的统一 source table。不�
 - tombstone 允许多个 NULL locator 时的唯一性实现。
 - SQLite FTS5 是否可用，M1 不依赖它。
 
-**M1 当前状态：设计稿已形成，等待实现前代码级复核；尚未创建 migration v4 或 Memory 代码。**
+**M1 当前状态：** 领域类型、输入校验、SQLite v4 migration、schema 约束测试已提交到开发分支；GitHub Actions 正在执行/复核。尚未实现 MemoryRepository / MemoryService，尚未部署或在 Unraid 数据库执行迁移。
