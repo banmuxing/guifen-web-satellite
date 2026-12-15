@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 import type { ModelResponse, ModelUsage } from "../model/model.types.js";
 import type { DialogueMessageRecord, DialogueTurnRecord } from "../dialogue/dialogue.types.js";
+import type { MemoryContextReference, MemoryContextSnapshot } from "./memory-context.js";
 
 export type InvocationStatus = "pending" | "completed" | "failed" | "indeterminate";
 
@@ -13,6 +14,8 @@ export interface InvocationIdentitySnapshot {
 }
 
 export interface ModelInvocationRecord extends InvocationIdentitySnapshot {
+  memoryContextRefs: MemoryContextReference[];
+  memoryContextPolicyVersion: number;
   id: string;
   principalId: string;
   conversationId: string;
@@ -44,7 +47,8 @@ interface InvocationRow {
   cache_hit_input_tokens: number | null; cache_miss_input_tokens: number | null;
   reasoning_tokens: number | null; duration_ms: number | null; error_kind: string | null;
   error_code: string | null; identity_version: number; identity_content_hash: string;
-  projection_version: number; projection_hash: string; created_at: string; completed_at: string | null;
+  projection_version: number; projection_hash: string; memory_context_refs_json: string;
+  memory_context_policy_version: number; created_at: string; completed_at: string | null;
 }
 interface TurnRow {
   id: string; principal_id: string; conversation_id: string; request_id: string;
@@ -70,6 +74,8 @@ function mapInvocation(row: InvocationRow): ModelInvocationRecord {
     durationMs: row.duration_ms, errorKind: row.error_kind, errorCode: row.error_code,
     identityVersion: row.identity_version, identityContentHash: row.identity_content_hash,
     projectionVersion: row.projection_version, projectionHash: row.projection_hash,
+    memoryContextRefs: JSON.parse(row.memory_context_refs_json) as MemoryContextReference[],
+    memoryContextPolicyVersion: row.memory_context_policy_version,
     createdAt: row.created_at, completedAt: row.completed_at
   };
 }
@@ -123,7 +129,8 @@ export class CognitionRepository {
   claimInvocation(
     principalId: string,
     turnId: string,
-    identity: InvocationIdentitySnapshot
+    identity: InvocationIdentitySnapshot,
+    memoryContext: Pick<MemoryContextSnapshot, "references" | "policyVersion"> = { references: [], policyVersion: 0 }
   ): ClaimInvocationResult {
     const claim = this.database.transaction(() => {
       const turnRow = this.database.prepare(
@@ -162,12 +169,13 @@ export class CognitionRepository {
       this.database.prepare(`
         INSERT INTO model_invocations (
           id, principal_id, conversation_id, turn_id, request_id, status,
-          identity_version, identity_content_hash, projection_version, projection_hash, created_at
-        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
+          identity_version, identity_content_hash, projection_version, projection_hash,
+          memory_context_refs_json, memory_context_policy_version, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)
       `).run(
         invocationId, principalId, turnRow.conversation_id, turnId, turnRow.request_id,
         identity.identityVersion, identity.identityContentHash, identity.projectionVersion,
-        identity.projectionHash, now
+        identity.projectionHash, JSON.stringify(memoryContext.references), memoryContext.policyVersion, now
       );
       const invocation = this.database.prepare(
         "SELECT * FROM model_invocations WHERE id = ?"
