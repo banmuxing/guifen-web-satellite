@@ -155,3 +155,14 @@ export const memoryMigrationV4: CoreMigration = {
   name: "memory_items_versions_sources_events",
   up: applyMemorySchema
 };
+
+function applyMemorySearchSchema(database: CoreDatabase): void {
+  database.exec("CREATE VIRTUAL TABLE memory_fts USING fts5(principal_id UNINDEXED, memory_id UNINDEXED, content, tokenize='trigram')");
+  database.exec("INSERT INTO memory_fts (principal_id, memory_id, content) SELECT i.principal_id, i.id, v.content FROM memory_items i INNER JOIN memory_versions v ON v.principal_id = i.principal_id AND v.memory_id = i.id AND v.id = i.current_version_id WHERE i.status = 'active' AND i.sensitivity IN ('ordinary', 'personal') AND v.confirmation_state IN ('user_confirmed', 'explicit_remember_request', 'source_verified')");
+}
+
+export const memorySearchMigrationV5: CoreMigration = {
+  version: 5,
+  name: "memory_fts5_trigram_search_index",
+  up: applyMemorySearchSchema
+};
