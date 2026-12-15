@@ -230,7 +230,7 @@ Core 配对 metadata 改动不影响既有 NestorAdapter、语音输入输出、
 - 明确 terminalType 与 capabilities 的白名单、上限和未知值策略。
 - 明确新增冲突错误的 service error 常量与 HTTP 映射。
 - 明确 v10 migration name 与普通非唯一索引列序。
-- 修复 D1 文档中残留的旧表述：迁移不再创建 partial unique index，SQLite partial unique index 语法检查已不适用；需改为验证普通索引与 ALTER TABLE。
+- D1 数据模型文档中的迁移校验表述已同步修正：实现时验证普通非唯一复合索引与 ALTER TABLE，不创建 partial unique index。
 - 修复 `consumePairingCode` 的锁内时间获取，确保配对码与终端过期判断在锁内使用同一个时间点。
 - 更新 admin schema guard/usage 从 v9 至 v10，但管理 CLI 不应自动迁移数据库。
 - 补齐 service、route、migration 与 Satellite 的自动化测试。
