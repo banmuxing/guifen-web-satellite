@@ -1,0 +1,119 @@
+import type { CoreDatabase } from "../database.js";
+import { DialogueRepository } from "./dialogue.repository.js";
+import type {
+  AcceptUserTurnResult,
+  ConversationRecord,
+  DialogueMessageRecord,
+  DialogueTurnRecord
+} from "./dialogue.types.js";
+
+function validatePrincipalId(principalId: string): string {
+  if (typeof principalId !== "string" || !principalId.trim() || principalId.length > 128) {
+    throw new Error("DIALOGUE_INVALID_PRINCIPAL_ID");
+  }
+  return principalId.trim();
+}
+
+function validateConversationTitle(title: string | null): string | null {
+  if (title === null) return null;
+  if (typeof title !== "string" || title.length > 200) {
+    throw new Error("DIALOGUE_INVALID_CONVERSATION_TITLE");
+  }
+  const normalized = title.trim();
+  return normalized.length ? normalized : null;
+}
+
+/**
+ * Application-facing Dialogue boundary.
+ *
+ * This service persists and reads dialogue facts only. It deliberately does not
+ * call ModelService: model orchestration belongs to the next Cognition step.
+ */
+export class DialogueService {
+  private readonly repository: DialogueRepository;
+
+  constructor(database: CoreDatabase) {
+    this.repository = new DialogueRepository(database);
+  }
+
+  createConversation(principalId: string, title: string | null = null): ConversationRecord {
+    return this.repository.createConversation(
+      validatePrincipalId(principalId),
+      validateConversationTitle(title)
+    );
+  }
+
+  listConversations(principalId: string, limit = 50, beforeUpdatedAt?: string): ConversationRecord[] {
+    return this.repository.listConversations(
+      validatePrincipalId(principalId),
+      limit,
+      beforeUpdatedAt
+    );
+  }
+
+  getConversation(principalId: string, conversationId: string): ConversationRecord | null {
+    return this.repository.getConversation(
+      validatePrincipalId(principalId),
+      conversationId
+    );
+  }
+
+  acceptUserMessage(
+    principalId: string,
+    conversationId: string,
+    requestId: string,
+    content: string
+  ): AcceptUserTurnResult {
+    return this.repository.acceptUserTurn(
+      validatePrincipalId(principalId),
+      conversationId,
+      requestId,
+      content
+    );
+  }
+
+  markProcessing(principalId: string, turnId: string): DialogueTurnRecord {
+    return this.repository.markProcessing(validatePrincipalId(principalId), turnId);
+  }
+
+  completeAssistantMessage(
+    principalId: string,
+    turnId: string,
+    content: string
+  ): DialogueTurnRecord {
+    return this.repository.completeTurn(validatePrincipalId(principalId), turnId, content);
+  }
+
+  markFailed(principalId: string, turnId: string, errorCode: string): DialogueTurnRecord {
+    return this.repository.markFailed(validatePrincipalId(principalId), turnId, errorCode);
+  }
+
+  markIndeterminate(principalId: string, turnId: string, errorCode: string): DialogueTurnRecord {
+    return this.repository.markIndeterminate(validatePrincipalId(principalId), turnId, errorCode);
+  }
+
+  getTurn(principalId: string, turnId: string): DialogueTurnRecord | null {
+    return this.repository.getTurn(validatePrincipalId(principalId), turnId);
+  }
+
+  getHistory(
+    principalId: string,
+    conversationId: string,
+    limit = 100,
+    beforeSequence?: number
+  ): DialogueMessageRecord[] {
+    return this.repository.listMessages(
+      validatePrincipalId(principalId),
+      conversationId,
+      limit,
+      beforeSequence
+    );
+  }
+
+  archiveConversation(principalId: string, conversationId: string): ConversationRecord {
+    return this.repository.archiveConversation(
+      validatePrincipalId(principalId),
+      conversationId
+    );
+  }
+}

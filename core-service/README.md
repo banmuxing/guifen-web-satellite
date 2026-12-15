@@ -165,7 +165,7 @@ Model 已通过一次用户明确确认的真实 DeepSeek 最小请求验收。�
 
 Dialogue 当前先进入设计与领域边界确认，不开放聊天 HTTP API。实施基线见 `docs/core-dialogue-design.md`。第一阶段将采用 principal / conversation / turn / message 四个概念，确保会话归属、消息顺序、requestId 幂等和未知模型调用状态有明确语义。真实认证、Cognition 编排、Memory、Context Manager 和 Satellite 接入仍按后续步骤实施。
 
-## Dialogue D1：领域存储（代码已实现，自动化待最新提交复验）
+## Dialogue D1：领域存储（CI 与 Docker smoke 已通过，等待 Unraid 真实数据库升级验收）
 
 - 数据库迁移 v2 新增 principals、conversations、dialogue_turns、dialogue_messages；保留 Identity migration v1，采用追加式迁移。
 - Repository 提供内部主体创建、会话创建/列表/归档、消息读取、用户轮次接收、助手结果完成及失败/未知状态标记。
@@ -175,4 +175,15 @@ Dialogue 当前先进入设计与领域边界确认，不开放聊天 HTTP API�
 - 单条消息限制 32,000 字符；暂不支持 system 消息、音频、HTTP 聊天接口或自动模型重试。
 - 模型结果未知时可标记 indeterminate；相同 requestId 重试只返回既有状态，不会自动再次调用模型。
 
-D1 自动化覆盖：主体/会话隔离、requestId 幂等与冲突、消息顺序、最近历史分页、重启持久化、indeterminate 保护、归档/输入限制、失败状态和迁移兼容性。
+D1 自动化覆盖：主体/会话隔离、requestId 幂等与冲突、消息顺序、最近历史分页、重启持久化、indeterminate 保护、归档/输入限制、失败状态和迁移兼容性。最新 D1 文档同步提交 `0dae9e17bfcefd2e7bba1bcee4699222d4c80559` 的 CI 已通过：94 项测试通过、npm audit 0 已知漏洞、Docker build 与容器持久化 smoke 通过。Unraid 真实数据库升级验收仍待用户执行。
+
+## Dialogue D2：应用服务层（实现中）
+
+- 新增 `DialogueService`，作为上层业务使用的应用边界；统一提供会话创建/列表/读取/归档、用户消息接收、轮次状态更新、助手消息完成和历史读取。
+- Service 所有操作都显式要求 principal ID；底层 Repository 继续负责 SQL 级 principal + conversation 归属约束。
+- 相同 requestId + 相同内容只返回已有轮次及原用户消息，不创建第二条消息；不同内容或不同会话复用 requestId 仍返回冲突。
+- 重复投递不会在 Service 层自动重新进入 processing，也不会调用模型。processing / indeterminate 的安全恢复属于后续 Continuity 策略。
+- D2 不调用 ModelService，不组装人格或历史 Prompt，不开放 HTTP 路由，不创建默认 principal；这些分别留给 Cognition / Context / Authentication / API 阶段。
+- 新增 Service 测试覆盖主体隔离、重复投递、indeterminate 不重试、完成轮次、历史顺序、标题/主体校验和归档保留。
+
+下一步 D3 才会由 Cognition 编排 Dialogue 与 Model：先提交用户轮次，再在数据库事务之外调用模型，成功后原子保存助手回复和 usage；无法确认供应商是否处理成功时标记 indeterminate，绝不自动盲目重发。
