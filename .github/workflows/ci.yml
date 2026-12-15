@@ -9,9 +9,11 @@ on:
       - feature/v0.5.3-sherpa-vad-spike
       - feature/v0.5.4-speech-gate
       - feature/v0.8.2-tts-interruption-race
+      - satellite/main
   pull_request:
     branches:
       - main
+      - satellite/main
       - ci-base/request-correlation-2026-12-13
       - feature/v0.5-audio-session
       - feature/v0.5.2-wake-word
