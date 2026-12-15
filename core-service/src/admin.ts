@@ -37,8 +37,6 @@ function usage(): string {
     "  node dist/src/admin.js memory principals",
     "  node dist/src/admin.js memory ledger status|verify",
     "  node dist/src/admin.js memory hash \"<text>\"",
-    "  node dist/src/admin.js memory ledger status",
-    "  node dist/src/admin.js memory ledger verify",
     "  node dist/src/admin.js memory sources <principalId> [limit]",
     "  node dist/src/admin.js memory list <principalId>",
     "  node dist/src/admin.js memory show <principalId> <memoryId>",
@@ -267,24 +265,6 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
     const ledgerPath = process.env.CORE_MEMORY_DELETION_LEDGER_PATH ?? join(dirname(databasePath), "memory-deletion-ledger.jsonl");
     const deletionLedger = new MemoryDeletionLedger(database, ledgerPath);
     const service = new MemoryService(new MemoryRepository(database, deletionLedger), new HostAdminMemoryAuthorization());
-
-    if (action === "ledger") {
-      if (args.length !== 2 || (args[1] !== "status" && args[1] !== "verify")) {
-        throw new Error("用法：memory ledger status|verify");
-      }
-      const status = deletionLedger.getStatus();
-      process.stdout.write([
-        "删除账本状态：" + (args[1] === "verify" ? "完整性验证通过" : "正常"),
-        "Ledger ID：" + status.ledgerId,
-        "连续序号：" + status.sequence,
-        "账本记录数：" + status.totalEntries,
-        "最后哈希：" + status.lastHash,
-        "有效抑制：" + status.activeTombstones,
-        "已释放抑制：" + status.releasedTombstones,
-        "启动时如有待处理事件，已先按账本重放。"
-      ].join("\\n") + "\\n");
-      return;
-    }
 
     if (action === "list" && args.length === 2) {
       const records = service.listMemories(args[1]!, 50);
