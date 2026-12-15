@@ -90,6 +90,66 @@ describe("CoreApiClient", () => {
     assert.equal(result.turn.status, "indeterminate");
   });
 
+  it("lists, searches and explicitly remembers memories through the same-origin API", async () => {
+    const observed = [];
+    const memory = {
+      item: { id: "memory-a", memoryType: "preference", status: "active", sensitivity: "ordinary" },
+      currentVersion: { versionNo: 1, content: "喜欢中文交流。", confirmationState: "explicit_remember_request" },
+      sources: [{ sourceRef: "message-a", validationStatus: "verified" }]
+    };
+    const api = new CoreApiClient(async (url, init) => {
+      observed.push({ url, init });
+      if (url.includes("/memories/search")) return jsonResponse({ results: [{ matchReason: "fts5_trigram", memory }] });
+      if (url.endsWith("/memories")) return jsonResponse({ memory }, 201);
+      return jsonResponse({ memories: [memory] });
+    });
+
+    const listed = await api.listMemories();
+    assert.equal(listed[0].item.id, "memory-a");
+    const searched = await api.searchMemories("中文交流");
+    assert.equal(searched[0].memory.item.id, "memory-a");
+    const remembered = await api.rememberMemory({
+      memoryType: "preference",
+      sensitivity: "ordinary",
+      content: "喜欢中文交流。",
+      sourceMessageId: "message-a"
+    });
+    assert.equal(remembered.currentVersion.content, "喜欢中文交流。");
+    assert.equal(observed[0].url, "/core/v1/memories?limit=50");
+    assert.equal(observed[1].url, "/core/v1/memories/search?q=%E4%B8%AD%E6%96%87%E4%BA%A4%E6%B5%81&limit=10");
+    assert.equal(observed[2].url, "/core/v1/memories");
+    assert.equal(observed[2].init.credentials, "same-origin");
+    assert.equal(JSON.parse(observed[2].init.body).sourceMessageId, "message-a");
+  });
+
+  it("uses explicit confirmation, correction, retraction and deletion routes", async () => {
+    const observed = [];
+    const memory = {
+      item: { id: "memory-a", memoryType: "preference", status: "active", sensitivity: "ordinary" },
+      currentVersion: { versionNo: 2, content: "已更正", confirmationState: "user_confirmed" },
+      sources: []
+    };
+    const api = new CoreApiClient(async (url, init) => {
+      observed.push({ url, init });
+      if (init.method === "DELETE") return jsonResponse({ result: { deleted: true, tombstoneCount: 1 } });
+      if (url.endsWith("/retract")) return jsonResponse({ memory: memory.item });
+      return jsonResponse({ memory });
+    });
+    await api.confirmMemory("memory-a");
+    await api.correctMemory("memory-a", { content: "已更正", sourceMessageId: "message-b" });
+    await api.retractMemory("memory-a");
+    const deleted = await api.deleteMemory("memory-a");
+    assert.equal(deleted.deleted, true);
+    assert.deepEqual(observed.map(item => item.url), [
+      "/core/v1/memories/memory-a/confirm",
+      "/core/v1/memories/memory-a",
+      "/core/v1/memories/memory-a/retract",
+      "/core/v1/memories/memory-a"
+    ]);
+    assert.equal(observed[1].init.method, "PATCH");
+    assert.equal(observed[3].init.method, "DELETE");
+  });
+
   it("surfaces stable API error codes without exposing raw response details", async () => {
     const api = new CoreApiClient(async () => jsonResponse({ error: "IDENTITY_NOT_ACTIVE" }, 409));
     await assert.rejects(
