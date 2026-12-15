@@ -9,6 +9,7 @@ on:
       - feature/v0.5.3-sherpa-vad-spike
       - feature/v0.5.4-speech-gate
       - feature/v0.8.2-tts-interruption-race
+      - feature/core-1.0
   pull_request:
     branches:
       - main
