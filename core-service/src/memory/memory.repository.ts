@@ -440,7 +440,7 @@ export class MemoryRepository {
     const now = new Date().toISOString();
     const params: unknown[] = [];
     let from = "FROM memory_items i INNER JOIN memory_versions v ON v.principal_id = i.principal_id AND v.memory_id = i.id AND v.id = i.current_version_id";
-    let where = "WHERE i.principal_id = ? AND i.status = 'active' AND i.sensitivity IN ('ordinary', 'personal') AND v.confirmation_state IN ('user_confirmed', 'explicit_remember_request', 'source_verified') AND (i.expires_at IS NULL OR i.expires_at > ?) AND (i.valid_from IS NULL OR i.valid_from <= ?) AND (i.valid_until IS NULL OR i.valid_until >= ?)";
+    let where = "WHERE i.principal_id = ? AND i.status = 'active' AND i.sensitivity IN ('ordinary', 'personal') AND v.confirmation_state IN ('user_confirmed', 'explicit_remember_request', 'source_verified') AND (i.expires_at IS NULL OR i.expires_at > ?) AND (i.valid_from IS NULL OR i.valid_from <= ?) AND (i.valid_until IS NULL OR i.valid_until >= ?) AND EXISTS (SELECT 1 FROM memory_sources s WHERE s.principal_id = i.principal_id AND s.memory_id = i.id AND NOT EXISTS (SELECT 1 FROM memory_deletion_tombstones t WHERE t.principal_id = s.principal_id AND t.source_type = s.source_type AND t.source_ref = s.source_ref AND (t.source_locator IS NULL OR t.source_locator IS s.source_locator) AND t.released_at IS NULL))";
     params.push(principalId, now, now, now);
     let matchReason: MemorySearchResult["matchReason"] = "structured";
 
