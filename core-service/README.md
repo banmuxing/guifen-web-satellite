@@ -119,17 +119,15 @@ ghcr.io/banmuxing/guifen-core
 
 ## Model 阶段当前实现状态（2026-12-15）
 
-- 已实现供应商无关的 Model 类型、Provider 接口和请求校验。
-- 已实现 `ModelProviderError` 标准错误类型。
-- 已实现 DeepSeek Chat Completions 非流式 Adapter：API Key 通过构造配置注入；模型 ID 来自服务端 Adapter 配置，不使用请求中的模型名覆盖；Base URL 仅接受 HTTPS 且拒绝 URL 凭据、查询和片段。
-- 请求显式设置 `thinking.type`、`max_tokens`、`stream=false`，保持消息原始顺序；不自动重试、不自动切换 Provider。
-- 已实现 HTTP 状态分类、网络错误脱敏、响应 JSON 结构校验、响应体大小限制、超时和调用方取消。
+- 已实现供应商无关的 Model 类型、Provider 接口、请求校验和标准错误类型。
+- 已实现 DeepSeek Chat Completions 非流式与 SSE 流式 Adapter；模型 ID 来自服务端配置，不使用请求中的模型名覆盖。
+- 已实现 HTTP 状态分类、网络错误脱敏、JSON/SSE 结构校验、响应体大小限制、超时、调用方取消和响应流释放。
 - 已实现 input/output/total/cache hit/cache miss/reasoning Token 的可空归一化；缺失字段为 `null`，不伪装为 0。
-- 已新增全 mock fetch 的 Adapter 测试，不需要真实 API Key，也不访问 DeepSeek。
-- **尚未实现：** SSE 解析、启动环境变量配置与组合根装配、Model 服务接入、聊天 HTTP API、Dialogue、真实供应商请求。
-- 已实现 SSE 流式读取：支持任意 UTF-8 网络分块、CRLF/LF 事件边界、多段 data、`[DONE]`、最终 usage chunk、响应体大小限制、超时、调用方取消和安全失败事件；全量 CI 已通过。
-- 已实现启动环境配置读取与校验，并在 Fastify 组合根中装配 DeepSeek Adapter；缺少 API Key 不影响健康检查和服务启动，构造 Adapter 不会产生网络请求。
+- 已实现启动环境配置读取与校验，并在 Fastify 组合根装配 Provider 和 ModelService。
+- 已实现 `ModelService`：为调用方提供供应商无关的 generate/stream 入口；模型选择、输出 Token 上限、超时、思考模式和温度由服务端策略统一控制；调用方不能传入自定义 URL、Key 或扩大 Token 预算。
+- 缺少 API Key 不影响健康检查和服务启动；构造 Provider 与 ModelService 不会产生网络请求。
 - 可选服务端环境变量：`DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`MODEL_DEFAULT_TIMEOUT_MS`、`MODEL_DEFAULT_MAX_OUTPUT_TOKENS`、`MODEL_DEFAULT_THINKING`、`MODEL_DEFAULT_TEMPERATURE`。不得把真实 Key 提交到仓库或写进镜像。
-- **尚未实现：** Model 业务服务调用、聊天 HTTP API、Dialogue、真实供应商请求。
+- CI 全部 78 项测试通过，依赖审计 0 已知漏洞，Docker 构建和容器持久化冒烟测试通过。
+- **尚未实现：** Dialogue、Model 业务 HTTP API、用户认证、真实供应商请求和 Satellite 接入。
 
-Model 设计边界见 `docs/core-model-design.md`。本阶段仍不需要更新 Unraid，也不需要配置或提供 API Key。
+Model 设计边界见 `docs/core-model-design.md`。当前仍不需要更新 Unraid，也不需要配置或提供 API Key。

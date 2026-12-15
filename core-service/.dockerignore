@@ -1,9 +1,0 @@
-node_modules
-dist
-data
-.env
-.git
-*.sqlite
-*.sqlite-shm
-*.sqlite-wal
-npm-debug.log*

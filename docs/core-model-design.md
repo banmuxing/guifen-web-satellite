@@ -1,6 +1,6 @@
 # 桂芬儿 Core 1.0 Model 模型适配设计
 
-> 状态：阶段 3 实现中；Provider-neutral 契约、DeepSeek 非流式与 SSE 流式 Adapter 已提交；真实模型请求尚未完成
+> 状态：阶段 3 实现中；Provider-neutral 契约、DeepSeek Adapter、ModelService 与启动装配已实现；真实模型请求尚未完成
 > 分支：`feature/core-1.0`
 > 首个 Provider：DeepSeek Chat Completions
 > 目标：建立供应商无关的模型调用契约，并以 DeepSeek 作为首个可替换适配器。
@@ -28,9 +28,10 @@ Model 是 Core 的外部推理能力端口，不是人格、记忆或对话状�
 4. [x] 非流式 JSON 与 SSE 流式响应解析。
 5. [x] 非流式与 SSE 请求的 AbortSignal 取消、请求超时和响应体大小保护。
 6. [x] 非流式 HTTP/网络/响应错误到 Core 标准错误的映射。
-7. [x] 非流式 Token usage 归一化，包括缓存命中/未命中字段。
+7. [x] 非流式与 SSE 最终 usage Token 归一化，包括缓存命中/未命中字段。
 8. [x] Mock fetch 自动化测试；不需要真实 API Key，不访问真实供应商。
 9. [x] 启动环境配置校验和服务端密钥注入；缺少 Key 时服务仍可启动，调用时返回 configuration_error。
+10. [x] ModelService 统一调用编排；Provider 与业务调用方解耦，服务端统一管理 Token 上限、超时、thinking 和温度策略。
 
 ### 2.2 暂不实现
 
@@ -212,7 +213,8 @@ API Key 不得写入 SQLite、人格文档、Context Package、Docker 镜像层�
 - [ ] reasoning 内容不进入用户可见文本。
 - [ ] 响应大小受限，失败时释放响应流。
 - [ ] 无 API Key 时健康检查可用，模型调用明确失败。
-- [ ] CI 不访问真实 DeepSeek API，不产生真实 Token 费用。
+- [x] CI 不访问真实 DeepSeek API，不产生真实 Token 费用。
+- [x] ModelService 不允许调用方覆盖服务端 Token 预算、模型选择或供应商连接配置。
 
 ## 10. 实施顺序
 
@@ -221,7 +223,8 @@ API Key 不得写入 SQLite、人格文档、Context Package、Docker 镜像层�
 3. 实现 SSE 解析、取消和超时。
 4. 接入启动配置与密钥校验，但不开放聊天路由。
 5. 完成架构测试、依赖审计、Docker 构建和 CI。
-6. 由用户在 Unraid 配置服务端 API Key 后，单独确认是否进行一次真实最小请求；未经确认不发起真实 API 调用。
-7. Model 阶段验收后，再进入 Dialogue，把用户、会话、消息和轮次持久化接入 Model。
+6. 实现 ModelService，将服务端预算、默认参数、取消和错误策略统一封装；不向业务层暴露供应商实现。
+7. 由用户在 Unraid 配置服务端 API Key 后，单独确认是否进行一次真实最小请求；未经确认不发起真实 API 调用。
+8. Model 阶段验收后，再进入 Dialogue，把用户、会话、消息和轮次持久化接入 Model。
 
-**阶段结论（2026-12-15）：Provider-neutral 契约、DeepSeek 非流式与 SSE 流式 Adapter、标准错误映射、Token usage 归一化、启动配置和全 mock 测试已实现；CI、Docker 构建和容器持久化冒烟测试通过。仍未进行真实供应商请求，也没有聊天 HTTP 路由或 Dialogue 接入；完成当前代码不代表 Core 已能独立聊天。**
+**阶段结论（2026-12-15）：Provider-neutral 契约、DeepSeek 非流式与 SSE 流式 Adapter、标准错误映射、Token usage 归一化、启动配置、ModelService 统一调用编排和全 mock 测试已实现；最新提交 CI 78 项测试通过，依赖审计、Docker 构建和容器持久化冒烟测试通过。仍未进行真实供应商请求，也没有聊天 HTTP 路由或 Dialogue 接入；完成当前代码不代表 Core 已能独立聊天。**
