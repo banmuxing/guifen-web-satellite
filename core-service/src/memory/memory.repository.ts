@@ -540,11 +540,11 @@ export class MemoryRepository {
       ).get(principalId, memoryId) as { id: string } | undefined;
       if (!item) return { deleted: false, tombstoneCount: 0 };
 
-      const sources = this.database.prepare(\`
+      const sources = this.database.prepare(`
         SELECT source_type, source_ref, source_locator
         FROM memory_sources
         WHERE principal_id = ? AND memory_id = ?
-      \`).all(principalId, memoryId) as Array<{
+      `).all(principalId, memoryId) as Array<{
         source_type: "dialogue_message" | "imported_document" | "public_url" | "core_event";
         source_ref: string;
         source_locator: string | null;
