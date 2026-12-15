@@ -156,6 +156,16 @@ describe("Memory independent deletion ledger", () => {
     restored.close();
   });
 
+  it("blocks Memory reads if the ledger file changes while Core is running", () => {
+    const state = setup();
+    writeFileSync(state.ledgerPath, readFileSync(state.ledgerPath, "utf8") + "tampered\\n");
+    assert.throws(
+      () => state.repository.getMemory("principal-a", "memory-a"),
+      /MEMORY_LEDGER_UNAVAILABLE/
+    );
+    state.database.close();
+  });
+
   it("fails closed when an initialized ledger is missing", () => {
     const state = setup();
     state.database.close();
