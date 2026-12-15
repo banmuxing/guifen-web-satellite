@@ -1,4 +1,10 @@
 import assert from "node:assert/strict";
+import Database from "better-sqlite3";
+import { identityMigrationV1 } from "../src/identity/identity.migrations.js";
+import { dialogueMigrationV2 } from "../src/dialogue/dialogue.migrations.js";
+import { cognitionMigrationV3 } from "../src/cognition/cognition.migrations.js";
+import { memoryMigrationV4 } from "../src/memory/memory.migrations.js";
+import { runMigrations } from "../src/migrations.js";
 import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
 
@@ -68,6 +74,58 @@ afterEach(() => {
 });
 
 describe("Memory SQLite v4 schema", () => {
+  it("upgrades an existing v3 database to v4 without changing prior data", () => {
+    const database = new Database(":memory:");
+    try {
+      database.pragma("foreign_keys = ON");
+      database.exec(`
+        CREATE TABLE schema_migrations (
+          version INTEGER PRIMARY KEY,
+          name TEXT NOT NULL,
+          applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+      `);
+
+      const v1toV3 = [
+        identityMigrationV1,
+        dialogueMigrationV2,
+        cognitionMigrationV3
+      ];
+      runMigrations(database, v1toV3);
+
+      const now = "2026-12-15T00:00:00.000Z";
+      database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)")
+        .run("principal-existing", now);
+      database.prepare(`
+        INSERT INTO conversations (id, principal_id, status, created_at, updated_at)
+        VALUES (?, ?, 'active', ?, ?)
+      `).run("conversation-existing", "principal-existing", now, now);
+
+      runMigrations(database, [...v1toV3, memoryMigrationV4]);
+
+      const rows = database.prepare(
+        "SELECT version, name FROM schema_migrations ORDER BY version"
+      ).all() as Array<{ version: number; name: string }>;
+      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4]);
+      assert.deepEqual(rows.slice(0, 3).map((row) => row.name), [
+        "identity_versioned_storage",
+        "dialogue_principals_conversations_turns_messages",
+        "cognition_model_invocation_usage_ledger"
+      ]);
+      assert.equal(
+        (database.prepare("SELECT principal_id FROM conversations WHERE id = ?")
+          .get("conversation-existing") as { principal_id: string }).principal_id,
+        "principal-existing"
+      );
+      assert.ok(database.prepare(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'memory_items'"
+      ).get());
+      assert.deepEqual(database.pragma("foreign_key_check"), []);
+    } finally {
+      database.close();
+    }
+  });
+
   it("applies v4 after v1-v3 and leaves earlier migration names unchanged", () => {
     const database = openTestDatabase();
     const rows = database.prepare(
