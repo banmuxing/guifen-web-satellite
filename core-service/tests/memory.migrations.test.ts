@@ -110,7 +110,7 @@ describe("Memory SQLite v4 schema", () => {
       database.prepare("UPDATE memory_items SET current_version_id = ? WHERE principal_id = ? AND id = ?")
         .run("version-existing", "principal-existing", "memory-existing");
 
-      runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9]);
+      runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10]);
 
       const rows = database.prepare(
         "SELECT version, name FROM schema_migrations ORDER BY version"
