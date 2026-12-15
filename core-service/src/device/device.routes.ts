@@ -101,7 +101,7 @@ function clearDeviceCookie(reply: FastifyReply): void {
   }));
 }
 
-function isValidAllowedOrigin(value: string | undefined): value is string {
+export function isValidAllowedOrigin(value: string | undefined): value is string {
   if (!value) return false;
   try {
     const parsed = new URL(value);
