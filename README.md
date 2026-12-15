@@ -83,7 +83,7 @@ SQLite + WAL / 外部模型 API
 | Memory 条目 | 当前验收时列表为空，sources 为空 |
 | 模型连接 | 用户已明确执行真实 DeepSeek 短请求验收，成功；该请求记录为 35 Tokens |
 
-镜像 Tag 的 digest：`sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`。镜像 Tag 与分支 head 分开记录；如两者不一致，不得假设生产容器已运行分支最新提交。部署前必须核对镜像 SHA、容器健康状态和数据卷。
+镜像 Tag 的 digest：`sha256:ce14d928a70c777da4d817971159fef7a20ad8a5032e05cef08da07f72b017d0`。镜像 Tag 与分支 head 分开记录；如两者不一致，不得假设生产容器已运行分支最新提交。部署前必须核对镜像 SHA、容器健康状态和数据卷。
 
 ### 当前尚未完成
 
