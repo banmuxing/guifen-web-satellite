@@ -9,7 +9,6 @@ const validSource: MemorySourceInput = {
   sourceRef: "message-123",
   sourceCapturedAt: "2026-12-15T00:00:00.000Z",
   extractionMethod: "explicit-command",
-  validationStatus: "verified"
 };
 
 const validInput: CreateMemoryInput = {
