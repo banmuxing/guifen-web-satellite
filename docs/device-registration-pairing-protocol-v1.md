@@ -354,6 +354,8 @@ v1 第一阶段不应直接把本文第 6 节所有注册申请、管理 HTTP �
 5. 完成 Web 设备注册、认证、撤销、恢复闭环后，再为确有需要的受限硬件增加 RFC 8628 风格设备码授权流程。
 6. 只有在出现多个独立会话、凭据轮换或密钥绑定需求时，才增量拆分 device credential/session 数据模型。
 
+Web v1 的具体字段格式、terminalId 命名空间、capabilities 白名单和 legacy 兼容边界，统一以 [D2 Web 配对契约](./core-device-identity-d2-web-pairing-contract.md) 为实施依据。
+
 当前 POST /core/v1/logout 的语义是撤销当前设备凭据并清除 Cookie，不是只清除浏览器会话。v1 暂时保留此强撤销行为，并在产品文案中称为“解除此设备配对/撤销此设备”。未来若引入独立 session 层，才设计仅结束当前会话的 logout；不得在没有 session 撤销模型时静默弱化当前语义。
 
 当前配对限流是进程内存 Map，并按 Core 直接看到的 request.ip 计数。Core 当前设置 trustProxy: false。在任何代理配置变更前，必须核实真实代理链；不得直接信任任意 X-Forwarded-For。第一阶段应测试同一反向代理下多个浏览器的限流影响，再决定可信代理配置或服务端持久化限流方案。
