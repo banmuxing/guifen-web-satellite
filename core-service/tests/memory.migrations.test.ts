@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { identityMigrationV1 } from "../src/identity/identity.migrations.js";
 import { dialogueMigrationV2 } from "../src/dialogue/dialogue.migrations.js";
-import { cognitionMigrationV3 } from "../src/cognition/cognition.migrations.js";
+import { cognitionMigrationV3, cognitionMemoryContextMigrationV6 } from "../src/cognition/cognition.migrations.js";
 import { memoryMigrationV4, memorySearchMigrationV5 } from "../src/memory/memory.migrations.js";
 import { runMigrations } from "../src/migrations.js";
 import { afterEach, describe, it } from "node:test";
@@ -109,12 +109,12 @@ describe("Memory SQLite v4 schema", () => {
       database.prepare("UPDATE memory_items SET current_version_id = ? WHERE principal_id = ? AND id = ?")
         .run("version-existing", "principal-existing", "memory-existing");
 
-      runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5]);
+      runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6]);
 
       const rows = database.prepare(
         "SELECT version, name FROM schema_migrations ORDER BY version"
       ).all() as Array<{ version: number; name: string }>;
-      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5]);
+      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6]);
       assert.deepEqual(rows.slice(0, 3).map((row) => row.name), [
         "identity_versioned_storage",
         "dialogue_principals_conversations_turns_messages",
@@ -134,6 +134,9 @@ describe("Memory SQLite v4 schema", () => {
       const indexed = database.prepare("SELECT memory_id FROM memory_fts WHERE memory_fts MATCH ? AND principal_id = ?")
         .all(String.fromCharCode(34) + "桂芬儿" + String.fromCharCode(34), "principal-existing") as Array<{ memory_id: string }>;
       assert.deepEqual(indexed.map(row => row.memory_id), ["memory-existing"]);
+      const contextColumns = database.pragma("table_info(model_invocations)") as Array<{ name: string }>;
+      assert.ok(contextColumns.some(column => column.name === "memory_context_refs_json"));
+      assert.ok(contextColumns.some(column => column.name === "memory_context_policy_version"));
       assert.deepEqual(database.pragma("foreign_key_check"), []);
     } finally {
       database.close();
@@ -152,7 +155,8 @@ describe("Memory SQLite v4 schema", () => {
       "dialogue_principals_conversations_turns_messages",
       "cognition_model_invocation_usage_ledger",
       "memory_items_versions_sources_events",
-      "memory_fts5_trigram_search_index"
+      "memory_fts5_trigram_search_index",
+      "cognition_memory_context_audit"
     ]);
     assert.deepEqual(database.pragma("foreign_key_check"), []);
   });
