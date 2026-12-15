@@ -7,7 +7,7 @@
 | 分支 | 已知 HEAD | 职责 |
 |---|---|---|
 | `main` | 当前默认分支；以 GitHub 分支引用为准 | 项目宪章与治理 |
-| `core/main` | `40e5b9317ed159ffb0ddf43450f81b9ee5143a44` | Core 中枢 |
+| `core/main` | `8a4efe4f93ff38e714f0f4776b16f03fd6532ff2` | Core 中枢 |
 | `satellite/main` | `085653daaae416537570d013cf57becc9f0a2f18` | Satellite 终端 |
 
 旧分支尚未清理；PR #9 仍引用 `feature/v0.8.2-tts-interruption-race` 与 `ci-base/request-correlation-2026-12-13`，不得删除这些引用分支。
@@ -52,3 +52,17 @@
 - 用户真实设备验收的设备/浏览器/测试范围
 - 未解决问题与风险
 - 下一步和回滚/兼容方案
+
+
+## 旧分支保留审查
+
+本轮不删除旧分支。已确认以下分支必须继续保留：
+
+- `ci-base/request-correlation-2026-12-13`：PR #9 当前 base。
+- `feature/v0.8.2-tts-interruption-race`：PR #9 当前 head；其 head 与建立 `satellite/main` 时的代码基准一致。
+- `feature/v0.5.5-assistant-activity-timeout`：相对 Satellite 主线仍有 3 个独有提交，必须单独审查，不能按“旧分支”直接删除。
+- `backup/v0.5.7-c-stable-2026-12-12`：明确的历史稳定备份，暂时保留。
+- `feature/core-1.0`：与建立 `core/main` 时的提交一致；待所有工作流、PR、Release 引用完成迁移后，再决定是否删除。
+- 其他早期 v0.5 实验分支虽然大多已被新 Satellite 线覆盖，但仍需逐一核对 Tag/Release 与工作流引用后再清理。
+
+PR #1–#7 已关闭；PR #9 保持 Draft/open。分支改名/删除和默认分支切换不属于本轮文档治理动作。
