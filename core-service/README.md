@@ -115,3 +115,18 @@ ghcr.io/banmuxing/guifen-core
 不要覆盖或移动已发布的 Tag。工作流只响应加入该工作流之后新创建的 `core-v*` Tag；早于工作流存在的历史 Tag 不会自动补发镜像。
 
 首次发布后，请在 GitHub Packages 中检查 `guifen-core` 包的可见性。若希望 Unraid 无需登录即可拉取，将包设置为 Public；不要把访问令牌写进 Compose 文件。
+
+
+## Model 阶段当前实现状态（2026-12-15）
+
+- 已实现供应商无关的 Model 类型、Provider 接口和请求校验。
+- 已实现 `ModelProviderError` 标准错误类型。
+- 已实现 DeepSeek Chat Completions 非流式 Adapter：API Key 通过构造配置注入；模型 ID 来自服务端 Adapter 配置，不使用请求中的模型名覆盖；Base URL 仅接受 HTTPS 且拒绝 URL 凭据、查询和片段。
+- 请求显式设置 `thinking.type`、`max_tokens`、`stream=false`，保持消息原始顺序；不自动重试、不自动切换 Provider。
+- 已实现 HTTP 状态分类、网络错误脱敏、响应 JSON 结构校验、响应体大小限制、超时和调用方取消。
+- 已实现 input/output/total/cache hit/cache miss/reasoning Token 的可空归一化；缺失字段为 `null`，不伪装为 0。
+- 已新增全 mock fetch 的 Adapter 测试，不需要真实 API Key，也不访问 DeepSeek。
+- **尚未实现：** SSE 解析、启动环境变量配置与组合根装配、Model 服务接入、聊天 HTTP API、Dialogue、真实供应商请求。
+- `stream()` 当前明确拒绝执行，待下一步实现 SSE 后再开放；不要把当前 Adapter 状态理解为完整 Model 阶段完成。
+
+Model 设计边界见 `docs/core-model-design.md`。本阶段仍不需要更新 Unraid，也不需要配置或提供 API Key。
