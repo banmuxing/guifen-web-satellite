@@ -1,6 +1,6 @@
 # 桂芬儿 Core Memory 记忆系统设计
 
-> 状态：设计提案，等待项目负责人审阅；不是实现完成声明。
+> 状态：M0 政策已确认并关闭；M1 领域模型与 v4 迁移设计见 [M1 设计稿](core-memory-m1-schema.md)。本文仍是设计，不代表迁移或 Memory 服务已实现。
 > 分支：feature/core-1.0
 > 范围：记忆分类、来源与可信度、确认、检索、冲突、纠正、删除、隐私与生命周期。
 > 本文不授权激活 Identity、调用真实模型、开放 HTTP 写接口、修改 Unraid 部署或引入外部数据库。
@@ -262,7 +262,7 @@ M6：再设计 Memory 与 Context Manager / Cognition 的最小集成；先控�
 - [ ] 迁移 v4 追加执行，不修改 v1–v3；容器重启后数据持续存在。
 - [ ] 不引入额外常驻基础设施，不影响 Satellite、Caddy、Nginx、ASR 和 TTS。
 
-**当前结论：Memory 设计提案完成；M0 架构审查为有条件通过，仍等待项目负责人确认关键政策。尚未实现数据库迁移、服务或自动提取。详见 [M0 设计审查记录](core-memory-m0-review.md)。
+**当前结论：M0 已于 2026-12-15 关闭；M1 设计稿已形成，等待代码级复核后进入实现。尚未创建 migration v4、MemoryService 或自动提取。详见 [M0 设计审查记录](core-memory-m0-review.md) 与 [M1 领域模型和 v4 迁移设计](core-memory-m1-schema.md)。
 
 
 ## 14. 开源项目调研结论（2026-12-15）
