@@ -98,7 +98,7 @@ describe("MemoryService", () => {
 
     service.delete("principal-a", original.item.id, "USER_REQUESTED_DELETE");
     assert.throws(() => service.propose(input), /MEMORY_EXPLICIT_REMEMBER_REQUIRES_REMEMBER_ACTION/);
-    assert.throws(() => service.propose(input), /MEMORY_EXPLICIT_REMEMBER_REQUIRES_REMEMBER_ACTION/);
+    assert.throws(() => repository.createProposedMemory(input), /MEMORY_SOURCE_SUPPRESSED/);
     const recreated = service.remember(input);
     assert.notEqual(recreated.item.id, original.item.id);
     assert.equal(recreated.item.status, "active");
