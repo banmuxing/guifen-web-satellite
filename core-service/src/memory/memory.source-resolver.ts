@@ -8,7 +8,8 @@ export class MemorySourceResolver {
     const suppression = this.database.prepare(`
       SELECT id FROM memory_deletion_tombstones
       WHERE principal_id = ? AND source_type = ? AND source_ref = ?
-        AND source_locator IS ? AND released_at IS NULL
+        AND (source_locator IS NULL OR source_locator IS ?)
+        AND released_at IS NULL
       LIMIT 1
     `).get(
       principalId,
