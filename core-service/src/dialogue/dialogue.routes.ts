@@ -350,6 +350,16 @@ export function registerDialogueRoutes(
     };
   });
 
+  app.get<{ Querystring: { limit?: string } }>("/core/v1/turns", async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    const device = requireDevice(request, reply, options.devices, "dialogue:read");
+    if (!device) return;
+    const limit = parseLimit(request.query.limit, 100, 100);
+    if (limit === null) return reply.code(422).send({ error: "DIALOGUE_INVALID_LIMIT" });
+    const turns = options.dialogue.listPendingTurns(device.principalId, limit);
+    return { turns: turns.map(publicTurn) };
+  });
+
   app.get<{ Params: TurnParams }>("/core/v1/turns/:turnId", {
     schema: {
       params: {
