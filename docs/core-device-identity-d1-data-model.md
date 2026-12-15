@@ -131,7 +131,7 @@ legacy 路径应有明确的代码分支、测试和可观测标记，不得把�
 5. 不删除或重写任何 `device_events`；
 6. 在 schema_migrations 中登记 v10（由现有 runner 自动完成）。
 
-迁移实现前必须验证当前 better-sqlite3 / SQLite 版本支持所需 ALTER TABLE 与 partial unique index 语法。若需增加 CHECK 约束而 SQLite 不能安全地通过简单 ALTER 添加，应在服务层校验，不为此重建整张设备表。
+迁移实现前必须验证当前 better-sqlite3 / SQLite 版本支持所需 ALTER TABLE 与普通非唯一复合索引语法，并通过 pragma_index_list / pragma_index_info 断言索引不是 UNIQUE。若需增加 CHECK 约束而 SQLite 不能安全地通过简单 ALTER 添加，应在服务层校验，不为此重建整张设备表。
 
 迁移回滚策略：项目当前 migration runner 没有 down migration。不要尝试运行时自动降级；通过备份恢复处理失败升级。migration 必须是单事务、可重复启动且失败整体回滚。
 
