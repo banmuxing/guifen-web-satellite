@@ -533,37 +533,51 @@ export class MemoryRepository {
     validateDeleteReasonCode(reasonCode);
     const actor = actorInput ?? { principalId, actorType: "system" as const, actorId: null };
     validateMemoryActor(actor, principalId, false);
-    const item = this.database.prepare(
-      "SELECT id FROM memory_items WHERE principal_id = ? AND id = ?"
-    ).get(principalId, memoryId) as { id: string } | undefined;
-    if (!item) return { deleted: false, tombstoneCount: 0 };
+    let ledgerApplied = false;
+    const remove = this.database.transaction((): MemoryDeleteResult => {
+      const item = this.database.prepare(
+        "SELECT id FROM memory_items WHERE principal_id = ? AND id = ?"
+      ).get(principalId, memoryId) as { id: string } | undefined;
+      if (!item) return { deleted: false, tombstoneCount: 0 };
 
-    const sources = this.database.prepare(`
-      SELECT source_type, source_ref, source_locator
-      FROM memory_sources
-      WHERE principal_id = ? AND memory_id = ?
-    `).all(principalId, memoryId) as Array<{
-      source_type: "dialogue_message" | "imported_document" | "public_url" | "core_event";
-      source_ref: string;
-      source_locator: string | null;
-    }>;
-    const now = new Date().toISOString();
-    const tombstones = sources.map(source => ({
-      id: randomUUID(),
-      principalId,
-      sourceType: source.source_type,
-      sourceRef: source.source_ref,
-      sourceLocator: source.source_locator,
-      deletedAt: now
-    }));
-    this.deletionLedger.deleteMemory({
-      principalId,
-      memoryId,
-      reasonCode,
-      actorType: actor.actorType,
-      actorId: actor.actorId,
-      tombstones
-    });
-    return { deleted: true, tombstoneCount: tombstones.length };
+      const sources = this.database.prepare(\`
+        SELECT source_type, source_ref, source_locator
+        FROM memory_sources
+        WHERE principal_id = ? AND memory_id = ?
+      \`).all(principalId, memoryId) as Array<{
+        source_type: "dialogue_message" | "imported_document" | "public_url" | "core_event";
+        source_ref: string;
+        source_locator: string | null;
+      }>;
+      const uniqueSources = new Map<string, typeof sources[number]>();
+      for (const source of sources) {
+        uniqueSources.set(JSON.stringify([source.source_type, source.source_ref, source.source_locator]), source);
+      }
+      const now = new Date().toISOString();
+      const tombstones = [...uniqueSources.values()].map(source => ({
+        id: randomUUID(),
+        principalId,
+        sourceType: source.source_type,
+        sourceRef: source.source_ref,
+        sourceLocator: source.source_locator,
+        deletedAt: now
+      }));
+      this.deletionLedger.deleteMemory({
+        principalId,
+        memoryId,
+        reasonCode,
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        tombstones
+      });
+      ledgerApplied = true;
+      return { deleted: true, tombstoneCount: tombstones.length };
+    }).immediate();
+    try {
+      return remove();
+    } catch (error) {
+      if (ledgerApplied) this.deletionLedger.markUnavailable();
+      throw error;
+    }
   }
 }
