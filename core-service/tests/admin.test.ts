@@ -143,5 +143,7 @@ describe("Memory admin CLI safeguards", () => {
     const sensitive = formatMemoryAggregate(memoryAggregate("sensitive"));
     assert.doesNotMatch(sensitive, /用户偏好中文交流/);
     assert.match(sensitive, /敏感内容已隐藏/);
+    assert.match(sensitive, /敏感内容哈希已隐藏/);
+    assert.doesNotMatch(sensitive, new RegExp(memoryContentHash("用户偏好中文交流。")));
   });
 });
