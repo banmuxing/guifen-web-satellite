@@ -83,7 +83,6 @@ export interface MemorySourceInput {
   sourceOccurredAt?: string | null;
   sourceCapturedAt: string;
   extractionMethod: string;
-  validationStatus: MemorySourceValidationState;
 }
 
 export interface CreateMemoryInput {
@@ -140,6 +139,7 @@ export interface MemorySourceRecord extends MemorySourceInput {
   id: string;
   principalId: string;
   memoryId: string;
+  validationStatus: MemorySourceValidationState;
 }
 
 export interface MemoryEventRecord {
