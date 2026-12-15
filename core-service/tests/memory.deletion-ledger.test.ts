@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -105,7 +105,6 @@ describe("Memory independent deletion ledger", () => {
     const tampered = raw.replace('"reasonCode":"USER_REQUESTED_DELETE"', '"reasonCode":"ALTERED_DELETE_EVENT"');
     assert.notEqual(tampered, raw);
     rmSync(state.ledgerPath);
-    const { writeFileSync } = await import("node:fs");
     writeFileSync(state.ledgerPath, tampered);
     const reopened = openDatabase(state.databasePath);
     assert.throws(
@@ -122,7 +121,6 @@ describe("Memory independent deletion ledger", () => {
     });
     state.database.close();
     const lines = readFileSync(state.ledgerPath, "utf8").trimEnd().split("\n");
-    const { writeFileSync } = require("node:fs") as typeof import("node:fs");
     writeFileSync(state.ledgerPath, lines[0] + "\n");
     const reopened = openDatabase(state.databasePath);
     assert.throws(
