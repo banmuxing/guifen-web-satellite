@@ -10,7 +10,7 @@ import { identityMigrationV1 } from "../src/identity/identity.migrations.js";
 import { dialogueMigrationV2 } from "../src/dialogue/dialogue.migrations.js";
 import { cognitionMigrationV3, cognitionMemoryContextMigrationV6 } from "../src/cognition/cognition.migrations.js";
 import { memoryMigrationV4, memorySearchMigrationV5, memoryDeletionLedgerMigrationV7 } from "../src/memory/memory.migrations.js";
-import { deviceMigrationV8, deviceMemoryScopesMigrationV9 } from "../src/device/device.migrations.js";
+import { deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10 } from "../src/device/device.migrations.js";
 import { DeviceService } from "../src/device/device.service.js";
 
 const migrationsV1ToV9: CoreMigration[] = [
@@ -22,7 +22,8 @@ const migrationsV1ToV9: CoreMigration[] = [
   cognitionMemoryContextMigrationV6,
   memoryDeletionLedgerMigrationV7,
   deviceMigrationV8,
-  deviceMemoryScopesMigrationV9
+  deviceMemoryScopesMigrationV9,
+  deviceTerminalIdentityMigrationV10
 ];
 
 const directories: string[] = [];
