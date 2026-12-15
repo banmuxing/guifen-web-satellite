@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/core-1.0
+      - core/main
     paths:
       - "core-service/**"
       - ".github/workflows/core-ci.yml"
