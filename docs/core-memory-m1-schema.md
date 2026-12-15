@@ -1,6 +1,6 @@
 # Core Memory M1：领域模型与 SQLite v4 迁移设计
 
-> 状态：M1 设计稿，供实现前审查；不是代码或数据库迁移已完成声明。  
+> 状态：M1 已实现并通过自动化 CI；本文保留设计约束与实现边界。迁移 v4 尚未在 Unraid 生产数据库执行。  
 > 分支：`feature/core-1.0`  
 > 前置：M0 设计审查已由项目负责人确认。  
 > 范围：TypeScript 领域类型、SQLite v4 表结构、约束、迁移顺序与测试验收。  
@@ -41,7 +41,7 @@ M1 不会向生产数据库写入任何内容；迁移只在代码与测试中�
 
 `ordinary | personal | sensitive | secret`
 
-写入校验必须拒绝 `secret`。`sensitive` 仅允许明确保存授权；M1 不实现授权界面或模型披露，且不得进入默认模型上下文。
+写入校验必须拒绝 `secret`。当前 M1 Repository 对 `sensitive` 一律 fail closed（`MEMORY_SENSITIVE_STORAGE_NOT_YET_SUPPORTED`）；不接受调用方传入布尔值冒充授权。只有后续可信用户授权服务、用途审计和单次披露边界完成后，才可重新评估开放保存；即使开放保存，也不得默认检索或注入模型上下文。
 
 ### SourceKind（形成记忆的语义来源）
 
@@ -89,7 +89,7 @@ M1 不会向生产数据库写入任何内容；迁移只在代码与测试中�
 - `memory_type TEXT NOT NULL CHECK (...五类...)`。
 - `status TEXT NOT NULL CHECK (...状态...)`。
 - `sensitivity TEXT NOT NULL CHECK (...四级...)`。
-- `sensitive_save_authorized INTEGER NOT NULL DEFAULT 0 CHECK(...0/1...)`；CHECK 要求 sensitivity 为 sensitive 时必须为 1，secret 永远拒绝。该字段只证明保存阶段的明确授权，不授予模型披露权限。
+- `sensitive_save_authorized INTEGER NOT NULL DEFAULT 0 CHECK(...0/1...)`；当前 Repository 对普通记忆固定写入 0，且校验层拒绝 `sensitive` 与 `secret`。该列暂为未来可信授权机制预留，不能由调用方布尔值设置。未来开放 sensitive 前，必须先调整 schema 语义与授权服务，并证明保存授权不授予模型披露权限。
 - `current_version_id TEXT NULL`。
 - `valid_from TEXT NULL`、`valid_until TEXT NULL`。
 - `created_at TEXT NOT NULL`、`updated_at TEXT NOT NULL`、`last_verified_at TEXT NULL`、`expires_at TEXT NULL`。
@@ -117,7 +117,7 @@ M1 不会向生产数据库写入任何内容；迁移只在代码与测试中�
 - `confidence REAL NULL CHECK(confidence IS NULL OR (confidence >= 0 AND confidence <= 1))`。
 - `importance INTEGER NOT NULL CHECK(importance BETWEEN 0 AND 100)`。
 - `change_reason TEXT NOT NULL`，长度受限，不允许写入秘密。
-- `actor_type TEXT NOT NULL`、`actor_id TEXT NULL`。
+- `actor_type TEXT NOT NULL`、`actor_id TEXT NULL`。当前底层 Repository 创建与删除事件统一记录 `system` / `NULL`，不信任调用方声称的 user actor。后续只有在真实用户身份边界建立后，服务层才能写入可验证操作者。
 - `recorded_at TEXT NOT NULL`。
 - `UNIQUE(principal_id, memory_id, id)`、`UNIQUE(principal_id, memory_id, version_no)`。
 - 复合外键 `(principal_id, memory_id)` 引用 `memory_items(principal_id, id)`，`ON DELETE CASCADE`。
@@ -268,4 +268,4 @@ Dialogue 来源当前没有 memory 可直接引用的统一 source table。不�
 - 内容长度上限当前固定为 8,000 字符，需在服务层与测试保持一致。
 - SQLite FTS5 是否可用，M1 不依赖它。
 
-**M1 当前状态：** 领域类型、输入校验、SQLite v4 migration、schema 约束测试、最小 MemoryRepository（创建候选、按 principal 读取/列表、真实删除）、Dialogue 来源归属验证及删除来源抑制检查已提交到开发分支。SourceResolver 验证 Dialogue message 存在、属于同一 principal 且角色为 user；外部 URL/导入来源保持 `unverified`；调用方不能自行声明 `verified`；已删除来源在显式释放抑制标记前不能再次收录。最新提交 `98e56fe898c902f1cedfeebfa1c88b1393960964` 的 GitHub Actions run `49495541384` 已通过：137/137 tests、npm audit 0 vulnerabilities、Docker build 和容器启动/持久化 smoke 均成功。对应 GHCR 发布 run `49495541370` 正在排队。MemoryService、确认/纠正服务尚未实现。未部署或在 Unraid 数据库执行迁移。
+**M1 当前状态：** 领域类型、输入校验、SQLite v4 migration、schema 约束测试、最小 MemoryRepository（创建候选、按 principal 读取/列表、真实删除）、Dialogue 来源归属验证及删除来源抑制检查已提交到开发分支。随后安全审查发现调用方可伪造确认状态、操作者字段和敏感保存布尔授权；现已移除创建输入中的确认/操作者字段，新建版本强制 `unconfirmed`，提案和删除审计由 Repository 记为 `system`，敏感记忆暂时一律拒绝。回归测试覆盖伪造确认、伪造操作者和敏感写入。SourceResolver 验证 Dialogue message 存在、属于同一 principal 且角色为 user；外部 URL/导入来源保持 `unverified`；调用方不能自行声明 `verified`；已删除来源在显式释放抑制标记前不能再次收录。最新安全加固提交 `0932dda1125f8e87ec36fe7acaa9dc30102d01f0` 的 Core CI run `49499509600` 与 GHCR 发布 run `49499509663` 均成功；Docker 构建并推送 `edge` 与 `sha-0932dda1125f8e87ec36fe7acaa9dc30102d01f0`，Digest 为 `sha256:df39497ec8029a7ab84a9a909c9743738b98a90a33072136b5c92ebbde72e259`。MemoryService 与可信用户确认服务尚未实现。未部署或在 Unraid 数据库执行迁移。MemoryService、确认/纠正服务尚未实现。未部署或在 Unraid 数据库执行迁移。
