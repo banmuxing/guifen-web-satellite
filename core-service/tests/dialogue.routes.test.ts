@@ -1,0 +1,298 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { openDatabase } from "../src/database.js";
+import { DeviceService } from "../src/device/device.service.js";
+import { IdentityService } from "../src/identity/identity.service.js";
+import { buildApp } from "../src/app.js";
+
+const directories: string[] = [];
+const allowedOrigin = "https://guifen.example.test";
+
+function setup(options: { activeIdentity?: boolean } = {}) {
+  const directory = mkdtempSync(join(tmpdir(), "guifen-dialogue-routes-"));
+  directories.push(directory);
+  const databasePath = join(directory, "core.sqlite");
+  const database = openDatabase(databasePath);
+
+  if (options.activeIdentity !== false) {
+    const identity = new IdentityService(database);
+    identity.submitForReview(1, "test-admin");
+    identity.activate(1, "test-admin");
+  }
+
+  const devices = new DeviceService(database);
+  const actor = { actorType: "user" as const, actorId: "host-admin" };
+  const principalA = devices.provisionPrincipal(actor);
+  const pairingA = devices.createPairingCode(principalA, "Browser A", actor);
+  const tokenA = devices.consumePairingCode(pairingA.pairingCode).token;
+  const principalB = devices.provisionPrincipal(actor);
+  const pairingB = devices.createPairingCode(principalB, "Browser B", actor);
+  const tokenB = devices.consumePairingCode(pairingB.pairingCode).token;
+  database.close();
+
+  let modelCalls = 0;
+  const app = buildApp({
+    databasePath,
+    logger: false,
+    allowedOrigin,
+    modelConfig: {
+      deepseekApiKey: "test-only-key",
+      deepseekBaseUrl: "https://api.deepseek.com",
+      deepseekModelId: "deepseek-flash",
+      defaultTimeoutMs: 10_000,
+      defaultMaxOutputTokens: 256,
+      defaultReasoning: "disabled"
+    },
+    modelFetch: async () => {
+      modelCalls += 1;
+      return new Response(JSON.stringify({
+        id: "test-response-id",
+        model: "deepseek-flash",
+        choices: [{
+          message: { content: "桂芬儿：收到，我在呢。" },
+          finish_reason: "stop"
+        }],
+        usage: {
+          prompt_tokens: 20,
+          completion_tokens: 12,
+          total_tokens: 32,
+          prompt_cache_hit_tokens: 0,
+          prompt_cache_miss_tokens: 20
+        }
+      }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      });
+    }
+  });
+  return {
+    app,
+    tokenA,
+    tokenB,
+    principalA,
+    principalB,
+    getModelCalls: () => modelCalls
+  };
+}
+
+function cookie(token: string) {
+  return "__Secure-guifen_core=" + token;
+}
+function writeHeaders(token: string, origin = allowedOrigin) {
+  return { cookie: cookie(token), origin };
+}
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+describe("Core principal-scoped dialogue HTTP routes", () => {
+  it("creates and lists conversations without exposing principal IDs", async () => {
+    const state = setup();
+    const created = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: { title: "桂芬儿对话" }
+    });
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.headers["cache-control"], "no-store");
+    const conversation = created.json().conversation;
+    assert.equal(conversation.title, "桂芬儿对话");
+    assert.equal("principalId" in conversation, false);
+    assert.equal("nextSequence" in conversation, false);
+
+    const listed = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/conversations",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(listed.statusCode, 200);
+    assert.equal(listed.json().conversations.length, 1);
+    assert.equal(listed.json().conversations[0].id, conversation.id);
+    assert.equal(state.getModelCalls(), 0);
+
+    await state.app.close();
+  });
+
+  it("completes a message and replays the same requestId without another model call", async () => {
+    const state = setup();
+    const created = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: {}
+    });
+    const conversationId = created.json().conversation.id;
+    const payload = { requestId: "browser-request-001", content: "你好，桂芬儿" };
+
+    const first = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: writeHeaders(state.tokenA),
+      payload
+    });
+    assert.equal(first.statusCode, 200);
+    assert.equal(first.json().turn.status, "completed");
+    assert.equal(first.json().assistantMessage.content, "桂芬儿：收到，我在呢。");
+    assert.equal("principalId" in first.json().turn, false);
+    assert.equal("requestFingerprint" in first.json().turn, false);
+    assert.equal("invocation" in first.json(), false);
+    assert.equal(state.getModelCalls(), 1);
+
+    const replay = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: writeHeaders(state.tokenA),
+      payload
+    });
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().turn.id, first.json().turn.id);
+    assert.equal(replay.json().assistantMessage.id, first.json().assistantMessage.id);
+    assert.equal(state.getModelCalls(), 1);
+
+    const conflict = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: writeHeaders(state.tokenA),
+      payload: { requestId: payload.requestId, content: "另一条消息" }
+    });
+    assert.equal(conflict.statusCode, 409);
+    assert.equal(conflict.json().error, "DIALOGUE_IDEMPOTENCY_CONFLICT");
+    assert.equal(state.getModelCalls(), 1);
+
+    const history = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(history.statusCode, 200);
+    assert.equal(history.json().messages.length, 2);
+
+    const turn = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/turns/" + first.json().turn.id,
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(turn.statusCode, 200);
+    assert.equal(turn.json().turn.status, "completed");
+    await state.app.close();
+  });
+
+  it("isolates conversation and turn reads by the authenticated principal", async () => {
+    const state = setup();
+    const created = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: {}
+    });
+    const conversationId = created.json().conversation.id;
+
+    const foreignHistory = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: { cookie: cookie(state.tokenB) }
+    });
+    assert.equal(foreignHistory.statusCode, 404);
+
+    const send = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: writeHeaders(state.tokenA),
+      payload: { requestId: "principal-isolation-1", content: "测试隔离" }
+    });
+    const turnId = send.json().turn.id;
+    const foreignTurn = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/turns/" + turnId,
+      headers: { cookie: cookie(state.tokenB) }
+    });
+    assert.equal(foreignTurn.statusCode, 404);
+
+    const foreignList = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/conversations",
+      headers: { cookie: cookie(state.tokenB) }
+    });
+    assert.equal(foreignList.statusCode, 200);
+    assert.equal(foreignList.json().conversations.length, 0);
+    await state.app.close();
+  });
+
+  it("rejects cross-Origin writes before storing messages or calling the model", async () => {
+    const state = setup();
+    const created = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: {}
+    });
+    const conversationId = created.json().conversation.id;
+    const response = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: writeHeaders(state.tokenA, "https://attacker.example"),
+      payload: { requestId: "cross-origin-1", content: "不应被接收" }
+    });
+    assert.equal(response.statusCode, 403);
+    assert.equal(state.getModelCalls(), 0);
+
+    const history = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(history.json().messages.length, 0);
+    await state.app.close();
+  });
+
+  it("does not accept or send a message when no Identity version is active", async () => {
+    const state = setup({ activeIdentity: false });
+    const created = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: {}
+    });
+    const conversationId = created.json().conversation.id;
+    const response = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: writeHeaders(state.tokenA),
+      payload: { requestId: "identity-inactive-1", content: "你好" }
+    });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, "IDENTITY_NOT_ACTIVE");
+    assert.equal(state.getModelCalls(), 0);
+    const history = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(history.json().messages.length, 0);
+    await state.app.close();
+  });
+
+  it("rejects unauthenticated reads and invalid pagination values", async () => {
+    const state = setup();
+    const unauthenticated = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/conversations"
+    });
+    assert.equal(unauthenticated.statusCode, 401);
+
+    const invalidLimit = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/conversations?limit=0",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(invalidLimit.statusCode, 422);
+    await state.app.close();
+  });
+});
