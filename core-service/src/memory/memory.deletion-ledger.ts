@@ -4,6 +4,16 @@ import { dirname } from "node:path";
 import type { CoreDatabase } from "../database.js";
 
 const ZERO_HASH = "0".repeat(64);
+export interface MemorySuppressionReleaseIntent {
+  intentId: string;
+  principalId: string;
+  tombstoneIds: string[];
+  sequence: number;
+  ledgerId: string;
+  previousHash: string;
+  entryHash: string;
+}
+
 export interface MemoryDeletionLedgerTombstone {
   id: string;
   principalId: string;
@@ -96,6 +106,7 @@ function validEntry(value: unknown): value is LedgerEntry {
 
 export class MemoryDeletionLedger {
   private blocked = false;
+  private pendingReleaseIntent = false;
   private readonly inMemoryEntries: LedgerEntry[] = [];
   constructor(private readonly database: CoreDatabase, private readonly ledgerPath: string) {}
 
@@ -128,6 +139,22 @@ export class MemoryDeletionLedger {
       }
       entries.push(parsed);
       previousHash = entryHash;
+    }
+    const intents = new Map<string, ReleaseIntentEntry>();
+    const committed = new Set<string>();
+    for (const entry of entries) {
+      if (entry.eventType === "release_intent") {
+        if (intents.has(entry.intentId)) throw new Error("MEMORY_LEDGER_DUPLICATE_RELEASE_INTENT");
+        intents.set(entry.intentId, entry);
+      } else if (entry.eventType === "release_commit") {
+        const intent = intents.get(entry.intentId);
+        if (!intent || intent.principalId !== entry.principalId ||
+            JSON.stringify(intent.tombstoneIds) !== JSON.stringify(entry.tombstoneIds) ||
+            committed.has(entry.intentId)) {
+          throw new Error("MEMORY_LEDGER_RELEASE_COMMIT_INVALID");
+        }
+        committed.add(entry.intentId);
+      }
     }
     return entries;
   }
@@ -222,7 +249,9 @@ export class MemoryDeletionLedger {
     } catch (error) { this.blocked = true; throw error; }
   }
 
-  assertReady(): void { if (this.blocked) throw new Error("MEMORY_LEDGER_UNAVAILABLE"); }
+  assertReady(): void {
+    if (this.blocked || this.pendingReleaseIntent) throw new Error("MEMORY_LEDGER_UNAVAILABLE");
+  }
 
   deleteMemory(input: {
     principalId: string; memoryId: string; reasonCode: string;
