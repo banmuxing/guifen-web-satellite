@@ -44,3 +44,15 @@ export const cognitionMigrationV3: CoreMigration = {
   name: "cognition_model_invocation_usage_ledger",
   up: applyCognitionSchema
 };
+
+
+function applyCognitionMemoryContextSchema(database: CoreDatabase): void {
+  database.exec("ALTER TABLE model_invocations ADD COLUMN memory_context_refs_json TEXT NOT NULL DEFAULT '[]'");
+  database.exec("ALTER TABLE model_invocations ADD COLUMN memory_context_policy_version INTEGER NOT NULL DEFAULT 0 CHECK(memory_context_policy_version >= 0)");
+}
+
+export const cognitionMemoryContextMigrationV6: CoreMigration = {
+  version: 6,
+  name: "cognition_memory_context_audit",
+  up: applyCognitionMemoryContextSchema
+};
