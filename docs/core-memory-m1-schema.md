@@ -269,3 +269,8 @@ Dialogue 来源当前没有 memory 可直接引用的统一 source table。不�
 - SQLite FTS5 是否可用，M1 不依赖它。
 
 **M1 当前状态：** 领域类型、输入校验、SQLite v4 migration、schema 约束测试、最小 MemoryRepository（创建候选、按 principal 读取/列表、真实删除）、Dialogue 来源归属验证及删除来源抑制检查已提交到开发分支。随后安全审查发现调用方可伪造确认状态、操作者字段和敏感保存布尔授权；现已移除创建输入中的确认/操作者字段，新建版本强制 `unconfirmed`，提案和删除审计由 Repository 记为 `system`，敏感记忆暂时一律拒绝。回归测试覆盖伪造确认、伪造操作者和敏感写入。SourceResolver 验证 Dialogue message 存在、属于同一 principal 且角色为 user；外部 URL/导入来源保持 `unverified`；调用方不能自行声明 `verified`；已删除来源在显式释放抑制标记前不能再次收录。最新安全加固提交 `0932dda1125f8e87ec36fe7acaa9dc30102d01f0` 的 Core CI run `49499509600` 与 GHCR 发布 run `49499509663` 均成功；Docker 构建并推送 `edge` 与 `sha-0932dda1125f8e87ec36fe7acaa9dc30102d01f0`，Digest 为 `sha256:df39497ec8029a7ab84a9a909c9743738b98a90a33072136b5c92ebbde72e259`。MemoryService 与可信用户确认服务尚未实现。未部署或在 Unraid 数据库执行迁移。MemoryService、确认/纠正服务尚未实现。未部署或在 Unraid 数据库执行迁移。
+
+
+## M2 后续实施状态
+
+M2 第一版应用服务与授权端口已另见 [Core Memory M2 设计与实施记录](core-memory-m2-service-design.md)。M2 CI 已通过 149/149 tests，GHCR 镜像发布成功。M2 没有执行 Unraid 生产数据库迁移，也没有接入真实身份认证或 HTTP Memory API。
