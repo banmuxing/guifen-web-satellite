@@ -160,8 +160,12 @@ describe("CognitionService", () => {
 
   it("does not send a later turn ahead of an earlier in-flight turn", async () => {
     let releaseFirst: (() => void) | undefined;
+    let providerCalls = 0;
     const state = setup(async request => {
-      await new Promise<void>(resolve => { releaseFirst = resolve; });
+      providerCalls += 1;
+      if (providerCalls === 1) {
+        await new Promise<void>(resolve => { releaseFirst = resolve; });
+      }
       return response(request);
     });
     const firstInput = {
