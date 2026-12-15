@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
 import {
   CoreApiClient,
   CoreApiError,
@@ -27,9 +27,6 @@ const statusText = ref("正在检查 Core 设备认证……");
 const errorText = ref("");
 const pendingRequest = ref<{ requestId: string; text: string } | null>(null);
 
-const activeConversation = computed(() =>
-  conversations.value.find(item => item.id === activeConversationId.value) ?? null
-);
 
 function describeError(error: unknown): string {
   if (error instanceof CoreApiError) {
@@ -302,7 +299,7 @@ onMounted(() => { void refreshSession(); });
 
       <div v-if="pendingRequest" class="core-pending">
         <span>待确认请求：{{ pendingRequest.text }}（{{ pendingRequest.requestId }}）</span>
-        <button type="button" :disabled="busy" @click="recoverRequest(pendingRequest!.requestId)">查询原请求状态</button>
+        <button type="button" :disabled="busy" @click="recoverRequest(pendingRequest.requestId)">查询原请求状态</button>
       </div>
 
       <div v-if="pendingTurns.length" class="core-pending-list">
