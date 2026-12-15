@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { CoreApiClient, CoreApiError } from "./CoreApiClient.ts";
+
+function jsonResponse(status, payload) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+describe("CoreApiClient", () => {
+  it("pairs through the same-origin API and relies on the HttpOnly cookie", async () => {
+    const calls = [];
+    const client = new CoreApiClient("https://guifen.example.test", async (url, init) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse(201, { device: {
+        id: "device-1", deviceName: "Browser", scopes: ["dialogue:read", "dialogue:write"],
+        createdAt: "2026-01-01T00:00:00.000Z", lastUsedAt: null, expiresAt: "2027-01-01T00:00:00.000Z"
+      } });
+    });
+
+    const result = await client.pair("A".repeat(32), "Browser");
+    assert.equal(result.device.id, "device-1");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://guifen.example.test/core/v1/pair");
+    assert.equal(calls[0].init.credentials, "include");
+    assert.equal(calls[0].init.cache, "no-store");
+    assert.equal(calls[0].init.headers.get("authorization"), null);
+    assert.deepEqual(JSON.parse(calls[0].init.body), {
+      pairingCode: "A".repeat(32), deviceName: "Browser"
+    });
+  });
+
+  it("sends messages with requestId and keeps indeterminate results explicit", async () => {
+    let call;
+    const client = new CoreApiClient("https://guifen.example.test", async (url, init) => {
+      call = { url: String(url), init };
+      return jsonResponse(202, {
+        turn: {
+          id: "turn-1", conversationId: "conversation-1", requestId: "request-1",
+          status: "indeterminate", errorCode: "MODEL_UNKNOWN",
+          createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:01.000Z", completedAt: null
+        },
+        assistantMessage: null
+      });
+    });
+
+    const result = await client.sendMessage("conversation-1", "request-1", "你好");
+    assert.equal(call.url, "https://guifen.example.test/core/v1/conversations/conversation-1/messages");
+    assert.deepEqual(JSON.parse(call.init.body), { requestId: "request-1", content: "你好" });
+    assert.equal(result.turn.status, "indeterminate");
+    assert.equal(result.assistantMessage, null);
+  });
+
+  it("surfaces structured API errors without leaking request payloads", async () => {
+    const client = new CoreApiClient("https://guifen.example.test", async () =>
+      jsonResponse(409, { error: "IDENTITY_NOT_ACTIVE" }));
+    await assert.rejects(
+      client.createConversation(),
+      error => error instanceof CoreApiError &&
+        error.status === 409 && error.code === "IDENTITY_NOT_ACTIVE"
+    );
+  });
+
+  it("never interprets a network failure as a definite rejection", async () => {
+    const client = new CoreApiClient("https://guifen.example.test", async () => {
+      throw new Error("socket closed");
+    });
+    await assert.rejects(
+      client.getRequest("request-1"),
+      error => error instanceof CoreApiError &&
+        error.status === 0 && error.code === "CORE_NETWORK_UNAVAILABLE"
+    );
+  });
+
+  it("rejects non-origin base URLs and insecure remote origins", () => {
+    assert.throws(() => new CoreApiClient("https://example.test/path"), /CORE_API_BASE_MUST_BE_ORIGIN/);
+    assert.throws(() => new CoreApiClient("http://example.test"), /CORE_API_HTTPS_REQUIRED/);
+  });
+});
