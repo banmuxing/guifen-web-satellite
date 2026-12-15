@@ -407,6 +407,8 @@ export class MemoryDeletionLedger {
     lastHash: string;
     replayRequired: boolean;
     pendingReleaseIntents: number;
+    activeTombstones: number;
+    releasedTombstones: number;
   } {
     const state = this.readState();
     const entries = this.readEntries();
@@ -423,6 +425,8 @@ export class MemoryDeletionLedger {
     } else if (state.last_sequence !== 0) {
       throw new Error("MEMORY_LEDGER_UNINITIALIZED_CHECKPOINT_INVALID");
     }
+    const counts = this.database.prepare("SELECT SUM(CASE WHEN released_at IS NULL THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN released_at IS NOT NULL THEN 1 ELSE 0 END) AS released FROM memory_deletion_tombstones")
+      .get() as { active: number | null; released: number | null };
     const intents = new Set<string>();
     const committed = new Set<string>();
     for (const entry of entries) {
@@ -435,7 +439,9 @@ export class MemoryDeletionLedger {
       checkpointSequence: state.last_sequence,
       lastHash: entries.at(-1)!.entryHash,
       replayRequired: state.initialized === 0 || entries.length > state.last_sequence,
-      pendingReleaseIntents: [...intents].filter(id => !committed.has(id)).length
+      pendingReleaseIntents: [...intents].filter(id => !committed.has(id)).length,
+      activeTombstones: counts.active ?? 0,
+      releasedTombstones: counts.released ?? 0
     };
   }
 
