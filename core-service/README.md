@@ -1,8 +1,8 @@
 # 桂芬儿 Core Service
 
-独立于 Web Satellite 的 Core 1.0 服务。当前代码已包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、Satellite Core 文本测试通道，以及 M8.1 设备授权的 Memory HTTP API。自动记忆候选提取、Satellite 记忆管理界面、正式语音主链路切换和 Agency 仍未完成。
+独立于 Web Satellite 的 Core 1.0 服务。当前代码已包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、Satellite Core 文本测试通道，以及 M8.1 设备授权的 Memory HTTP API。Satellite M8.2 记忆管理界面已完成代码和自动化验收，但尚未部署到生产；自动记忆候选提取、正式语音主链路切换和 Agency 仍未完成。
 
-**代码与生产状态必须区分：** 2026-12-15 Unraid 生产环境已运行 M7.4 Core 镜像并 healthy；生产数据库已达到 schema v8，已有一个 principal，尚无配对设备，Identity v1 仍为 review，Memory 尚无真实对话记录。当前分支的 M8.1 schema v9 与 Memory API 已通过 CI 并发布镜像，但尚未部署到 Unraid。 固定镜像为 `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`，Digest `sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`。
+**代码与生产状态必须区分：** 2026-12-15 Unraid 生产环境已运行 M7.4 Core 镜像并 healthy；生产数据库已达到 schema v8，已有一个 principal，尚无配对设备，Identity v1 仍为 review，Memory 尚无真实对话记录。当前分支的 M8.1 schema v9 与 Memory API、M8.2 Satellite 记忆管理界面均已通过 CI 并发布镜像，但尚未部署到 Unraid。 固定镜像为 `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`，Digest `sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`。
 
 ## 当前边界
 
@@ -58,6 +58,7 @@ docker compose logs --tail=100 guifen-core
 - 删除记忆不会删除 Dialogue 原始聊天；也不代表模型供应商侧数据已删除。
 - M8.1 已增加设备授权的 Memory HTTP API：列表、详情、搜索、显式记住、确认、纠正、撤回和删除。Memory 写入继续经过现有 MemoryService 授权、来源验证、追加版本和独立删除账本。
 - 记忆写入权限必须由管理员在创建一次性配对码时显式授予；旧设备和默认配对仍只有 dialogue scopes。
+- Satellite M8.2 已提供记忆列表、搜索、显式记住、确认、纠正、撤回和删除界面；代码已完成，仍待生产浏览器验收。
 - 当前只支持用户显式记住与管理；自动候选提取、自动合并/去重、向量检索和 MCP 工具调用仍未实现。
 - M8.1 schema v9 只为配对码增加 scopes_json，已有 device token 权限不会被自动扩大。生产 Unraid 当前仍为 v8；M8.1 镜像尚未部署。
 
