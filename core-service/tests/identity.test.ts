@@ -68,6 +68,21 @@ describe("Identity foundation", () => {
     database.close();
   });
 
+  it("rejects missing audit actors before changing identity state", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    const initial = service.getVersion(1);
+    assert.ok(initial);
+
+    assert.throws(
+      () => service.createDraft(initial.document, "缺少操作者", "test", "  "),
+      /IDENTITY_INVALID_ACTOR/
+    );
+    assert.equal(service.listVersions().length, 1);
+    assert.equal(service.listEvents().filter((event) => event.eventType === "draft_created").length, 1);
+    database.close();
+  });
+
   it("creates drafts without changing the active identity and activates only after review", () => {
     const database = openTestDatabase();
     const service = new IdentityService(database);
