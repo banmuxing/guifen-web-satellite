@@ -25,6 +25,8 @@ interface DeleteEntry extends LedgerEntryBase {
   principalId: string;
   memoryId: string;
   reasonCode: string;
+  actorType: "user" | "system";
+  actorId: string | null;
   tombstones: MemoryDeletionLedgerTombstone[];
 }
 type LedgerEntry = InitializeEntry | DeleteEntry;
@@ -60,6 +62,8 @@ function validEntry(value: unknown): value is LedgerEntry {
     typeof value.principalId === "string" && !!value.principalId &&
     typeof value.memoryId === "string" && !!value.memoryId &&
     typeof value.reasonCode === "string" && /^[A-Z0-9_]{1,80}$/.test(value.reasonCode) &&
+    (value.actorType === "user" || value.actorType === "system") &&
+    (value.actorId === null || typeof value.actorId === "string") &&
     Array.isArray(value.tombstones) && value.tombstones.every(validTombstone);
 }
 
@@ -129,8 +133,8 @@ export class MemoryDeletionLedger {
         detachSupersedes.run(entry.principalId, id);
         removeItem.run(entry.principalId, id);
       }
-      this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, NULL, 'deleted', 'system', NULL, ?, ?, ?)")
-        .run(randomUUID(), entry.principalId, entry.reasonCode, JSON.stringify({ tombstoneIds: entry.tombstones.map(t => t.id) }), entry.recordedAt);
+      this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, NULL, 'deleted', ?, ?, ?, ?, ?)")
+        .run(randomUUID(), entry.principalId, entry.actorType, entry.actorId, entry.reasonCode, JSON.stringify({ tombstoneIds: entry.tombstones.map(t => t.id) }), entry.recordedAt);
       this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
         .run(entry.ledgerId, entry.sequence, entry.entryHash, entry.recordedAt);
     });
@@ -180,6 +184,7 @@ export class MemoryDeletionLedger {
 
   deleteMemory(input: {
     principalId: string; memoryId: string; reasonCode: string;
+    actorType: "user" | "system"; actorId: string | null;
     tombstones: MemoryDeletionLedgerTombstone[];
   }): void {
     this.assertReady();
@@ -193,6 +198,7 @@ export class MemoryDeletionLedger {
     const entry = this.appendEntry({
       sequence: state.last_sequence + 1, ledgerId: state.ledger_id, eventType: "delete",
       principalId: input.principalId, memoryId: input.memoryId, reasonCode: input.reasonCode,
+      actorType: input.actorType, actorId: input.actorId,
       tombstones: input.tombstones, recordedAt: new Date().toISOString(), previousHash: state.last_hash
     }) as DeleteEntry;
     try { this.applyDelete(entry); } catch (error) { this.blocked = true; throw error; }
