@@ -105,11 +105,28 @@ export class CognitionService {
       };
     }
 
-    const history = buildHistory(
-      this.repository.listRecentMessages(
+    let history: DialogueMessageRecord[];
+    try {
+      history = buildHistory(
+        this.repository.listRecentMessages(
           input.principalId, input.conversationId, accepted.userMessage.sequenceNo, MAX_HISTORY_MESSAGES
         )
-    );
+      );
+    } catch (error) {
+      if (error instanceof Error && error.message === "COGNITION_CURRENT_MESSAGE_EXCEEDS_CONTEXT_BUDGET") {
+        const failedTurn = this.dialogue.markFailed(
+          input.principalId, accepted.turn.id, "COGNITION_CONTEXT_BUDGET_EXCEEDED"
+        );
+        return {
+          status: failedTurn.status,
+          duplicate: accepted.duplicate,
+          turn: failedTurn,
+          invocation: null,
+          assistantMessage: null
+        };
+      }
+      throw error;
+    }
     const messages: ModelMessage[] = [
       { role: "system", content: CORE_SAFETY_CONTEXT },
       { role: "system", content: projected.systemContext },
