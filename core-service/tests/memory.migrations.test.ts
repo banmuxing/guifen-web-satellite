@@ -104,8 +104,7 @@ describe("Memory SQLite v4 schema", () => {
 
     insertItem(database, {
       id: "memory-b",
-      principalId: "principal-b",
-      currentVersionId: "version-a"
+      principalId: "principal-b"
     });
     assert.throws(
       () => database.prepare("UPDATE memory_items SET current_version_id = ? WHERE id = ?")
