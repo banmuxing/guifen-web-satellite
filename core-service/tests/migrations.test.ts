@@ -3,8 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
+import Database from "better-sqlite3";
 import { openDatabase, openDatabaseReadOnly, openExistingDatabaseForAdminWrite } from "../src/database.js";
 import { runMigrations } from "../src/migrations.js";
+import { identityMigrationV1 } from "../src/identity/identity.migrations.js";
+import { dialogueMigrationV2 } from "../src/dialogue/dialogue.migrations.js";
+import { cognitionMigrationV3, cognitionMemoryContextMigrationV6 } from "../src/cognition/cognition.migrations.js";
+import { memoryMigrationV4, memorySearchMigrationV5, memoryDeletionLedgerMigrationV7 } from "../src/memory/memory.migrations.js";
 
 const directories: string[] = [];
 
@@ -133,6 +138,50 @@ describe("Core migration runner", () => {
       /CORE_MIGRATION_NAME_MISMATCH/
     );
     database.close();
+  });
+
+  it("upgrades a real v7 database to v8 without changing existing principal data", () => {
+    const directory = mkdtempSync(join(tmpdir(), "guifen-v7-to-v8-test-"));
+    directories.push(directory);
+    const path = join(directory, "core.sqlite");
+    const legacy = new Database(path);
+    legacy.pragma("foreign_keys = ON");
+    legacy.exec(`
+      CREATE TABLE schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+    `);
+    runMigrations(legacy, [
+      identityMigrationV1,
+      dialogueMigrationV2,
+      cognitionMigrationV3,
+      memoryMigrationV4,
+      memorySearchMigrationV5,
+      cognitionMemoryContextMigrationV6,
+      memoryDeletionLedgerMigrationV7
+    ]);
+    legacy.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)")
+      .run("legacy-principal", "2026-12-15T00:00:00.000Z");
+    legacy.close();
+
+    const upgraded = openDatabase(path);
+    const migration = upgraded.prepare("SELECT version, name FROM schema_migrations ORDER BY version DESC LIMIT 1")
+      .get() as { version: number; name: string };
+    const principal = upgraded.prepare("SELECT id, created_at FROM principals WHERE id = ?")
+      .get("legacy-principal") as { id: string; created_at: string };
+    const deviceTables = upgraded.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('device_pairing_codes', 'device_tokens', 'device_events') ORDER BY name")
+      .all() as Array<{ name: string }>;
+    const foreignKeyErrors = upgraded.pragma("foreign_key_check") as unknown[];
+
+    assert.equal(migration.version, 8);
+    assert.equal(migration.name, "device_pairing_tokens_and_audit");
+    assert.deepEqual(principal, { id: "legacy-principal", created_at: "2026-12-15T00:00:00.000Z" });
+    assert.deepEqual(deviceTables.map(row => row.name), ["device_events", "device_pairing_codes", "device_tokens"]);
+    assert.deepEqual(foreignKeyErrors, []);
+    assert.equal((upgraded.prepare("SELECT COUNT(*) AS count FROM device_tokens").get() as { count: number }).count, 0);
+    upgraded.close();
   });
 
   it("rolls back a failed migration and its schema ledger entry", () => {
