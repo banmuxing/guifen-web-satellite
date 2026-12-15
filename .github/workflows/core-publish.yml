@@ -2,6 +2,11 @@ name: Publish Guifen Core Image
 
 on:
   push:
+    branches:
+      - feature/core-1.0
+    paths:
+      - "core-service/**"
+      - ".github/workflows/core-publish.yml"
     tags:
       - "core-v*"
 
@@ -26,7 +31,7 @@ jobs:
         working-directory: core-service
 
     steps:
-      - name: Checkout tagged source
+      - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Set up Node.js 22
@@ -61,7 +66,8 @@ jobs:
         with:
           images: ${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value=${{ github.ref_name }}
+            type=raw,value=edge,enable=${{ github.ref == 'refs/heads/feature/core-1.0' }}
+            type=raw,value=${{ github.ref_name }},enable=${{ startsWith(github.ref, 'refs/tags/core-v') }}
             type=sha,format=long
 
       - name: Build and push Core image
