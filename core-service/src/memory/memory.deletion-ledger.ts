@@ -108,15 +108,24 @@ export class MemoryDeletionLedger {
   private appendEntry<T extends Omit<LedgerEntry, "entryHash">>(entry: T): LedgerEntry {
     const complete = { ...entry, entryHash: hashEntry(entry) } as LedgerEntry;
     if (this.ledgerPath === ":memory:") { this.inMemoryEntries.push(complete); return complete; }
-    mkdirSync(dirname(this.ledgerPath), { recursive: true });
+    const directory = dirname(this.ledgerPath);
+    mkdirSync(directory, { recursive: true });
+    const existed = existsSync(this.ledgerPath);
     const descriptor = openSync(this.ledgerPath, "a", 0o600);
-    try { writeSync(descriptor, JSON.stringify(complete) + "\n", undefined, "utf8"); fsyncSync(descriptor); }
-    finally { closeSync(descriptor); }
+    try {
+      const bytes = Buffer.from(JSON.stringify(complete) + "\n", "utf8");
+      let offset = 0;
+      while (offset < bytes.length) offset += writeSync(descriptor, bytes, offset, bytes.length - offset);
+      fsyncSync(descriptor);
+    } finally { closeSync(descriptor); }
+    if (!existed) {
+      const directoryDescriptor = openSync(directory, "r");
+      try { fsyncSync(directoryDescriptor); } finally { closeSync(directoryDescriptor); }
+    }
     return complete;
   }
 
-  private applyDelete(entry: DeleteEntry): void {
-    const apply = this.database.transaction(() => {
+  private applyDeleteWithinTransaction(entry: DeleteEntry): void {
       const insert = this.database.prepare("INSERT INTO memory_deletion_tombstones (id, principal_id, source_type, source_ref, source_locator, deleted_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING");
       for (const t of entry.tombstones) insert.run(t.id, t.principalId, t.sourceType, t.sourceRef, t.sourceLocator, t.deletedAt);
 
@@ -140,7 +149,10 @@ export class MemoryDeletionLedger {
         .run(randomUUID(), entry.principalId, entry.actorType, entry.actorId, entry.reasonCode, JSON.stringify({ tombstoneIds: entry.tombstones.map(t => t.id) }), entry.recordedAt);
       this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
         .run(entry.ledgerId, entry.sequence, entry.entryHash, entry.recordedAt);
-    });
+  }
+
+  private applyDelete(entry: DeleteEntry): void {
+    const apply = this.database.transaction(() => this.applyDeleteWithinTransaction(entry));
     apply();
   }
 
@@ -191,19 +203,23 @@ export class MemoryDeletionLedger {
     tombstones: MemoryDeletionLedgerTombstone[];
   }): void {
     this.assertReady();
-    const state = this.readState();
-    if (state.initialized !== 1) throw new Error("MEMORY_LEDGER_NOT_INITIALIZED");
-    const entries = this.readEntries();
-    if (entries.length !== state.last_sequence || entries.at(-1)?.entryHash !== state.last_hash) {
-      this.blocked = true;
-      throw new Error("MEMORY_LEDGER_CHANGED_OR_CHECKPOINT_MISMATCH");
-    }
-    const entry = this.appendEntry({
-      sequence: state.last_sequence + 1, ledgerId: state.ledger_id, eventType: "delete",
-      principalId: input.principalId, memoryId: input.memoryId, reasonCode: input.reasonCode,
-      actorType: input.actorType, actorId: input.actorId,
-      tombstones: input.tombstones, recordedAt: new Date().toISOString(), previousHash: state.last_hash
-    }) as DeleteEntry;
-    try { this.applyDelete(entry); } catch (error) { this.blocked = true; throw error; }
+    let appended = false;
+    const commit = this.database.transaction(() => {
+      const state = this.readState();
+      if (state.initialized !== 1) throw new Error("MEMORY_LEDGER_NOT_INITIALIZED");
+      const entries = this.readEntries();
+      if (entries.length !== state.last_sequence || entries.at(-1)?.entryHash !== state.last_hash) {
+        throw new Error("MEMORY_LEDGER_CHANGED_OR_CHECKPOINT_MISMATCH");
+      }
+      const entry = this.appendEntry({
+        sequence: state.last_sequence + 1, ledgerId: state.ledger_id, eventType: "delete",
+        principalId: input.principalId, memoryId: input.memoryId, reasonCode: input.reasonCode,
+        actorType: input.actorType, actorId: input.actorId,
+        tombstones: input.tombstones, recordedAt: new Date().toISOString(), previousHash: state.last_hash
+      }) as DeleteEntry;
+      appended = true;
+      this.applyDeleteWithinTransaction(entry);
+    });
+    try { commit(); } catch (error) { if (appended) this.blocked = true; throw error; }
   }
 }
