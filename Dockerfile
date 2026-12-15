@@ -21,6 +21,9 @@ FROM nginx:alpine
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
+# Validate the reverse-proxy configuration at image build time.
+RUN nginx -t
+
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 EXPOSE 8080
