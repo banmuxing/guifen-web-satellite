@@ -122,6 +122,28 @@ async function showMemoryTab(): Promise<void> {
   await refreshMemories();
 }
 
+async function searchMemoryList(): Promise<void> {
+  if (!memorySearchText.value.trim()) {
+    memorySearchResults.value = null;
+    return;
+  }
+  memoryLoading.value = true;
+  memoryError.value = "";
+  try {
+    const results = await api.searchMemories(memorySearchText.value.trim(), 50);
+    memorySearchResults.value = results.map(result => result.memory);
+  } catch (error) {
+    memoryError.value = error instanceof Error ? error.message : "搜索记忆失败。";
+  } finally {
+    memoryLoading.value = false;
+  }
+}
+
+function clearMemorySearch(): void {
+  memorySearchText.value = "";
+  memorySearchResults.value = null;
+}
+
 function beginRemember(message: DisplayMessage): void {
   if (!canWriteMemories.value || !isUuid(message.id)) return;
   rememberTarget.value = message;
@@ -534,9 +556,52 @@ onUnmounted(() => {
 
     <template v-else>
       <div class="core-device">
-        <span>{{ device.deviceName }}</span>
+        <div>
+          <strong>{{ device.deviceName }}</strong>
+          <small>{{ canReadMemories ? "已授权记忆读写能力" : "仅有对话权限" }}</small>
+        </div>
         <button type="button" class="core-quiet-button" :disabled="loading" @click="logout">退出配对</button>
       </div>
+
+      <nav class="core-tabs" aria-label="Core 功能">
+        <button type="button" :class="{ selected: activeTab === 'chat' }" @click="activeTab = 'chat'">对话</button>
+        <button
+          v-if="canReadMemories"
+          type="button"
+          :class="{ selected: activeTab === 'memories' }"
+          @click="showMemoryTab"
+        >记忆管理</button>
+        <span v-else>记忆权限未授权</span>
+      </nav>
+
+      <div v-if="activeTab === 'chat'" class="core-chat-view">
+        <div v-if="rememberTarget" class="core-memory-editor">
+          <strong>把这条经历记下来</strong>
+          <p>这会把你选中的原始消息作为记忆来源。保存前可以修改内容和类别。</p>
+          <label>记忆内容</label>
+          <textarea v-model="rememberContent" rows="3" maxlength="8000" />
+          <div class="core-memory-fields">
+            <label>类别
+              <select v-model="rememberType">
+                <option value="personal_fact">个人事实</option>
+                <option value="preference">偏好</option>
+                <option value="relationship">关系</option>
+                <option value="commitment">约定</option>
+                <option value="project">项目</option>
+              </select>
+            </label>
+            <label>隐私级别
+              <select v-model="rememberSensitivity">
+                <option value="ordinary">普通</option>
+                <option value="personal">个人</option>
+              </select>
+            </label>
+          </div>
+          <div class="core-memory-actions">
+            <button type="button" :disabled="memoryLoading || !rememberContent.trim()" @click="saveRemember">确认保存</button>
+            <button type="button" class="core-quiet-button" :disabled="memoryLoading" @click="cancelRemember">取消</button>
+          </div>
+        </div>
 
       <div class="core-messages" aria-live="polite">
         <p v-if="messages.length === 0" class="core-empty">你好，我是桂芬儿。Core 已准备好，等你说话。</p>
@@ -548,6 +613,12 @@ onUnmounted(() => {
         >
           <strong>{{ message.role }}</strong>
           <p>{{ message.text }}</p>
+          <button
+            v-if="canWriteMemories && message.role === '我' && isUuid(message.id)"
+            type="button"
+            class="core-message-action"
+            @click="beginRemember(message)"
+          >记住这条</button>
         </article>
       </div>
 
@@ -582,6 +653,92 @@ onUnmounted(() => {
       <button type="button" class="core-quiet-button core-reconnect" :disabled="loading" @click="reconnectAndRecover">
         重新连接 / 恢复请求状态
       </button>
+      </div>
+
+      <section v-else class="core-memory-view">
+        <header class="core-memory-header">
+          <div>
+            <strong>桂芬儿的长期记忆</strong>
+            <p>只有明确记住或确认的内容才会进入长期记忆。</p>
+          </div>
+          <button type="button" class="core-quiet-button" :disabled="memoryLoading" @click="refreshMemories">刷新</button>
+        </header>
+
+        <form class="core-memory-search" @submit.prevent="searchMemoryList">
+          <input v-model="memorySearchText" type="search" placeholder="搜索记忆内容……" maxlength="200" />
+          <button type="submit" :disabled="memoryLoading || !memorySearchText.trim()">搜索</button>
+          <button type="button" class="core-quiet-button" :disabled="memoryLoading" @click="clearMemorySearch">清除</button>
+        </form>
+
+        <p v-if="memoryError" class="core-memory-error" role="alert">{{ memoryError }}</p>
+        <p v-else-if="memoryLoading" class="core-empty">正在读取记忆……</p>
+        <p v-else-if="displayedMemories.length === 0" class="core-empty">
+          {{ memorySearchResults ? "没有找到匹配的记忆。" : "这里还没有长期记忆。你可以在对话中点击“记住这条”。" }}
+        </p>
+
+        <article v-for="memory in displayedMemories" :key="memory.item.id" class="core-memory-card">
+          <div class="core-memory-meta">
+            <span>{{ memoryTypeLabel(memory.item.memoryType) }}</span>
+            <span>{{ memoryStatusLabel(memory.item.status) }}</span>
+            <span>{{ memory.item.sensitivity === "personal" ? "个人" : "普通" }}</span>
+          </div>
+          <p class="core-memory-content">{{ memory.currentVersion?.content ?? "当前没有可展示的版本内容。" }}</p>
+          <small v-if="memory.currentVersion">
+            版本 {{ memory.currentVersion.versionNo }} · {{ memory.currentVersion.confirmationState === "explicit_remember_request" ? "用户明确记住" : memory.currentVersion.confirmationState === "user_confirmed" ? "用户已确认" : "来源已验证" }}
+          </small>
+          <small v-if="memory.sources.length > 0">
+            来源：{{ memory.sources.length }} 条 · {{ memory.sources.every(source => source.validationStatus === "verified") ? "均已核验" : "包含未核验来源" }}
+          </small>
+
+          <div v-if="editingMemoryId === memory.item.id" class="core-memory-editor">
+            <label>修正后的内容</label>
+            <textarea v-model="editingMemoryContent" rows="3" maxlength="8000" />
+            <label>选择这次纠正所依据的对话消息</label>
+            <select v-model="editingSourceMessageId">
+              <option value="" disabled>选择一条本人消息</option>
+              <option v-for="message in userSourceMessages" :key="message.id" :value="message.id">
+                {{ sourceMessageLabel(message) }}
+              </option>
+            </select>
+            <div class="core-memory-actions">
+              <button type="button" :disabled="memoryLoading || !editingMemoryContent.trim() || !editingSourceMessageId" @click="saveCorrection">保存纠正</button>
+              <button type="button" class="core-quiet-button" :disabled="memoryLoading" @click="cancelCorrection">取消</button>
+            </div>
+          </div>
+
+          <div v-if="canWriteMemories" class="core-memory-actions">
+            <button v-if="memory.item.status === 'proposed'" type="button" :disabled="memoryLoading" @click="confirmMemory(memory)">确认记忆</button>
+            <button
+              v-if="memory.item.status === 'active' && memory.currentVersion"
+              type="button"
+              class="core-quiet-button"
+              :disabled="memoryLoading"
+              @click="beginCorrection(memory)"
+            >纠正</button>
+            <button
+              v-if="memory.item.status === 'active'"
+              type="button"
+              class="core-quiet-button"
+              :disabled="memoryLoading"
+              @click="retractMemory(memory)"
+            >撤回</button>
+            <button
+              v-if="memory.item.status !== 'retracted'"
+              type="button"
+              class="core-quiet-button"
+              :disabled="memoryLoading"
+              @click="deleteMemory(memory)"
+            >{{ deleteConfirmMemoryId === memory.item.id ? "确认永久删除" : "删除" }}</button>
+            <button
+              v-if="deleteConfirmMemoryId === memory.item.id"
+              type="button"
+              class="core-quiet-button"
+              :disabled="memoryLoading"
+              @click="deleteConfirmMemoryId = null"
+            >取消删除</button>
+          </div>
+        </article>
+      </section>
     </template>
   </section>
 </template>
