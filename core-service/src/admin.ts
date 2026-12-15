@@ -4,11 +4,17 @@ import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { openDatabaseReadOnly, openExistingDatabaseForAdminWrite } from "./database.js";
 import { IdentityService } from "./identity/identity.service.js";
+import { executeModelProbe, formatModelProbeResult } from "./model/model.probe.js";
+import { loadModelRuntimeConfig } from "./model/runtime-config.js";
 import type { IdentityVersionRecord } from "./identity/identity.types.js";
 
 function usage(): string {
   return [
-    "桂芬儿 Core Identity 管理工具",
+    "桂芬儿 Core 管理工具",
+    "",
+    "模型连接验收（真实请求，必须明确确认）：",
+    "  node dist/src/admin.js model probe --confirm-live-request",
+    "  固定发送一条短文本；最多 64 输出 Token；关闭 thinking；不自动重试。",
     "",
     "只读命令：",
     "  node dist/src/admin.js identity list",
@@ -111,6 +117,33 @@ export function validateActivationTarget(target: IdentityVersionRecord, confirme
 }
 
 export async function runAdmin(args: string[]): Promise<void> {
+  if (args[0] === "model" && args[1] === "probe") {
+    if (args.length !== 3 || args[2] !== "--confirm-live-request") {
+      throw new Error("真实模型请求必须显式提供 --confirm-live-request。");
+    }
+    if (!stdin.isTTY || !stdout.isTTY) {
+      throw new Error("真实模型请求必须在交互式终端中执行；非交互环境拒绝发送。");
+    }
+    const config = loadModelRuntimeConfig();
+    if (!config.deepseekApiKey) {
+      throw new Error("DEEPSEEK_API_KEY 未配置；未发送任何网络请求。");
+    }
+    process.stdout.write([
+      "即将发送一条真实 DeepSeek 请求：",
+      `模型：${config.deepseekModelId}`,
+      "内容：这是一条模型连接验收请求。请只回复：桂芬儿 Core 模型连接测试成功。",
+      "输出上限：64 Tokens",
+      "Thinking：disabled",
+      "自动重试：关闭",
+      "不会发送人格、历史对话或私人记忆。",
+      ""
+    ].join("\n"));
+    await requireInteractiveConfirmation("SEND ONE TEST REQUEST");
+    const result = await executeModelProbe(config);
+    process.stdout.write(formatModelProbeResult(result) + "\n");
+    return;
+  }
+
   if (args[0] !== "identity") {
     process.stdout.write(usage() + "\n");
     process.exitCode = 2;
