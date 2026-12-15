@@ -181,6 +181,27 @@ export function registerDialogueRoutes(
 ): void {
   const writeLimiter = new DeviceWriteLimiter();
 
+  app.get("/core/v1/capabilities", async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    const device = requireDevice(request, reply, options.devices, "dialogue:read");
+    if (!device) return;
+    return {
+      apiVersion: 1,
+      backendProtocol: {
+        mode: "request-id",
+        protocolVersion: 1,
+        idempotency: true,
+        statusQuery: true,
+        eventResume: false
+      },
+      statusSemantics: {
+        notFound: "unknown",
+        indeterminate: "unknown",
+        completedIncludesAssistantMessage: true
+      }
+    };
+  });
+
   app.get<{ Querystring: ConversationListQuery }>("/core/v1/conversations", async (request, reply) => {
     reply.header("cache-control", "no-store");
     const device = requireDevice(request, reply, options.devices, "dialogue:read");
