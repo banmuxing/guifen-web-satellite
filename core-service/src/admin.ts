@@ -105,7 +105,7 @@ export async function runAdmin(args: string[]): Promise<void> {
   }
 
   const action = args[1];
-  const writeActions = new Set(["submit", "rollback-draft"]);
+  const writeActions = new Set(["submit", "activate", "rollback-draft"]);
   const readActions = new Set(["list", "show", "diff"]);
   if (!writeActions.has(action ?? "") && !readActions.has(action ?? "")) {
     process.stdout.write(usage() + "\n");
@@ -164,6 +164,26 @@ export async function runAdmin(args: string[]): Promise<void> {
       await requireInteractiveConfirmation(`SUBMIT v${version}`);
       const reviewed = service.submitForReview(version, "host-admin");
       process.stdout.write(`已提交审阅：v${reviewed.version}，当前状态：${reviewed.status}\n`);
+      return;
+    }
+
+    if (action === "activate") {
+      const version = parseVersion(args[2]);
+      const confirmedHash = parseConfirmedHash(args);
+      const target = service.getVersion(version);
+      if (!target) throw new Error("指定身份版本不存在。");
+      if (target.status !== "review") throw new Error("只有 review 状态的版本可以激活。");
+      if (target.contentHash !== confirmedHash) throw new Error("SHA-256 不匹配；版本内容可能不是你刚刚审阅的内容。");
+
+      process.stdout.write(formatRecord(target) + "\\n");
+      await requireInteractiveConfirmation(`ACTIVATE v${version}`);
+      const activated = service.activate(version, "host-admin");
+      const current = service.getCurrent();
+      if (activated.status !== "active" || current?.version !== version || current.contentHash !== confirmedHash) {
+        throw new Error("激活后状态核验失败；请使用 identity list 检查当前身份，不要重复盲目执行。");
+      }
+      process.stdout.write(`已激活身份：v${version}，当前状态：${activated.status}\\n`);
+      process.stdout.write(`当前生效身份：v${current.version}（SHA-256：${current.contentHash}）\\n`);
       return;
     }
 

@@ -115,3 +115,24 @@ ghcr.io/banmuxing/guifen-core
 不要覆盖或移动已发布的 Tag。工作流只响应加入该工作流之后新创建的 `core-v*` Tag；早于工作流存在的历史 Tag 不会自动补发镜像。
 
 首次发布后，请在 GitHub Packages 中检查 `guifen-core` 包的可见性。若希望 Unraid 无需登录即可拉取，将包设置为 Public；不要把访问令牌写进 Compose 文件。
+
+
+### Identity 管理 CLI
+
+只读检查：
+
+```bash
+docker exec guifen-core node dist/src/admin.js identity list
+docker exec guifen-core node dist/src/admin.js identity show 1
+docker exec guifen-core node dist/src/admin.js identity diff 1 2
+```
+
+提交审阅、激活和创建回退草稿均要求完整 SHA-256，并且必须在交互式 TTY 中输入精确确认短语。激活只接受 `review` 状态版本；激活前展示完整人格文档，确认后由 Identity Service 在 SQLite 原子事务中更新当前指针和审计事件，并再次核验当前版本。
+
+```bash
+docker exec -it guifen-core node dist/src/admin.js identity submit 1 --confirm-hash <sha256>
+docker exec -it guifen-core node dist/src/admin.js identity activate 1 --confirm-hash <sha256>
+docker exec -it guifen-core node dist/src/admin.js identity rollback-draft 2 --confirm-hash <sha256>
+```
+
+激活确认短语格式为 `ACTIVATE v1`（按实际版本号替换）。本命令不提供 HTTP 管理接口，不经过 Caddy。

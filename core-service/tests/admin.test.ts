@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatIdentityDiff } from "../src/admin.js";
+import { formatIdentityDiff, validateActivationTarget } from "../src/admin.js";
 import type { IdentityVersionRecord } from "../src/identity/identity.types.js";
 
 function record(version: number, displayName: string): IdentityVersionRecord {
@@ -63,5 +63,28 @@ describe("Identity admin CLI formatting", () => {
     const second = { ...first, version: 2, contentHash: "hash-2" };
     const output = formatIdentityDiff(first, second);
     assert.match(output, /人格文档内容完全一致/);
+  });
+});
+
+describe("Identity activation CLI guard", () => {
+  it("accepts only a review version whose full SHA-256 matches", () => {
+    const target = { ...record(1, "桂芬儿"), status: "review" as const, contentHash: "a".repeat(64) };
+    assert.equal(validateActivationTarget(target, "a".repeat(64)), target);
+  });
+
+  it("rejects versions that are not in review", () => {
+    const target = { ...record(1, "桂芬儿"), status: "draft" as const, contentHash: "a".repeat(64) };
+    assert.throws(() => validateActivationTarget(target, "a".repeat(64)), /只有 review 状态/);
+  });
+
+  it("rejects a mismatched hash", () => {
+    const target = { ...record(1, "桂芬儿"), status: "review" as const, contentHash: "a".repeat(64) };
+    assert.throws(() => validateActivationTarget(target, "b".repeat(64)), /SHA-256 不匹配/);
+  });
+
+  it("rejects malformed or incomplete hashes", () => {
+    const target = { ...record(1, "桂芬儿"), status: "review" as const, contentHash: "a".repeat(64) };
+    assert.throws(() => validateActivationTarget(target, "abc"), /完整的 64 位小写 SHA-256/);
+    assert.throws(() => validateActivationTarget(target, "A".repeat(64)), /完整的 64 位小写 SHA-256/);
   });
 });
