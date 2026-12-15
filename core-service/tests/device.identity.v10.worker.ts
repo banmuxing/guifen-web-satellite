@@ -4,6 +4,7 @@ import { DeviceService } from "../src/device/device.service.js";
 
 const mode = process.argv[2];
 const databasePath = process.argv[3];
+if (!databasePath) throw new Error("Database path argument is required");
 
 if (mode === "hold-lock") {
   const database = new Database(databasePath);
