@@ -148,13 +148,15 @@ export class CoreApiClient {
   async sendMessage(
     conversationId: string,
     requestId: string,
-    content: string
+    content: string,
+    signal?: AbortSignal
   ): Promise<CoreSendMessageResponse> {
     const { body } = await this.request(
       "/conversations/" + encodeURIComponent(conversationId) + "/messages",
       {
         method: "POST",
-        body: JSON.stringify({ requestId, content })
+        body: JSON.stringify({ requestId, content }),
+        signal
       }
     );
     if (!isRecord(body.turn)) throw new CoreApiError(502, "CORE_INVALID_TURN_RESPONSE");
@@ -166,8 +168,8 @@ export class CoreApiClient {
     };
   }
 
-  async getRequestStatus(requestId: string): Promise<CoreRequestStatus> {
-    const { body } = await this.request("/requests/" + encodeURIComponent(requestId));
+  async getRequestStatus(requestId: string, signal?: AbortSignal): Promise<CoreRequestStatus> {
+    const { body } = await this.request("/requests/" + encodeURIComponent(requestId), { signal });
     if (!isRecord(body.turn)) throw new CoreApiError(502, "CORE_INVALID_TURN_RESPONSE");
     return {
       turn: body.turn as unknown as CoreTurn,
