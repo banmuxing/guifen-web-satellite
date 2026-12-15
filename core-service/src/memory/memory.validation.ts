@@ -20,7 +20,12 @@ function isOneOf<const T extends readonly string[]>(values: T, value: unknown): 
 }
 
 function isIsoDate(value: string): boolean {
-  return Number.isFinite(Date.parse(value)) && /^\d{4}-\d{2}-\d{2}T/.test(value);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  try {
+    return new Date(value).toISOString() === value;
+  } catch {
+    return false;
+  }
 }
 
 function isOptionalIsoDate(value: string | null | undefined): boolean {
