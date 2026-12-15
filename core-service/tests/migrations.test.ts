@@ -68,6 +68,11 @@ describe("Core migration runner", () => {
       },
       {
         version: 2,
+        name: "dialogue_principals_conversations_turns_messages",
+        up: () => { throw new Error("already applied migration must not execute"); }
+      },
+      {
+        version: 3,
         name: "migration_runner_test",
         up: (db: typeof database) => {
           executions += 1;
@@ -80,13 +85,14 @@ describe("Core migration runner", () => {
     runMigrations(database, migrations);
     assert.equal(executions, 1);
     assert.ok(database.prepare(
-      "SELECT 1 FROM schema_migrations WHERE version = 2 AND name = 'migration_runner_test'"
+      "SELECT 1 FROM schema_migrations WHERE version = 3 AND name = 'migration_runner_test'"
     ).get());
 
     assert.throws(
       () => runMigrations(database, [
         { version: 1, name: "wrong_identity_name", up: () => undefined },
-        { version: 2, name: "migration_runner_test", up: () => undefined }
+        { version: 2, name: "dialogue_principals_conversations_turns_messages", up: () => undefined },
+        { version: 3, name: "migration_runner_test", up: () => undefined }
       ]),
       /CORE_MIGRATION_NAME_MISMATCH/
     );
@@ -100,6 +106,11 @@ describe("Core migration runner", () => {
       { version: 1, name: "identity_versioned_storage", up: () => undefined },
       {
         version: 2,
+        name: "dialogue_principals_conversations_turns_messages",
+        up: () => { throw new Error("already applied migration must not execute"); }
+      },
+      {
+        version: 3,
         name: "failing_migration",
         up: (db: typeof database) => {
           db.exec("CREATE TABLE migration_partial_probe (value TEXT NOT NULL)");
@@ -112,7 +123,7 @@ describe("Core migration runner", () => {
       "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'migration_partial_probe'"
     ).get(), undefined);
     assert.equal(database.prepare(
-      "SELECT 1 FROM schema_migrations WHERE version = 2"
+      "SELECT 1 FROM schema_migrations WHERE version = 3"
     ).get(), undefined);
     database.close();
   });
