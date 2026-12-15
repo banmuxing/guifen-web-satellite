@@ -99,17 +99,17 @@ M8.1 只开放用户显式记住与管理流程；尚未实现自动记忆候选
 
 ## 6. 尚未完成的验收
 
-- Unraid 生产数据库仍为旧 schema；尚未备份、恢复演练或迁移 v8（且生产部署前应按当前 Core migrations 核对完整目标版本）。
+- Unraid 生产 Core 当前已运行 M7.4/schema v8 并 healthy；M8.1/schema v9 尚未部署。
 - 尚未在真实浏览器/Unraid 上验收配对、Cookie、登出、设备撤销、聊天和断线恢复。
 - Core 面板目前是独立文本测试通道；Satellite ASR/TTS 仍走现有 Nestor 路径，尚未切换到 Core。
 - 尚未进行多设备真实浏览器验收。
 - 更完整的登录尝试与异常流量观测仍可后续加强；当前限流只保护配对和设备写入入口，且为单实例进程内状态。
 
-M7.4 代码层已经具备浏览器配对、创建会话和文本聊天能力；但生产数据库尚未迁移，当前 Identity v1 仍为 `review`，所以即使完成配对，发送消息也会按设计返回 `IDENTITY_NOT_ACTIVE`，不会调用模型。必须先完成备份与副本迁移演练，再由用户明确决定生产迁移和是否激活人格。
+M7.4 Core 已在 Unraid 部署并 healthy，生产 principal 已建立；当前尚无设备配对，Identity v1 仍为 `review`。因此即使完成配对，发送消息也会按设计返回 `IDENTITY_NOT_ACTIVE`，不会调用模型。M8.1 API 已在开发分支发布，但未部署到生产；人格激活仍须由用户单独明确决定。
 
 ## 7. 部署边界
 
-- Unraid 生产 Core 数据库仍为 v3；v4–v8 尚未迁移。
+- Unraid 生产 Core 当前为 M7.4/schema v8；M8.1 schema v9 尚未部署。
 - 不要将本镜像直接替换当前 Unraid 容器。
 - 生产环境已有一个 principal；尚无配对设备、配对码或设备 Token。
 - 不修改 Caddy 网络；Satellite Nginx `/core/` 已在开发分支加入，但尚未部署到生产。未激活 Identity，未发送新的真实模型请求。
