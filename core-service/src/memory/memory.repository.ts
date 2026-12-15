@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 import { validateCreateMemoryInput } from "./memory.validation.js";
+import { MemorySourceResolver } from "./memory.source-resolver.js";
 import type {
   CreateMemoryInput,
   MemoryAggregate,
@@ -137,7 +138,11 @@ function validateDeleteActor(actorType: string, reasonCode: string): void {
 }
 
 export class MemoryRepository {
-  constructor(private readonly database: CoreDatabase) {}
+  private readonly sourceResolver: MemorySourceResolver;
+
+  constructor(private readonly database: CoreDatabase) {
+    this.sourceResolver = new MemorySourceResolver(database);
+  }
 
   createProposedMemory(input: CreateMemoryInput): MemoryAggregate {
     validateCreateMemoryInput(input);
@@ -197,6 +202,7 @@ export class MemoryRepository {
       `);
 
       for (const source of input.sources) {
+        const validationStatus = this.sourceResolver.resolve(input.principalId, source);
         insertSource.run(
           randomUUID(),
           input.principalId,
@@ -208,6 +214,7 @@ export class MemoryRepository {
           source.sourceOccurredAt ?? null,
           source.sourceCapturedAt,
           source.extractionMethod,
+          validationStatus,
           now
         );
       }
