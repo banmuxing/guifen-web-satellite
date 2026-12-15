@@ -12,6 +12,112 @@ import { MemoryDeletionLedger } from "./memory/memory.deletion-ledger.js";
 import { MemoryService } from "./memory/memory.service.js";
 import type { MemoryAggregate, MemoryAction, MemoryActor, MemoryAuthorizationPort, MemoryType } from "./memory/memory.types.js";
 import type { IdentityVersionRecord } from "./identity/identity.types.js";
+import { DeviceService } from "./device/device.service.js";
+
+function assertDeviceSchemaV8(database: ReturnType<typeof openExistingDatabaseForAdminWrite>): void {
+  const row = database.prepare("SELECT MAX(version) AS version FROM schema_migrations")
+    .get() as { version: number | null } | undefined;
+  const version = row?.version ?? 0;
+  if (version < 8) {
+    throw new Error("当前数据库 schema 版本为 " + version + "，设备管理要求 v8。此命令不会自动迁移数据库。");
+  }
+}
+
+async function runDeviceAdmin(args: string[]): Promise<void> {
+  const group = args[0];
+  const action = args[1];
+  const valid = group === "principal"
+    ? new Set(["list", "create"])
+    : group === "device"
+      ? new Set(["list", "pair-code", "revoke"])
+      : new Set<string>();
+  if (!valid.has(action ?? "")) {
+    process.stdout.write(usage() + "\n");
+    process.exitCode = 2;
+    return;
+  }
+  const write = (group === "principal" && action === "create") ||
+    (group === "device" && (action === "pair-code" || action === "revoke"));
+  if (write && (!stdin.isTTY || !stdout.isTTY)) {
+    throw new Error("principal/device 写操作必须在交互式终端执行；非交互环境拒绝执行。");
+  }
+  const databasePath = process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
+  const database = write
+    ? openExistingDatabaseForAdminWrite(databasePath)
+    : openDatabaseReadOnly(databasePath);
+  try {
+    assertDeviceSchemaV8(database);
+    const service = new DeviceService(database);
+    const actor = { actorType: "user" as const, actorId: "host-admin" };
+
+    if (group === "principal" && action === "list" && args.length === 2) {
+      const rows = database.prepare("SELECT id, created_at FROM principals ORDER BY created_at, id")
+        .all() as Array<{ id: string; created_at: string }>;
+      if (rows.length === 0) process.stdout.write("没有 principal。\n");
+      for (const row of rows) process.stdout.write(row.id + " | " + row.created_at + "\n");
+      return;
+    }
+
+    if (group === "principal" && action === "create" && args.length === 2) {
+      process.stdout.write("即将创建一个新的 Core principal。此操作不会激活人格，也不会创建设备 Token。\n");
+      await requireInteractiveConfirmation("CREATE CORE PRINCIPAL");
+      const principalId = service.provisionPrincipal(actor);
+      process.stdout.write("Principal 已创建：" + principalId + "\n");
+      return;
+    }
+
+    if (group === "device" && action === "list" && args.length === 3) {
+      const devices = service.listDevices(args[2]!);
+      if (devices.length === 0) process.stdout.write("该 principal 没有设备。\n");
+      for (const device of devices) {
+        process.stdout.write([
+          device.id,
+          device.deviceName,
+          device.revokedAt ? "revoked" : "active",
+          device.scopes.join(","),
+          "created=" + device.createdAt,
+          "lastUsed=" + (device.lastUsedAt ?? "never"),
+          "expires=" + device.expiresAt
+        ].join(" | ") + "\n");
+      }
+      return;
+    }
+
+    if (group === "device" && action === "pair-code" && args.length === 4) {
+      const principalId = args[2]!;
+      const deviceName = args[3]!;
+      process.stdout.write([
+        "即将为 principal 创建一次性设备配对码。",
+        "设备名称：" + deviceName,
+        "有效期：5 分钟",
+        "配对码只显示一次；不要发送给其他人或写入日志。",
+        ""
+      ].join("\n"));
+      await requireInteractiveConfirmation("CREATE DEVICE PAIRING CODE FOR " + principalId);
+      const pairing = service.createPairingCode(principalId, deviceName, actor);
+      process.stdout.write("一次性配对码：" + pairing.pairingCode + "\n");
+      process.stdout.write("有效截止：" + pairing.expiresAt + "\n");
+      return;
+    }
+
+    if (group === "device" && action === "revoke" && args.length === 4) {
+      const principalId = args[2]!;
+      const deviceId = args[3]!;
+      const target = service.listDevices(principalId).find(device => device.id === deviceId);
+      if (!target) throw new Error("DEVICE_NOT_FOUND_OR_ALREADY_REVOKED");
+      process.stdout.write("即将撤销设备：" + target.deviceName + " (" + target.id + ")\n");
+      await requireInteractiveConfirmation("REVOKE DEVICE " + deviceId);
+      service.revokeDevice(principalId, deviceId, actor);
+      process.stdout.write("设备凭据已撤销。\n");
+      return;
+    }
+
+    process.stdout.write(usage() + "\n");
+    process.exitCode = 2;
+  } finally {
+    database.close();
+  }
+}
 
 function usage(): string {
   return [
@@ -20,6 +126,13 @@ function usage(): string {
     "模型连接验收（真实请求，必须明确确认）：",
     "  node dist/src/admin.js model probe --confirm-live-request",
     "  固定发送一条短文本；最多 64 输出 Token；关闭 thinking；不自动重试。",
+    "",
+    "本地主体与设备管理（要求 schema v8；不自动迁移）：",
+    "  node dist/src/admin.js principal list",
+    "  node dist/src/admin.js principal create",
+    "  node dist/src/admin.js device list <principalId>",
+    "  node dist/src/admin.js device pair-code <principalId> <deviceName>",
+    "  node dist/src/admin.js device revoke <principalId> <deviceId>",
     "",
     "只读命令：",
     "  node dist/src/admin.js identity list",
@@ -382,6 +495,10 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
 }
 
 export async function runAdmin(args: string[]): Promise<void> {
+  if (args[0] === "principal" || args[0] === "device") {
+    await runDeviceAdmin(args);
+    return;
+  }
   if (args[0] === "memory") {
     await runMemoryAdmin(args.slice(1));
     return;
