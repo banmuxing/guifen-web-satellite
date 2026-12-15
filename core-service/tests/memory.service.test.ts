@@ -178,7 +178,7 @@ describe("MemoryService", () => {
     const second = service.propose({
       ...input,
       sources: [{
-        sourceKind: "user_remember_request",
+        sourceKind: "assistant_inference",
         sourceType: "dialogue_message",
         sourceRef: "message-b",
         sourceCapturedAt: "2026-12-15T00:01:00.000Z",
