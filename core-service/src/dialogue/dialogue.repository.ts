@@ -207,6 +207,20 @@ export class DialogueRepository {
     return this.transitionTurn(principalId, turnId, ["accepted", "processing"], "indeterminate", errorCode);
   }
 
+  getTurnByRequestId(principalId: string, requestId: string): DialogueTurnRecord | null {
+    const row = this.database.prepare(
+      "SELECT * FROM dialogue_turns WHERE principal_id = ? AND request_id = ?"
+    ).get(principalId, requestId) as TurnRow | undefined;
+    return row ? mapTurn(row) : null;
+  }
+
+  getMessage(principalId: string, messageId: string): DialogueMessageRecord | null {
+    const row = this.database.prepare(
+      "SELECT dm.* FROM dialogue_messages dm INNER JOIN conversations c ON c.id = dm.conversation_id WHERE c.principal_id = ? AND dm.id = ?"
+    ).get(principalId, messageId) as MessageRow | undefined;
+    return mapMessage(row);
+  }
+
   getTurn(principalId: string, turnId: string): DialogueTurnRecord | null {
     const row = this.database.prepare(
       "SELECT * FROM dialogue_turns WHERE principal_id = ? AND id = ?"
