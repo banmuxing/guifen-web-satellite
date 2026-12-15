@@ -72,14 +72,14 @@ SQLite + WAL / 外部模型 API
 |---|---|
 | 容器 | `guifen-core`，运行状态 `running / healthy` |
 | 已部署镜像 | `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786` |
-| Core 主线基准 | `core/main` 当前记录的分支 head：`bee8587a5fbf730d79a1c3c48026346cc889434e` |
+| Core 主线基准 | `core/main` 当前分支 head：`861699db4838bd587a2541de44b1d5c69dce35a7` |
 | Identity | v1 草稿状态为 `review`，**尚未激活** |
 | Memory deletion ledger | `verified`；sequence=1，checkpointSequence=1，pendingReleaseIntents=0 |
 | 配对设备 | 当前验收时尚无设备记录 |
 | Memory 条目 | 当前验收时列表为空，sources 为空 |
 | 模型连接 | 用户已明确执行真实 DeepSeek 短请求验收，成功；该请求记录为 35 Tokens |
 
-镜像 Tag 与分支 head 分开记录；如两者不一致，不得假设生产容器已运行分支最新提交。部署前必须核对镜像 SHA、容器健康状态和数据卷。
+镜像 Tag 的 digest：`sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`。镜像 Tag 与分支 head 分开记录；如两者不一致，不得假设生产容器已运行分支最新提交。部署前必须核对镜像 SHA、容器健康状态和数据卷。
 
 ### 当前尚未完成
 
