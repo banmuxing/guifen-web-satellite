@@ -12,8 +12,7 @@ export const MEMORY_STATUSES = [
   "proposed",
   "active",
   "superseded",
-  "retracted",
-  "deleted"
+  "retracted"
 ] as const;
 
 export type MemoryStatus = (typeof MEMORY_STATUSES)[number];
@@ -111,6 +110,7 @@ export interface MemoryRecord {
   memoryType: MemoryType;
   status: MemoryStatus;
   sensitivity: Exclude<MemorySensitivity, "secret">;
+  sensitiveSaveAuthorized: boolean;
   currentVersionId: string | null;
   validFrom: string | null;
   validUntil: string | null;
