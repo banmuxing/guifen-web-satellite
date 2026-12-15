@@ -1,0 +1,380 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { CoreApiClient, CoreApiError, type CoreDevice } from "../core/CoreApiClient";
+import { CoreBackendAdapter } from "../adapters/core/CoreBackendAdapter";
+import { CorrelatedConversationCoordinator } from "../interaction/CorrelatedConversationCoordinator";
+import type { MessageDeliverySnapshot } from "../interaction/SpeechTurnContracts";
+import { createBrowserTimerScheduler } from "../terminal/browser/createBrowserTimerScheduler";
+
+interface DisplayMessage {
+  readonly id: string;
+  readonly role: "我" | "桂芬儿" | "系统";
+  readonly text: string;
+}
+
+const api = new CoreApiClient();
+const pairingCode = ref("");
+const draft = ref("");
+const device = ref<CoreDevice | null>(null);
+const conversationId = ref<string | null>(null);
+const messages = ref<DisplayMessage[]>([]);
+const statusText = ref("正在检查 Core 连接……");
+const loading = ref(false);
+const pairing = ref(false);
+const connected = ref(false);
+const sending = ref(false);
+const deliverySnapshot = ref<MessageDeliverySnapshot | null>(null);
+const uncertain = computed(() => deliverySnapshot.value?.blockedByUncertainMessageId !== null
+  && deliverySnapshot.value?.blockedByUncertainMessageId !== undefined);
+
+let adapter: CoreBackendAdapter | null = null;
+let coordinator: CorrelatedConversationCoordinator | null = null;
+let unsubscribe = () => {};
+const terminalRequests = new Set<string>();
+let localMessageSequence = 0;
+
+function addSystemMessage(text: string): void {
+  messages.value.push({
+    id: "system-" + (++localMessageSequence),
+    role: "系统",
+    text
+  });
+}
+
+function disposeCoordinator(): void {
+  unsubscribe();
+  unsubscribe = () => {};
+  coordinator?.dispose();
+  coordinator = null;
+  adapter = null;
+  deliverySnapshot.value = null;
+  connected.value = false;
+  sending.value = false;
+}
+
+function createCoordinator(currentConversationId: string): void {
+  disposeCoordinator();
+  adapter = new CoreBackendAdapter(api, currentConversationId);
+  coordinator = new CorrelatedConversationCoordinator({
+    adapter,
+    maxPendingMessages: 8,
+    maxHistoryMessages: 100,
+    maxTrackedRequests: 128,
+    maxSeenEventIds: 512,
+    replyTimeoutMs: 45_000,
+    now: () => Date.now(),
+    scheduler: createBrowserTimerScheduler(),
+    createRequestId: () => globalThis.crypto.randomUUID(),
+    onConnectionChange: (value) => {
+      connected.value = value;
+      statusText.value = value ? "Core 已连接，可以开始交流" : "Core 连接暂时不可用";
+    },
+    onError: (error) => {
+      statusText.value = error instanceof Error ? error.message : "Core 请求发生异常";
+    },
+    onFault: (fault) => {
+      statusText.value = fault.message;
+    },
+    onRequestUpdate: (request) => {
+      if (request.status === "completed" && !terminalRequests.has(request.requestId)) {
+        terminalRequests.add(request.requestId);
+        const text = request.outputs
+          .slice()
+          .sort((left, right) => left.sequence - right.sequence)
+          .map(output => output.text)
+          .join("");
+        if (text) {
+          messages.value.push({
+            id: "assistant-" + request.requestId,
+            role: "桂芬儿",
+            text
+          });
+        }
+      } else if (request.status === "failed" && !terminalRequests.has(request.requestId)) {
+        terminalRequests.add(request.requestId);
+        addSystemMessage("这条消息没有执行：" + (request.failure?.code ?? "CORE_REQUEST_FAILED"));
+      }
+    }
+  });
+  unsubscribe = coordinator.subscribe((snapshot) => {
+    deliverySnapshot.value = snapshot;
+    sending.value = snapshot.activeMessageId !== null;
+    if (snapshot.blockedByUncertainMessageId) {
+      statusText.value = "上一条请求的处理结果暂时无法确认，已暂停后续发送。请查询 Core 状态。";
+    }
+  });
+  coordinator.connect();
+}
+
+async function restoreSession(): Promise<void> {
+  if (loading.value) return;
+  loading.value = true;
+  statusText.value = "正在检查 Core 设备凭据……";
+  try {
+    const currentDevice = await api.me();
+    device.value = currentDevice;
+    const conversations = await api.listConversations(50);
+    const conversation = conversations[0] ?? await api.createConversation("桂芬儿 Core");
+    conversationId.value = conversation.id;
+    const history = await api.getMessages(conversation.id, 200);
+    messages.value = history.map(message => ({
+      id: message.id,
+      role: message.role === "user" ? "我" : "桂芬儿",
+      text: message.content
+    }));
+    terminalRequests.clear();
+    createCoordinator(conversation.id);
+  } catch (error) {
+    disposeCoordinator();
+    if (error instanceof CoreApiError && error.status === 401) {
+      device.value = null;
+      statusText.value = "此终端尚未配对，请输入一次性配对码。";
+    } else {
+      statusText.value = error instanceof Error
+        ? "Core 暂时不可用：" + error.message
+        : "Core 暂时不可用，请稍后重试。";
+    }
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function pairDevice(): Promise<void> {
+  const code = pairingCode.value.trim();
+  if (!/^[A-Za-z0-9_-]{32}$/.test(code) || pairing.value) return;
+  pairing.value = true;
+  statusText.value = "正在安全配对……";
+  try {
+    device.value = await api.pair(code, "桂芬儿 Web Satellite");
+    pairingCode.value = "";
+    await restoreSession();
+  } catch (error) {
+    statusText.value = error instanceof Error ? error.message : "配对失败，请检查配对码。";
+  } finally {
+    pairing.value = false;
+  }
+}
+
+function sendMessage(): void {
+  const text = draft.value.trim();
+  if (!text || !connected.value || !coordinator) return;
+  const messageId = coordinator.enqueueUserText(text);
+  if (!messageId) {
+    statusText.value = "消息队列已满或当前无法接收，本条消息没有发送。";
+    return;
+  }
+  messages.value.push({ id: messageId, role: "我", text });
+  draft.value = "";
+}
+
+async function recoverRequest(): Promise<void> {
+  if (!adapter || !coordinator) return;
+  const online = await adapter.refreshConnection();
+  if (!online) {
+    statusText.value = "Core 尚未恢复连接；请求仍保持不确定，不会自动重发。";
+    return;
+  }
+  await coordinator.recoverUncertain();
+}
+
+async function logout(): Promise<void> {
+  if (loading.value) return;
+  loading.value = true;
+  try {
+    await api.logout();
+    disposeCoordinator();
+    device.value = null;
+    conversationId.value = null;
+    messages.value = [];
+    statusText.value = "已退出 Core 设备配对。";
+  } catch (error) {
+    statusText.value = error instanceof Error ? error.message : "退出失败，请检查连接。";
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(() => {
+  void restoreSession();
+});
+
+onUnmounted(() => {
+  disposeCoordinator();
+});
+</script>
+
+<template>
+  <section class="core-panel">
+    <header class="core-header">
+      <div>
+        <h2>桂芬儿 Core 1.0</h2>
+        <p>独立中枢 · 安全 HTTP 测试通道</p>
+      </div>
+      <span class="core-state" :class="{ online: connected }">
+        {{ connected ? "已连接" : device ? "已配对" : "未配对" }}
+      </span>
+    </header>
+
+    <p class="core-status" role="status">{{ statusText }}</p>
+
+    <div v-if="!device" class="core-pairing">
+      <label for="core-pairing-code">一次性配对码</label>
+      <div class="core-pairing-row">
+        <input
+          id="core-pairing-code"
+          v-model="pairingCode"
+          type="text"
+          inputmode="text"
+          autocomplete="one-time-code"
+          maxlength="32"
+          placeholder="输入 Unraid 终端生成的配对码"
+          :disabled="loading || pairing"
+        />
+        <button
+          type="button"
+          :disabled="loading || pairing || !/^[A-Za-z0-9_-]{32}$/.test(pairingCode.trim())"
+          @click="pairDevice"
+        >
+          {{ pairing ? "正在配对" : "配对 Core" }}
+        </button>
+      </div>
+      <small>配对成功后，长期设备凭据只保存在 HttpOnly Cookie 中，网页脚本无法读取。</small>
+    </div>
+
+    <template v-else>
+      <div class="core-device">
+        <span>{{ device.deviceName }}</span>
+        <button type="button" class="core-quiet-button" :disabled="loading" @click="logout">退出配对</button>
+      </div>
+
+      <div class="core-messages" aria-live="polite">
+        <p v-if="messages.length === 0" class="core-empty">你好，我是桂芬儿。Core 已准备好，等你说话。</p>
+        <article
+          v-for="message in messages"
+          :key="message.id"
+          class="core-message"
+          :class="message.role === '我' ? 'mine' : message.role === '系统' ? 'system' : 'assistant'"
+        >
+          <strong>{{ message.role }}</strong>
+          <p>{{ message.text }}</p>
+        </article>
+      </div>
+
+      <div v-if="uncertain" class="core-warning">
+        <strong>请求结果待确认</strong>
+        <p>不会自动重发这条消息，避免模型重复执行。连接恢复后可以查询原 requestId 的状态。</p>
+        <button type="button" :disabled="loading" @click="recoverRequest">查询原请求状态</button>
+      </div>
+
+      <form class="core-composer" @submit.prevent="sendMessage">
+        <textarea
+          v-model="draft"
+          rows="2"
+          maxlength="16000"
+          placeholder="在这里和桂芬儿 Core 交流……"
+          :disabled="!connected"
+        />
+        <button type="submit" :disabled="!connected || !draft.trim()">
+          {{ sending ? "发送并排队" : "发送" }}
+        </button>
+      </form>
+
+      <button type="button" class="core-quiet-button core-reconnect" :disabled="loading" @click="recoverRequest">
+        重新连接 / 恢复请求状态
+      </button>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.core-panel {
+  margin: 24px 0;
+  padding: 20px;
+  border: 1px solid #d7dce5;
+  border-radius: 16px;
+  background: #fff;
+  color: #202633;
+}
+.core-header, .core-device, .core-pairing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.core-header h2 { margin: 0; font-size: 1.15rem; }
+.core-header p, .core-status, .core-pairing small { color: #687386; }
+.core-header p { margin: 5px 0 0; font-size: .88rem; }
+.core-state {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #eef1f5;
+  color: #5a6473;
+  font-size: .8rem;
+}
+.core-state.online { background: #e5f5eb; color: #176b38; }
+.core-status { min-height: 1.4em; margin: 14px 0; font-size: .9rem; }
+.core-pairing label { display: block; margin-bottom: 8px; font-weight: 600; }
+.core-pairing-row input, .core-composer textarea {
+  min-width: 0;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid #cbd2dc;
+  border-radius: 9px;
+  font: inherit;
+}
+.core-pairing-row button, .core-composer button, .core-warning button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 9px;
+  padding: 11px 15px;
+  background: #263449;
+  color: white;
+  cursor: pointer;
+}
+.core-pairing-row button:disabled, .core-composer button:disabled, .core-warning button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.core-pairing small { display: block; margin-top: 8px; line-height: 1.5; }
+.core-device { padding: 10px 0; border-top: 1px solid #edf0f4; }
+.core-quiet-button {
+  border: 1px solid #cbd2dc;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: #fff;
+  color: #435066;
+  cursor: pointer;
+}
+.core-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 360px;
+  overflow: auto;
+  padding: 12px 0;
+}
+.core-empty { color: #7b8492; text-align: center; }
+.core-message {
+  max-width: 88%;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: #f1f4f8;
+  overflow-wrap: anywhere;
+}
+.core-message.mine { align-self: flex-end; background: #eaf1fb; }
+.core-message.system { align-self: center; max-width: 100%; background: #fff4e5; color: #80511a; }
+.core-message strong { font-size: .78rem; color: #687386; }
+.core-message p { margin: 5px 0 0; white-space: pre-wrap; line-height: 1.55; }
+.core-warning { margin: 8px 0; padding: 12px; border: 1px solid #e5c58c; border-radius: 10px; background: #fff9ef; }
+.core-warning p { margin: 6px 0 10px; font-size: .88rem; }
+.core-composer { display: flex; align-items: flex-end; gap: 10px; }
+.core-composer textarea { resize: vertical; }
+.core-reconnect { margin-top: 10px; }
+@media (max-width: 600px) {
+  .core-panel { padding: 14px; }
+  .core-pairing-row, .core-composer { align-items: stretch; flex-direction: column; }
+  .core-pairing-row button, .core-composer button { width: 100%; }
+  .core-message { max-width: 96%; }
+}
+</style>
