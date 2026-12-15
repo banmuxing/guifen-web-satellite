@@ -54,11 +54,33 @@ Core 的 SQLite 主数据库与删除账本是两个独立持久化对象。删�
 示例命令（仅供计划，不要现在执行）：
 
 ```bash
+set -euo pipefail
+
 BACKUP_DIR="/mnt/user/backups/guifen-core-m7-20261215"
 DATA_DIR="/mnt/cache/appdata/guifen-core"
 
+# 防止误把备份放进正在迁移的生产数据目录。
+case "$BACKUP_DIR/" in
+  "$DATA_DIR/"*) echo "错误：备份目录不能位于生产数据目录内"; exit 1 ;;
+esac
+
 mkdir -p "$BACKUP_DIR"
+if [ -n "$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+  echo "错误：备份目录非空。请换一个全新的备份目录，避免覆盖旧备份。"
+  exit 1
+fi
+
 docker stop guifen-core
+restart_core() {
+  docker start guifen-core >/dev/null 2>&1 || true
+}
+# 即使复制或校验失败，也尽力自动重新启动生产 Core。
+trap restart_core EXIT
+
+if [ ! -s "$DATA_DIR/core.sqlite" ]; then
+  echo "错误：生产 SQLite 数据库不存在或为空"
+  exit 1
+fi
 
 cp -a "$DATA_DIR/core.sqlite" "$BACKUP_DIR/"
 
@@ -71,9 +93,20 @@ for name in core.sqlite-wal core.sqlite-shm memory-deletion-ledger.jsonl; do
   fi
 done
 
+(
+  cd "$BACKUP_DIR"
+  find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 |
+    sort -z |
+    xargs -0 -r sha256sum
+) > "$BACKUP_DIR/SHA256SUMS"
+
 ls -lah "$BACKUP_DIR"
-sha256sum "$BACKUP_DIR"/*
+cat "$BACKUP_DIR/SHA256SUMS"
+
 docker start guifen-core
+trap - EXIT
+echo "Core 已重新启动。请等待 Docker health 状态恢复为 healthy。"
+docker inspect --format '{{.State.Health.Status}}' guifen-core
 ```
 
 验收要求：
