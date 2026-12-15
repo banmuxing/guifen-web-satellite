@@ -104,15 +104,15 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
   - `GET /core/v1/turns` 查询未完成/不确定轮次。
 - Core 写请求需要允许的 Origin、已配对设备 Cookie/Token 认证及 `dialogue:write` scope；读请求需要 `dialogue:read`。
 - Core POST 当前等待 Cognition 调用并返回 completed/failed/indeterminate 等状态；这不是协议 v1 的事件推送实现。
-- Core API 没有声明协议能力的握手端点，也没有持久化的 `eventId`、`streamCursor`、delta 序列和事件续传接口。
-- Satellite 已有严格 requestId 消息管理器与协议类型，但 `src/App.vue` 仍只实例化 Nestor 适配器；未发现已合并到 `satellite/main` 的 Core adapter 或 Core 文本面板实现。
+- Core 已新增受 `dialogue:read` scope 保护的 `GET /core/v1/capabilities`，声明 requestId 幂等与状态查询，明确 `eventResume: false`；仍没有持久化的 `eventId`、`streamCursor`、delta 序列和事件续传接口。
+- Satellite 已合并 `CoreApiClient` 与折叠式 `CoreTextPanel`，可进行独立配对、会话、文字提交和状态查询；`src/App.vue` 的原语音主链路仍使用 Nestor adapter，尚无真实 Core correlated adapter 接入主链路。
 - Nestor 0.7.0 仍是 legacy uncorrelated，不能作为严格关联的替代品。
 
 ### 下一切片
 
-1. Core：增加只读的协议能力声明，并通过自动化测试明确其能力范围；不声称支持事件续传。
-2. Satellite：实现真实 Core HTTP adapter，先支持 REST 状态查询恢复；只有在真实服务端握手返回能力声明后才启用 correlated delivery。
-3. Satellite：增加受保护的 Core 设备配对流程，设备凭证只保存在浏览器安全存储/HttpOnly Cookie 设计允许的边界内；不得把配对码或长期 Token 写入聊天、日志或源码。
+1. Core：能力声明接口已合并并通过 CI；当前只声明 requestId 幂等和状态查询，不支持事件续传。
+2. Satellite：Core REST client 与独立 Core 文字面板已合并并通过 CI；下一步实现真正的 correlated HTTP adapter，并验证状态查询恢复语义。
+3. Satellite：Core 设备配对 UI 已实现，依赖 Core HttpOnly Secure SameSite Cookie；仍需真实设备配对验收。配对码不得写入聊天、日志或源码。
 4. 接入 App 时采用显式后端选择，默认行为在用户验收前不改变；不双发、不静默回退。
 5. 对 indeterminate/404/网络超时保持 uncertain；不得把状态查询暂时未找到直接解释为未执行，也不得自动重发。
 6. 先完成真实设备文字验收，再将同一 Core adapter 接入语音 FIFO；不移动 ASR/KWS/VAD/TTS 到 Core。
