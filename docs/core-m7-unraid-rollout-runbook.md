@@ -1,4 +1,6 @@
-# Core M7：Unraid 安全迁移与验收手册
+# Core M7.4：历史 Unraid 迁移与验收手册
+
+> **历史文档，不是当前部署指引。** 本手册记录 M7.4/schema v8 的早期迁移预案；截至 2026-12-15，M7.4 Core 已在 Unraid 运行 healthy，当前开发分支已推进到 M8.1/schema v9。后续联合部署请以 [Core M8.1 Memory API 部署说明](core-m8-memory-api-rollout.md) 为准，不要照搬本文件中的旧镜像或旧 schema 步骤。
 
 > 当前状态：仅为预案，尚未在 Unraid 执行。
 > 生产 Core 当前仍运行旧版本；本手册不代表已备份、已迁移或已验收。
