@@ -421,6 +421,76 @@ export class MemoryRepository {
     return mapItem(row);
   }
 
+
+  searchMemories(principalId: string, query: string, options: MemorySearchOptions = {}): MemorySearchResult[] {
+    validatePrincipalId(principalId);
+    if (typeof query !== "string") throw new Error("MEMORY_INVALID_SEARCH_QUERY");
+    const normalized = query.trim();
+    const codePoints = Array.from(normalized).length;
+    if (codePoints > 200) throw new Error("MEMORY_INVALID_SEARCH_QUERY");
+    const limit = options.limit ?? 10;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("MEMORY_INVALID_SEARCH_LIMIT");
+    const memoryTypes = options.memoryTypes ?? [];
+    const allowedTypes = ["personal_fact", "preference", "relationship", "commitment", "project"];
+    if (!Array.isArray(memoryTypes) || memoryTypes.length > 5 ||
+        memoryTypes.some(type => !allowedTypes.includes(type))) {
+      throw new Error("MEMORY_INVALID_SEARCH_TYPES");
+    }
+
+    const now = new Date().toISOString();
+    const params: unknown[] = [];
+    let from = "FROM memory_items i INNER JOIN memory_versions v ON v.principal_id = i.principal_id AND v.memory_id = i.id AND v.id = i.current_version_id";
+    let where = "WHERE i.principal_id = ? AND i.status = 'active' AND i.sensitivity IN ('ordinary', 'personal') AND v.confirmation_state IN ('user_confirmed', 'explicit_remember_request', 'source_verified') AND (i.expires_at IS NULL OR i.expires_at > ?) AND (i.valid_from IS NULL OR i.valid_from <= ?) AND (i.valid_until IS NULL OR i.valid_until >= ?)";
+    params.push(principalId, now, now, now);
+    let matchReason: MemorySearchResult["matchReason"] = "structured";
+
+    if (normalized.length > 0 && codePoints >= 3) {
+      from = "FROM memory_fts INNER JOIN memory_items i ON i.principal_id = memory_fts.principal_id AND i.id = memory_fts.memory_id INNER JOIN memory_versions v ON v.principal_id = i.principal_id AND v.memory_id = i.id AND v.id = i.current_version_id";
+      where += " AND memory_fts MATCH ? AND memory_fts.principal_id = ?";
+      params.push(quoteFtsPhrase(normalized), principalId);
+      matchReason = "fts5_trigram";
+    } else if (normalized.length > 0) {
+      where += " AND instr(v.content, ?) > 0";
+      params.push(normalized);
+      matchReason = "substring";
+    }
+
+    if (memoryTypes.length > 0) {
+      where += " AND i.memory_type IN (" + memoryTypes.map(() => "?").join(", ") + ")";
+      params.push(...memoryTypes);
+    }
+
+    const exactOrder = normalized.length > 0 ? "CASE WHEN v.content = ? THEN 0 ELSE 1 END, " : "";
+    if (normalized.length > 0) params.push(normalized);
+    params.push(limit);
+    const rows = this.database.prepare(
+      "SELECT i.id, v.content " + from + " " + where +
+      " ORDER BY " + exactOrder + "v.importance DESC, COALESCE(i.last_verified_at, '') DESC, i.updated_at DESC, i.id ASC LIMIT ?"
+    ).all(...params) as Array<{ id: string; content: string }>;
+
+    const results: MemorySearchResult[] = [];
+    for (const row of rows) {
+      const memory = this.getMemory(principalId, row.id);
+      if (!memory) continue;
+      const reason = normalized.length === 0
+        ? "structured"
+        : row.content === normalized
+          ? "exact"
+          : matchReason;
+      results.push({ memory, matchReason: reason });
+    }
+    return results;
+  }
+
+  rebuildSearchIndex(): number {
+    const rebuild = this.database.transaction(() => {
+      this.database.exec("DELETE FROM memory_fts");
+      const result = this.database.prepare("INSERT INTO memory_fts (principal_id, memory_id, content) SELECT i.principal_id, i.id, v.content FROM memory_items i INNER JOIN memory_versions v ON v.principal_id = i.principal_id AND v.memory_id = i.id AND v.id = i.current_version_id WHERE i.status = 'active' AND i.sensitivity IN ('ordinary', 'personal') AND v.confirmation_state IN ('user_confirmed', 'explicit_remember_request', 'source_verified')").run();
+      return result.changes;
+    });
+    return rebuild();
+  }
+
   deleteMemory(
     principalId: string,
     memoryId: string,
