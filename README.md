@@ -146,6 +146,7 @@
 - M2 应用服务与授权边界见 [Core Memory M2 设计与实施记录](docs/core-memory-m2-service-design.md)；MemoryService 已实现提案/显式记住/读取/列表/确认/纠正/撤回/删除，确认与纠正采用追加版本，用户操作经 MemoryAuthorizationPort 授权；显式重新记住可审计解除匹配的删除抑制。150/150 tests、npm audit 0、Docker build/smoke 通过；尚未接真实认证、HTTP API 或 Cognition，Unraid 数据库尚未升级。
 - M3 检索设计见 [Core Memory M3 确定性检索设计](docs/core-memory-m3-retrieval-design.md)；已实现 principal 隔离的确定性搜索、FTS5 trigram 长查询、1–2 字 instr 回退、有效期/确认/敏感级别/删除抑制过滤、索引同步与重建，migration v5 会为既有 active 记忆回填索引。160/160 tests、npm audit 0、Docker build/smoke 和 GHCR 发布通过；尚未接 Cognition/HTTP，也未在 Unraid 执行 v4/v5 迁移。
 - M4 Cognition 记忆上下文接入见 [Core Memory M4 设计与实施记录](docs/core-memory-m4-cognition-integration.md)；Core 内部只读授权已接入，Cognition 只注入最多 5 条、总计 3,000 code points 的已确认记忆，并在 invocation 中记录引用 ID/策略版本，不保存记忆正文副本。检索失败时不调用模型。166/166 tests、npm audit 0、Docker smoke 与 GHCR 发布通过；无 HTTP chat 路由，未在 Unraid 执行 v4/v5/v6 迁移。
+- M5 本地记忆管理见 [Core Memory M5 管理 CLI 设计与实施记录](docs/core-memory-m5-admin-cli-design.md)；新增 principal/来源浏览、正文 SHA-256、记忆搜索/查看，以及 TTY + hash + 二次口令保护的 remember/confirm/correct/retract/delete。CLI 不自动迁移数据库，Memory 操作要求 schema v6。168/168 tests、npm audit 0、Docker build/smoke 与 GHCR 发布通过；尚未部署到 Unraid。
 
 ### Core 1.0 实施阶段与验收
 
