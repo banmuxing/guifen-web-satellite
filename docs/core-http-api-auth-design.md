@@ -1,6 +1,6 @@
 # Core M7：安全 HTTP 接口与终端配对认证设计
 
-> 状态：设计提案；尚未实现、尚未开放 HTTP 聊天接口。
+> 状态：M7.0 设计基线；M7.1 principal/设备配对基础已实现（见 [M7.1 实施记录](core-device-pairing-implementation.md)）；HTTP 路由、Cookie 与 Satellite 接入尚未实现。
 > 分支：`feature/core-1.0`
 > 前置：Core Identity / Model / Dialogue / Cognition / Memory M1–M6。
 > 原则：先设计和审查，再实现；不迁移 Unraid 生产数据库，不修改 Caddy 网络。
@@ -172,12 +172,12 @@
 - 确认 principal 创建、设备配对、Cookie、Origin、Nginx 同源代理和错误映射。
 - 评估 Fastify 官方插件当前兼容版本、许可证和依赖风险。
 
-### M7.1 身份与配对底座
-- migration v8。
-- principal 本地管理 CLI。
+### M7.1 身份与配对底座 <badge>已完成基础实现</badge>
+- migration v8、principal 本地管理 CLI。
 - 配对码生成、一次性消费、设备 Token 哈希、设备列表/撤销。
-- 配对、退出、设备身份查询 API。
-- TTY、并发重放、过期、撤销、日志脱敏和限流测试。
+- TTY、并发消费、过期、撤销、哈希不泄漏和 principal 隔离测试。
+- 187/187 tests、npm audit 0、Docker build/smoke、GHCR 发布通过。
+- 设备配对 HTTP API、Cookie 交付、限流仍属于 M7.2 前置工作，当前尚未开放。
 
 ### M7.2 对话 HTTP API
 - 会话创建/列表/历史读取。
