@@ -141,6 +141,12 @@ export class CoreApiClient {
     return body.conversation as unknown as CoreConversation;
   }
 
+  async listPendingTurns(limit = 100): Promise<readonly CoreTurn[]> {
+    const { body } = await this.request("/turns?limit=" + encodeURIComponent(String(limit)));
+    if (!Array.isArray(body.turns)) throw new CoreApiError(502, "CORE_INVALID_PENDING_TURNS_RESPONSE");
+    return body.turns as CoreTurn[];
+  }
+
   async getMessages(conversationId: string, limit = 200): Promise<readonly CoreMessage[]> {
     const { body } = await this.request(
       "/conversations/" + encodeURIComponent(conversationId) + "/messages?limit=" + encodeURIComponent(String(limit))
