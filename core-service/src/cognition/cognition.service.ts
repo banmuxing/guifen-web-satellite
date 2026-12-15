@@ -185,10 +185,15 @@ export class CognitionService {
         assistantMessage: completed.assistantMessage
       };
     } catch (error) {
-      if (error instanceof Error && error.message.startsWith("COGNITION_")) {
+      if (error instanceof Error && error.message.startsWith("COGNITION_") &&
+          error.message !== "COGNITION_INVALID_MODEL_RESPONSE") {
         throw error;
       }
-      const failure = classifyFailure(error);
+      const normalizedError = error instanceof Error &&
+        error.message === "COGNITION_INVALID_MODEL_RESPONSE"
+        ? new ModelProviderError("response_invalid", "Model provider response was invalid")
+        : error;
+      const failure = classifyFailure(normalizedError);
       const failed = this.repository.failInvocation(
         input.principalId, accepted.turn.id, failure.status, failure.kind, failure.code
       );

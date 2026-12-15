@@ -193,6 +193,26 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+
+  it("marks an oversized provider completion indeterminate rather than retrying", async () => {
+    const state = setup(async request => ({
+      ...response(request),
+      text: "答".repeat(32_001)
+    }));
+    const input = {
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "turn-invalid-response-1", content: "请回答"
+    };
+
+    const first = await state.cognition.respond(input);
+    const replay = await state.cognition.respond(input);
+    assert.equal(first.status, "indeterminate");
+    assert.equal(first.invocation?.errorKind, "response_invalid");
+    assert.equal(replay.status, "indeterminate");
+    assert.equal(state.getCalls(), 1);
+    state.database.close();
+  });
+
   it("rejects a current message larger than the context budget before creating an invocation", async () => {
     const state = setup(async request => response(request));
     const result = await state.cognition.respond({
