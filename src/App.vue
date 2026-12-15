@@ -14,6 +14,7 @@ import {
 import { createBrowserSatelliteAudioDependencies } from "./terminal/browser/createBrowserSatelliteAudioDependencies";
 import { browserSpeechTurnPolicy } from "./terminal/browser/browserSpeechTurnPolicy";
 import { createBrowserTimerScheduler } from "./terminal/browser/createBrowserTimerScheduler";
+import CoreTextPanel from "./components/CoreTextPanel.vue";
 
 const ROOM = "study";
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
@@ -380,6 +381,11 @@ onUnmounted(() => {
         {{ connected ? "已连接" : paired ? "已配对" : "未配对" }}
       </span>
     </header>
+
+    <details class="core-test-drawer">
+      <summary>Core 文字闭环（独立测试，不影响 Nestor 语音主链路）</summary>
+      <CoreTextPanel />
+    </details>
 
     <section class="connection">
       <div class="connection-title">卫星连接状态</div>
