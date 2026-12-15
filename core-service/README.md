@@ -56,6 +56,25 @@ docker compose logs --tail=100 guifen-core
 
 自动化测试和 Docker 持久化冒烟测试由 Core CI 执行。CI 通过不等于 Unraid 真实部署验收；发布新镜像后仍需在 Unraid 上验证迁移、健康检查和重启持久化。
 
+## Identity 管理 CLI（只读审阅）
+
+当前版本提供宿主机管理边界内的只读审阅命令，不新增 HTTP 管理路由：
+
+```bash
+docker exec guifen-core node dist/src/admin.js identity list
+docker exec guifen-core node dist/src/admin.js identity show 1
+docker exec guifen-core node dist/src/admin.js identity diff 1 2
+```
+
+- `list` 查看全部身份版本及当前激活状态。
+- `show` 查看完整身份文档、来源、状态和内容 SHA-256。
+- `diff` 比较两个版本的结构化人格字段。
+- 当前 CLI 只读；提交审阅、激活和回退命令尚未开放。
+- 管理命令通过 `docker exec` 在容器内执行，信任边界是 Unraid Docker 管理权限；不要把它改造成无认证 HTTP 接口。
+- 初始 version 1 仍为 draft，必须由用户完整审阅后才能进入后续确认流程。
+
+详细设计见仓库文档：`docs/core-identity-admin.md`。
+
 ## 依赖可复现性
 
 `package-lock.json` 是依赖树的唯一锁定依据。CI 在首次构建时生成锁文件，并将其提交到当前 Core 分支；之后本地安装和 Docker 构建统一使用 `npm ci`，避免同一份代码解析出不同的间接依赖版本。
