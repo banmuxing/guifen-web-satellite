@@ -1,0 +1,229 @@
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { openDatabase } from "../src/database.js";
+
+const databases: ReturnType<typeof openDatabase>[] = [];
+
+function openTestDatabase() {
+  const database = openDatabase(":memory:");
+  databases.push(database);
+  database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run(
+    "principal-a",
+    "2026-12-15T00:00:00.000Z"
+  );
+  database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run(
+    "principal-b",
+    "2026-12-15T00:00:00.000Z"
+  );
+  return database;
+}
+
+function insertItem(database: ReturnType<typeof openDatabase>, options: {
+  id?: string;
+  principalId?: string;
+  sensitivity?: string;
+  authorized?: number;
+  currentVersionId?: string | null;
+} = {}) {
+  const id = options.id ?? "memory-a";
+  const principalId = options.principalId ?? "principal-a";
+  database.prepare(`
+    INSERT INTO memory_items (
+      id, principal_id, memory_type, status, sensitivity,
+      sensitive_save_authorized, current_version_id, created_at, updated_at
+    ) VALUES (?, ?, 'preference', 'proposed', ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    principalId,
+    options.sensitivity ?? "ordinary",
+    options.authorized ?? 0,
+    options.currentVersionId ?? null,
+    "2026-12-15T00:00:00.000Z",
+    "2026-12-15T00:00:00.000Z"
+  );
+}
+
+function insertVersion(database: ReturnType<typeof openDatabase>, options: {
+  id?: string;
+  memoryId?: string;
+  principalId?: string;
+  versionNo?: number;
+} = {}) {
+  database.prepare(`
+    INSERT INTO memory_versions (
+      id, principal_id, memory_id, version_no, content, confirmation_state,
+      confidence, importance, change_reason, actor_type, recorded_at
+    ) VALUES (?, ?, ?, ?, '喜欢中文回复', 'explicit_remember_request',
+      1, 80, '用户明确要求记住', 'user', '2026-12-15T00:00:00.000Z')
+  `).run(
+    options.id ?? "version-a",
+    options.principalId ?? "principal-a",
+    options.memoryId ?? "memory-a",
+    options.versionNo ?? 1
+  );
+}
+
+afterEach(() => {
+  for (const database of databases.splice(0)) database.close();
+});
+
+describe("Memory SQLite v4 schema", () => {
+  it("applies v4 after v1-v3 and leaves earlier migration names unchanged", () => {
+    const database = openTestDatabase();
+    const rows = database.prepare(
+      "SELECT version, name FROM schema_migrations ORDER BY version"
+    ).all() as Array<{ version: number; name: string }>;
+
+    assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4]);
+    assert.deepEqual(rows.map((row) => row.name), [
+      "identity_versioned_storage",
+      "dialogue_principals_conversations_turns_messages",
+      "cognition_model_invocation_usage_ledger",
+      "memory_items_versions_sources_events"
+    ]);
+    assert.deepEqual(database.pragma("foreign_key_check"), []);
+  });
+
+  it("enforces same-principal item, version, and current-version relationships", () => {
+    const database = openTestDatabase();
+    insertItem(database);
+    insertVersion(database);
+    database.prepare("UPDATE memory_items SET current_version_id = ? WHERE id = ?")
+      .run("version-a", "memory-a");
+
+    assert.throws(
+      () => database.prepare(`
+        INSERT INTO memory_versions (
+          id, principal_id, memory_id, version_no, content, confirmation_state,
+          importance, change_reason, actor_type, recorded_at
+        ) VALUES ('version-b', 'principal-b', 'memory-a', 1, '越权', 'unconfirmed',
+          1, 'test', 'test', '2026-12-15T00:00:00.000Z')
+      `).run(),
+      /FOREIGN KEY constraint failed/
+    );
+
+    insertItem(database, {
+      id: "memory-b",
+      principalId: "principal-b",
+      currentVersionId: "version-a"
+    });
+    assert.throws(
+      () => database.prepare("UPDATE memory_items SET current_version_id = ? WHERE id = ?")
+        .run("version-a", "memory-b"),
+      /FOREIGN KEY constraint failed/
+    );
+  });
+
+  it("rejects secret and sensitive memory without explicit save authorization", () => {
+    const database = openTestDatabase();
+    assert.throws(
+      () => insertItem(database, { id: "secret-memory", sensitivity: "secret" }),
+      /CHECK constraint failed/
+    );
+    assert.throws(
+      () => insertItem(database, { id: "sensitive-memory", sensitivity: "sensitive" }),
+      /CHECK constraint failed/
+    );
+    assert.doesNotThrow(
+      () => insertItem(database, {
+        id: "authorized-sensitive",
+        sensitivity: "sensitive",
+        authorized: 1
+      })
+    );
+  });
+
+  it("physically removes item, versions, and sources while retaining content-free audit and tombstone", () => {
+    const database = openTestDatabase();
+    insertItem(database);
+    insertVersion(database);
+    database.prepare("UPDATE memory_items SET current_version_id = ? WHERE id = ?")
+      .run("version-a", "memory-a");
+
+    database.prepare(`
+      INSERT INTO memory_sources (
+        id, principal_id, memory_id, source_kind, source_type, source_ref,
+        source_captured_at, extraction_method, validation_status, created_at
+      ) VALUES (
+        'source-a', 'principal-a', 'memory-a', 'user_remember_request',
+        'dialogue_message', 'message-123', '2026-12-15T00:00:00.000Z',
+        'explicit-command', 'verified', '2026-12-15T00:00:00.000Z'
+      )
+    `).run();
+
+    database.prepare(`
+      INSERT INTO memory_events (
+        id, principal_id, memory_id, event_type, actor_type, reason_code, metadata_json, recorded_at
+      ) VALUES (
+        'event-delete', 'principal-a', 'memory-a', 'deleted', 'user',
+        'USER_REQUESTED_DELETE', '{"tombstoneId":"tombstone-a"}', '2026-12-15T00:00:00.000Z'
+      )
+    `).run();
+
+    database.prepare(`
+      INSERT INTO memory_deletion_tombstones (
+        id, principal_id, source_type, source_ref, deleted_at
+      ) VALUES (
+        'tombstone-a', 'principal-a', 'dialogue_message', 'message-123',
+        '2026-12-15T00:00:00.000Z'
+      )
+    `).run();
+
+    const remove = database.transaction(() => {
+      database.prepare("UPDATE memory_events SET memory_id = NULL WHERE principal_id = ? AND memory_id = ?")
+        .run("principal-a", "memory-a");
+      database.prepare("DELETE FROM memory_items WHERE principal_id = ? AND id = ?")
+        .run("principal-a", "memory-a");
+    });
+    remove();
+
+    assert.equal(database.prepare("SELECT 1 FROM memory_items WHERE id = 'memory-a'").get(), undefined);
+    assert.equal(database.prepare("SELECT 1 FROM memory_versions WHERE id = 'version-a'").get(), undefined);
+    assert.equal(database.prepare("SELECT 1 FROM memory_sources WHERE id = 'source-a'").get(), undefined);
+    assert.deepEqual(
+      database.prepare("SELECT principal_id, memory_id, metadata_json FROM memory_events WHERE id = 'event-delete'").get(),
+      {
+        principal_id: "principal-a",
+        memory_id: null,
+        metadata_json: '{"tombstoneId":"tombstone-a"}'
+      }
+    );
+    assert.ok(database.prepare("SELECT 1 FROM memory_deletion_tombstones WHERE id = 'tombstone-a'").get());
+  });
+
+  it("enforces one active tombstone for the same source including a null locator", () => {
+    const database = openTestDatabase();
+    const insert = database.prepare(`
+      INSERT INTO memory_deletion_tombstones (
+        id, principal_id, source_type, source_ref, source_locator, deleted_at
+      ) VALUES (?, 'principal-a', 'dialogue_message', 'message-123', NULL, ?)
+    `);
+    insert.run("tombstone-1", "2026-12-15T00:00:00.000Z");
+    assert.throws(
+      () => insert.run("tombstone-2", "2026-12-15T00:01:00.000Z"),
+      /UNIQUE constraint failed/
+    );
+
+    database.prepare("UPDATE memory_deletion_tombstones SET released_at = ? WHERE id = ?")
+      .run("2026-12-15T00:02:00.000Z", "tombstone-1");
+    assert.doesNotThrow(
+      () => insert.run("tombstone-2", "2026-12-15T00:03:00.000Z")
+    );
+  });
+
+  it("rolls back a partial delete transaction", () => {
+    const database = openTestDatabase();
+    insertItem(database);
+    insertVersion(database);
+    database.prepare("UPDATE memory_items SET current_version_id = ? WHERE id = ?")
+      .run("version-a", "memory-a");
+
+    const remove = database.transaction(() => {
+      database.prepare("UPDATE memory_items SET status = 'deleted' WHERE id = ?").run("memory-a");
+      throw new Error("simulated delete failure");
+    });
+    assert.throws(() => remove(), /simulated delete failure/);
+    assert.ok(database.prepare("SELECT 1 FROM memory_items WHERE id = 'memory-a'").get());
+    assert.ok(database.prepare("SELECT 1 FROM memory_versions WHERE id = 'version-a'").get());
+  });
+});
