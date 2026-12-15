@@ -75,9 +75,9 @@ SQLite + WAL / 外部模型 API
 | 项目 | 当前证据 |
 |---|---|
 | 容器 | `guifen-core`，运行状态 `running / healthy` |
-| 已部署镜像 | `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786` |
+| 已部署镜像 | `ghcr.io/banmuxing/guifen-core:sha-94d8d6dc72fe106de4dfca90ea354bde03601192`（2026-12-15 更新 Identity 草稿 CLI 后部署） |
 | Core 主线基准 | 以 GitHub `core/main` 当前分支引用为准；部署镜像 SHA 单独记录 |
-| Identity | v1 草稿状态为 `review`，**尚未激活** |
+| Identity | v2 为 `draft`，待完整审阅；v1 保留为 `review`；**当前没有生效人格** |
 | Memory deletion ledger | `verified`；sequence=1，checkpointSequence=1，pendingReleaseIntents=0 |
 | 配对设备 | 当前验收时尚无设备记录 |
 | Memory 条目 | 当前验收时列表为空，sources 为空 |
@@ -100,7 +100,7 @@ SQLite + WAL / 外部模型 API
 当前唯一优先目标是完成真实设备端到端闭环，不抢跑视觉、机器人或大规模工具接入。执行顺序、通过标准、生产基线与安全门槛统一记录在 [Core 1.0 闭环计划](docs/core-1.0-closure-plan.md)。
 
 1. 只读复核生产 Core 基线、配置和现有 principal。
-2. 完成 Identity v1 的完整用户审阅；是否激活由用户另行明确决定。
+2. 完成 Identity v2 草稿的完整用户审阅；v1 保留不变。提交与激活均需用户分别明确决定，当前没有生效人格。
 3. 配对首台受控 Satellite 测试设备，先最小授权；需要 Memory 权限时单独明确同意。
 4. 通过真实设备完成 Core 多轮文字对话、历史/请求恢复和模型失败验收。
 5. 完成 Memory API/UI 的真实设备读写管理与删除账本验收。
