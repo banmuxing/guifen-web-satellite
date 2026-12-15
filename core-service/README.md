@@ -1,6 +1,6 @@
 # 桂芬儿 Core Service
 
-独立于 Web Satellite 的 Core 1.0 服务。当前已包含进程健康检查、SQLite 持久化、Identity 身份版本存储与确定性投影、DeepSeek Model Adapter、ModelService、受保护的宿主机模型验收 CLI、Dialogue D1/D2，以及 Cognition 内部单轮对话编排和模型调用账本。Memory、认证和聊天 HTTP API 尚未实现。
+独立于 Web Satellite 的 Core 1.0 服务。当前包含 Identity、DeepSeek Model Adapter、ModelService、Dialogue、Cognition 内部单轮编排，以及 Memory M1–M6：结构化记忆版本/来源/审计、FTS5 检索、有限只读 Cognition 接入、本地管理 CLI、独立删除抑制账本与恢复重放。仍未实现真实用户认证、公开聊天 HTTP API、自动记忆提取或 Satellite 接入。
 
 ## 当前边界
 
@@ -10,12 +10,12 @@
 - 仅允许一个 Core 实例访问这份 SQLite 数据库。
 - ASR、TTS、麦克风和扬声器仍属于 Satellite 及其外接服务。
 - 不依赖 Nestor；当前也不连接 Nestor。
-- 当前仅有健康检查 HTTP 路由；Identity 和 Model 管理通过宿主机 CLI，尚无公开聊天 API 和 HTTP 身份管理 API。不要将此端口发布到公网，不要通过 Caddy 对公网开放。
+- 当前仅有健康检查 HTTP 路由；Identity、Model 和 Memory 管理通过宿主机 CLI，尚无公开聊天 API、HTTP 身份管理 API 或 HTTP Memory API。不要将此端口发布到公网，不要通过 Caddy 对公网开放。
 
 ## 健康检查
 
 - `GET /health/live`：进程存活检查，不依赖数据库查询。
-- `GET /health/ready`：就绪检查，执行数据库只读探测；数据库不可用时返回 HTTP 503。
+- `GET /health/ready`：就绪检查，同时验证 SQLite 探测和删除账本运行时文件状态；数据库或账本不可用时返回 HTTP 503。
 
 ## Unraid 部署准备
 
@@ -40,9 +40,34 @@ docker compose logs --tail=100 guifen-core
 
 ## 数据库注意事项
 
-数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序、逐个事务提交的迁移注册表执行 Identity v1、Dialogue v2 与 Cognition v3 迁移：创建身份版本、当前身份指针和审计事件表，并生成桂芬儿初始人格草稿（version 1，状态为 `draft`，不会自动激活）；追加主体、会话、轮次和消息表。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
+数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7。Migration v7 新增 `memory_deletion_ledger_state`；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
 
 
+## Memory 当前实现状态
+
+- SQLite 是记忆权威存储；Memory 项目数据按 principal 隔离，包含条目、不可变版本、来源、事件和删除 tombstone。
+- M3 使用 SQLite FTS5 trigram 和短词精确子串回退；只检索有效、已确认且允许进入上下文的 ordinary/personal 记忆。
+- M4 在内部 Cognition 调用前最多注入 5 条、合计最多 3,000 code points 的已确认记忆；检索失败时不调用模型。
+- M5 提供宿主机 TTY 管理 CLI；写操作要求 SHA-256 和二次确认短语。
+- M6 使用独立于 SQLite 快照的 JSONL 删除账本、哈希链和 checkpoint；删除先持久化账本，再清除 SQLite 正文、版本、来源和 FTS；恢复旧 SQLite 备份时按较新的账本重放删除抑制。
+- `memory ledger status/verify` 使用只读数据库连接核验账本和 checkpoint；Core readiness 也会检查账本状态。
+- 删除记忆不会删除 Dialogue 原始聊天；也不代表模型供应商侧数据已删除。
+- 尚未在 Unraid 生产数据库执行 v4–v7 迁移；不要仅为试用 Memory 而直接更新生产容器。迁移前必须备份 SQLite 和 JSONL ledger，并完成备份副本恢复演练。
+- 尚未提供公开 Memory API、用户认证、模型自动提取、向量数据库或 MCP 工具调用。
+
+### Memory 管理 CLI
+
+```bash
+docker exec guifen-core node dist/src/admin.js memory principals
+docker exec guifen-core node dist/src/admin.js memory sources <principalId> [limit]
+docker exec guifen-core node dist/src/admin.js memory list <principalId>
+docker exec guifen-core node dist/src/admin.js memory show <principalId> <memoryId>
+docker exec guifen-core node dist/src/admin.js memory search <principalId> "<query>"
+docker exec guifen-core node dist/src/admin.js memory ledger status
+docker exec guifen-core node dist/src/admin.js memory ledger verify
+```
+
+`remember/confirm/correct/retract/delete` 为写操作，必须使用交互式终端、完整 SHA-256 和精确二次确认。CLI 不自动执行数据库迁移。敏感记忆正文和哈希默认隐藏。
 ## Identity 当前实现状态
 
 - 已实现结构化身份文档与运行时校验。
