@@ -26,7 +26,7 @@
 MemoryService 不接受调用方直接传入 actor。它依赖构造时注入的 `MemoryAuthorizationPort`：
 
 ```ts
-type MemoryAction = "propose" | "read" | "confirm" | "correct" | "retract" | "delete";
+type MemoryAction = "propose" | "remember" | "read" | "confirm" | "correct" | "retract" | "delete";
 
 interface MemoryActor {
   principalId: string;
@@ -47,7 +47,7 @@ interface MemoryAuthorizationPort {
 
 | 当前状态 | 操作 | 新状态 | 约束 |
 |---|---|---|---|
-| proposed | confirm | active | 仅 user actor；当前版本必须 unconfirmed；追加 user_confirmed 版本 |
+| proposed | confirm | active | 仅 user actor；当前版本必须 unconfirmed；追加 user_confirmed 版本 |\n| — | remember | active | 用户明确要求记住；来源必须标记 user_remember_request；写入 explicit_remember_request 确认版本 |
 | active | correct | active | 仅 user actor；追加新版本，来源必须是用户纠正来源 |
 | proposed / active | retract | retracted | 仅 user actor；保留版本历史，不再作为有效记忆候选 |
 | 任意存在状态 | delete | 物理删除 | 仅 user actor；清除正文/版本/来源，写删除抑制 tombstone |
@@ -58,11 +58,11 @@ interface MemoryAuthorizationPort {
 
 ## 4. 审计
 
-- 提案、确认、纠正、撤回、删除均写事件。
+- 提案、显式记住、确认、纠正、撤回、删除、解除来源抑制均写事件。
 - user actor 只能由授权端口返回；Repository 不从业务内容接受 actor。
 - 事件 metadata 仅允许有限结构化元数据，不保存正文、摘录、摘要、密钥或可逆内容。
 - 物理删除后，删除事件与 tombstone 不保留记忆正文；事件的 memory_id 置空，tombstone 仅保留 principal/source type/source ref/locator/时间等最小抑制信息。
-- 记忆删除不会删除 Dialogue 原始消息。供应商侧数据删除不在 Core Memory 删除保证范围内。
+- 记忆删除不会删除 Dialogue 原始消息。供应商侧数据删除不在 Core Memory 删除保证范围内。\n- 同一来源被删除抑制后，只有用户再次明确执行 remember，且来源引用与 locator 精确匹配时，才释放对应 tombstone；写入 suppression_released 事件。普通提案、模型推测和其他来源片段不能解除抑制。
 
 ## 5. 读取边界
 
@@ -112,7 +112,7 @@ M2 的 get/list 是受授权的管理读取，不等于 Cognition 可直接注�
 - `MemoryAuthorizationPort` 由构造时注入，服务不接受方法调用方直接传 actor；授权结果必须绑定同一 principal。
 - 确认、纠正、撤回、删除强制 user actor；system actor 不能代替用户确认或删除。
 - 确认追加 `user_confirmed` 版本，原提案版本保留。
-- 纠正追加版本并验证用户纠正来源，旧版本不覆盖。
+- 纠正追加版本并验证用户纠正来源，旧版本不覆盖。\n- 用户明确要求记住时直接形成 active 记忆；若来源曾被删除抑制，只有相同来源与 locator 的明确重新记住才会释放对应 tombstone 并写审计事件。
 - 撤回保留版本历史；删除物理清理正文/版本/来源，审计记录操作者并保留最小 tombstone。
 - 无授权、principal 不匹配、重复确认/撤回、来源抑制、事务失败均有测试覆盖。
 
