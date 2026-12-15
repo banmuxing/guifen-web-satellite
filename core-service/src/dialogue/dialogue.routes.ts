@@ -4,7 +4,8 @@ import { DeviceService } from "../device/device.service.js";
 import {
   authenticateDeviceRequest,
   deviceHasScope,
-  requestHasAllowedOrigin
+  requestHasAllowedOrigin,
+  isValidAllowedOrigin
 } from "../device/device.routes.js";
 import { DialogueService } from "./dialogue.service.js";
 import type {
@@ -140,7 +141,7 @@ function requireOrigin(
   reply: FastifyReply,
   allowedOrigin: string | undefined
 ): boolean {
-  if (!allowedOrigin) {
+  if (!isValidAllowedOrigin(allowedOrigin)) {
     reply.code(503).send({ error: "DEVICE_PAIRING_NOT_CONFIGURED" });
     return false;
   }
@@ -222,7 +223,7 @@ export function registerDialogueRoutes(
       return reply.header("retry-after", "60").code(429).send({ error: "DEVICE_WRITE_RATE_LIMITED" });
     }
     try {
-      const conversation = options.dialogue.createConversation(device.principalId, request.body.title ?? null);
+      const conversation = options.dialogue.createConversation(device.principalId, request.body?.title ?? null);
       return reply.code(201).send({ conversation: publicConversation(conversation) });
     } catch (error) {
       const mapped = mappedError(error);
