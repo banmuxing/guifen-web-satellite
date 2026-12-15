@@ -47,6 +47,26 @@ describe("CoreApiClient", () => {
     assert.equal(observed.init.credentials, "same-origin");
   });
 
+  it("lists unresolved turns so a browser refresh can recover old requests", async () => {
+    let observedUrl = "";
+    const api = new CoreApiClient(async (url) => {
+      observedUrl = url;
+      return jsonResponse({ turns: [{
+        id: "turn-pending",
+        conversationId: "conversation-a",
+        requestId: "request-pending",
+        status: "indeterminate",
+        errorCode: "CORE_RESTART_DURING_MODEL_CALL",
+        createdAt: "2026-12-15T00:00:00.000Z",
+        updatedAt: "2026-12-15T00:00:01.000Z",
+        completedAt: null
+      }] });
+    });
+    const turns = await api.listPendingTurns();
+    assert.equal(observedUrl, "/core/v1/turns?limit=100");
+    assert.equal(turns[0].status, "indeterminate");
+  });
+
   it("encodes request IDs when querying recovery status", async () => {
     let observedUrl = "";
     const api = new CoreApiClient(async (url) => {
