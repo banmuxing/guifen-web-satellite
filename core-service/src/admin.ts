@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { openDatabase } from "./database.js";
+import { openDatabaseReadOnly } from "./database.js";
 import { IdentityService } from "./identity/identity.service.js";
 import type { IdentityVersionRecord } from "./identity/identity.types.js";
 
@@ -76,7 +76,7 @@ export async function runAdmin(args: string[]): Promise<void> {
   }
 
   const databasePath = process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
-  const database = openDatabase(databasePath);
+  const database = openDatabaseReadOnly(databasePath);
 
   try {
     const service = new IdentityService(database);
