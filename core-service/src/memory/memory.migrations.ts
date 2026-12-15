@@ -10,7 +10,7 @@ function applyMemorySchema(database: CoreDatabase): void {
         'personal_fact', 'preference', 'relationship', 'commitment', 'project'
       )),
       status TEXT NOT NULL CHECK(status IN (
-        'proposed', 'active', 'superseded', 'retracted', 'deleted'
+        'proposed', 'active', 'superseded', 'retracted'
       )),
       sensitivity TEXT NOT NULL CHECK(sensitivity IN (
         'ordinary', 'personal', 'sensitive', 'secret'
