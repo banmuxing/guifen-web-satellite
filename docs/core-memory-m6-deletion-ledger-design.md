@@ -108,13 +108,13 @@ SQLite 记录的是已应用账本 checkpoint，不是删除事件的唯一来�
 新增/覆盖测试包括：旧备份 + 新账本恢复、释放已提交重放、未提交 intent 重新抑制、删除事件落盘后 SQLite 审计事务失败的恢复、账本截断、记录篡改、checkpoint 超前、运行时账本变化、bootstrap 旧 tombstones、账本验证不修改 checkpoint。
 
 自动化验收：
-- 代码提交：`da83e1fb62810c0d3a389dd2108ea00943a11f93`
+- 代码提交：`b6c3d9751f7324bc193acfd6480974f721b40487`
 - Core CI：run `49531262580` success，183/183 tests。
 - npm audit：0 vulnerabilities。
 - Docker build、容器启动、持久化 volume Smoke Test：success。
-- GHCR publish：run `49531261862` success。
-- 镜像：`ghcr.io/banmuxing/guifen-core:sha-da83e1fb62810c0d3a389dd2108ea00943a11f93`
-- Digest：`sha256:c10690513e53c500b81b0889095c1db1c3fcea9edaa7c92b0ad151b6910a7606`
+- GHCR publish：run `49531880536` success。
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-b6c3d9751f7324bc193acfd6480974f721b40487`
+- Digest：`sha256:04016bdd4402100790a253acbf2bd4a958af473b591d6914e2dfd74d6a939cce`
 
 尚未完成：
 - 还没有在 Unraid 生产数据库执行 v4–v7 migrations。
