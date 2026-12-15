@@ -17,9 +17,10 @@ function usage(): string {
     "",
     "需明确确认的管理命令：",
     "  node dist/src/admin.js identity submit <version> --confirm-hash <sha256>",
+    "  node dist/src/admin.js identity activate <version> --confirm-hash <sha256>",
     "  node dist/src/admin.js identity rollback-draft <archived-version> --confirm-hash <sha256>",
     "",
-    "当前尚未开放人格激活命令。"
+    "激活仅允许 review 版本，并要求交互式终端二次确认。"
   ].join("\n");
 }
 
