@@ -426,9 +426,9 @@ export class MemoryRepository {
       const now = new Date().toISOString();
       this.database.prepare(`
         INSERT INTO memory_events (
-          id, principal_id, memory_id, event_type, actor_type,
+          id, principal_id, memory_id, event_type, actor_type, actor_id,
           reason_code, metadata_json, recorded_at
-        ) VALUES (?, ?, ?, 'deleted', ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, 'deleted', ?, ?, ?, ?, ?)
       `).run(
         randomUUID(),
         principalId,
