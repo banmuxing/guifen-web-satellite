@@ -621,12 +621,12 @@ export async function runAdmin(args: string[]): Promise<void> {
         const detail = error instanceof Error ? error.message : "未知错误";
         throw new Error("无法读取或解析人格 JSON 文件：" + detail);
       }
-      process.stdout.write("来源人格：v" + source.version + "\\n来源 SHA-256：" + source.contentHash + "\\n拟创建内容文件：" + args[3] + "\\n变更摘要：" + summary + "\\n\n");
+      process.stdout.write("来源人格：v" + source.version + "\n来源 SHA-256：" + source.contentHash + "\n拟创建内容文件：" + args[3] + "\n变更摘要：" + summary + "\n\n");
       await requireInteractiveConfirmation("CREATE IDENTITY DRAFT FROM v" + sourceVersion);
       const draft = service.createDraft(document, summary, "user-reviewed-identity-draft", "host-admin");
-      process.stdout.write("已创建人格草稿：v" + draft.version + "，状态：" + draft.status + "\\n");
-      process.stdout.write("新草稿 SHA-256：" + draft.contentHash + "\\n");
-      process.stdout.write("请使用 identity show " + draft.version + " 审阅；创建草稿不会提交或激活人格。\\n");
+      process.stdout.write("已创建人格草稿：v" + draft.version + "，状态：" + draft.status + "\n");
+      process.stdout.write("新草稿 SHA-256：" + draft.contentHash + "\n");
+      process.stdout.write("请使用 identity show " + draft.version + " 审阅；创建草稿不会提交或激活人格。\n");
       return;
     }
 
@@ -652,15 +652,15 @@ export async function runAdmin(args: string[]): Promise<void> {
       if (!target) throw new Error("指定身份版本不存在。");
       validateActivationTarget(target, confirmedHash);
 
-      process.stdout.write(formatRecord(target) + "\\n");
+      process.stdout.write(formatRecord(target) + "\n");
       await requireInteractiveConfirmation(`ACTIVATE v${version}`);
       const activated = service.activate(version, "host-admin");
       const current = service.getCurrent();
       if (activated.status !== "active" || current?.version !== version || current.contentHash !== confirmedHash) {
         throw new Error("激活后状态核验失败；请使用 identity list 检查当前身份，不要重复盲目执行。");
       }
-      process.stdout.write(`已激活身份：v${version}，当前状态：${activated.status}\\n`);
-      process.stdout.write(`当前生效身份：v${current.version}（SHA-256：${current.contentHash}）\\n`);
+      process.stdout.write(`已激活身份：v${version}，当前状态：${activated.status}\n`);
+      process.stdout.write(`当前生效身份：v${current.version}（SHA-256：${current.contentHash}）\n`);
       return;
     }
 
