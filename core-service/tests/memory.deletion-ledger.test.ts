@@ -42,6 +42,22 @@ afterEach(() => {
 });
 
 describe("Memory independent deletion ledger", () => {
+
+  it("verifies the ledger hash chain and SQLite checkpoint without changing them", () => {
+    const state = setup();
+    const before = state.database.prepare("SELECT last_sequence, last_hash FROM memory_deletion_ledger_state WHERE singleton_id = 1")
+      .get() as { last_sequence: number; last_hash: string };
+    const result = state.ledger.verify();
+    assert.equal(result.sequence, 1);
+    assert.equal(result.checkpointSequence, 1);
+    assert.equal(result.replayRequired, false);
+    assert.equal(result.pendingReleaseIntents, 0);
+    const after = state.database.prepare("SELECT last_sequence, last_hash FROM memory_deletion_ledger_state WHERE singleton_id = 1")
+      .get() as { last_sequence: number; last_hash: string };
+    assert.deepEqual(after, before);
+    state.database.close();
+  });
+
   it("bootstraps pre-existing v6 tombstones into the first independent ledger", () => {
     const state = setup();
     const now = "2026-12-15T00:04:00.000Z";
