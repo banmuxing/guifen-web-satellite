@@ -12,14 +12,14 @@ import { MemoryDeletionLedger } from "./memory/memory.deletion-ledger.js";
 import { MemoryService } from "./memory/memory.service.js";
 import type { MemoryAggregate, MemoryAction, MemoryActor, MemoryAuthorizationPort, MemoryType } from "./memory/memory.types.js";
 import type { IdentityVersionRecord } from "./identity/identity.types.js";
-import { DeviceService } from "./device/device.service.js";
+import { DeviceService, type DeviceScope } from "./device/device.service.js";
 
-function assertDeviceSchemaV8(database: ReturnType<typeof openExistingDatabaseForAdminWrite>): void {
+function assertDeviceSchemaV9(database: ReturnType<typeof openExistingDatabaseForAdminWrite>): void {
   const row = database.prepare("SELECT MAX(version) AS version FROM schema_migrations")
     .get() as { version: number | null } | undefined;
   const version = row?.version ?? 0;
-  if (version < 8) {
-    throw new Error("当前数据库 schema 版本为 " + version + "，设备管理要求 v8。此命令不会自动迁移数据库。");
+  if (version < 9) {
+    throw new Error("当前数据库 schema 版本为 " + version + "，设备管理要求 v9。此命令不会自动迁移数据库。");
   }
 }
 
@@ -46,7 +46,7 @@ async function runDeviceAdmin(args: string[]): Promise<void> {
     ? openExistingDatabaseForAdminWrite(databasePath)
     : openDatabaseReadOnly(databasePath);
   try {
-    assertDeviceSchemaV8(database);
+    assertDeviceSchemaV9(database);
     const service = new DeviceService(database);
     const actor = { actorType: "user" as const, actorId: "host-admin" };
 
@@ -83,18 +83,23 @@ async function runDeviceAdmin(args: string[]): Promise<void> {
       return;
     }
 
-    if (group === "device" && action === "pair-code" && args.length === 4) {
+    if (group === "device" && action === "pair-code" &&
+        (args.length === 4 || (args.length === 5 && args[4] === "--memory"))) {
       const principalId = args[2]!;
       const deviceName = args[3]!;
+      const scopes: DeviceScope[] = args[4] === "--memory"
+        ? ["dialogue:read", "dialogue:write", "memory:read", "memory:write"]
+        : ["dialogue:read", "dialogue:write"];
       process.stdout.write([
         "即将为 principal 创建一次性设备配对码。",
         "设备名称：" + deviceName,
         "有效期：5 分钟",
+        "授权范围：" + scopes.join(", "),
         "配对码只显示一次；不要发送给其他人或写入日志。",
         ""
       ].join("\n"));
       await requireInteractiveConfirmation("CREATE DEVICE PAIRING CODE FOR " + principalId);
-      const pairing = service.createPairingCode(principalId, deviceName, actor);
+      const pairing = service.createPairingCode(principalId, deviceName, actor, scopes);
       process.stdout.write("一次性配对码：" + pairing.pairingCode + "\n");
       process.stdout.write("有效截止：" + pairing.expiresAt + "\n");
       return;
@@ -127,11 +132,11 @@ function usage(): string {
     "  node dist/src/admin.js model probe --confirm-live-request",
     "  固定发送一条短文本；最多 64 输出 Token；关闭 thinking；不自动重试。",
     "",
-    "本地主体与设备管理（要求 schema v8；不自动迁移）：",
+    "本地主体与设备管理（要求 schema v9；不自动迁移）：",
     "  node dist/src/admin.js principal list",
     "  node dist/src/admin.js principal create",
     "  node dist/src/admin.js device list <principalId>",
-    "  node dist/src/admin.js device pair-code <principalId> <deviceName>",
+    "  node dist/src/admin.js device pair-code <principalId> <deviceName> [--memory]",
     "  node dist/src/admin.js device revoke <principalId> <deviceId>",
     "",
     "只读命令：",
