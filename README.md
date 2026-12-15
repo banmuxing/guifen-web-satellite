@@ -130,6 +130,7 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 - 两条开发线各自使用 SHA 镜像追溯提交；稳定版本使用各自前缀的 Release/Tag（Core：`core-v*`；Satellite：`v*`）。
 - `main` 只负责项目文档，不应因文档提交构建或覆盖应用镜像的 `latest`。
 - `satellite/main` 的开发镜像使用 `satellite-edge`；Core 主线使用 `edge`。正式部署优先使用明确的 SHA 或版本 Tag。
+- 旧 `latest` 标签在治理迁移初期仍由旧 main 工作流构建，当前是历史遗留标签，不代表 `satellite/main` 最新代码；不应再用它判断或部署当前 Satellite 版本。后续以 `satellite-edge`、明确 SHA 和正式版本 Tag 为准。
 - CI、镜像发布、真实设备验收和 Release 是不同门槛，分别记录。
 
 ## 7. 跨分支接口契约
