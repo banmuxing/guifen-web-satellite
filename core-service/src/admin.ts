@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createInterface } from "node:readline/promises";
@@ -6,6 +7,9 @@ import { openDatabaseReadOnly, openExistingDatabaseForAdminWrite } from "./datab
 import { IdentityService } from "./identity/identity.service.js";
 import { executeModelProbe, formatModelProbeResult } from "./model/model.probe.js";
 import { loadModelRuntimeConfig } from "./model/runtime-config.js";
+import { MemoryRepository } from "./memory/memory.repository.js";
+import { MemoryService } from "./memory/memory.service.js";
+import type { MemoryAggregate, MemoryAction, MemoryActor, MemoryAuthorizationPort, MemoryType } from "./memory/memory.types.js";
 import type { IdentityVersionRecord } from "./identity/identity.types.js";
 
 function usage(): string {
@@ -26,7 +30,19 @@ function usage(): string {
     "  node dist/src/admin.js identity activate <version> --confirm-hash <sha256>",
     "  node dist/src/admin.js identity rollback-draft <archived-version> --confirm-hash <sha256>",
     "",
-    "激活仅允许 review 版本，并要求交互式终端二次确认。"
+    "激活仅允许 review 版本，并要求交互式终端二次确认。",
+    "",
+    "记忆管理（要求 schema v6；CLI 不会自动迁移数据库）：",
+    "  node dist/src/admin.js memory principals",
+    "  node dist/src/admin.js memory list <principalId>",
+    "  node dist/src/admin.js memory show <principalId> <memoryId>",
+    "  node dist/src/admin.js memory search <principalId> \"<query>\"",
+    "  node dist/src/admin.js memory remember <principalId> <memoryType> --content \"<text>\" --source-message <messageId> --confirm-hash <sha256>",
+    "  node dist/src/admin.js memory confirm <principalId> <memoryId> --confirm-hash <sha256>",
+    "  node dist/src/admin.js memory correct <principalId> <memoryId> --content \"<text>\" --source-message <messageId> --confirm-hash <sha256>",
+    "  node dist/src/admin.js memory retract <principalId> <memoryId> --confirm-hash <sha256>",
+    "  node dist/src/admin.js memory delete <principalId> <memoryId> --confirm-hash <sha256>",
+    "所有记忆写操作必须在交互式终端中输入二次确认短语。"
   ].join("\n");
 }
 
@@ -116,7 +132,219 @@ export function validateActivationTarget(target: IdentityVersionRecord, confirme
   return target;
 }
 
+
+
+class HostAdminMemoryAuthorization implements MemoryAuthorizationPort {
+  authorize(principalId: string, _action: MemoryAction): MemoryActor {
+    return { principalId, actorType: "user", actorId: "host-admin" };
+  }
+}
+
+export function memoryContentHash(content: string): string {
+  return createHash("sha256").update(content, "utf8").digest("hex");
+}
+
+export function validateMemoryContentHash(content: string, confirmedHash: string): void {
+  if (!/^[a-f0-9]{64}$/.test(confirmedHash)) {
+    throw new Error("必须提供完整的 64 位小写 SHA-256。");
+  }
+  if (memoryContentHash(content) !== confirmedHash) {
+    throw new Error("SHA-256 不匹配；记忆内容可能不是你刚刚审阅的内容。");
+  }
+}
+
+export function formatMemoryAggregate(memory: MemoryAggregate): string {
+  const current = memory.currentVersion;
+  const visibleContent = memory.item.sensitivity === "ordinary" || memory.item.sensitivity === "personal"
+    ? current?.content ?? "（没有当前版本）"
+    : "（敏感内容已隐藏）";
+  return [
+    "记忆 ID：" + memory.item.id,
+    "Principal：" + memory.item.principalId,
+    "类型：" + memory.item.memoryType,
+    "状态：" + memory.item.status,
+    "敏感级别：" + memory.item.sensitivity,
+    "确认状态：" + (current?.confirmationState ?? "无"),
+    "版本：" + (current ? String(current.versionNo) : "无"),
+    "创建时间：" + memory.item.createdAt,
+    "更新时间：" + memory.item.updatedAt,
+    "当前版本 SHA-256：" + (current ? memoryContentHash(current.content) : "无"),
+    "来源：",
+    ...memory.sources.map(source =>
+      "  - " + source.sourceKind + " | " + source.sourceType + " | " + source.sourceRef +
+      " | " + source.validationStatus
+    ),
+    "",
+    "记忆正文：",
+    visibleContent
+  ].join("\n");
+}
+
+function assertMemorySchemaV6(database: ReturnType<typeof openDatabaseReadOnly>): void {
+  let version = 0;
+  try {
+    const row = database.prepare("SELECT MAX(version) AS version FROM schema_migrations").get() as { version: number | null } | undefined;
+    version = row?.version ?? 0;
+  } catch {
+    throw new Error("数据库缺少迁移记录；Memory CLI 不会创建或升级数据库。");
+  }
+  if (version < 6) {
+    throw new Error("当前数据库 schema 版本为 " + version + "，Memory CLI 要求 v6。此命令不会自动迁移；请先备份并单独完成数据库升级验收。");
+  }
+}
+
+async function runMemoryAdmin(args: string[]): Promise<void> {
+  const action = args[0];
+  const writeActions = new Set(["remember", "confirm", "correct", "retract", "delete"]);
+  const readActions = new Set(["principals", "list", "show", "search"]);
+  if (!writeActions.has(action ?? "") && !readActions.has(action ?? "")) {
+    process.stdout.write(usage() + "\n");
+    process.exitCode = 2;
+    return;
+  }
+  if (writeActions.has(action ?? "") && (!stdin.isTTY || !stdout.isTTY)) {
+    throw new Error("Memory 写操作必须在交互式终端执行；非交互环境拒绝写入。");
+  }
+
+  const databasePath = process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
+  const database = writeActions.has(action ?? "")
+    ? openExistingDatabaseForAdminWrite(databasePath)
+    : openDatabaseReadOnly(databasePath);
+
+  try {
+    if (action === "principals") {
+      if (args.length !== 1) throw new Error("用法：memory principals");
+      const rows = database.prepare("SELECT id, created_at FROM principals ORDER BY created_at, id")
+        .all() as Array<{ id: string; created_at: string }>;
+      if (rows.length === 0) process.stdout.write("没有 principal。\n");
+      for (const row of rows) process.stdout.write(row.id + " | " + row.created_at + "\n");
+      return;
+    }
+
+    assertMemorySchemaV6(database);
+    const service = new MemoryService(new MemoryRepository(database), new HostAdminMemoryAuthorization());
+
+    if (action === "list" && args.length === 2) {
+      const records = service.listMemories(args[1]!, 50);
+      if (records.length === 0) process.stdout.write("没有记忆记录。\n");
+      for (const record of records) {
+        process.stdout.write(
+          record.id + " | " + record.memoryType + " | " + record.status +
+          " | " + record.sensitivity + " | " + record.updatedAt + "\n"
+        );
+      }
+      return;
+    }
+
+    if (action === "show" && args.length === 3) {
+      const record = service.getMemory(args[1]!, args[2]!);
+      if (!record) throw new Error("指定记忆不存在。");
+      process.stdout.write(formatMemoryAggregate(record) + "\n");
+      return;
+    }
+
+    if (action === "search" && args.length === 3) {
+      const results = service.search(args[1]!, args[2]!, { limit: 10 });
+      if (results.length === 0) process.stdout.write("没有匹配的已确认记忆。\n");
+      for (const result of results) {
+        process.stdout.write("匹配方式：" + result.matchReason + "\n");
+        process.stdout.write(formatMemoryAggregate(result.memory) + "\n\n");
+      }
+      return;
+    }
+
+    if (action === "confirm" || action === "retract" || action === "delete") {
+      if (args.length !== 5 || args[3] !== "--confirm-hash") {
+        throw new Error("用法：memory " + action + " <principalId> <memoryId> --confirm-hash <sha256>");
+      }
+      const principalId = args[1]!;
+      const memoryId = args[2]!;
+      const target = service.getMemory(principalId, memoryId);
+      if (!target?.currentVersion) throw new Error("指定记忆或当前版本不存在。");
+      validateMemoryContentHash(target.currentVersion.content, args[4]!);
+      process.stdout.write(formatMemoryAggregate(target) + "\n");
+      const phrase = action.toUpperCase() + " MEMORY " + memoryId;
+      await requireInteractiveConfirmation(phrase);
+      if (action === "confirm") {
+        const updated = service.confirm(principalId, memoryId);
+        process.stdout.write("已确认记忆：\n" + formatMemoryAggregate(updated) + "\n");
+      } else if (action === "retract") {
+        const updated = service.retract(principalId, memoryId);
+        process.stdout.write("已撤回记忆：" + updated.id + "，状态：" + updated.status + "\n");
+      } else {
+        const result = service.delete(principalId, memoryId, "USER_REQUESTED_DELETE");
+        process.stdout.write("删除结果：" + JSON.stringify(result) + "\n");
+      }
+      return;
+    }
+
+    if (action === "remember" || action === "correct") {
+      if (args.length !== 9 || args[3] !== "--content" || args[5] !== "--source-message" || args[7] !== "--confirm-hash") {
+        throw new Error("用法：memory " + action + " <principalId> <memoryType|memoryId> --content <text> --source-message <messageId> --confirm-hash <sha256>");
+      }
+      const principalId = args[1]!;
+      const targetIdOrType = args[2]!;
+      const content = args[4]!;
+      const sourceMessageId = args[6]!;
+      validateMemoryContentHash(content, args[8]!);
+      if (!content.trim() || !sourceMessageId.trim()) throw new Error("记忆正文和来源 messageId 不能为空。");
+      if (action === "remember") {
+        process.stdout.write("即将新增明确记住的记忆：\n类型：" + targetIdOrType + "\n正文：" + content + "\nSHA-256：" + args[8] + "\n来源 messageId：" + sourceMessageId + "\n");
+        await requireInteractiveConfirmation("REMEMBER MEMORY " + principalId);
+        const now = new Date().toISOString();
+        const result = service.remember({
+          principalId,
+          memoryType: targetIdOrType as MemoryType,
+          sensitivity: "ordinary",
+          content,
+          confidence: 1,
+          importance: 50,
+          changeReason: "Host administrator explicitly requested memory.",
+          sources: [{
+            sourceKind: "user_remember_request",
+            sourceType: "dialogue_message",
+            sourceRef: sourceMessageId,
+            sourceCapturedAt: now,
+            extractionMethod: "host-admin-explicit-remember"
+          }]
+        });
+        process.stdout.write("已记住：\n" + formatMemoryAggregate(result) + "\n");
+      } else {
+        const target = service.getMemory(principalId, targetIdOrType);
+        if (!target?.currentVersion) throw new Error("待纠正记忆或当前版本不存在。");
+        process.stdout.write("原记忆：\n" + formatMemoryAggregate(target) + "\n\n拟写入新正文：" + content + "\nSHA-256：" + args[8] + "\n来源 messageId：" + sourceMessageId + "\n");
+        await requireInteractiveConfirmation("CORRECT MEMORY " + targetIdOrType);
+        const now = new Date().toISOString();
+        const result = service.correct({
+          principalId,
+          memoryId: targetIdOrType,
+          content,
+          changeReason: "Host administrator explicitly corrected memory.",
+          sources: [{
+            sourceKind: "user_correction",
+            sourceType: "dialogue_message",
+            sourceRef: sourceMessageId,
+            sourceCapturedAt: now,
+            extractionMethod: "host-admin-explicit-correction"
+          }]
+        });
+        process.stdout.write("已纠正：\n" + formatMemoryAggregate(result) + "\n");
+      }
+      return;
+    }
+
+    process.stdout.write(usage() + "\n");
+    process.exitCode = 2;
+  } finally {
+    database.close();
+  }
+}
+
 export async function runAdmin(args: string[]): Promise<void> {
+  if (args[0] === "memory") {
+    await runMemoryAdmin(args.slice(1));
+    return;
+  }
   if (args[0] === "model" && args[1] === "probe") {
     if (args.length !== 3 || args[2] !== "--confirm-live-request") {
       throw new Error("真实模型请求必须显式提供 --confirm-live-request。");
