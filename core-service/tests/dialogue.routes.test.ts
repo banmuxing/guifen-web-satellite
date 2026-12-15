@@ -103,6 +103,37 @@ afterEach(() => {
 });
 
 describe("Core principal-scoped dialogue HTTP routes", () => {
+  it("exposes authenticated request-id and status-query capabilities without claiming event resume", async () => {
+    const state = setup();
+    const unauthenticated = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/capabilities"
+    });
+    assert.equal(unauthenticated.statusCode, 401);
+
+    const response = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/capabilities",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["cache-control"], "no-store");
+    assert.deepEqual(response.json().backendProtocol, {
+      mode: "request-id",
+      protocolVersion: 1,
+      idempotency: true,
+      statusQuery: true,
+      eventResume: false
+    });
+    assert.deepEqual(response.json().statusSemantics, {
+      notFound: "unknown",
+      indeterminate: "unknown",
+      completedIncludesAssistantMessage: true
+    });
+    assert.equal(state.getModelCalls(), 0);
+    await state.app.close();
+  });
+
   it("creates and lists conversations without exposing principal IDs", async () => {
     const state = setup();
     const created = await state.app.inject({
