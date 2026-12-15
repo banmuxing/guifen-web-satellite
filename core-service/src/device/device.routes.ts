@@ -25,8 +25,9 @@ class PairingRateLimiter {
   consume(key: string, now = Date.now()): boolean {
     const current = this.entries.get(key);
     if (!current || now - current.windowStartedAt >= PAIRING_WINDOW_MS) {
-      this.entries.set(key, { windowStartedAt: now, attempts: 1 });
       this.prune(now);
+      if (this.entries.size >= PAIRING_MAX_TRACKED_CLIENTS) return false;
+      this.entries.set(key, { windowStartedAt: now, attempts: 1 });
       return true;
     }
     if (current.attempts >= PAIRING_MAX_ATTEMPTS) return false;
@@ -35,12 +36,9 @@ class PairingRateLimiter {
   }
 
   private prune(now: number): void {
-    if (this.entries.size <= PAIRING_MAX_TRACKED_CLIENTS) return;
+    if (this.entries.size < PAIRING_MAX_TRACKED_CLIENTS) return;
     for (const [key, entry] of this.entries) {
       if (now - entry.windowStartedAt >= PAIRING_WINDOW_MS) this.entries.delete(key);
-    }
-    if (this.entries.size > PAIRING_MAX_TRACKED_CLIENTS) {
-      throw new Error("DEVICE_PAIRING_RATE_LIMIT_CAPACITY");
     }
   }
 }
@@ -48,8 +46,10 @@ class PairingRateLimiter {
 function readDeviceToken(request: FastifyRequest): string | null {
   const header = request.headers.cookie;
   if (typeof header !== "string" || header.length > 8192) return null;
-  const matching = header.split(";").map(part => part.trim())
-    .filter(part => part.startsWith(DEVICE_COOKIE_NAME + "="));
+  const matching = header.split(";").filter(part => {
+    const separator = part.indexOf("=");
+    return separator >= 0 && part.slice(0, separator).trim() === DEVICE_COOKIE_NAME;
+  });
   if (matching.length !== 1) return null;
   const parsed = parseCookie(header);
   const token = parsed[DEVICE_COOKIE_NAME];
@@ -82,9 +82,21 @@ function clearDeviceCookie(reply: FastifyReply): void {
   }));
 }
 
+function isValidAllowedOrigin(value: string | undefined): value is string {
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && parsed.origin === value &&
+      !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
 function hasAllowedOrigin(request: FastifyRequest, allowedOrigin: string | undefined): boolean {
-  return Boolean(allowedOrigin && typeof request.headers.origin === "string" &&
-    request.headers.origin === allowedOrigin);
+  return isValidAllowedOrigin(allowedOrigin) &&
+    typeof request.headers.origin === "string" &&
+    request.headers.origin === allowedOrigin;
 }
 
 function publicDevice(device: {
@@ -125,7 +137,8 @@ export function registerDeviceRoutes(
       }
     }
   }, async (request, reply) => {
-    if (!options.allowedOrigin) {
+    reply.header("cache-control", "no-store");
+    if (!isValidAllowedOrigin(options.allowedOrigin)) {
       return reply.code(503).send({ error: "DEVICE_PAIRING_NOT_CONFIGURED" });
     }
     if (!hasAllowedOrigin(request, options.allowedOrigin)) {
@@ -145,11 +158,17 @@ export function registerDeviceRoutes(
       if (error instanceof Error && error.message === "DEVICE_NAME_INVALID") {
         return reply.code(422).send({ error: "DEVICE_NAME_INVALID" });
       }
-      return reply.code(401).send({ error: "PAIRING_CODE_INVALID_OR_EXPIRED" });
+      if (error instanceof Error &&
+          (error.message === "DEVICE_PAIRING_CODE_INVALID_OR_EXPIRED" ||
+           error.message === "DEVICE_PAIRING_CODE_ALREADY_USED")) {
+        return reply.code(401).send({ error: "PAIRING_CODE_INVALID_OR_EXPIRED" });
+      }
+      return reply.code(503).send({ error: "DEVICE_PAIRING_UNAVAILABLE" });
     }
   });
 
   app.get("/core/v1/me", async (request, reply) => {
+    reply.header("cache-control", "no-store");
     const token = readDeviceToken(request);
     const device = token ? options.deviceService.authenticateToken(token) : null;
     if (!device) return reply.code(401).send({ error: "DEVICE_AUTH_REQUIRED" });
@@ -157,6 +176,7 @@ export function registerDeviceRoutes(
   });
 
   app.post("/core/v1/logout", async (request, reply) => {
+    reply.header("cache-control", "no-store");
     if (!hasAllowedOrigin(request, options.allowedOrigin)) {
       return reply.code(options.allowedOrigin ? 403 : 503).send({
         error: options.allowedOrigin ? "ORIGIN_NOT_ALLOWED" : "DEVICE_PAIRING_NOT_CONFIGURED"
@@ -164,7 +184,16 @@ export function registerDeviceRoutes(
     }
     const token = readDeviceToken(request);
     const device = token ? options.deviceService.authenticateToken(token) : null;
-    if (device) options.deviceService.revokeAuthenticatedDevice(device);
+    if (device) {
+      try {
+        options.deviceService.revokeAuthenticatedDevice(device);
+      } catch (error) {
+        if (!(error instanceof Error) ||
+            error.message !== "DEVICE_NOT_FOUND_OR_ALREADY_REVOKED") {
+          return reply.code(503).send({ error: "DEVICE_LOGOUT_UNAVAILABLE" });
+        }
+      }
+    }
     clearDeviceCookie(reply);
     return reply.code(204).send();
   });
