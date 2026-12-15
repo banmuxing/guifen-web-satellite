@@ -160,7 +160,7 @@ Dialogue 来源当前没有 memory 可直接引用的统一 source table。不�
 - `reason_code TEXT NOT NULL`：受限枚举/短代码，不存自由文本原文。
 - `metadata_json TEXT NOT NULL DEFAULT '{}'`：只允许 schema 白名单字段；禁止内容字段。
 - `recorded_at TEXT NOT NULL`。
-- 复合外键 `(principal_id, memory_id)` 引用 item，`ON DELETE SET NULL` 在 SQLite 复合外键语义下可能影响 principal_id；因此实现时不得直接假定该动作安全。推荐先由受控删除事务将 memory_id 置 NULL，再删除 item，并用测试验证 principal_id 保留；外键采用可行的复合约束/触发器组合。
+- 复合外键 `(principal_id, memory_id)` 引用 item，采用 `ON DELETE RESTRICT`。删除事务先将该 item 的事件行 `memory_id` 置 NULL（principal_id 保留），再删除 item；两步处于同一事务。
 
 删除事件可通过 memory_id=NULL + tombstone ID 元数据关联；事件不得保留被删除正文、正文哈希或可逆摘要。
 
