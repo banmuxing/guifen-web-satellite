@@ -182,10 +182,17 @@ export class CoreApiClient {
     return body.device as unknown as CoreDevice;
   }
 
-  async pair(pairingCode: string, deviceName = "Web Satellite"): Promise<CoreDevice> {
+  async pair(pairingCode: string, terminalId: string): Promise<CoreDevice> {
     const { body } = await this.request("/pair", {
       method: "POST",
-      body: JSON.stringify({ pairingCode, deviceName })
+      body: JSON.stringify({
+        protocolVersion: 1,
+        terminalId,
+        terminalType: "web",
+        platform: "browser",
+        capabilities: ["dialogue"],
+        pairingCode
+      })
     });
     if (!isRecord(body.device)) throw new CoreApiError(502, "CORE_INVALID_PAIR_RESPONSE");
     return body.device as unknown as CoreDevice;
