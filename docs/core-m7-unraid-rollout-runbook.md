@@ -8,14 +8,14 @@
 
 ### Core
 
-- 镜像：`ghcr.io/banmuxing/guifen-core:sha-900dcc33dea59471dbb1c6d435db9f1d1cffdfd5`
-- Digest：`sha256:2cc1c3f550a0a49b9e16272982fb4fffa43607a25dc0d33a107574dad825d454`
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-fe39bc012eacb4f6bd42160529bc226a7bc09908`
+- Digest：`sha256:b0c55c4b0f3423d065a4783e031f802a7d05c0a9d68fc4ac29d6e035b7139e30`
 - 包含 SQLite migration v8、设备配对、设备 Cookie、对话 HTTP API、requestId 状态恢复和未完成轮次列表。
 
 ### Web Satellite
 
-- 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-900dcc3`
-- Digest：`sha256:515a24bdb7e529310e39a929e0191d01992a7748022961b0a8be03458b724c88`
+- 镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-fe39bc0`
+- Digest：`sha256:fbbb6236429c2754a4a932269a5409403d944a657f3bdcd982de9c57cb423dc3`
 - 包含 `/core/` Nginx 代理、独立 Core 文本测试面板和 Core HTTP 适配器。
 - 原 Nestor 主面板、ASR/TTS 和现有语音流程保持不变。
 - Caddy 网络、端口、配置均不需要修改。
@@ -23,6 +23,8 @@
 ### 生产配置要求
 
 Core Compose 需要增加或设置：
+
+Core API 单条消息最大 16,000 字符，Core Fastify 与 Satellite Nginx `/core/` body limit 均为 64 KB，以容纳多字节中文 UTF-8 JSON。
 
 ```yaml
 CORE_ALLOWED_ORIGIN: https://guifen.nidie.uk:9443
