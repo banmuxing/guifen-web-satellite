@@ -55,7 +55,7 @@ test("rejects empty message content", () => {
 });
 
 test("requires an explicit reasoning mode", () => {
-  const { reasoning: _reasoning, ...withoutReasoning } = validRequest;
+  const withoutReasoning = { ...validRequest, reasoning: undefined };
   assert.throws(
     () => validateModelRequest(withoutReasoning),
     /reasoning must be disabled or enabled/
