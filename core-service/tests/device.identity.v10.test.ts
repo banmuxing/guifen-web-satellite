@@ -15,7 +15,7 @@ import { memoryMigrationV4, memorySearchMigrationV5, memoryDeletionLedgerMigrati
 import { deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10 } from "../src/device/device.migrations.js";
 import { DeviceService } from "../src/device/device.service.js";
 
-const migrationsV1ToV9: CoreMigration[] = [
+const migrationsV1ToV10: CoreMigration[] = [
   identityMigrationV1,
   dialogueMigrationV2,
   cognitionMigrationV3,
@@ -41,7 +41,7 @@ function createLegacyDatabase(path: string, version: 7 | 9): Database.Database {
       applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
   `);
-  runMigrations(database, migrationsV1ToV9.filter(migration => migration.version <= version));
+  runMigrations(database, migrationsV1ToV10.filter(migration => migration.version <= version));
   return database;
 }
 
