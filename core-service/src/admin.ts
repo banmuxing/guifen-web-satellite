@@ -1,19 +1,25 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { openDatabaseReadOnly } from "./database.js";
+import { createInterface } from "node:readline/promises";
+import { stdin, stdout } from "node:process";
+import { openDatabase, openDatabaseReadOnly } from "./database.js";
 import { IdentityService } from "./identity/identity.service.js";
 import type { IdentityVersionRecord } from "./identity/identity.types.js";
 
 function usage(): string {
   return [
-    "桂芬儿 Core Identity 管理工具（只读阶段）",
+    "桂芬儿 Core Identity 管理工具",
     "",
-    "用法：",
+    "只读命令：",
     "  node dist/src/admin.js identity list",
     "  node dist/src/admin.js identity show <version>",
     "  node dist/src/admin.js identity diff <from-version> <to-version>",
     "",
-    "当前版本仅提供只读审阅操作；身份变更命令尚未开放。"
+    "需明确确认的管理命令：",
+    "  node dist/src/admin.js identity submit <version> --confirm-hash <sha256>",
+    "  node dist/src/admin.js identity rollback-draft <archived-version> --confirm-hash <sha256>",
+    "",
+    "当前尚未开放人格激活命令。"
   ].join("\n");
 }
 
@@ -24,6 +30,29 @@ function parseVersion(value: string | undefined): number {
   const version = Number(value);
   if (!Number.isSafeInteger(version)) throw new Error("版本号超出安全整数范围。");
   return version;
+}
+
+function parseConfirmedHash(args: string[]): string {
+  if (args.length !== 5 || args[3] !== "--confirm-hash" || !/^[a-f0-9]{64}$/.test(args[4] ?? "")) {
+    throw new Error("必须提供 --confirm-hash 和完整的 64 位小写 SHA-256。");
+  }
+  return args[4]!;
+}
+
+async function requireInteractiveConfirmation(phrase: string): Promise<void> {
+  if (!stdin.isTTY || !stdout.isTTY) {
+    throw new Error("此操作必须在交互式终端中执行；非交互环境不会自动确认。");
+  }
+
+  const terminal = createInterface({ input: stdin, output: stdout });
+  try {
+    const answer = await terminal.question(`\n若确认，请准确输入「${phrase}」：`);
+    if (answer.trim() !== phrase) {
+      throw new Error("确认文本不匹配，操作已取消。");
+    }
+  } finally {
+    terminal.close();
+  }
 }
 
 function formatRecord(record: IdentityVersionRecord): string {
@@ -75,12 +104,22 @@ export async function runAdmin(args: string[]): Promise<void> {
     return;
   }
 
+  const action = args[1];
+  const writeActions = new Set(["submit", "rollback-draft"]);
+  const readActions = new Set(["list", "show", "diff"]);
+  if (!writeActions.has(action ?? "") && !readActions.has(action ?? "")) {
+    process.stdout.write(usage() + "\n");
+    process.exitCode = 2;
+    return;
+  }
+
   const databasePath = process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
-  const database = openDatabaseReadOnly(databasePath);
+  const database = writeActions.has(action ?? "")
+    ? openDatabase(databasePath)
+    : openDatabaseReadOnly(databasePath);
 
   try {
     const service = new IdentityService(database);
-    const action = args[1];
 
     if (action === "list" && args.length === 2) {
       const current = service.getCurrent();
@@ -110,6 +149,37 @@ export async function runAdmin(args: string[]): Promise<void> {
       const to = service.getVersion(parseVersion(args[3]));
       if (!from || !to) throw new Error("差异比较所需的身份版本不存在。");
       process.stdout.write(formatIdentityDiff(from, to) + "\n");
+      return;
+    }
+
+    if (action === "submit") {
+      const version = parseVersion(args[2]);
+      const confirmedHash = parseConfirmedHash(args);
+      const target = service.getVersion(version);
+      if (!target) throw new Error("指定身份版本不存在。");
+      if (target.status !== "draft") throw new Error("只有 draft 状态的版本可以提交审阅。");
+      if (target.contentHash !== confirmedHash) throw new Error("SHA-256 不匹配；版本内容可能不是你刚刚审阅的内容。");
+
+      process.stdout.write(formatRecord(target) + "\n");
+      await requireInteractiveConfirmation(`SUBMIT v${version}`);
+      const reviewed = service.submitForReview(version, "host-admin");
+      process.stdout.write(`已提交审阅：v${reviewed.version}，当前状态：${reviewed.status}\n`);
+      return;
+    }
+
+    if (action === "rollback-draft") {
+      const sourceVersion = parseVersion(args[2]);
+      const confirmedHash = parseConfirmedHash(args);
+      const source = service.getVersion(sourceVersion);
+      if (!source) throw new Error("指定历史身份版本不存在。");
+      if (source.status !== "archived") throw new Error("回退来源必须是 archived 历史版本。");
+      if (source.contentHash !== confirmedHash) throw new Error("SHA-256 不匹配；历史版本可能不是你刚刚审阅的内容。");
+
+      process.stdout.write(formatRecord(source) + "\n");
+      await requireInteractiveConfirmation(`ROLLBACK v${sourceVersion}`);
+      const draft = service.createRollbackDraft(sourceVersion, "host-admin");
+      process.stdout.write(`已创建回退草稿：v${draft.version}，状态：${draft.status}\n`);
+      process.stdout.write(`新草稿 SHA-256：${draft.contentHash}\n`);
       return;
     }
 
