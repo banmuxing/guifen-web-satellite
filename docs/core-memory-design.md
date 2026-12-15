@@ -259,3 +259,20 @@ M6：再设计 Memory 与 Context Manager / Cognition 的最小集成；先控�
 - [ ] 不引入额外常驻基础设施，不影响 Satellite、Caddy、Nginx、ASR 和 TTS。
 
 **当前结论：Memory 设计提案完成，等待项目负责人审阅；尚未实现数据库迁移、服务或自动提取。**
+
+
+## 14. 开源项目调研结论（2026-12-15）
+
+第一轮调研记录见 [Core Memory 开源项目调研](core-memory-open-source-research.md)。
+
+当前证据支持以下实施边界：
+
+- **权威存储继续使用 Core SQLite**，不把 Mem0 / Letta / Graphiti 作为第二套权威记忆系统。
+- **Mem0** 的生命周期 API、作用域、提取/检索拆分值得借鉴；默认 LLM 提取流程不作为第一版默认写入策略。
+- **Letta** 的 recall / memory blocks / external memory 分层、有限上下文空间和 Git 版本轨迹值得借鉴；不允许模型绕过 Core 的确认、审计和删除规则直接改写权威记忆。
+- **Graphiti** 的双时态与 Episode 来源链值得借鉴；当前不引入图数据库或 Python 常驻服务。
+- **better-sqlite3 12.4.1** 对应官方预编译配置包含 FTS5；在 Core CI 和容器内运行时验证成功前，不把 FTS5 视为已验收能力。
+- 中文关键词检索需测试 FTS5 trigram；少于 3 个 Unicode 字符的全文查询不命中，必须设计短词回退。FTS5 只负责词项/子串召回，不等于语义检索。
+- Memory 第一版仍先实现结构化存储、来源、确认、纠正、撤回和删除；检索增强按测试结果决定。
+
+这次调研不改变 M0 审阅门槛：项目负责人确认记忆分类、写入政策、敏感数据规则和删除语义之前，不创建 migration v4，不实现 MemoryService，不接入 Cognition 自动提取。
