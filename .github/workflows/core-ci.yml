@@ -79,9 +79,11 @@ jobs:
           docker exec guifen-core-smoke node --input-type=module -e '
             import Database from "better-sqlite3";
             const db = new Database(":memory:");
-            db.exec("CREATE VIRTUAL TABLE temp.fts_probe USING fts5(content, tokenize='''trigram''')");
+            const quote = String.fromCharCode(39);
+            db.exec("CREATE VIRTUAL TABLE temp.fts_probe USING fts5(content, tokenize=" + quote + "trigram" + quote + ")");
             db.prepare("INSERT INTO fts_probe (content) VALUES (?)").run("桂芬儿喜欢使用 Unraid");
-            const result = db.prepare("SELECT COUNT(*) AS count FROM fts_probe WHERE fts_probe MATCH ?").get('"桂芬儿"');
+            const phrase = String.fromCharCode(34) + "桂芬儿" + String.fromCharCode(34);
+            const result = db.prepare("SELECT COUNT(*) AS count FROM fts_probe WHERE fts_probe MATCH ?").get(phrase);
             if (result.count !== 1) throw new Error("FTS5 trigram runtime probe failed");
             db.close();
           '
