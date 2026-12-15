@@ -170,7 +170,7 @@ export function formatMemoryAggregate(memory: MemoryAggregate): string {
     "版本：" + (current ? String(current.versionNo) : "无"),
     "创建时间：" + memory.item.createdAt,
     "更新时间：" + memory.item.updatedAt,
-    "当前版本 SHA-256：" + (current ? memoryContentHash(current.content) : "无"),
+    "当前版本 SHA-256：" + (current && (memory.item.sensitivity === "ordinary" || memory.item.sensitivity === "personal") ? memoryContentHash(current.content) : "敏感内容哈希已隐藏"),
     "来源：",
     ...memory.sources.map(source =>
       "  - " + source.sourceKind + " | " + source.sourceType + " | " + source.sourceRef +
