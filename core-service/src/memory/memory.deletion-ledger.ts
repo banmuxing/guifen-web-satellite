@@ -198,6 +198,47 @@ export class MemoryDeletionLedger {
     this.fileSignature = [stats.dev, stats.ino, stats.size, stats.mtimeMs].join(":");
   }
 
+  private applyBootstrap(entry: BootstrapEntry): void {
+    const apply = this.database.transaction(() => {
+      const findTombstone = this.database.prepare("SELECT principal_id, source_type, source_ref, source_locator, deleted_at, released_at, release_reason_code FROM memory_deletion_tombstones WHERE id = ?");
+      const insertTombstone = this.database.prepare("INSERT INTO memory_deletion_tombstones (id, principal_id, source_type, source_ref, source_locator, deleted_at, released_at, release_reason_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+      const findMemories = this.database.prepare("SELECT DISTINCT memory_id FROM memory_sources WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND (? IS NULL OR source_locator IS ?)");
+      const removeFts = this.database.prepare("DELETE FROM memory_fts WHERE principal_id = ? AND memory_id = ?");
+      const detachEvents = this.database.prepare("UPDATE memory_events SET memory_id = NULL WHERE principal_id = ? AND memory_id = ?");
+      const detachSupersedes = this.database.prepare("UPDATE memory_items SET supersedes_memory_id = NULL WHERE principal_id = ? AND supersedes_memory_id = ?");
+      const removeItem = this.database.prepare("DELETE FROM memory_items WHERE principal_id = ? AND id = ?");
+      for (const t of entry.tombstones) {
+        const existing = findTombstone.get(t.id) as {
+          principal_id: string; source_type: string; source_ref: string; source_locator: string | null;
+          deleted_at: string; released_at: string | null; release_reason_code: string | null;
+        } | undefined;
+        if (existing) {
+          if (existing.principal_id !== t.principalId || existing.source_type !== t.sourceType ||
+              existing.source_ref !== t.sourceRef || existing.source_locator !== t.sourceLocator ||
+              existing.deleted_at !== t.deletedAt || existing.released_at !== (t.releasedAt ?? null) ||
+              existing.release_reason_code !== (t.releaseReasonCode ?? null)) {
+            throw new Error("MEMORY_LEDGER_BOOTSTRAP_TOMBSTONE_MISMATCH");
+          }
+        } else {
+          insertTombstone.run(t.id, t.principalId, t.sourceType, t.sourceRef, t.sourceLocator,
+            t.deletedAt, t.releasedAt ?? null, t.releaseReasonCode ?? null);
+        }
+        if ((t.releasedAt ?? null) !== null) continue;
+        const memories = findMemories.all(t.principalId, t.sourceType, t.sourceRef,
+          t.sourceLocator, t.sourceLocator) as Array<{ memory_id: string }>;
+        for (const memory of memories) {
+          removeFts.run(t.principalId, memory.memory_id);
+          detachEvents.run(t.principalId, memory.memory_id);
+          detachSupersedes.run(t.principalId, memory.memory_id);
+          removeItem.run(t.principalId, memory.memory_id);
+        }
+      }
+      this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
+        .run(entry.ledgerId, entry.sequence, entry.entryHash, entry.recordedAt);
+    });
+    apply();
+  }
+
   private applyDeleteWithinTransaction(entry: DeleteEntry): void {
       const insert = this.database.prepare("INSERT INTO memory_deletion_tombstones (id, principal_id, source_type, source_ref, source_locator, deleted_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING");
       for (const t of entry.tombstones) insert.run(t.id, t.principalId, t.sourceType, t.sourceRef, t.sourceLocator, t.deletedAt);
@@ -288,6 +329,7 @@ export class MemoryDeletionLedger {
   }
 
   private applyEntry(entry: LedgerEntry): void {
+    if (entry.eventType === "bootstrap") { this.applyBootstrap(entry); return; }
     if (entry.eventType === "delete") { this.applyDelete(entry); return; }
     if (entry.eventType === "release_commit") { this.applyReleaseCommit(entry); return; }
     const apply = this.database.transaction(() => {
@@ -309,6 +351,31 @@ export class MemoryDeletionLedger {
           recordedAt: new Date().toISOString(), previousHash: ZERO_HASH
         }) as InitializeEntry;
         entries = [initial];
+      }
+      if (state.initialized === 0 && entries.length === 1 && entries[0]!.eventType === "initialize") {
+        const legacyTombstones = this.database.prepare("SELECT id, principal_id, source_type, source_ref, source_locator, deleted_at, released_at, release_reason_code FROM memory_deletion_tombstones ORDER BY deleted_at, id")
+          .all() as Array<{
+            id: string; principal_id: string; source_type: MemoryDeletionLedgerTombstone["sourceType"];
+            source_ref: string; source_locator: string | null; deleted_at: string;
+            released_at: string | null; release_reason_code: string | null;
+          }>;
+        if (legacyTombstones.length > 0) {
+          const previous = entries[0]!;
+          const bootstrap = this.appendEntry({
+            sequence: 2,
+            ledgerId: previous.ledgerId,
+            eventType: "bootstrap",
+            tombstones: legacyTombstones.map(t => ({
+              id: t.id, principalId: t.principal_id, sourceType: t.source_type,
+              sourceRef: t.source_ref, sourceLocator: t.source_locator,
+              deletedAt: t.deleted_at, releasedAt: t.released_at,
+              releaseReasonCode: t.release_reason_code
+            })),
+            recordedAt: new Date().toISOString(),
+            previousHash: previous.entryHash
+          }) as BootstrapEntry;
+          entries.push(bootstrap);
+        }
       }
       const ledgerId = entries[0]!.ledgerId;
       if (state.initialized === 1 && state.ledger_id !== ledgerId) throw new Error("MEMORY_LEDGER_ID_MISMATCH");
