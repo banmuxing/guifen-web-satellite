@@ -272,16 +272,29 @@ export class MemoryRepository {
       throw new Error("MEMORY_EXPLICIT_REMEMBER_SOURCE_REQUIRED");
     }
     const now = new Date().toISOString();
+    let releaseIntentCreated = false;
     const remember = this.database.transaction(() => {
-      const releasedTombstones: string[] = [];
-      const findTombstone = this.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND source_locator IS ? AND released_at IS NULL");
-      const releaseTombstone = this.database.prepare("UPDATE memory_deletion_tombstones SET released_at = ?, release_reason_code = 'USER_EXPLICIT_REMEMBER' WHERE id = ? AND principal_id = ? AND released_at IS NULL");
+      const tombstoneIds = new Set<string>();
+      const findFullSource = this.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND source_locator IS NULL AND released_at IS NULL");
+      const findExact = this.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND source_locator IS ? AND released_at IS NULL");
+      const findAll = this.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND released_at IS NULL");
       for (const source of input.sources) {
-        const tombstone = findTombstone.get(input.principalId, source.sourceType, source.sourceRef, source.sourceLocator ?? null) as { id: string } | undefined;
-        if (tombstone) {
-          releaseTombstone.run(now, tombstone.id, input.principalId);
-          releasedTombstones.push(tombstone.id);
+        if (source.sourceLocator !== undefined && source.sourceLocator !== null) {
+          const fullSource = findFullSource.get(input.principalId, source.sourceType, source.sourceRef) as { id: string } | undefined;
+          if (fullSource) throw new Error("MEMORY_SOURCE_SUPPRESSED");
+          const exact = findExact.all(input.principalId, source.sourceType, source.sourceRef, source.sourceLocator) as Array<{ id: string }>;
+          for (const row of exact) tombstoneIds.add(row.id);
+        } else {
+          const all = findAll.all(input.principalId, source.sourceType, source.sourceRef) as Array<{ id: string }>;
+          for (const row of all) tombstoneIds.add(row.id);
         }
+      }
+
+      let releaseIntent: ReturnType<MemoryDeletionLedger["beginSuppressionRelease"]> | null = null;
+      if (tombstoneIds.size > 0) {
+        releaseIntent = this.deletionLedger.beginSuppressionRelease(input.principalId, [...tombstoneIds]);
+        releaseIntentCreated = true;
+        this.deletionLedger.stageSuppressionRelease(releaseIntent, now);
       }
 
       const proposed = this.createProposedMemory(input, actor);
@@ -294,15 +307,19 @@ export class MemoryRepository {
       this.syncSearchIndex(input.principalId, proposed.item.id, proposed.currentVersion.content);
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'confirmed', ?, ?, 'USER_EXPLICITLY_REQUESTED_REMEMBER', '{}', ?)")
         .run(randomUUID(), input.principalId, proposed.item.id, actor.actorType, actor.actorId, now);
-      for (const tombstoneId of releasedTombstones) {
-        this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'suppression_released', ?, ?, 'USER_EXPLICIT_REMEMBER', ?, ?)")
-          .run(randomUUID(), input.principalId, proposed.item.id, actor.actorType, actor.actorId, JSON.stringify({ tombstoneId }), now);
+      if (releaseIntent) {
+        this.deletionLedger.commitSuppressionRelease(releaseIntent, proposed.item.id, actor, now);
       }
       const result = this.getMemory(input.principalId, proposed.item.id);
       if (!result) throw new Error("MEMORY_REMEMBER_READBACK_FAILED");
       return result;
     });
-    return remember();
+    try {
+      return remember();
+    } catch (error) {
+      if (releaseIntentCreated) this.deletionLedger.markUnavailable();
+      throw error;
+    }
   }
 
   getMemory(principalId: string, memoryId: string): MemoryAggregate | null {
