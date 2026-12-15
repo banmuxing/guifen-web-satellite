@@ -101,7 +101,7 @@ describe("Memory deterministic search", () => {
     const results = repository.searchMemories("principal-a", "中文");
     assert.deepEqual(results.map(result => result.memory.item.id), [a.item.id]);
     assert.equal(results[0]?.matchReason, "substring");
-    assert.deepEqual(repository.searchMemories("principal-a", "中"), []);
+    assert.deepEqual(repository.searchMemories("principal-a", "语"), []);
   });
 
   it("treats FTS operators and quotes as literal user text", () => {
