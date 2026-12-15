@@ -1,6 +1,6 @@
 # 桂芬儿 Core Service
 
-独立于 Web Satellite 的 Core 1.0 服务。当前已包含进程健康检查、SQLite 持久化、Identity 身份版本存储与内部领域服务；尚未接入模型、对话、Memory、Satellite，也没有公开的身份管理 API。
+独立于 Web Satellite 的 Core 1.0 服务。当前已包含进程健康检查、SQLite 持久化、Identity 身份版本存储、DeepSeek Model Adapter、ModelService 与受保护的宿主机模型验收 CLI。Dialogue、Memory、Cognition 和聊天 HTTP API 尚未实现。
 
 ## 当前边界
 
@@ -8,9 +8,9 @@
 - Core 使用 Node.js 22、TypeScript、Fastify 和 better-sqlite3。
 - SQLite 数据位于容器外的持久化目录，启用 WAL、外键和 busy timeout。
 - 仅允许一个 Core 实例访问这份 SQLite 数据库。
-- ASR、Edge-TTS、麦克风和扬声器仍属于 Satellite 及其外接服务。
+- ASR、TTS、麦克风和扬声器仍属于 Satellite 及其外接服务。
 - 不依赖 Nestor；当前也不连接 Nestor。
-- 当前仅有健康检查 HTTP 路由；Identity 目前通过 Core 内部服务访问，没有公开的身份管理 API，也没有 API 身份认证。不要将此端口发布到公网，不要通过 Caddy 对公网开放。
+- 当前仅有健康检查 HTTP 路由；Identity 和 Model 管理通过宿主机 CLI，尚无公开聊天 API 和 HTTP 身份管理 API。不要将此端口发布到公网，不要通过 Caddy 对公网开放。
 
 ## 健康检查
 
@@ -157,3 +157,10 @@ volumes:
 ```
 
 不要把这个文件映射到 Web 根目录或任何对外共享目录。完成验收后可保留文件供后续模型调用；撤销 Key 时应先在 DeepSeek 控制台吊销，再删除本地文件。
+
+
+## Dialogue 阶段启动（2026-12-15）
+
+Model 已通过一次用户明确确认的真实 DeepSeek 最小请求验收。返回实际模型 `deepseek-flash`，响应成功，usage 为输入 25、输出 10、总计 35 Tokens；本次缓存命中 0、未命中 25。该结果只证明真实连接和 usage 解析成功，不代表已完成缓存优化验证。
+
+Dialogue 当前先进入设计与领域边界确认，不开放聊天 HTTP API。实施基线见 `docs/core-dialogue-design.md`。第一阶段将采用 principal / conversation / turn / message 四个概念，确保会话归属、消息顺序、requestId 幂等和未知模型调用状态有明确语义。真实认证、Cognition 编排、Memory、Context Manager 和 Satellite 接入仍按后续步骤实施。
