@@ -56,11 +56,9 @@ function memoryInput(overrides: Partial<CreateMemoryInput> = {}): CreateMemoryIn
     memoryType: "preference",
     sensitivity: "ordinary",
     content: "用户偏好使用中文交流。",
-    confirmationState: "explicit_remember_request",
     confidence: 1,
     importance: 80,
     changeReason: "用户明确要求记住",
-    actorType: "user",
     sources: [{
       sourceKind: "user_remember_request",
       sourceType: "dialogue_message",
@@ -85,18 +83,44 @@ describe("MemoryRepository", () => {
     assert.equal(created.item.principalId, "principal-a");
     assert.equal(created.item.sensitivity, "ordinary");
     assert.equal(created.currentVersion?.versionNo, 1);
+    assert.equal(created.currentVersion?.confirmationState, "unconfirmed");
+    assert.equal(created.currentVersion?.actorType, "system");
+    assert.equal(created.currentVersion?.actorId, null);
+    assert.equal(created.item.sensitiveSaveAuthorized, false);
     assert.equal(created.currentVersion?.content, "用户偏好使用中文交流。");
     assert.equal(created.sources.length, 1);
     assert.equal(created.sources[0]?.validationStatus, "verified");
 
     const events = database.prepare(
-      "SELECT event_type, reason_code, metadata_json FROM memory_events WHERE principal_id = ?"
-    ).all("principal-a") as Array<{ event_type: string; reason_code: string; metadata_json: string }>;
+      "SELECT event_type, actor_type, actor_id, reason_code, metadata_json FROM memory_events WHERE principal_id = ?"
+    ).all("principal-a") as Array<{ event_type: string; actor_type: string; actor_id: string | null; reason_code: string; metadata_json: string }>;
     assert.deepEqual(events, [{
       event_type: "proposed",
+      actor_type: "system",
+      actor_id: null,
       reason_code: "MEMORY_PROPOSED",
       metadata_json: "{}"
     }]);
+  });
+
+
+  it("cannot promote a proposed memory by injecting confirmation or actor claims", () => {
+    const { database, repository } = createRepository();
+    const forged = {
+      ...memoryInput(),
+      confirmationState: "user_confirmed",
+      actorType: "user",
+      actorId: "forged-user-id"
+    } as CreateMemoryInput & { confirmationState: string; actorType: string; actorId: string };
+    const created = repository.createProposedMemory(forged);
+    assert.equal(created.item.status, "proposed");
+    assert.equal(created.currentVersion?.confirmationState, "unconfirmed");
+    assert.equal(created.currentVersion?.actorType, "system");
+    assert.equal(created.currentVersion?.actorId, null);
+    const event = database.prepare(
+      "SELECT actor_type, actor_id FROM memory_events WHERE memory_id = ?"
+    ).get(created.item.id) as { actor_type: string; actor_id: string | null };
+    assert.deepEqual(event, { actor_type: "system", actor_id: null });
   });
 
   it("isolates reads and lists by principal", () => {
@@ -163,24 +187,16 @@ describe("MemoryRepository", () => {
     assert.equal(created.sources[0]?.validationStatus, "unverified");
   });
 
-  it("requires sensitive save authorization and never stores secrets", () => {
+  it("blocks sensitive storage until trusted authorization exists, and never stores secrets", () => {
     const { repository } = createRepository();
     assert.throws(
       () => repository.createProposedMemory(memoryInput({ sensitivity: "sensitive" })),
-      /MEMORY_SENSITIVE_SAVE_REQUIRES_EXPLICIT_AUTHORIZATION/
+      /MEMORY_SENSITIVE_STORAGE_NOT_YET_SUPPORTED/
     );
     assert.throws(
-      () => repository.createProposedMemory(memoryInput({
-        sensitivity: "secret",
-        sensitiveSaveAuthorized: true
-      })),
+      () => repository.createProposedMemory(memoryInput({ sensitivity: "secret" })),
       /MEMORY_SECRET_CANNOT_BE_STORED/
     );
-    const saved = repository.createProposedMemory(memoryInput({
-      sensitivity: "sensitive",
-      sensitiveSaveAuthorized: true
-    }));
-    assert.equal(saved.item.sensitiveSaveAuthorized, true);
   });
 
   it("hard-deletes memory content and creates source suppression without retaining content", () => {
