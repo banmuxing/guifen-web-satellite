@@ -241,6 +241,46 @@ export class MemoryRepository {
     return result;
   }
 
+
+  createRememberedMemory(input: CreateMemoryInput, actor: MemoryActor): MemoryAggregate {
+    validateCreateMemoryInput(input);
+    validateMemoryActor(actor, input.principalId, true);
+    if (input.sources.some(source => source.sourceKind !== "user_remember_request")) {
+      throw new Error("MEMORY_EXPLICIT_REMEMBER_SOURCE_REQUIRED");
+    }
+    const now = new Date().toISOString();
+    const remember = this.database.transaction(() => {
+      const releasedTombstones: string[] = [];
+      const findTombstone = this.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ? AND source_type = ? AND source_ref = ? AND source_locator IS ? AND released_at IS NULL");
+      const releaseTombstone = this.database.prepare("UPDATE memory_deletion_tombstones SET released_at = ?, release_reason_code = 'USER_EXPLICIT_REMEMBER' WHERE id = ? AND principal_id = ? AND released_at IS NULL");
+      for (const source of input.sources) {
+        const tombstone = findTombstone.get(input.principalId, source.sourceType, source.sourceRef, source.sourceLocator ?? null) as { id: string } | undefined;
+        if (tombstone) {
+          releaseTombstone.run(now, tombstone.id, input.principalId);
+          releasedTombstones.push(tombstone.id);
+        }
+      }
+
+      const proposed = this.createProposedMemory(input, actor);
+      if (!proposed.currentVersion) throw new Error("MEMORY_CURRENT_VERSION_INTEGRITY_ERROR");
+      const versionId = randomUUID();
+      this.database.prepare("INSERT INTO memory_versions (id, principal_id, memory_id, version_no, content, confirmation_state, confidence, importance, change_reason, actor_type, actor_id, recorded_at) VALUES (?, ?, ?, ?, ?, 'explicit_remember_request', ?, ?, 'USER_EXPLICITLY_REQUESTED_REMEMBER', ?, ?, ?)")
+        .run(versionId, input.principalId, proposed.item.id, proposed.currentVersion.versionNo + 1, proposed.currentVersion.content, proposed.currentVersion.confidence, proposed.currentVersion.importance, actor.actorType, actor.actorId, now);
+      this.database.prepare("UPDATE memory_items SET status = 'active', current_version_id = ?, updated_at = ?, last_verified_at = ? WHERE principal_id = ? AND id = ?")
+        .run(versionId, now, now, input.principalId, proposed.item.id);
+      this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'confirmed', ?, ?, 'USER_EXPLICITLY_REQUESTED_REMEMBER', '{}', ?)")
+        .run(randomUUID(), input.principalId, proposed.item.id, actor.actorType, actor.actorId, now);
+      for (const tombstoneId of releasedTombstones) {
+        this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'suppression_released', ?, ?, 'USER_EXPLICIT_REMEMBER', ?, ?)")
+          .run(randomUUID(), input.principalId, proposed.item.id, actor.actorType, actor.actorId, JSON.stringify({ tombstoneId }), now);
+      }
+      const result = this.getMemory(input.principalId, proposed.item.id);
+      if (!result) throw new Error("MEMORY_REMEMBER_READBACK_FAILED");
+      return result;
+    });
+    return remember();
+  }
+
   getMemory(principalId: string, memoryId: string): MemoryAggregate | null {
     validatePrincipalId(principalId);
     const row = this.database.prepare(
