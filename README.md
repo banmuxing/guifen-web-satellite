@@ -12,7 +12,7 @@
 | [`core/main`](https://github.com/banmuxing/guifen-web-satellite/tree/core/main) | 桂芬儿核心中枢 | 身份、人格、对话、记忆、认知、模型、规划、权限与执行 |
 | [`satellite/main`](https://github.com/banmuxing/guifen-web-satellite/tree/satellite/main) | 感知与交互终端 | Web/桌面/移动/机器人终端、语音、视觉、设备能力与消息交付 |
 
-分支 README 是各自开发线的入口和当前进度基准。详细设计、实现记录和历史实验放在各分支的 `docs/` 中；旧版长篇 README 已归档，不作为当前状态的权威来源。
+分支 README 是各自开发线的入口和当前进度基准。详细设计、实现记录和历史实验放在各分支的 `docs/` 中；旧版长篇 README 已归档，不作为当前状态的权威来源。 原 main README 原文保存在 [治理调整前归档](docs/archive/README-before-governance-2026-12-15.md)，需要追溯时可查阅。
 
 ## 1. 最终愿景
 
