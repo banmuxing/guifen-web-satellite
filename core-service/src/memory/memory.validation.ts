@@ -4,7 +4,6 @@ import {
   MEMORY_SENSITIVITIES,
   MEMORY_SOURCE_KINDS,
   MEMORY_SOURCE_TYPES,
-  MEMORY_SOURCE_VALIDATION_STATES,
   MEMORY_TYPES,
   type CreateMemoryInput,
   type MemorySourceInput
@@ -47,9 +46,6 @@ export function validateMemorySourceInput(source: MemorySourceInput): void {
   }
   if (!source.extractionMethod.trim() || source.extractionMethod.length > MAX_METHOD_LENGTH) {
     throw new Error("MEMORY_INVALID_EXTRACTION_METHOD");
-  }
-  if (!isOneOf(MEMORY_SOURCE_VALIDATION_STATES, source.validationStatus)) {
-    throw new Error("MEMORY_INVALID_SOURCE_VALIDATION");
   }
 }
 
