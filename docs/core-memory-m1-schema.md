@@ -273,4 +273,4 @@ Dialogue 来源当前没有 memory 可直接引用的统一 source table。不�
 
 ## M2 后续实施状态
 
-M2 第一版应用服务与授权端口已另见 [Core Memory M2 设计与实施记录](core-memory-m2-service-design.md)。M2 CI 已通过 149/149 tests，GHCR 镜像发布成功。M2 没有执行 Unraid 生产数据库迁移，也没有接入真实身份认证或 HTTP Memory API。
+M2 第一版应用服务与授权端口已另见 [Core Memory M2 设计与实施记录](core-memory-m2-service-design.md)。M2 CI 已通过 150/150 tests，GHCR 镜像发布成功。M2 没有执行 Unraid 生产数据库迁移，也没有接入真实身份认证或 HTTP Memory API。
