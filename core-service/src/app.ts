@@ -17,6 +17,7 @@ import { DeviceService } from "./device/device.service.js";
 import { registerDeviceRoutes } from "./device/device.routes.js";
 import { DialogueService } from "./dialogue/dialogue.service.js";
 import { registerDialogueRoutes } from "./dialogue/dialogue.routes.js";
+import { registerMemoryRoutes } from "./memory/memory.routes.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -35,8 +36,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const database = openDatabase(databasePath);
   const ledgerPath = process.env.CORE_MEMORY_DELETION_LEDGER_PATH ?? join(dirname(databasePath), "memory-deletion-ledger.jsonl");
   const deletionLedger = new MemoryDeletionLedger(database, ledgerPath);
+  const memoryRepository = new MemoryRepository(database, deletionLedger);
   const memoryService = new MemoryService(
-    new MemoryRepository(database, deletionLedger),
+    memoryRepository,
     new CoreInternalMemoryReadAuthorization()
   );
   const cognitionService = new CognitionService(database, modelService, memoryService);
@@ -56,6 +58,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("modelProvider", modelProvider);
   app.decorate("modelService", modelService);
   app.decorate("memoryService", memoryService);
+  app.decorate("memoryRepository", memoryRepository);
   app.decorate("memoryDeletionLedger", deletionLedger);
   app.decorate("deviceService", deviceService);
   app.decorate("dialogueService", dialogueService);
@@ -71,6 +74,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     devices: deviceService,
     dialogue: dialogueService,
     cognition: cognitionService,
+    allowedOrigin
+  });
+  registerMemoryRoutes(app, {
+    devices: deviceService,
+    repository: memoryRepository,
     allowedOrigin
   });
 
