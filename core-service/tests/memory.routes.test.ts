@@ -118,7 +118,7 @@ describe("Core Memory HTTP API", () => {
       }
     });
     assert.equal(corrected.statusCode, 200);
-    assert.equal(corrected.json().memory.currentVersion.versionNo, 2);
+    assert.equal(corrected.json().memory.currentVersion.versionNo, 3);
     assert.equal(corrected.json().memory.currentVersion.content, "用户更喜欢自然的中文交流。");
 
     const removed = await full.app.inject({
