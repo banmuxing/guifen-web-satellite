@@ -101,6 +101,14 @@ describe("Memory SQLite v4 schema", () => {
         VALUES (?, ?, 'active', ?, ?)
       `).run("conversation-existing", "principal-existing", now, now);
 
+      runMigrations(database, [...v1toV3, memoryMigrationV4]);
+      database.prepare("INSERT INTO memory_items (id, principal_id, memory_type, status, sensitivity, sensitive_save_authorized, created_at, updated_at) VALUES (?, ?, 'preference', 'active', 'ordinary', 0, ?, ?)")
+        .run("memory-existing", "principal-existing", now, now);
+      database.prepare("INSERT INTO memory_versions (id, principal_id, memory_id, version_no, content, confirmation_state, importance, change_reason, actor_type, recorded_at) VALUES (?, ?, ?, 1, ?, 'explicit_remember_request', 80, 'migration backfill test', 'user', ?)")
+        .run("version-existing", "principal-existing", "memory-existing", "桂芬儿喜欢 Unraid 服务器", now);
+      database.prepare("UPDATE memory_items SET current_version_id = ? WHERE principal_id = ? AND id = ?")
+        .run("version-existing", "principal-existing", "memory-existing");
+
       runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5]);
 
       const rows = database.prepare(
@@ -123,6 +131,9 @@ describe("Memory SQLite v4 schema", () => {
       assert.ok(database.prepare(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'memory_fts'"
       ).get());
+      const indexed = database.prepare("SELECT memory_id FROM memory_fts WHERE memory_fts MATCH ? AND principal_id = ?")
+        .all(String.fromCharCode(34) + "桂芬儿" + String.fromCharCode(34), "principal-existing") as Array<{ memory_id: string }>;
+      assert.deepEqual(indexed.map(row => row.memory_id), ["memory-existing"]);
       assert.deepEqual(database.pragma("foreign_key_check"), []);
     } finally {
       database.close();
