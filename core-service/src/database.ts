@@ -7,7 +7,7 @@ import { cognitionMigrationV3 } from "./cognition/cognition.migrations.js";
 import { memoryMigrationV4, memorySearchMigrationV5, memoryDeletionLedgerMigrationV7 } from "./memory/memory.migrations.js";
 import { cognitionMemoryContextMigrationV6 } from "./cognition/cognition.migrations.js";
 import { runMigrations } from "./migrations.js";
-import { deviceMigrationV8 } from "./device/device.migrations.js";
+import { deviceMigrationV8, deviceMemoryScopesMigrationV9 } from "./device/device.migrations.js";
 
 export type CoreDatabase = InstanceType<typeof Database>;
 
@@ -31,7 +31,7 @@ export function openDatabase(databasePath: string): CoreDatabase {
   `);
 
   try {
-    runMigrations(database, [identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8]);
+    runMigrations(database, [identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9]);
   } catch (error) {
     database.close();
     throw error;
