@@ -1,6 +1,6 @@
 # Core Memory M3：确定性检索与候选排序设计
 
-> 状态：检索设计完成；FTS5/trigram 已在 CI 测试进程与实际 Core Docker 容器中验证创建、写入和查询成功。记忆检索服务、FTS 持久索引与 migration 尚未实现。
+> 状态：M3 第一版确定性检索已实现并通过 CI/GHCR；包含 SQLite v5 FTS5 trigram 索引、principal 隔离搜索、短词回退、状态/有效期/来源抑制过滤和索引重建。尚未接 Cognition/HTTP，且未在 Unraid 生产数据库执行迁移。
 > 分支：`feature/core-1.0`
 > 前置：M1 数据模型与 M2 MemoryService。
 > 目标：为 Cognition 提供受 principal 隔离、带来源和状态元数据的有限候选；Memory 不直接组装 Prompt。
@@ -102,3 +102,31 @@ FTS 索引是可重建派生数据，不是权威存储：
 - 当前已验证的是 SQLite 运行时能力，不是 Memory 搜索实现；尚未创建 migration v5、FTS 持久索引或 MemorySearchService。
 - Core 代码镜像：`ghcr.io/banmuxing/guifen-core:sha-90c7f4cef0917236b12660d9fa2a75c5274c8bc7`。
 - Digest：`sha256:dd45378e2a87224f274403ec95b15631b87849c80e9d287fca6964264a8c8c47`。
+
+
+## 10. M3 第一版实施记录（2026-12-15）
+
+已实现：
+- Migration v5 创建 SQLite FTS5 trigram 虚拟表，并为迁移前已存在的 active、已确认、非敏感记忆回填当前版本内容。
+- `MemoryRepository.searchMemories` 在 SQL 层强制 principal 过滤；只返回 active、已确认、有效期内、ordinary/personal 且至少有一个未受删除抑制来源支持的记忆。
+- 三个及以上 Unicode code points 使用 FTS5 trigram phrase；1–2 字查询使用绑定参数 `instr` 精确子串回退；空查询返回有限结构化候选。
+- FTS phrase 将用户输入作为字面文本转义；不允许调用方控制 FTS 运算符、SQL、排序或 principal 条件。
+- 排序固定为完整内容精确匹配、importance、最近验证时间、更新时间和稳定 ID；不调用模型排序。
+- 确认/显式记住/纠正会同步当前版本索引；撤回/删除移除索引；提供从 SQLite 权威表重建索引的方法。
+- `MemoryService.search` 必须经 MemoryAuthorizationPort 授权；结果携带完整记忆条目、当前版本、来源和 matchReason。
+- 搜索不组装 Prompt，不调用模型，不自动提取，不接 Cognition/HTTP。
+
+验收：
+- 代码 Commit：`b7af3575e8f09db9379f5e340dd4e1eeb5766dbb`
+- Core CI：run `49505843571` success，160/160 tests。
+- npm audit：0 vulnerabilities。
+- Docker build、只读/非 root 容器启动、持久化重启 Smoke Test：success。
+- GHCR publish：run `49505843585` success。
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-b7af3575e8f09db9379f5e340dd4e1eeb5766dbb`
+- Digest：`sha256:ec7cfb5c0175e2a2d02309ffd3d1da976ff53d921158da9ed0be97bc72058804`
+
+限制：
+- 当前 schema 尚无独立 conflict 状态/关系，M3 不声称可以自动裁决或过滤冲突。
+- FTS5 是关键词/子串召回，不是中文语义检索；同义表达仍需要后续评估。
+- MemoryAuthorizationPort 仍没有真实用户认证实现；FakeAuthorizationPort 仅用于测试。
+- v4/v5 migration 尚未在 Unraid 生产数据库执行；不要拉取此镜像后直接对现有生产 DB 做升级，需先备份并安排单独验收。
