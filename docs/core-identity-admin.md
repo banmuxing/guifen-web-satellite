@@ -43,11 +43,11 @@
 | `identity list` | 查看版本号、状态、摘要和时间 | 否 |
 | `identity show <version>` | 查看指定版本完整人格内容、来源和哈希 | 否 |
 | `identity diff <from> <to>` | 对比两个版本的字段变化 | 否 |
-| `identity submit <version>` | 将草稿提交为 review | 否 |
+| `identity submit <version> --confirm-hash <sha256>` | 将草稿提交为 review，需终端输入确认短语 | 否 |
 | `identity activate <version> --confirm-hash <sha256>` | 对指定 review 版本进行明确确认并激活 | 是 |
-| `identity rollback-draft <version>` | 从历史 archived 版本创建新草稿 | 否 |
+| `identity rollback-draft <version> --confirm-hash <sha256>` | 从历史 archived 版本创建新草稿，需终端输入确认短语 | 否 |
 
-具体命令语法可在实现时按 Node CLI 参数解析方式确定；以上操作语义不可弱化。
+只读命令使用 SQLite `readonly` 与 `query_only`；写命令仅打开已存在的数据库，不执行迁移或创建新数据库。写命令必须提供完整 SHA-256，并在 TTY 中输入精确确认短语；非交互环境一律拒绝。当前已实现只读命令、submit 和 rollback-draft，尚未开放激活命令。
 
 ### 激活的双重确认
 
