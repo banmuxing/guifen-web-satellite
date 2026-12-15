@@ -163,8 +163,9 @@ describe("Memory deterministic search", () => {
   it("requires authorization for search and does not expose results across principals", () => {
     const { authorization, service, createActive } = setup();
     const active = createActive("principal-a", "message-a1", "用户使用 Unraid 服务器。");
-    authorization.actor = { principalId: "principal-a", actorType: "user", actorId: "user-a" };
+    authorization.actor = { principalId: "principal-b", actorType: "user", actorId: "user-b" };
     assert.deepEqual(service.search("principal-b", "Unraid"), []);
+    authorization.actor = { principalId: "principal-a", actorType: "user", actorId: "user-a" };
     assert.equal(service.search("principal-a", "Unraid")[0]?.memory.item.id, active.item.id);
     authorization.actor = null;
     assert.throws(() => service.search("principal-a", "Unraid"), /MEMORY_AUTHORIZATION_DENIED/);
