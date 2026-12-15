@@ -198,7 +198,7 @@ export class MemoryRepository {
           id, principal_id, memory_id, source_kind, source_type,
           source_ref, source_locator, source_occurred_at, source_captured_at,
           extraction_method, validation_status, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unverified', ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       for (const source of input.sources) {
