@@ -33,7 +33,7 @@ function usage(): string {
     "",
     "激活仅允许 review 版本，并要求交互式终端二次确认。",
     "",
-    "记忆管理（要求 schema v6；CLI 不会自动迁移数据库）：",
+    "记忆管理（要求 schema v7；CLI 不会自动迁移数据库）：",
     "  node dist/src/admin.js memory principals",
     "  node dist/src/admin.js memory hash \"<text>\"",
     "  node dist/src/admin.js memory ledger status",
