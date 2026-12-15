@@ -167,7 +167,7 @@ export class DeviceService {
       const expiresAt = new Date(Date.now() + DEVICE_TOKEN_TTL_MS).toISOString();
       this.database.prepare("INSERT INTO device_tokens (id, principal_id, device_name, token_hash, scopes_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(deviceId, row.principal_id, deviceName, hashSecret(token), JSON.stringify(parseScopes(row.scopes_json)), now, expiresAt);
-      this.database.prepare("INSERT INTO device_events (id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) undefined")
+      this.database.prepare("INSERT INTO device_events (id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'paired', 'system', ?, 'ONE_TIME_PAIRING_CODE_CONSUMED', ?, ?)")
         .run(randomUUID(), row.principal_id, deviceId, deviceId, JSON.stringify({ scopes: parseScopes(row.scopes_json) }), now);
       const device = this.database.prepare("SELECT id, principal_id, device_name, scopes_json, created_at, last_used_at, expires_at, revoked_at FROM device_tokens WHERE id = ?")
         .get(deviceId) as DeviceTokenRow;
