@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { openDatabase, openDatabaseReadOnly } from "../src/database.js";
+import { openDatabase, openDatabaseReadOnly, openExistingDatabaseForAdminWrite } from "../src/database.js";
 import { runMigrations } from "../src/migrations.js";
 
 const directories: string[] = [];
@@ -21,6 +21,24 @@ afterEach(() => {
 });
 
 describe("Core migration runner", () => {
+  it("opens an existing database for explicit admin writes without initializing a new one", () => {
+    const directory = mkdtempSync(join(tmpdir(), "guifen-admin-write-test-"));
+    directories.push(directory);
+    const path = join(directory, "core.sqlite");
+
+    assert.throws(() => openExistingDatabaseForAdminWrite(path));
+
+    const serviceDatabase = openDatabase(path);
+    const adminDatabase = openExistingDatabaseForAdminWrite(path);
+    adminDatabase.exec("CREATE TABLE admin_write_probe (value TEXT NOT NULL)");
+    assert.ok(adminDatabase.prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'admin_write_probe'"
+    ).get());
+
+    adminDatabase.close();
+    serviceDatabase.close();
+  });
+
   it("opens the management database in strict read-only mode", () => {
     const directory = mkdtempSync(join(tmpdir(), "guifen-readonly-test-"));
     directories.push(directory);
