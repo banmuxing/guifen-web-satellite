@@ -1,6 +1,8 @@
 # 桂芬儿 Core Service
 
-独立于 Web Satellite 的 Core 1.0 服务。当前包含 Identity、DeepSeek Model Adapter、ModelService、Dialogue、Cognition 内部单轮编排，以及 Memory M1–M6：结构化记忆版本/来源/审计、FTS5 检索、有限只读 Cognition 接入、本地管理 CLI、独立删除抑制账本与恢复重放。仍未实现真实用户认证、公开聊天 HTTP API、自动记忆提取或 Satellite 接入。
+独立于 Web Satellite 的 Core 1.0 服务。当前代码已包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、Satellite Core 文本测试通道，以及 M8.1 设备授权的 Memory HTTP API。自动记忆候选提取、Satellite 记忆管理界面、正式语音主链路切换和 Agency 仍未完成。
+
+**代码与生产状态必须区分：** 2026-12-15 Unraid 生产环境已运行 M7.4 Core 镜像并 healthy；生产数据库已达到 schema v8，已有一个 principal，尚无配对设备，Identity v1 仍为 review，Memory 尚无真实对话记录。当前分支的 M8.1 schema v9 与 Memory API 已通过 CI 并发布镜像，但尚未部署到 Unraid。
 
 ## 当前边界
 
@@ -10,7 +12,9 @@
 - 仅允许一个 Core 实例访问这份 SQLite 数据库。
 - ASR、TTS、麦克风和扬声器仍属于 Satellite 及其外接服务。
 - 不依赖 Nestor；当前也不连接 Nestor。
-- 当前仅有健康检查 HTTP 路由；Identity、Model 和 Memory 管理通过宿主机 CLI，尚无公开聊天 API、HTTP 身份管理 API 或 HTTP Memory API。不要将此端口发布到公网，不要通过 Caddy 对公网开放。
+- 已有受设备 Cookie 认证保护的 Core Dialogue API 与 Memory API；没有公开匿名聊天接口，也没有 HTTP Identity/Model 配置管理接口。
+- 设备配对默认仅授予 dialogue read/write；只有本地管理员显式使用 `device pair-code ... --memory`，才授予 memory read/write。
+- 不要将此端口直接发布到公网；Satellite 通过现有 Nginx `/core/` 同源代理访问，外层 Caddy 网络保持不变。
 
 ## 健康检查
 
@@ -40,7 +44,7 @@ docker compose logs --tail=100 guifen-core
 
 ## 数据库注意事项
 
-数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7。Migration v7 新增 `memory_deletion_ledger_state`；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
+数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9。Migration v7 新增 `memory_deletion_ledger_state`；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
 
 
 ## Memory 当前实现状态
@@ -52,8 +56,10 @@ docker compose logs --tail=100 guifen-core
 - M6 使用独立于 SQLite 快照的 JSONL 删除账本、哈希链和 checkpoint；删除先持久化账本，再清除 SQLite 正文、版本、来源和 FTS；恢复旧 SQLite 备份时按较新的账本重放删除抑制。
 - `memory ledger status/verify` 使用只读数据库连接核验账本和 checkpoint；Core readiness 也会检查账本状态。
 - 删除记忆不会删除 Dialogue 原始聊天；也不代表模型供应商侧数据已删除。
-- 尚未在 Unraid 生产数据库执行 v4–v7 迁移；不要仅为试用 Memory 而直接更新生产容器。迁移前必须备份 SQLite 和 JSONL ledger，并完成备份副本恢复演练；操作步骤见根目录 `docs/core-memory-m6-unraid-backup-rehearsal.md`。
-- 尚未提供公开 Memory API、用户认证、模型自动提取、向量数据库或 MCP 工具调用。
+- M8.1 已增加设备授权的 Memory HTTP API：列表、详情、搜索、显式记住、确认、纠正、撤回和删除。Memory 写入继续经过现有 MemoryService 授权、来源验证、追加版本和独立删除账本。
+- 记忆写入权限必须由管理员在创建一次性配对码时显式授予；旧设备和默认配对仍只有 dialogue scopes。
+- 当前只支持用户显式记住与管理；自动候选提取、自动合并/去重、向量检索和 MCP 工具调用仍未实现。
+- M8.1 schema v9 只为配对码增加 scopes_json，已有 device token 权限不会被自动扩大。生产 Unraid 当前仍为 v8；M8.1 镜像尚未部署。
 
 ### Memory 管理 CLI
 
