@@ -7,7 +7,7 @@ const databasePath = process.argv[3];
 if (!databasePath) throw new Error("Database path argument is required");
 
 if (mode === "hold-lock") {
-  const database = new Database(databasePath);
+  const database = new Database(databasePath!);
   database.pragma("busy_timeout = 5000");
   database.exec("BEGIN IMMEDIATE");
   if (typeof process.send === "function") process.send({ ready: true });
@@ -17,7 +17,7 @@ if (mode === "hold-lock") {
 } else if (mode === "pair") {
   const pairingCode = process.argv[4] ?? "";
   const metadata = JSON.parse(process.argv[5] ?? "{}");
-  const database = openDatabase(databasePath);
+  const database = openDatabase(databasePath!);
   const service = new DeviceService(database);
   if (typeof process.send === "function") process.send({ ready: true });
   process.on("message", message => {
