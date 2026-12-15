@@ -115,7 +115,12 @@ export class DeviceService {
     return principalId;
   }
 
-  createPairingCode(principalId: string, deviceNameInput: string, actor: DeviceActor): {
+  createPairingCode(
+    principalId: string,
+    deviceNameInput: string,
+    actor: DeviceActor,
+    scopesInput: DeviceScope[] = DEFAULT_SCOPES
+  ): {
     pairingCode: string;
     pairingCodeId: string;
     expiresAt: string;
