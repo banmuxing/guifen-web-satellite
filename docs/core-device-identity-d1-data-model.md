@@ -141,9 +141,11 @@ legacy 路径应有明确的代码分支、测试和可观测标记，不得把�
 - `core-service/src/device/device.migrations.ts`：新增 v10 migration。
 - `core-service/src/database.ts`：注册 v10。
 - `core-service/src/device/device.service.ts`：DeviceRecord、row mapping、查询、配对事务和冲突错误。
-- `core-service/src/device/device.routes.ts`：请求 schema、版本/字段校验、legacy 分支、错误映射。
-- `core-service/src/admin.ts`：管理 CLI schema 要求从 v9 更新至 v10，列表可展示 terminalId/protocol。
+- `core-service/src/device/device.routes.ts`：请求 schema、版本/字段校验、legacy 分支、错误映射。当前 schema 使用 `additionalProperties: false`，必须显式增加协议字段；过渡期保留旧 `deviceName` 输入以免旧客户端因 schema 被拒绝，但路由/service 必须忽略客户端名称覆盖。
+- `core-service/src/admin.ts`：`assertDeviceSchemaV9` 与相关提示/usage 必须更新为 v10；设备列表可展示 terminalId/protocol，但不输出任何凭据。
 - Satellite `src/core/CoreApiClient.ts` 与 `CoreChatPanel.vue`：配对时发送 terminalId 和 protocolVersion；沿用现有本地稳定 terminalId，但不把它当认证凭据。
+- 当前 `DeviceService.consumePairingCode` 在进入 `BEGIN IMMEDIATE` 前生成 `now`；新增 terminalId 冲突判断时，必须在取得写锁后重新生成当前时间，再做 expires_at 判断。
+- 当前路由测试尚未覆盖客户端 deviceName 覆盖管理员名称的回归场景；必须新增 service 与 HTTP route 两层测试。
 - 相关 API 契约文档与 README。
 
 不改 Caddy、Nginx 路由、Nestor 语音链路、模型供应商、Memory schema 或人格激活状态。
