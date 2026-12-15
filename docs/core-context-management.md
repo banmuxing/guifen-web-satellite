@@ -1,6 +1,6 @@
 # 桂芬儿 Core 1.0 上下文管理与 Token 预算设计
 
-> 状态：设计提案（已获项目负责人同意进入设计阶段；尚未实现）
+> 状态：部分实现。M3 已提供确定性 Memory 检索，M4 已将有限、已确认的记忆投影接入内部 Cognition；完整 Context Manager、精确 Token 预算、历史摘要和自动记忆写入仍未实现。
 > 分支：feature/core-1.0
 > 范围：模型请求上下文的组装、最小必要披露、Token 预算、历史压缩、记忆检索、调用成本审计与安全边界。
 > 本文不授权激活人格、调用真实模型、修改 Unraid 部署或引入新的 Agent 框架。
@@ -347,3 +347,12 @@ DeepSeek API 当前提供自动上下文缓存：默认启用，无需 Core 自�
 7. 用不同长度对话、跨会话隔离、敏感数据、提示注入、预算耗尽、Provider 错误和重启恢复进行自动化测试。
 
 **当前结论：本文件只建立设计约束，不代表 Context Manager、对话、Memory 或 Model API 已经实现。**
+
+
+## 10. 已实现子集（2026-12-15）
+
+- M3：SQLite FTS5 trigram + 短词精确子串回退，principal 隔离、确认/有效期/敏感级别/删除抑制过滤。
+- M4：Cognition 调用前检索最多 5 条已确认记忆，最多 3,000 code points；记忆作为明确标记的不可信资料加入上下文。
+- invocation 只保存 memory references 与 policy version，不复制记忆正文；检索失败时不调用模型。
+- 当前仍使用 D3 的字符数上限，不代表精确 Token 预算；历史摘要、Tokenizer、预算分配和完整 Context Package 尚未实现。
+- 具体验收与边界见 [Core Memory M4 设计与实施记录](core-memory-m4-cognition-integration.md)。
