@@ -147,6 +147,7 @@
 - M3 检索设计见 [Core Memory M3 确定性检索设计](docs/core-memory-m3-retrieval-design.md)；已实现 principal 隔离的确定性搜索、FTS5 trigram 长查询、1–2 字 instr 回退、有效期/确认/敏感级别/删除抑制过滤、索引同步与重建，migration v5 会为既有 active 记忆回填索引。160/160 tests、npm audit 0、Docker build/smoke 和 GHCR 发布通过；尚未接 Cognition/HTTP，也未在 Unraid 执行 v4/v5 迁移。
 - M4 Cognition 记忆上下文接入见 [Core Memory M4 设计与实施记录](docs/core-memory-m4-cognition-integration.md)；Core 内部只读授权已接入，Cognition 只注入最多 5 条、总计 3,000 code points 的已确认记忆，并在 invocation 中记录引用 ID/策略版本，不保存记忆正文副本。检索失败时不调用模型。166/166 tests、npm audit 0、Docker smoke 与 GHCR 发布通过；无 HTTP chat 路由，未在 Unraid 执行 v4/v5/v6 迁移。
 - M5 本地记忆管理见 [Core Memory M5 管理 CLI 设计与实施记录](docs/core-memory-m5-admin-cli-design.md)；新增 principal/来源浏览、正文 SHA-256、记忆搜索/查看，以及 TTY + hash + 二次口令保护的 remember/confirm/correct/retract/delete。CLI 不自动迁移数据库，Memory 操作要求 schema v6。168/168 tests、npm audit 0、Docker build/smoke 与 GHCR 发布通过；尚未部署到 Unraid。
+- M6 删除抑制账本与备份恢复设计见 [Core Memory M6 设计](docs/core-memory-m6-deletion-ledger-design.md)；已定义独立 JSONL 账本、哈希链、checkpoint、删除先写账本、重新记住采用 intent/commit 和 fail-closed 恢复规则。实现与故障注入测试尚未完成，是 Unraid 生产迁移前的强制门槛。
 
 ### Core 1.0 实施阶段与验收
 
