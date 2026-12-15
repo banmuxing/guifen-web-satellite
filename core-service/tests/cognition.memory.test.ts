@@ -5,6 +5,7 @@ import { CognitionService } from "../src/cognition/cognition.service.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { IdentityService } from "../src/identity/identity.service.js";
 import { MemoryRepository } from "../src/memory/memory.repository.js";
+import { MemoryDeletionLedger } from "../src/memory/memory.deletion-ledger.js";
 import { MemoryService } from "../src/memory/memory.service.js";
 import { ModelService } from "../src/model/model.service.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
@@ -58,7 +59,7 @@ function setup(options: { authorize?: boolean } = {}) {
   const seed = dialogue.acceptUserMessage("principal-a", conversation.id, "seed-memory", "我偏好简体中文回复");
   dialogue.markFailed("principal-a", seed.turn.id, "SEED_TURN_COMPLETE");
 
-  const memoryRepository = new MemoryRepository(database);
+  const memoryRepository = new MemoryRepository(database, new MemoryDeletionLedger(database, ":memory:"));
   const remembered = memoryRepository.createRememberedMemory({
     principalId: "principal-a",
     memoryType: "preference",
