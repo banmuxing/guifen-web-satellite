@@ -178,8 +178,8 @@ export function registerDeviceRoutes(
   app.post("/core/v1/logout", async (request, reply) => {
     reply.header("cache-control", "no-store");
     if (!hasAllowedOrigin(request, options.allowedOrigin)) {
-      return reply.code(options.allowedOrigin ? 403 : 503).send({
-        error: options.allowedOrigin ? "ORIGIN_NOT_ALLOWED" : "DEVICE_PAIRING_NOT_CONFIGURED"
+      return reply.code(isValidAllowedOrigin(options.allowedOrigin) ? 403 : 503).send({
+        error: isValidAllowedOrigin(options.allowedOrigin) ? "ORIGIN_NOT_ALLOWED" : "DEVICE_PAIRING_NOT_CONFIGURED"
       });
     }
     const token = readDeviceToken(request);
