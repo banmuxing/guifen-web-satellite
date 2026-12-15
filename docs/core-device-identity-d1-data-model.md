@@ -45,10 +45,17 @@ D1 建议通过一个新的 v10 migration 扩展 `device_tokens`，不重命名�
 
 字段保持可空，是为了避免为历史设备编造身份数据。新协议配对成功后写入完整且经过格式校验的声明；旧协议配对或旧设备保持 NULL。
 
-建议增加部分唯一索引：
+**不使用部分唯一索引。** 初稿曾建议：
 `UNIQUE(principal_id, terminal_id) WHERE terminal_id IS NOT NULL AND revoked_at IS NULL`
 
-其目的仅是阻止同一 principal 下出现两条同时有效、声称拥有相同 terminalId 的设备记录。它不是身份认证机制。撤销后允许同一逻辑终端重新配对并产生新的 Core deviceId。不同 principal 可以各自注册相同 terminalId，保持主体隔离。
+源码交叉审查发现，当前设备过期只在认证查询中判定（`expires_at > now`），不会自动写入 `revoked_at`；设备列表也只是展示 expired 状态。上述索引会把已过期但未撤销的记录继续视为占用者，导致过期设备无法用相同 terminalId 重新配对。这与“过期后允许重新配对”的协议语义冲突。
+
+改为以下方案：
+- 为 `(principal_id, terminal_id, revoked_at, expires_at)` 建立**普通非唯一查询索引**，仅用于快速定位候选记录。
+- 在现有 `BEGIN IMMEDIATE` 配对事务中，检查同一 principal 下是否存在 `terminal_id = ? AND revoked_at IS NULL AND expires_at > now` 的记录；存在则拒绝。
+- SQLite 的 `BEGIN IMMEDIATE` 在执行检查前取得写事务锁，两个并发配对不能同时通过检查并插入，因此该事务内检查是并发安全的；必须保留自动化并发测试。
+- 已撤销或已过期记录不阻止重新配对；不需要把过期设备改写为 revoked，也不需要新增身份释放字段。
+- 该索引不是身份认证机制。不同 principal 可以各自注册相同 terminalId，保持主体隔离。
 
 不要对 terminalId 做全局唯一约束；不要把 IP、User-Agent、设备名称、能力声明纳入唯一身份判断。
 
@@ -100,12 +107,13 @@ legacy 路径应有明确的代码分支、测试和可观测标记，不得把�
 
 管理员创建配对码时指定的 deviceName 是 Core 端已批准名称。客户端传来的 deviceName 不得覆盖它。
 
-为最大限度兼容旧客户端，初步建议：旧请求即使仍带 deviceName，Core 也忽略该覆盖值，最终始终采用配对码中的管理员名称；新协议不再发送该字段。若后续需要用户自定义名称，应设计独立的受保护 metadata update API，并写审计事件。
+源码审查确认当前 `consumePairingCode(pairingCode, deviceNameInput)` 会优先采用客户端名称，路由也会把请求体中的 `deviceName` 传入 service。这是现有行为，不是已经实现的安全约束。实现时必须修改 service 与 route：配对始终采用 pairing code 数据库中的管理员名称；为兼容旧客户端，请求 schema 可在过渡期接受旧 `deviceName` 字段，但服务端忽略它，新客户端不再发送该字段。若后续需要用户自定义名称，应设计独立的受保护 metadata update API，并写审计事件。
 
 ### 4.4 terminalId 冲突与恢复
 
-- 同一 principal 下存在相同 terminalId 的活动设备：拒绝新配对，返回稳定、不过度泄露信息的冲突错误；不得静默覆盖或自动撤销旧设备。
-- 原设备已撤销：允许同一 terminalId 重新配对，创建新的 Core deviceId，并保留旧记录与撤销审计。
+- 同一 principal 下存在相同 terminalId 且 `revoked_at IS NULL`、`expires_at > now` 的设备：拒绝新配对，返回稳定、不过度泄露信息的冲突错误；不得静默覆盖或自动撤销旧设备。
+- 原设备已撤销或已过期：允许同一 terminalId 重新配对，创建新的 Core deviceId，并保留旧记录与既有撤销/过期事实。
+- 冲突检查必须位于消费配对码之前；冲突时事务回滚，配对码仍未消费。
 - 浏览器清除站点数据导致生成新 terminalId：视为新的逻辑终端；不根据 IP/UA 猜测旧身份。
 - 用户复制浏览器 profile/存储导致 terminalId 克隆：冲突检测只能发现重复声明，不能证明哪一个是真实设备。后续可通过管理员撤销旧设备、重新配对或密钥绑定增强解决。
 - terminalId 不作为秘密，不放入 URL，不作为单独授权因子。
@@ -116,7 +124,7 @@ legacy 路径应有明确的代码分支、测试和可观测标记，不得把�
 
 迁移仅做：
 1. 对 `device_tokens` 增加上述 nullable 列；
-2. 创建 principal 范围内的活动 terminalId 部分唯一索引；
+2. 创建 `(principal_id, terminal_id, revoked_at, expires_at)` 普通非唯一索引；
 3. 不更新旧行，不生成 terminalId，不更改 token_hash/scopes/revoked_at/created_at；
 4. 不修改 `device_pairing_codes` 结构；
 5. 不删除或重写任何 `device_events`；
@@ -160,7 +168,9 @@ legacy 路径应有明确的代码分支、测试和可观测标记，不得把�
 - 同一 principal 同一 terminalId 的第二次活动配对失败，配对码保持未消费。
 - 不同 principal 可以分别使用相同 terminalId。
 - 撤销原设备后允许同一 terminalId 重新配对，新旧 deviceId 不同，旧 Token 仍失效。
-- 两个不同配对码并发注册相同 terminalId，只能一个成功；另一个完整回滚且配对码仍可按策略重试/过期。
+- 原设备 Token 到期但未撤销时，允许同一 terminalId 重新配对；旧设备记录保持未撤销且仍可在列表中显示 expired。
+- 两个不同配对码并发注册相同 terminalId，只能一个成功；另一个完整回滚且配对码仍未消费。
+- terminalId 冲突检查必须先于配对码 used_at 更新；冲突不能消耗配对码。
 - 并发消费同一 pairing code 仍只能成功一次。
 - principal 之间不能查询、覆盖或撤销彼此设备。
 
