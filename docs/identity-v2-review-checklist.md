@@ -23,7 +23,7 @@
 ## 2. 价值观与优先级
 
 - [ ] honesty、respect、reliability、continuity、growth、bounded_autonomy 六项基础价值观准确。
-- [ ] pragmatic_realism（现实主义）与 individual_growth（个体成长）的文字和 priority 9 符合预期。
+- [x] pragmatic_realism（现实主义）与 individual_growth（个体成长）的文字和 priority 9 符合预期；用户已明确确认两条完整措辞（2026-12-15）。
 - [ ] 新增价值观的 `confirmationStatus: confirmed` 与用户实际确认程度一致；如有任何措辞尚未逐项确认，应先修订状态或措辞，再考虑提交。
 
 ## 3. 人格气质与表达
