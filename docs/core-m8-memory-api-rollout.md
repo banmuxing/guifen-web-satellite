@@ -17,8 +17,8 @@
 
 ## 2. M8.1 固定镜像
 
-- 镜像：`ghcr.io/banmuxing/guifen-core:sha-a0a061a45824140dc29b73649214e8168b57a2b2`
-- Digest：`sha256:4fe055523bb2bd31ede27d27258549525f9b87a719677b634d2d8d730f935a94`
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`
+- Digest：`sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`
 - Core CI：run `49559111003`，206/206 tests；npm audit、Docker build、启动和持久化 Smoke Test 均通过。
 - GHCR 发布：run `49559111001`，成功。
 
