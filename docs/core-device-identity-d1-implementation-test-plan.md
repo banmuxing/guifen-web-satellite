@@ -226,13 +226,20 @@ Core 配对 metadata 改动不影响既有 NestorAdapter、语音输入输出、
 
 ## 9. 进入 runtime implementation 前必须解决的阻塞项
 
-- 明确协议 v1 对 terminalId 的精确格式与最大长度，建议沿用现有 `guifen-web-<uuid>` 作为 Web 终端 ID，其他平台使用各自受限前缀；Core 做统一长度/字符集校验，不信任平台前缀。
-- 明确 terminalType 与 capabilities 的白名单、上限和未知值策略。
-- 明确新增冲突错误的 service error 常量与 HTTP 映射。
-- 明确 v10 migration name 与普通非唯一索引列序。
-- D1 数据模型文档中的迁移校验表述已同步修正：实现时验证普通非唯一复合索引与 ALTER TABLE，不创建 partial unique index。
+以下协议字段已在 [D2 Web 配对契约](./core-device-identity-d2-web-pairing-contract.md) 明确：
+- Web terminalId 沿用 `guifen-web-<UUIDv4>`；Core 通用 validator 预留受限平台前缀。
+- terminalType 当前 Web 只允许 `web`；platform 为 `browser`；capabilities 白名单、数量/长度上限和未知值拒绝策略已确定。
+- v1 必填字段与 legacy 缺省路径已区分；v1 不完整请求不得降级为 legacy。
+- 设备名称始终由管理员配对码决定；旧客户端字段只兼容接收、不采纳。
+
+实施阶段仍需完成：
+- 将 terminalId 冲突错误映射为稳定 service error 与 HTTP 409，并确认不泄露已绑定设备信息。
+- 明确 v10 migration name 与普通非唯一索引列序；D1 已规定不得创建 partial unique index。
 - 修复 `consumePairingCode` 的锁内时间获取，确保配对码与终端过期判断在锁内使用同一个时间点。
 - 更新 admin schema guard/usage 从 v9 至 v10，但管理 CLI 不应自动迁移数据库。
 - 补齐 service、route、migration 与 Satellite 的自动化测试。
+- 在 runtime PR 开始前再次核对 Core/Satellite package scripts、CI job 和测试框架，避免引入重复工具链。
+
+D2 契约仍是设计文件，不代表用户已授权 runtime implementation、生产数据库迁移或部署。
 
 本文件只定义实施前测试计划，不代表用户已批准运行时代码、生产数据库迁移或部署。
