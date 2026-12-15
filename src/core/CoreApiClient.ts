@@ -1,7 +1,7 @@
 export interface CoreDevice {
   readonly id: string;
   readonly deviceName: string;
-  readonly scopes: readonly ("dialogue:read" | "dialogue:write")[];
+  readonly scopes: readonly ("dialogue:read" | "dialogue:write" | "memory:read" | "memory:write")[];
   readonly createdAt: string;
   readonly lastUsedAt: string | null;
   readonly expiresAt: string;
@@ -43,6 +43,75 @@ export interface CoreRequestStatus {
 }
 
 export interface CoreSendMessageResponse extends CoreRequestStatus {}
+
+export type CoreMemoryType = "personal_fact" | "preference" | "relationship" | "commitment" | "project";
+export type CoreMemorySensitivity = "ordinary" | "personal";
+export type CoreMemoryStatus = "proposed" | "active" | "superseded" | "retracted";
+
+export interface CoreMemoryItem {
+  readonly id: string;
+  readonly principalId: string;
+  readonly memoryType: CoreMemoryType;
+  readonly status: CoreMemoryStatus;
+  readonly sensitivity: CoreMemorySensitivity | "sensitive";
+  readonly currentVersionId: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly lastVerifiedAt: string | null;
+  readonly expiresAt: string | null;
+}
+
+export interface CoreMemoryVersion {
+  readonly id: string;
+  readonly versionNo: number;
+  readonly content: string;
+  readonly confirmationState: "unconfirmed" | "user_confirmed" | "explicit_remember_request" | "source_verified";
+  readonly confidence: number | null;
+  readonly importance: number;
+  readonly changeReason: string;
+  readonly recordedAt: string;
+}
+
+export interface CoreMemorySource {
+  readonly id: string;
+  readonly sourceKind: string;
+  readonly sourceType: string;
+  readonly sourceRef: string;
+  readonly sourceCapturedAt: string;
+  readonly extractionMethod: string;
+  readonly validationStatus: "unverified" | "verified" | "unavailable" | "rejected";
+}
+
+export interface CoreMemory {
+  readonly item: CoreMemoryItem;
+  readonly currentVersion: CoreMemoryVersion | null;
+  readonly sources: readonly CoreMemorySource[];
+}
+
+export interface CoreMemorySearchResult {
+  readonly matchReason: "structured" | "exact" | "substring" | "fts5_trigram";
+  readonly memory: CoreMemory;
+}
+
+export interface CoreRememberMemoryInput {
+  readonly memoryType: CoreMemoryType;
+  readonly sensitivity: CoreMemorySensitivity;
+  readonly content: string;
+  readonly importance?: number;
+  readonly sourceMessageId: string;
+}
+
+export interface CoreCorrectMemoryInput {
+  readonly content: string;
+  readonly importance?: number;
+  readonly sourceMessageId: string;
+}
+
+export interface CoreMemoryDeleteResult {
+  readonly deleted: boolean;
+  readonly tombstoneCount: number;
+}
+
 
 export class CoreApiError extends Error {
   readonly status: number;
@@ -187,5 +256,69 @@ export class CoreApiClient {
         ? body.assistantMessage as unknown as CoreMessage
         : null
     };
+  }
+
+  async listMemories(limit = 50): Promise<readonly CoreMemory[]> {
+    const { body } = await this.request("/memories?limit=" + encodeURIComponent(String(limit)));
+    if (!Array.isArray(body.memories)) throw new CoreApiError(502, "CORE_INVALID_MEMORIES_RESPONSE");
+    return body.memories as CoreMemory[];
+  }
+
+  async getMemory(memoryId: string): Promise<CoreMemory> {
+    const { body } = await this.request("/memories/" + encodeURIComponent(memoryId));
+    if (!isRecord(body.memory)) throw new CoreApiError(502, "CORE_INVALID_MEMORY_RESPONSE");
+    return body.memory as unknown as CoreMemory;
+  }
+
+  async searchMemories(query: string, limit = 10): Promise<readonly CoreMemorySearchResult[]> {
+    const { body } = await this.request(
+      "/memories/search?q=" + encodeURIComponent(query) + "&limit=" + encodeURIComponent(String(limit))
+    );
+    if (!Array.isArray(body.results)) throw new CoreApiError(502, "CORE_INVALID_MEMORY_SEARCH_RESPONSE");
+    return body.results as CoreMemorySearchResult[];
+  }
+
+  async rememberMemory(input: CoreRememberMemoryInput): Promise<CoreMemory> {
+    const { body } = await this.request("/memories", {
+      method: "POST",
+      body: JSON.stringify(input)
+    });
+    if (!isRecord(body.memory)) throw new CoreApiError(502, "CORE_INVALID_MEMORY_RESPONSE");
+    return body.memory as unknown as CoreMemory;
+  }
+
+  async confirmMemory(memoryId: string): Promise<CoreMemory> {
+    const { body } = await this.request("/memories/" + encodeURIComponent(memoryId) + "/confirm", {
+      method: "POST",
+      body: "{}"
+    });
+    if (!isRecord(body.memory)) throw new CoreApiError(502, "CORE_INVALID_MEMORY_RESPONSE");
+    return body.memory as unknown as CoreMemory;
+  }
+
+  async correctMemory(memoryId: string, input: CoreCorrectMemoryInput): Promise<CoreMemory> {
+    const { body } = await this.request("/memories/" + encodeURIComponent(memoryId), {
+      method: "PATCH",
+      body: JSON.stringify(input)
+    });
+    if (!isRecord(body.memory)) throw new CoreApiError(502, "CORE_INVALID_MEMORY_RESPONSE");
+    return body.memory as unknown as CoreMemory;
+  }
+
+  async retractMemory(memoryId: string): Promise<CoreMemoryItem> {
+    const { body } = await this.request("/memories/" + encodeURIComponent(memoryId) + "/retract", {
+      method: "POST",
+      body: "{}"
+    });
+    if (!isRecord(body.memory)) throw new CoreApiError(502, "CORE_INVALID_MEMORY_RESPONSE");
+    return body.memory as unknown as CoreMemoryItem;
+  }
+
+  async deleteMemory(memoryId: string): Promise<CoreMemoryDeleteResult> {
+    const { body } = await this.request("/memories/" + encodeURIComponent(memoryId), {
+      method: "DELETE"
+    });
+    if (!isRecord(body.result)) throw new CoreApiError(502, "CORE_INVALID_MEMORY_DELETE_RESPONSE");
+    return body.result as unknown as CoreMemoryDeleteResult;
   }
 }
