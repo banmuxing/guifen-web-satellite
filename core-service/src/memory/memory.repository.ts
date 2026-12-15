@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
-import { validateCreateMemoryInput } from "./memory.validation.js";
+import { validateCorrectMemoryInput, validateCreateMemoryInput } from "./memory.validation.js";
 import { MemorySourceResolver } from "./memory.source-resolver.js";
 import type {
+  CorrectMemoryInput,
   CreateMemoryInput,
+  MemoryActor,
   MemoryAggregate,
   MemoryDeleteResult,
   MemoryEventRecord,
@@ -128,6 +130,15 @@ function validatePrincipalId(principalId: string): void {
   }
 }
 
+function validateMemoryActor(actor: MemoryActor, principalId: string, requireUser: boolean): void {
+  if (!actor || actor.principalId !== principalId) throw new Error("MEMORY_ACTOR_PRINCIPAL_MISMATCH");
+  if (actor.actorType !== "user" && actor.actorType !== "system") throw new Error("MEMORY_INVALID_ACTOR_TYPE");
+  if (requireUser && actor.actorType !== "user") throw new Error("MEMORY_USER_ACTOR_REQUIRED");
+  if (actor.actorType === "user" && (typeof actor.actorId !== "string" || !actor.actorId.trim() || actor.actorId.length > 80)) {
+    throw new Error("MEMORY_INVALID_ACTOR_ID");
+  }
+}
+
 function validateDeleteReasonCode(reasonCode: string): void {
   if (!/^[A-Z0-9_]{1,80}$/.test(reasonCode)) {
     throw new Error("MEMORY_INVALID_REASON_CODE");
@@ -141,8 +152,10 @@ export class MemoryRepository {
     this.sourceResolver = new MemorySourceResolver(database);
   }
 
-  createProposedMemory(input: CreateMemoryInput): MemoryAggregate {
+  createProposedMemory(input: CreateMemoryInput, actorInput?: MemoryActor): MemoryAggregate {
     validateCreateMemoryInput(input);
+    const actor = actorInput ?? { principalId: input.principalId, actorType: "system" as const, actorId: null };
+    validateMemoryActor(actor, input.principalId, false);
     const id = randomUUID();
     const versionId = randomUUID();
     const now = new Date().toISOString();
@@ -170,7 +183,7 @@ export class MemoryRepository {
           id, principal_id, memory_id, version_no, content,
           confirmation_state, confidence, importance, change_reason,
           actor_type, actor_id, recorded_at
-        ) VALUES (?, ?, ?, 1, ?, 'unconfirmed', ?, ?, ?, 'system', NULL, ?)
+        ) VALUES (?, ?, ?, 1, ?, 'unconfirmed', ?, ?, ?, ?, ?, ?)
       `).run(
         versionId,
         input.principalId,
@@ -179,6 +192,8 @@ export class MemoryRepository {
         input.confidence ?? null,
         input.importance,
         input.changeReason,
+        actor.actorType,
+        actor.actorId,
         now
       );
 
@@ -216,8 +231,8 @@ export class MemoryRepository {
         INSERT INTO memory_events (
           id, principal_id, memory_id, event_type, actor_type,
           actor_id, reason_code, metadata_json, recorded_at
-        ) VALUES (?, ?, ?, 'proposed', 'system', NULL, 'MEMORY_PROPOSED', '{}', ?)
-      `).run(randomUUID(), input.principalId, id, now);
+        ) VALUES (?, ?, ?, 'proposed', ?, ?, 'MEMORY_PROPOSED', '{}', ?)
+      `).run(randomUUID(), input.principalId, id, actor.actorType, actor.actorId, now);
     });
 
     create();
@@ -267,13 +282,95 @@ export class MemoryRepository {
     return rows.map(mapItem);
   }
 
+
+  confirmMemory(principalId: string, memoryId: string, actor: MemoryActor): MemoryAggregate {
+    validatePrincipalId(principalId);
+    validateMemoryActor(actor, principalId, true);
+    const now = new Date().toISOString();
+    const confirm = this.database.transaction(() => {
+      const item = this.database.prepare("SELECT status, current_version_id FROM memory_items WHERE principal_id = ? AND id = ?")
+        .get(principalId, memoryId) as { status: string; current_version_id: string | null } | undefined;
+      if (!item) throw new Error("MEMORY_NOT_FOUND");
+      if (item.status !== "proposed" || !item.current_version_id) throw new Error("MEMORY_NOT_CONFIRMABLE");
+      const current = this.database.prepare("SELECT * FROM memory_versions WHERE principal_id = ? AND memory_id = ? AND id = ?")
+        .get(principalId, memoryId, item.current_version_id) as MemoryVersionRow | undefined;
+      if (!current || current.confirmation_state !== "unconfirmed") throw new Error("MEMORY_NOT_CONFIRMABLE");
+      const nextVersionId = randomUUID();
+      this.database.prepare("INSERT INTO memory_versions (id, principal_id, memory_id, version_no, content, confirmation_state, confidence, importance, change_reason, actor_type, actor_id, recorded_at) VALUES (?, ?, ?, ?, ?, 'user_confirmed', ?, ?, 'USER_CONFIRMED_MEMORY', ?, ?, ?)")
+        .run(nextVersionId, principalId, memoryId, current.version_no + 1, current.content, current.confidence, current.importance, actor.actorType, actor.actorId, now);
+      this.database.prepare("UPDATE memory_items SET status = 'active', current_version_id = ?, updated_at = ?, last_verified_at = ? WHERE principal_id = ? AND id = ?")
+        .run(nextVersionId, now, now, principalId, memoryId);
+      this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'confirmed', ?, ?, 'USER_CONFIRMED_MEMORY', '{}', ?)")
+        .run(randomUUID(), principalId, memoryId, actor.actorType, actor.actorId, now);
+    });
+    confirm();
+    const result = this.getMemory(principalId, memoryId);
+    if (!result) throw new Error("MEMORY_CONFIRM_READBACK_FAILED");
+    return result;
+  }
+
+  correctMemory(input: CorrectMemoryInput, actor: MemoryActor): MemoryAggregate {
+    validateCorrectMemoryInput(input);
+    validateMemoryActor(actor, input.principalId, true);
+    const now = new Date().toISOString();
+    const correct = this.database.transaction(() => {
+      const item = this.database.prepare("SELECT status, current_version_id FROM memory_items WHERE principal_id = ? AND id = ?")
+        .get(input.principalId, input.memoryId) as { status: string; current_version_id: string | null } | undefined;
+      if (!item) throw new Error("MEMORY_NOT_FOUND");
+      if (item.status !== "active" || !item.current_version_id) throw new Error("MEMORY_NOT_CORRECTABLE");
+      const current = this.database.prepare("SELECT * FROM memory_versions WHERE principal_id = ? AND memory_id = ? AND id = ?")
+        .get(input.principalId, input.memoryId, item.current_version_id) as MemoryVersionRow | undefined;
+      if (!current) throw new Error("MEMORY_CURRENT_VERSION_INTEGRITY_ERROR");
+      const versionId = randomUUID();
+      this.database.prepare("INSERT INTO memory_versions (id, principal_id, memory_id, version_no, content, confirmation_state, confidence, importance, change_reason, actor_type, actor_id, recorded_at) VALUES (?, ?, ?, ?, ?, 'user_confirmed', ?, ?, ?, ?, ?, ?)")
+        .run(versionId, input.principalId, input.memoryId, current.version_no + 1, input.content, input.confidence ?? current.confidence, input.importance ?? current.importance, input.changeReason, actor.actorType, actor.actorId, now);
+      const insertSource = this.database.prepare("INSERT INTO memory_sources (id, principal_id, memory_id, source_kind, source_type, source_ref, source_locator, source_occurred_at, source_captured_at, extraction_method, validation_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      for (const source of input.sources) {
+        const validationStatus = this.sourceResolver.resolve(input.principalId, source);
+        insertSource.run(randomUUID(), input.principalId, input.memoryId, source.sourceKind, source.sourceType, source.sourceRef, source.sourceLocator ?? null, source.sourceOccurredAt ?? null, source.sourceCapturedAt, source.extractionMethod, validationStatus, now);
+      }
+      this.database.prepare("UPDATE memory_items SET current_version_id = ?, updated_at = ?, last_verified_at = ? WHERE principal_id = ? AND id = ?")
+        .run(versionId, now, now, input.principalId, input.memoryId);
+      this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'corrected', ?, ?, 'USER_CORRECTED_MEMORY', '{}', ?)")
+        .run(randomUUID(), input.principalId, input.memoryId, actor.actorType, actor.actorId, now);
+    });
+    correct();
+    const result = this.getMemory(input.principalId, input.memoryId);
+    if (!result) throw new Error("MEMORY_CORRECT_READBACK_FAILED");
+    return result;
+  }
+
+  retractMemory(principalId: string, memoryId: string, actor: MemoryActor): MemoryRecord {
+    validatePrincipalId(principalId);
+    validateMemoryActor(actor, principalId, true);
+    const now = new Date().toISOString();
+    const retract = this.database.transaction(() => {
+      const item = this.database.prepare("SELECT status FROM memory_items WHERE principal_id = ? AND id = ?")
+        .get(principalId, memoryId) as { status: string } | undefined;
+      if (!item) throw new Error("MEMORY_NOT_FOUND");
+      if (item.status !== "proposed" && item.status !== "active") throw new Error("MEMORY_NOT_RETRACTABLE");
+      this.database.prepare("UPDATE memory_items SET status = 'retracted', updated_at = ? WHERE principal_id = ? AND id = ?")
+        .run(now, principalId, memoryId);
+      this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'retracted', ?, ?, 'USER_RETRACTED_MEMORY', '{}', ?)")
+        .run(randomUUID(), principalId, memoryId, actor.actorType, actor.actorId, now);
+    });
+    retract();
+    const row = this.database.prepare("SELECT * FROM memory_items WHERE principal_id = ? AND id = ?")
+      .get(principalId, memoryId) as MemoryItemRow | undefined;
+    if (!row) throw new Error("MEMORY_RETRACT_READBACK_FAILED");
+    return mapItem(row);
+  }
+
   deleteMemory(
     principalId: string,
     memoryId: string,
-    reasonCode: string
+    reasonCode: string,
+    actorInput?: MemoryActor
   ): MemoryDeleteResult {
     validatePrincipalId(principalId);
     validateDeleteReasonCode(reasonCode);
+    const actor = actorInput ?? { principalId, actorType: "system" as const, actorId: null };
+    validateMemoryActor(actor, principalId, false);
     const remove = this.database.transaction((): MemoryDeleteResult => {
       const item = this.database.prepare(
         "SELECT id FROM memory_items WHERE principal_id = ? AND id = ?"
@@ -331,11 +428,13 @@ export class MemoryRepository {
         INSERT INTO memory_events (
           id, principal_id, memory_id, event_type, actor_type,
           reason_code, metadata_json, recorded_at
-        ) VALUES (?, ?, ?, 'deleted', 'system', ?, ?, ?)
+        ) VALUES (?, ?, ?, 'deleted', ?, ?, ?, ?)
       `).run(
         randomUUID(),
         principalId,
         memoryId,
+        actor.actorType,
+        actor.actorId,
         reasonCode,
         JSON.stringify({ tombstoneIds }),
         now
