@@ -115,7 +115,7 @@ describe("Memory SQLite v4 schema", () => {
       const rows = database.prepare(
         "SELECT version, name FROM schema_migrations ORDER BY version"
       ).all() as Array<{ version: number; name: string }>;
-      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
       assert.deepEqual(rows.slice(0, 3).map((row) => row.name), [
         "identity_versioned_storage",
         "dialogue_principals_conversations_turns_messages",
@@ -160,7 +160,8 @@ describe("Memory SQLite v4 schema", () => {
       "cognition_memory_context_audit",
       "memory_independent_deletion_ledger_checkpoint",
       "device_pairing_tokens_and_audit",
-      "device_pairing_memory_scopes"
+      "device_pairing_memory_scopes",
+      "device_terminal_identity_metadata"
     ]);
     assert.deepEqual(database.pragma("foreign_key_check"), []);
   });
