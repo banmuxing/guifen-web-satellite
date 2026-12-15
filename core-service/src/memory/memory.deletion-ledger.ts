@@ -69,6 +69,7 @@ function validEntry(value: unknown): value is LedgerEntry {
 
 export class MemoryDeletionLedger {
   private blocked = false;
+  private readonly inMemoryEntries: LedgerEntry[] = [];
   constructor(private readonly database: CoreDatabase, private readonly ledgerPath: string) {}
 
   private readState(): LedgerStateRow {
@@ -78,6 +79,7 @@ export class MemoryDeletionLedger {
   }
 
   private readEntries(): LedgerEntry[] {
+    if (this.ledgerPath === ":memory:") return [...this.inMemoryEntries];
     if (!existsSync(this.ledgerPath)) return [];
     const raw = readFileSync(this.ledgerPath, "utf8");
     if (!raw) return [];
@@ -105,6 +107,7 @@ export class MemoryDeletionLedger {
 
   private appendEntry<T extends Omit<LedgerEntry, "entryHash">>(entry: T): LedgerEntry {
     const complete = { ...entry, entryHash: hashEntry(entry) } as LedgerEntry;
+    if (this.ledgerPath === ":memory:") { this.inMemoryEntries.push(complete); return complete; }
     mkdirSync(dirname(this.ledgerPath), { recursive: true });
     const descriptor = openSync(this.ledgerPath, "a", 0o600);
     try { writeSync(descriptor, JSON.stringify(complete) + "\n", undefined, "utf8"); fsyncSync(descriptor); }
