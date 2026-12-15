@@ -1,0 +1,285 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, it } from "node:test";
+import Database from "better-sqlite3";
+import { openDatabase } from "../src/database.js";
+import { runMigrations, type CoreMigration } from "../src/migrations.js";
+import { identityMigrationV1 } from "../src/identity/identity.migrations.js";
+import { dialogueMigrationV2 } from "../src/dialogue/dialogue.migrations.js";
+import { cognitionMigrationV3, cognitionMemoryContextMigrationV6 } from "../src/cognition/cognition.migrations.js";
+import { memoryMigrationV4, memorySearchMigrationV5, memoryDeletionLedgerMigrationV7 } from "../src/memory/memory.migrations.js";
+import { deviceMigrationV8, deviceMemoryScopesMigrationV9 } from "../src/device/device.migrations.js";
+import { DeviceService } from "../src/device/device.service.js";
+
+const migrationsV1ToV9: CoreMigration[] = [
+  identityMigrationV1,
+  dialogueMigrationV2,
+  cognitionMigrationV3,
+  memoryMigrationV4,
+  memorySearchMigrationV5,
+  cognitionMemoryContextMigrationV6,
+  memoryDeletionLedgerMigrationV7,
+  deviceMigrationV8,
+  deviceMemoryScopesMigrationV9
+];
+
+const directories: string[] = [];
+const databases: Array<ReturnType<typeof openDatabase>> = [];
+
+function createLegacyDatabase(path: string, version: 7 | 9): Database.Database {
+  const database = new Database(path);
+  database.pragma("foreign_keys = ON");
+  database.exec(`
+    CREATE TABLE schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+  `);
+  runMigrations(database, migrationsV1ToV9.filter(migration => migration.version <= version));
+  return database;
+}
+
+function createDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), "guifen-device-v10-test-"));
+  directories.push(directory);
+  return directory;
+}
+
+function setupService() {
+  const database = openDatabase(":memory:");
+  databases.push(database);
+  const service = new DeviceService(database);
+  const actor = { actorType: "user" as const, actorId: "host-admin" };
+  const principalA = service.provisionPrincipal(actor);
+  const principalB = service.provisionPrincipal(actor);
+  return { database, service, actor, principalA, principalB };
+}
+
+type PairingMetadata = {
+  protocolVersion: 1;
+  terminalId: string;
+  terminalType: "web";
+  platform: "browser";
+  clientVersion?: string;
+  capabilities?: string[];
+};
+
+type PairingResult = {
+  token: string;
+  device: { id: string; deviceName: string; scopes: string[] };
+};
+
+function consumeV1Pairing(
+  service: DeviceService,
+  pairingCode: string,
+  metadata: PairingMetadata
+): PairingResult {
+  const consume = service.consumePairingCode as unknown as (
+    code: string,
+    terminal: PairingMetadata
+  ) => PairingResult;
+  return consume.call(service, pairingCode, metadata);
+}
+
+afterEach(() => {
+  for (const database of databases.splice(0)) database.close();
+  for (const directory of directories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+describe("Core device identity v10 migration", () => {
+  it("upgrades a real v9 database and preserves every legacy device field with NULL terminal metadata", () => {
+    const directory = createDirectory();
+    const path = join(directory, "core.sqlite");
+    const legacy = createLegacyDatabase(path, 9);
+    const now = "2026-12-15T00:00:00.000Z";
+    legacy.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run("legacy-principal", now);
+    legacy.prepare(`
+      INSERT INTO device_tokens (
+        id, principal_id, device_name, token_hash, scopes_json,
+        created_at, last_used_at, expires_at, revoked_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      "legacy-device", "legacy-principal", "旧版浏览器", "a".repeat(64),
+      '["dialogue:read","dialogue:write"]', now, now,
+      "2099-01-01T00:00:00.000Z", null
+    );
+    legacy.prepare(`
+      INSERT INTO device_events (
+        id, principal_id, device_id, event_type, actor_type, actor_id,
+        reason_code, metadata_json, recorded_at
+      ) VALUES (?, ?, ?, 'paired', 'system', ?, 'LEGACY_FIXTURE', '{}', ?)
+    `).run("legacy-event", "legacy-principal", "legacy-device", "legacy-device", now);
+    legacy.prepare(`
+      INSERT INTO device_pairing_codes (
+        id, principal_id, code_hash, device_name, created_at, expires_at,
+        used_at, created_by, scopes_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      "legacy-code", "legacy-principal", "b".repeat(64), "待配对旧终端",
+      now, "2099-01-01T00:00:00.000Z", null, "host-admin",
+      '["dialogue:read","dialogue:write"]'
+    );
+    legacy.close();
+
+    const upgraded = openDatabase(path);
+    databases.push(upgraded);
+    const migration = upgraded.prepare(
+      "SELECT version, name FROM schema_migrations ORDER BY version DESC LIMIT 1"
+    ).get() as { version: number; name: string };
+    assert.equal(migration.version, 10);
+    assert.equal(migration.name, "device_terminal_identity_metadata");
+
+    const device = upgraded.prepare("SELECT * FROM device_tokens WHERE id = ?")
+      .get("legacy-device") as Record<string, unknown>;
+    assert.equal(device.principal_id, "legacy-principal");
+    assert.equal(device.device_name, "旧版浏览器");
+    assert.equal(device.token_hash, "a".repeat(64));
+    assert.equal(device.scopes_json, '["dialogue:read","dialogue:write"]');
+    assert.equal(device.created_at, now);
+    assert.equal(device.last_used_at, now);
+    assert.equal(device.expires_at, "2099-01-01T00:00:00.000Z");
+    assert.equal(device.revoked_at, null);
+    for (const column of [
+      "terminal_id", "protocol_version", "terminal_type",
+      "platform", "client_version", "capabilities_json"
+    ]) assert.equal(device[column], null, column + " must remain NULL for legacy devices");
+
+    const pairing = upgraded.prepare("SELECT code_hash, used_at, scopes_json FROM device_pairing_codes WHERE id = ?")
+      .get("legacy-code") as { code_hash: string; used_at: string | null; scopes_json: string };
+    assert.deepEqual(pairing, {
+      code_hash: "b".repeat(64),
+      used_at: null,
+      scopes_json: '["dialogue:read","dialogue:write"]'
+    });
+    assert.equal((upgraded.prepare("SELECT COUNT(*) AS count FROM device_events").get() as { count: number }).count, 1);
+    assert.deepEqual(upgraded.pragma("foreign_key_check"), []);
+
+    const index = (upgraded.pragma("index_list('device_tokens')") as Array<{ name: string; unique: number }>)
+      .find(item => item.name === "device_tokens_principal_terminal_active");
+    assert.ok(index, "terminal lookup index must exist");
+    assert.equal(index.unique, 0, "terminal lookup index must not be UNIQUE");
+    const indexedColumns = (upgraded.pragma("index_info('device_tokens_principal_terminal_active')") as Array<{ name: string }>)
+      .map(item => item.name);
+    assert.deepEqual(indexedColumns, ["principal_id", "terminal_id", "revoked_at", "expires_at"]);
+  });
+
+  it("upgrades a real v7 database directly to v10 without losing existing principal data", () => {
+    const directory = createDirectory();
+    const path = join(directory, "core.sqlite");
+    const legacy = createLegacyDatabase(path, 7);
+    legacy.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)")
+      .run("v7-principal", "2026-12-15T00:00:00.000Z");
+    legacy.close();
+
+    const upgraded = openDatabase(path);
+    databases.push(upgraded);
+    const rows = upgraded.prepare("SELECT version FROM schema_migrations ORDER BY version")
+      .all() as Array<{ version: number }>;
+    assert.deepEqual(rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert.equal((upgraded.prepare("SELECT id FROM principals WHERE id = ?")
+      .get("v7-principal") as { id: string }).id, "v7-principal");
+    assert.deepEqual(upgraded.pragma("foreign_key_check"), []);
+  });
+});
+
+describe("Core device terminal binding service", () => {
+  it("binds a v1 terminal while capabilities never expand the approved scopes", () => {
+    const { database, service, actor, principalA } = setupService();
+    const pairing = service.createPairingCode(principalA, "管理员批准的 Web 终端", actor);
+    const terminalId = "guifen-web-123e4567-e89b-42d3-a456-426614174000";
+    const paired = consumeV1Pairing(service, pairing.pairingCode, {
+      protocolVersion: 1,
+      terminalId,
+      terminalType: "web",
+      platform: "browser",
+      clientVersion: "0.8.2",
+      capabilities: ["dialogue", "camera.capture", "audio.input"]
+    });
+
+    const row = database.prepare("SELECT * FROM device_tokens WHERE id = ?")
+      .get(paired.device.id) as Record<string, unknown>;
+    assert.equal(row.terminal_id, terminalId);
+    assert.equal(row.protocol_version, 1);
+    assert.equal(row.terminal_type, "web");
+    assert.equal(row.platform, "browser");
+    assert.equal(row.client_version, "0.8.2");
+    assert.deepEqual(JSON.parse(String(row.capabilities_json)), ["dialogue", "camera.capture", "audio.input"]);
+    assert.deepEqual(paired.device.scopes, ["dialogue:read", "dialogue:write"]);
+    const audit = database.prepare("SELECT metadata_json FROM device_events WHERE device_id = ? AND event_type = 'paired'")
+      .get(paired.device.id) as { metadata_json: string };
+    assert.equal(JSON.parse(audit.metadata_json).terminalId, terminalId);
+    assert.doesNotMatch(audit.metadata_json, new RegExp(paired.token));
+  });
+
+  it("rejects an active terminalId collision before consuming the second pairing code", () => {
+    const { database, service, actor, principalA } = setupService();
+    const terminalId = "guifen-web-123e4567-e89b-42d3-a456-426614174001";
+    const metadata: PairingMetadata = {
+      protocolVersion: 1, terminalId, terminalType: "web", platform: "browser"
+    };
+    const first = service.createPairingCode(principalA, "First terminal", actor);
+    consumeV1Pairing(service, first.pairingCode, metadata);
+
+    const second = service.createPairingCode(principalA, "Second terminal", actor);
+    assert.throws(
+      () => consumeV1Pairing(service, second.pairingCode, metadata),
+      /DEVICE_TERMINAL_ALREADY_PAIRED/
+    );
+    const code = database.prepare("SELECT used_at FROM device_pairing_codes WHERE id = ?")
+      .get(second.pairingCodeId) as { used_at: string | null };
+    assert.equal(code.used_at, null, "conflict must not consume the pairing code");
+  });
+
+  it("allows the same terminalId for another principal", () => {
+    const { service, actor, principalA, principalB } = setupService();
+    const terminalId = "guifen-web-123e4567-e89b-42d3-a456-426614174002";
+    const metadata: PairingMetadata = {
+      protocolVersion: 1, terminalId, terminalType: "web", platform: "browser"
+    };
+    const first = service.createPairingCode(principalA, "Principal A", actor);
+    const second = service.createPairingCode(principalB, "Principal B", actor);
+    const a = consumeV1Pairing(service, first.pairingCode, metadata);
+    const b = consumeV1Pairing(service, second.pairingCode, metadata);
+    assert.notEqual(a.device.id, b.device.id);
+  });
+
+  it("allows the same terminalId to pair again after the original device is revoked", () => {
+    const { service, actor, principalA } = setupService();
+    const terminalId = "guifen-web-123e4567-e89b-42d3-a456-426614174003";
+    const metadata: PairingMetadata = {
+      protocolVersion: 1, terminalId, terminalType: "web", platform: "browser"
+    };
+    const firstCode = service.createPairingCode(principalA, "First", actor);
+    const first = consumeV1Pairing(service, firstCode.pairingCode, metadata);
+    service.revokeDevice(principalA, first.device.id, actor);
+    const secondCode = service.createPairingCode(principalA, "Second", actor);
+    const second = consumeV1Pairing(service, secondCode.pairingCode, metadata);
+    assert.notEqual(first.device.id, second.device.id);
+    assert.equal(service.authenticateToken(first.token), null);
+  });
+
+  it("allows the same terminalId to pair again after the original device expires", () => {
+    const { database, service, actor, principalA } = setupService();
+    const terminalId = "guifen-web-123e4567-e89b-42d3-a456-426614174004";
+    const metadata: PairingMetadata = {
+      protocolVersion: 1, terminalId, terminalType: "web", platform: "browser"
+    };
+    const firstCode = service.createPairingCode(principalA, "Expired", actor);
+    const first = consumeV1Pairing(service, firstCode.pairingCode, metadata);
+    database.prepare("UPDATE device_tokens SET expires_at = ? WHERE id = ?")
+      .run("2000-01-01T00:00:00.000Z", first.device.id);
+
+    const secondCode = service.createPairingCode(principalA, "Replacement", actor);
+    const second = consumeV1Pairing(service, secondCode.pairingCode, metadata);
+    assert.notEqual(first.device.id, second.device.id);
+    const old = database.prepare("SELECT revoked_at, expires_at FROM device_tokens WHERE id = ?")
+      .get(first.device.id) as { revoked_at: string | null; expires_at: string };
+    assert.equal(old.revoked_at, null, "expiry must not be rewritten as revocation");
+    assert.equal(old.expires_at, "2000-01-01T00:00:00.000Z");
+  });
+});
