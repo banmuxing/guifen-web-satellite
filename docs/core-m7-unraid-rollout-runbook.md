@@ -72,12 +72,22 @@ if [ -n "$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
   exit 1
 fi
 
-docker stop guifen-core
-restart_core() {
-  docker start guifen-core >/dev/null 2>&1 || true
+# 本步骤只接受原本正在运行的生产容器，避免误改变用户原有状态。
+if [ "$(docker inspect --format '{{.State.Running}}' guifen-core)" != "true" ]; then
+  echo "错误：guifen-core 当前并非运行状态；请先确认生产状态，不自动启动它。"
+  exit 1
+fi
+
+restart_core_if_needed() {
+  local running
+  running="$(docker inspect --format '{{.State.Running}}' guifen-core 2>/dev/null || true)"
+  if [ "$running" = "false" ]; then
+    docker start guifen-core >/dev/null
+  fi
 }
-# 即使复制或校验失败，也尽力自动重新启动生产 Core。
-trap restart_core EXIT
+# 在停止容器之前安装保护；复制、校验或人工中断时都会尽力恢复原运行状态。
+trap restart_core_if_needed EXIT
+docker stop --time 30 guifen-core
 
 if [ ! -s "$DATA_DIR/core.sqlite" ]; then
   echo "错误：生产 SQLite 数据库不存在或为空"
@@ -86,7 +96,7 @@ fi
 
 cp -a "$DATA_DIR/core.sqlite" "$BACKUP_DIR/"
 
-for name in core.sqlite-wal core.sqlite-shm memory-deletion-ledger.jsonl; do
+for name in core.sqlite-wal memory-deletion-ledger.jsonl; do
   if [ -f "$DATA_DIR/$name" ]; then
     cp -a "$DATA_DIR/$name" "$BACKUP_DIR/"
     echo "已备份：$name"
@@ -113,7 +123,7 @@ docker inspect --format '{{.State.Health.Status}}' guifen-core
 
 验收要求：
 - 主数据库备份文件存在且非空。
-- 每个实际存在的 WAL/SHM/删除账本文件均有备份。
+- 每个实际存在的 WAL 和删除账本文件均有备份；`core.sqlite-shm` 不作为恢复依据，SQLite 会在重新打开数据库时重建它。
 - SHA-256 输出已保存。
 - 原 Core 容器已重新启动并恢复 healthy。
 - 备份目录不在 `/mnt/cache/appdata/guifen-core` 内，避免被容器卷和清理操作影响。
@@ -163,7 +173,7 @@ docker run --name guifen-core-m7-rehearsal --rm \
   -e CORE_DATABASE_PATH=/app/data/core.sqlite \
   -e CORE_ALLOWED_ORIGIN=https://guifen.nidie.uk:9443 \
   -v /mnt/cache/appdata/guifen-core-m7-rehearsal:/app/data:rw \
-  ghcr.io/banmuxing/guifen-core:sha-c3699418b8d0904db9efce356ff33ddb4d75b06b
+  ghcr.io/banmuxing/guifen-core:sha-fe39bc012eacb4f6bd42160529bc226a7bc09908@sha256:b0c55c4b0f3423d065a4783e031f802a7d05c0a9d68fc4ac29d6e035b7139e30
 ```
 
 该演练不需要 DeepSeek Key，因为不发送模型请求；不要运行 model probe。
@@ -206,7 +216,7 @@ docker stop guifen-core-m7-rehearsal
 6. 启动 Core，等待 Docker healthcheck healthy。
 7. 检查 `/health/ready`、`identity list`、`principal list`、`memory ledger verify`。
 8. 确认 v1 仍为 review；不要激活人格，不要发送模型 probe。
-9. 只有 Core 稳定后，才将 Satellite 镜像更新为 `sha-ef3c827`。
+9. 只有 Core 稳定后，才将 Satellite 镜像更新为 `ghcr.io/banmuxing/guifen-web-satellite:sha-fe39bc0`（Digest：`sha256:fbbb6236429c2754a4a932269a5409403d944a657f3bdcd982de9c57cb423dc3`）。
 10. 不改 Caddy；Satellite Nginx 会将同源 `/core/` 代理到 Unraid 主机 8788。
 
 ## 6. 阶段 D：配对与浏览器验收
