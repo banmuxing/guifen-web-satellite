@@ -32,6 +32,29 @@ describe("CoreApiClient", () => {
     });
   });
 
+  it("reads the server-declared status-query capability without guessing event resume", async () => {
+    let url;
+    const client = new CoreApiClient("https://guifen.example.test", async input => {
+      url = String(input);
+      return jsonResponse(200, {
+        apiVersion: 1,
+        backendProtocol: {
+          mode: "request-id", protocolVersion: 1, idempotency: true,
+          statusQuery: true, eventResume: false
+        },
+        statusSemantics: {
+          notFound: "unknown", indeterminate: "unknown",
+          completedIncludesAssistantMessage: true
+        }
+      });
+    });
+    const capabilities = await client.getCapabilities();
+    assert.equal(url, "https://guifen.example.test/core/v1/capabilities");
+    assert.equal(capabilities.backendProtocol.statusQuery, true);
+    assert.equal(capabilities.backendProtocol.eventResume, false);
+    assert.equal(capabilities.statusSemantics.notFound, "unknown");
+  });
+
   it("sends messages with requestId and keeps indeterminate results explicit", async () => {
     let call;
     const client = new CoreApiClient("https://guifen.example.test", async (url, init) => {

@@ -56,6 +56,23 @@ export interface CorePendingTurns {
   readonly turns: readonly CoreDialogueTurn[];
 }
 
+export interface CoreBackendCapabilities {
+  readonly apiVersion: 1;
+  readonly backendProtocol: {
+    readonly mode: "request-id";
+    readonly protocolVersion: 1;
+    readonly idempotency: true;
+    readonly statusQuery: true;
+    readonly eventResume: false;
+  };
+  readonly statusSemantics: {
+    readonly notFound: "unknown";
+    readonly indeterminate: "unknown";
+    readonly completedIncludesAssistantMessage: true;
+  };
+}
+
+
 export class CoreApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -102,6 +119,11 @@ export class CoreApiClient {
   async getMe(): Promise<{ device: CoreDevice }> {
     return this.request("/core/v1/me", { method: "GET" });
   }
+
+  async getCapabilities(): Promise<CoreBackendCapabilities> {
+    return this.request("/core/v1/capabilities", { method: "GET" });
+  }
+
 
   async logout(): Promise<void> {
     await this.request<void>("/core/v1/logout", { method: "POST" });
