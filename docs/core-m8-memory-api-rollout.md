@@ -19,8 +19,8 @@
 
 - 镜像：`ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`
 - Digest：`sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`
-- Core CI：run `49559111003`，206/206 tests；npm audit、Docker build、启动和持久化 Smoke Test 均通过。
-- GHCR 发布：run `49559111001`，成功。
+- Core CI：run `49560410924`，206/206 tests；npm audit、Docker build、启动和持久化 Smoke Test 均通过。
+- GHCR 发布：run `49560410916`，成功。
 
 Satellite 正式语音主链路仍走 Nestor；M8.1 不修改 Satellite 语音代码，不修改 Caddy，不新增端口或容器。
 
