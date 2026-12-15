@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CoreBackendAdapter } from "./CoreBackendAdapter.ts";
+import { CoreApiError } from "../../core/CoreApiClient.ts";
 
 const completed = {
   turn: {
@@ -112,7 +113,7 @@ describe("CoreBackendAdapter", () => {
 
   it("treats a missing request during recovery as definitely not executed", async () => {
     const api = {
-      getRequestStatus: async () => { throw Object.assign(new Error("not found"), { status: 404 }); }
+      getRequestStatus: async () => { throw new CoreApiError(404, "DIALOGUE_RESOURCE_NOT_FOUND"); }
     };
     const adapter = new CoreBackendAdapter(api, "conversation-a");
     const events = await adapter.recoverRequest("request-missing", null);
