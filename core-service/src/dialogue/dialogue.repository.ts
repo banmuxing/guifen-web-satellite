@@ -207,6 +207,14 @@ export class DialogueRepository {
     return this.transitionTurn(principalId, turnId, ["accepted", "processing"], "indeterminate", errorCode);
   }
 
+  listPendingTurns(principalId: string, limit = 100): DialogueTurnRecord[] {
+    const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 100));
+    const rows = this.database.prepare(
+      "SELECT * FROM dialogue_turns WHERE principal_id = ? AND status IN ('accepted', 'processing', 'indeterminate') ORDER BY updated_at DESC, id DESC LIMIT ?"
+    ).all(principalId, safeLimit) as TurnRow[];
+    return rows.map(row => mapTurn(row)!);
+  }
+
   getTurnByRequestId(principalId: string, requestId: string): DialogueTurnRecord | null {
     const row = this.database.prepare(
       "SELECT * FROM dialogue_turns WHERE principal_id = ? AND request_id = ?"
