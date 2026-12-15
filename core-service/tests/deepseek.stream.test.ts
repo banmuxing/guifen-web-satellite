@@ -70,8 +70,9 @@ test("emits a safe failure event for malformed SSE JSON", async () => {
   const client = adapter(async () => streamResponse([bytes("data: {bad json}\n\ndata: [DONE]\n\n")]));
   const events: ModelStreamEvent[] = [];
   for await (const event of client.stream(request)) events.push(event);
-  assert.equal(events.at(-1)?.type, "failed");
-  assert.equal(events.at(-1)?.type === "failed" ? events.at(-1)?.kind : null, "response_invalid");
+  const last = events.at(-1);
+  assert.equal(last?.type, "failed");
+  if (last?.type === "failed") assert.equal(last.kind, "response_invalid");
 });
 
 test("emits a failure when the stream ends without [DONE]", async () => {
@@ -85,8 +86,9 @@ test("maps HTTP failures into stream failure events", async () => {
   const client = adapter(async () => new Response(null, { status: 429 }));
   const events: ModelStreamEvent[] = [];
   for await (const event of client.stream(request)) events.push(event);
-  assert.equal(events.at(-1)?.type, "failed");
-  assert.equal(events.at(-1)?.type === "failed" ? events.at(-1)?.kind : null, "rate_limited");
+  const last = events.at(-1);
+  assert.equal(last?.type, "failed");
+  if (last?.type === "failed") assert.equal(last.kind, "rate_limited");
 });
 
 test("emits a configuration failure without making a network request", async () => {
