@@ -1,6 +1,6 @@
 # Core Memory M6：删除抑制账本与备份恢复安全设计
 
-> 状态：第一版实现与 CI 验证进行中；readiness 已纳入账本健康检查，管理 CLI 提供只读 verify/status。完整 Unraid 生产迁移仍须等待最终 CI/GHCR、恢复演练和人工备份验收。
+> 状态：第一版实现与 CI/GHCR 验证通过；readiness 已纳入账本健康检查，管理 CLI 提供只读 verify/status。完整 Unraid 生产迁移仍须等待更完整的恢复演练和人工备份验收。
 > 分支：`feature/core-1.0`
 > 前置：M1–M5 Memory 生命周期、FTS5 检索、Cognition 只读接入和本地管理 CLI。
 
@@ -14,7 +14,7 @@ SQLite 是记忆权威数据；删除抑制账本是独立于 SQLite 快照的�
 
 - 默认路径：`/app/data/memory-deletion-ledger.jsonl`，允许通过 `CORE_MEMORY_DELETION_LEDGER_PATH` 显式配置。
 - 与 SQLite 是两个独立文件；只恢复 SQLite 文件时，仍可用较新的账本重放删除事件。
-- JSONL 每行一个事件，严格递增 sequence，包含 ledgerId、eventType、recordedAt、prevHash、event payload、entryHash。
+- JSONL 每行一个事件，严格递增 sequence，包含 ledgerId、eventType、recordedAt、previousHash、event payload、entryHash。
 - entryHash 对规范化事件内容与 prevHash 计算 SHA-256；启动时完整验证序号连续、哈希链和文件格式。
 - ledgerId 绑定数据库的 `memory_ledger_state`，避免把另一个 Core 实例的账本错误套用。
 - 账本 payload 仅包含 tombstoneId、principalId、sourceType、sourceRef、sourceLocator、reasonCode 和时间；不保存记忆正文、内容摘要、内容 SHA-256 或其他可逆内容。
@@ -22,7 +22,7 @@ SQLite 是记忆权威数据；删除抑制账本是独立于 SQLite 快照的�
 
 ## 3. SQLite checkpoint
 
-新增 `memory_ledger_state` 单行状态：
+新增 `memory_deletion_ledger_state` 单行状态：
 - ledger_id
 - initialized
 - last_sequence
@@ -91,3 +91,33 @@ SQLite 记录的是已应用账本 checkpoint，不是删除事件的唯一来�
 - 用户确认后，才安排真实 Unraid 迁移。
 
 不修改 Caddy 网络，不删除 Dialogue 原始聊天，不把 Memory 删除误称为模型供应商侧删除。
+
+
+## 9. M6 第一版实现与自动化验收（2026-12-15）
+
+实现范围：
+- Migration v7 新增 `memory_deletion_ledger_state`，保存 ledgerId、initialized、last_sequence、last_hash。
+- 独立 JSONL 账本按顺序追加，文件权限创建时限制为 0600；每条记录 fsync，首次创建后同步父目录。
+- 启动时验证 JSON 格式、记录顺序、previousHash、entryHash、ledgerId、DB checkpoint；账本领先时幂等重放，DB checkpoint 领先或哈希不一致时 fail closed。
+- v7 首次初始化会把既有 SQLite tombstones 导入 bootstrap 事件，避免旧版本删除抑制丢失。
+- 删除先持久化 ledger event，再在 SQLite 事务内写 tombstone、删除记忆正文/版本/来源、清除 FTS、写无正文审计并更新 checkpoint。
+- 重新记住采用 release_intent / release_commit；无 commit 的 intent 在启动恢复时重新施加抑制并清除相关新记忆。
+- Core readiness 同时检查 SQLite 与账本文件状态；运行期间账本文件变化后返回 503，不再报告 ready。
+- `memory ledger status/verify` 通过只读 SQLite 连接验证账本与 checkpoint，不初始化、不重放、不修复。
+
+新增/覆盖测试包括：旧备份 + 新账本恢复、释放已提交重放、未提交 intent 重新抑制、删除事件落盘后 SQLite 审计事务失败的恢复、账本截断、记录篡改、checkpoint 超前、运行时账本变化、bootstrap 旧 tombstones、账本验证不修改 checkpoint。
+
+自动化验收：
+- 代码提交：`da83e1fb62810c0d3a389dd2108ea00943a11f93`
+- Core CI：run `49531262580` success，183/183 tests。
+- npm audit：0 vulnerabilities。
+- Docker build、容器启动、持久化 volume Smoke Test：success。
+- GHCR publish：run `49531261862` success。
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-da83e1fb62810c0d3a389dd2108ea00943a11f93`
+- Digest：`sha256:c10690513e53c500b81b0889095c1db1c3fcea9edaa7c92b0ad151b6910a7606`
+
+尚未完成：
+- 还没有在 Unraid 生产数据库执行 v4–v7 migrations。
+- 尚未对真实 Unraid appdata 做备份/恢复演练，也没有真实设备验收。
+- 哈希链主要用于检测意外损坏、截断、乱序和不一致，不是对抗能同时改写账本和数据库校验材料的恶意管理员的数字签名系统。
+- 账本备份必须与数据库备份分别保留；不得只备份 SQLite 而遗漏 ledger 文件。
