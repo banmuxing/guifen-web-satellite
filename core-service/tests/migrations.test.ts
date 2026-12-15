@@ -78,6 +78,11 @@ describe("Core migration runner", () => {
       },
       {
         version: 4,
+        name: "memory_items_versions_sources_events",
+        up: () => { throw new Error("already applied migration must not execute"); }
+      },
+      {
+        version: 5,
         name: "migration_runner_test",
         up: (db: typeof database) => {
           executions += 1;
@@ -90,7 +95,7 @@ describe("Core migration runner", () => {
     runMigrations(database, migrations);
     assert.equal(executions, 1);
     assert.ok(database.prepare(
-      "SELECT 1 FROM schema_migrations WHERE version = 4 AND name = 'migration_runner_test'"
+      "SELECT 1 FROM schema_migrations WHERE version = 5 AND name = 'migration_runner_test'"
     ).get());
 
     assert.throws(
@@ -98,7 +103,8 @@ describe("Core migration runner", () => {
         { version: 1, name: "wrong_identity_name", up: () => undefined },
         { version: 2, name: "dialogue_principals_conversations_turns_messages", up: () => undefined },
         { version: 3, name: "cognition_model_invocation_usage_ledger", up: () => undefined },
-        { version: 4, name: "migration_runner_test", up: () => undefined }
+        { version: 4, name: "memory_items_versions_sources_events", up: () => undefined },
+        { version: 5, name: "migration_runner_test", up: () => undefined }
       ]),
       /CORE_MIGRATION_NAME_MISMATCH/
     );
@@ -114,6 +120,11 @@ describe("Core migration runner", () => {
       { version: 3, name: "cognition_model_invocation_usage_ledger", up: () => undefined },
       {
         version: 4,
+        name: "memory_items_versions_sources_events",
+        up: () => undefined
+      },
+      {
+        version: 5,
         name: "failing_migration",
         up: (db: typeof database) => {
           db.exec("CREATE TABLE migration_partial_probe (value TEXT NOT NULL)");
@@ -126,7 +137,7 @@ describe("Core migration runner", () => {
       "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'migration_partial_probe'"
     ).get(), undefined);
     assert.equal(database.prepare(
-      "SELECT 1 FROM schema_migrations WHERE version = 4"
+      "SELECT 1 FROM schema_migrations WHERE version = 5"
     ).get(), undefined);
     database.close();
   });
