@@ -3,7 +3,7 @@ import Database from "better-sqlite3";
 import { identityMigrationV1 } from "../src/identity/identity.migrations.js";
 import { dialogueMigrationV2 } from "../src/dialogue/dialogue.migrations.js";
 import { cognitionMigrationV3, cognitionMemoryContextMigrationV6 } from "../src/cognition/cognition.migrations.js";
-import { memoryMigrationV4, memorySearchMigrationV5 } from "../src/memory/memory.migrations.js";
+import { memoryMigrationV4, memorySearchMigrationV5, memoryDeletionLedgerMigrationV7 } from "../src/memory/memory.migrations.js";
 import { runMigrations } from "../src/migrations.js";
 import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
@@ -109,12 +109,12 @@ describe("Memory SQLite v4 schema", () => {
       database.prepare("UPDATE memory_items SET current_version_id = ? WHERE principal_id = ? AND id = ?")
         .run("version-existing", "principal-existing", "memory-existing");
 
-      runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6]);
+      runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7]);
 
       const rows = database.prepare(
         "SELECT version, name FROM schema_migrations ORDER BY version"
       ).all() as Array<{ version: number; name: string }>;
-      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6]);
+      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7]);
       assert.deepEqual(rows.slice(0, 3).map((row) => row.name), [
         "identity_versioned_storage",
         "dialogue_principals_conversations_turns_messages",
@@ -156,7 +156,8 @@ describe("Memory SQLite v4 schema", () => {
       "cognition_model_invocation_usage_ledger",
       "memory_items_versions_sources_events",
       "memory_fts5_trigram_search_index",
-      "cognition_memory_context_audit"
+      "cognition_memory_context_audit",
+      "memory_independent_deletion_ledger_checkpoint"
     ]);
     assert.deepEqual(database.pragma("foreign_key_check"), []);
   });
