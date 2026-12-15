@@ -185,11 +185,11 @@
 - M7.1 阶段 188/188 tests、npm audit 0、Docker build/smoke 通过。
 
 ### M7.2 配对 HTTP 最小闭环（已实现并发布）
-- \`POST /core/v1/pair\`、\`GET /core/v1/me\`、\`POST /core/v1/logout\`。
+- `POST /core/v1/pair`、`GET /core/v1/me`、`POST /core/v1/logout`。
 - 精确 HTTPS Origin、Secure/HttpOnly/SameSite Cookie、重复 Cookie 拒绝、Cache-Control no-store、日志脱敏。
-- 进程内固定窗口配对限流；Fastify \`trustProxy: false\`，不信任客户端转发头。
-- CI run \`49534081544\`：194/194 tests、npm audit 0、Docker build/smoke success。
-- 对应 GHCR run \`49534081487\` 在本记录更新时仍在运行；发布成功后再更新镜像引用。
+- 进程内固定窗口配对限流；Fastify `trustProxy: false`，不信任客户端转发头。
+- CI run `49534081544`：194/194 tests、npm audit 0、Docker build/smoke success。
+- GHCR publish run `49534225828` success；镜像 `ghcr.io/banmuxing/guifen-core:sha-704c6b8f6e44d6542d2acd1f73d13f2cc643fbda`，Digest `sha256:c3c07cc1e3fcc622f7ce654dbf877eb3e0c01f4c3ad5566608d27b591db305aa`。M7.3 后续镜像包含此配对能力。
 
 ### M7.3 对话 HTTP API（已实现并发布）
 - 会话创建/列表/历史读取、消息发送、轮次状态查询。
