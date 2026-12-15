@@ -43,9 +43,15 @@ M1 不会向生产数据库写入任何内容；迁移只在代码与测试中�
 
 写入校验必须拒绝 `secret`。`sensitive` 仅允许明确保存授权；M1 不实现授权界面或模型披露，且不得进入默认模型上下文。
 
-### SourceType
+### SourceKind（形成记忆的语义来源）
 
-`user_explicit | user_remember_request | user_correction | assistant_inference | system_observation | imported_document | public_source`
+`user_explicit | user_remember_request | user_correction | assistant_inference | system_observation`
+
+### SourceType（实际来源载体）
+
+`dialogue_message | imported_document | public_url | core_event`
+
+语义来源与物理来源载体分开存储：例如用户明确要求记住一件事，其 source_kind 是 `user_remember_request`，source_type 是 `dialogue_message`。这样既保留“谁/如何提出”，也能精确验证原始载体。
 
 ### SourceValidation
 
@@ -124,8 +130,9 @@ M1 不会向生产数据库写入任何内容；迁移只在代码与测试中�
 核心列：
 - `id TEXT PRIMARY KEY`。
 - `principal_id TEXT NOT NULL`、`memory_id TEXT NOT NULL`。
+- `source_kind TEXT NOT NULL CHECK (...)`。
 - `source_type TEXT NOT NULL CHECK (...)`。
-- `source_ref TEXT NOT NULL`：按类型解释的稳定引用；长度受限。
+- `source_ref TEXT NOT NULL`：按载体类型解释的稳定引用；长度受限。
 - `source_locator TEXT NULL`：来源内部定位符，例如消息片段范围；不保存原文。
 - `source_occurred_at TEXT NULL`、`source_captured_at TEXT NOT NULL`。
 - `extraction_method TEXT NOT NULL`。
@@ -170,7 +177,7 @@ Dialogue 来源当前没有 memory 可直接引用的统一 source table。不�
 - `deleted_at TEXT NOT NULL`。
 - `released_at TEXT NULL`。
 - `release_reason_code TEXT NULL`。
-- `UNIQUE(principal_id, source_type, source_ref, source_locator)` 的 NULL 语义需特别处理；若允许多个 NULL，采用规范化 locator key 或 partial unique indexes，不能误认为 SQLite 将 NULL 视为相等。
+- 通过表达式唯一索引规范化 NULL locator，例如 `UNIQUE(principal_id, source_type, source_ref, COALESCE(source_locator, ''))`；同时 CHECK 禁止空字符串 locator，避免 NULL 与空字符串混淆。迁移测试验证同一来源无 locator 只能存在一个未解除 tombstone。
 
 不得保存 memory content、摘要、正文 hash 或 secret。Tombstone 的保留期、用户查看/解除权限须在服务层实现前明确；第一版不自动提取，因此 tombstone 主要用于完整定义删除语义和测试接口。
 
