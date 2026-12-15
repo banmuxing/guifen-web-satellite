@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
 import { MemoryRepository } from "../src/memory/memory.repository.js";
+import { MemoryDeletionLedger } from "../src/memory/memory.deletion-ledger.js";
 import { MemoryService } from "../src/memory/memory.service.js";
 import type {
   MemoryAction,
@@ -46,7 +47,7 @@ function setup() {
   const messageA = addSourceMessage("principal-a", "a1", 1);
   const messageA2 = addSourceMessage("principal-a", "a2", 2);
   const messageB = addSourceMessage("principal-b", "b1", 1);
-  const repository = new MemoryRepository(database);
+  const repository = new MemoryRepository(database, new MemoryDeletionLedger(database, ":memory:"));
   const authorization = new SearchAuthorization();
   const service = new MemoryService(repository, authorization);
 
