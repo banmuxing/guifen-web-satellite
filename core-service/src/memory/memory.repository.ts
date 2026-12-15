@@ -158,7 +158,7 @@ export class MemoryRepository {
 
   constructor(
     private readonly database: CoreDatabase,
-    private readonly deletionLedger: MemoryDeletionLedger = new MemoryDeletionLedger(database, ":memory:")
+    private readonly deletionLedger: MemoryDeletionLedger
   ) {
     this.sourceResolver = new MemorySourceResolver(database);
     this.deletionLedger.initializeAndReplay();
