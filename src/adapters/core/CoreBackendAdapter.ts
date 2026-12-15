@@ -88,11 +88,13 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
   private callbacks: CorrelatedBackendAdapterCallbacks | null = null;
   private signal: AbortSignal | null = null;
   private connected = false;
+  private readonly api: CoreApiClient;
+  private readonly conversationId: string;
 
-  constructor(
-    private readonly api: CoreApiClient,
-    private readonly conversationId: string
-  ) {}
+  constructor(api: CoreApiClient, conversationId: string) {
+    this.api = api;
+    this.conversationId = conversationId;
+  }
 
   connect(signal: AbortSignal, callbacks: CorrelatedBackendAdapterCallbacks): void {
     this.signal = signal;
