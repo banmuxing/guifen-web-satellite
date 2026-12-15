@@ -46,6 +46,35 @@ describe("Core device pairing and token lifecycle", () => {
     database.close();
   });
 
+  it("grants memory scopes only when explicitly requested at pairing-code creation", () => {
+    const { database, service, actor } = setup();
+    const principalId = service.provisionPrincipal(actor);
+    const defaultPairing = service.createPairingCode(principalId, "Dialogue-only", actor);
+    const defaultDevice = service.consumePairingCode(defaultPairing.pairingCode);
+    assert.deepEqual(defaultDevice.device.scopes, ["dialogue:read", "dialogue:write"]);
+
+    const memoryPairing = service.createPairingCode(
+      principalId,
+      "Trusted Web Satellite",
+      actor,
+      ["dialogue:read", "dialogue:write", "memory:read", "memory:write"]
+    );
+    const pairingRow = database.prepare("SELECT scopes_json FROM device_pairing_codes WHERE id = ?")
+      .get(memoryPairing.pairingCodeId) as { scopes_json: string };
+    assert.deepEqual(JSON.parse(pairingRow.scopes_json), [
+      "dialogue:read", "dialogue:write", "memory:read", "memory:write"
+    ]);
+    const memoryDevice = service.consumePairingCode(memoryPairing.pairingCode);
+    assert.deepEqual(memoryDevice.device.scopes, [
+      "dialogue:read", "dialogue:write", "memory:read", "memory:write"
+    ]);
+    assert.throws(
+      () => service.createPairingCode(principalId, "Invalid", actor, ["memory:write"] as never),
+      /DEVICE_SCOPES_INVALID/
+    );
+    database.close();
+  });
+
   it("consumes each pairing code exactly once and rejects expired codes", () => {
     const { database, service, actor } = setup();
     const principalId = service.provisionPrincipal(actor);
