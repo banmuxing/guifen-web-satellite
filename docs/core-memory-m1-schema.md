@@ -29,7 +29,7 @@ M1 不会向生产数据库写入任何内容；迁移只在代码与测试中�
 
 ### MemoryStatus
 
-`proposed | active | superseded | retracted | deleted`
+`proposed | active | superseded | retracted`
 
 说明：`deleted` 仅用于领域操作/事件语义，不作为保留正文的软删除状态。完成物理删除后，条目行不存在。
 
@@ -89,6 +89,7 @@ M1 不会向生产数据库写入任何内容；迁移只在代码与测试中�
 - `memory_type TEXT NOT NULL CHECK (...五类...)`。
 - `status TEXT NOT NULL CHECK (...状态...)`。
 - `sensitivity TEXT NOT NULL CHECK (...四级...)`。
+- `sensitive_save_authorized INTEGER NOT NULL DEFAULT 0 CHECK(...0/1...)`；CHECK 要求 sensitivity 为 sensitive 时必须为 1，secret 永远拒绝。该字段只证明保存阶段的明确授权，不授予模型披露权限。
 - `current_version_id TEXT NULL`。
 - `valid_from TEXT NULL`、`valid_until TEXT NULL`。
 - `created_at TEXT NOT NULL`、`updated_at TEXT NOT NULL`、`last_verified_at TEXT NULL`、`expires_at TEXT NULL`。
