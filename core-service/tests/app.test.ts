@@ -60,6 +60,24 @@ describe("Core service foundation", () => {
     await app.close();
   });
 
+
+  it("marks readiness unavailable if the deletion ledger changes at runtime", async () => {
+    const databasePath = temporaryDatabasePath();
+    const app = buildApp({ databasePath, logger: false });
+    const ledgerPath = join(dirname(databasePath), "memory-deletion-ledger.jsonl");
+    const { appendFileSync } = await import("node:fs");
+    appendFileSync(ledgerPath, "tampered\\n");
+    const response = await app.inject({ method: "GET", url: "/health/ready" });
+    assert.equal(response.statusCode, 503);
+    assert.deepEqual(response.json(), {
+      status: "not_ready",
+      service: "guifen-core",
+      database: "ok",
+      memoryLedger: "unavailable"
+    });
+    await app.close();
+  });
+
   it("composes the Model Provider and Model Service without exposing model routes", async () => {
     let called = false;
     const app = buildApp({
