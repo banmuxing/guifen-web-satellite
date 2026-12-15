@@ -21,6 +21,8 @@ export interface MemoryDeletionLedgerTombstone {
   sourceRef: string;
   sourceLocator: string | null;
   deletedAt: string;
+  releasedAt?: string | null;
+  releaseReasonCode?: string | null;
 }
 interface LedgerEntryBase {
   sequence: number;
@@ -30,6 +32,10 @@ interface LedgerEntryBase {
   entryHash: string;
 }
 interface InitializeEntry extends LedgerEntryBase { eventType: "initialize"; }
+interface BootstrapEntry extends LedgerEntryBase {
+  eventType: "bootstrap";
+  tombstones: MemoryDeletionLedgerTombstone[];
+}
 interface ReleaseIntentEntry extends LedgerEntryBase {
   eventType: "release_intent";
   intentId: string;
@@ -54,7 +60,7 @@ interface DeleteEntry extends LedgerEntryBase {
   actorId: string | null;
   tombstones: MemoryDeletionLedgerTombstone[];
 }
-type LedgerEntry = InitializeEntry | DeleteEntry | ReleaseIntentEntry | ReleaseCommitEntry;
+type LedgerEntry = InitializeEntry | BootstrapEntry | DeleteEntry | ReleaseIntentEntry | ReleaseCommitEntry;
 interface LedgerStateRow {
   ledger_id: string;
   initialized: number;
@@ -74,7 +80,9 @@ function validTombstone(value: unknown): value is MemoryDeletionLedgerTombstone 
     ["dialogue_message", "imported_document", "public_url", "core_event"].includes(String(value.sourceType)) &&
     typeof value.sourceRef === "string" && value.sourceRef.length > 0 &&
     (value.sourceLocator === null || typeof value.sourceLocator === "string") &&
-    typeof value.deletedAt === "string" && !Number.isNaN(Date.parse(value.deletedAt));
+    typeof value.deletedAt === "string" && !Number.isNaN(Date.parse(value.deletedAt)) &&
+    (value.releasedAt === undefined || value.releasedAt === null || (typeof value.releasedAt === "string" && !Number.isNaN(Date.parse(value.releasedAt)))) &&
+    (value.releaseReasonCode === undefined || value.releaseReasonCode === null || (typeof value.releaseReasonCode === "string" && /^[A-Z0-9_]{1,80}$/.test(value.releaseReasonCode)));
 }
 function validEntry(value: unknown): value is LedgerEntry {
   if (!isRecord(value) || !Number.isSafeInteger(value.sequence) || Number(value.sequence) < 1 ||
@@ -83,6 +91,7 @@ function validEntry(value: unknown): value is LedgerEntry {
       typeof value.previousHash !== "string" || !/^[a-f0-9]{64}$/.test(value.previousHash) ||
       typeof value.entryHash !== "string" || !/^[a-f0-9]{64}$/.test(value.entryHash)) return false;
   if (value.eventType === "initialize") return value.sequence === 1 && value.previousHash === ZERO_HASH;
+  if (value.eventType === "bootstrap") return value.sequence === 2 && Array.isArray(value.tombstones) && value.tombstones.every(validTombstone);
   if (value.eventType === "release_intent" || value.eventType === "release_commit") {
     if (typeof value.intentId !== "string" || !value.intentId ||
         typeof value.principalId !== "string" || !value.principalId ||
@@ -135,6 +144,8 @@ export class MemoryDeletionLedger {
       const { entryHash, ...unsigned } = parsed;
       if (hashEntry(unsigned) !== entryHash) throw new Error("MEMORY_LEDGER_HASH_MISMATCH");
       if (index === 0 && parsed.eventType !== "initialize") throw new Error("MEMORY_LEDGER_INITIALIZATION_MISSING");
+      if (index === 1 && parsed.eventType === "bootstrap" && parsed.sequence !== 2) throw new Error("MEMORY_LEDGER_BOOTSTRAP_INVALID");
+      if (index > 1 && parsed.eventType === "bootstrap") throw new Error("MEMORY_LEDGER_DUPLICATE_BOOTSTRAP");
       if (index > 0 && (parsed.eventType === "initialize" || parsed.ledgerId !== entries[0]!.ledgerId)) {
         throw new Error("MEMORY_LEDGER_ID_MISMATCH");
       }
