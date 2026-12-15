@@ -29,6 +29,7 @@
 - 普通局域网设备、Satellite 浏览器页面、模型输出和 ASR 文本都不能直接执行 Identity 管理命令。
 - 管理命令不监听新端口，不新增网络服务，不把管理密钥放进浏览器 JavaScript，也不经过 Caddy。
 - CLI 不得绕过 Identity Service 直接拼 SQL 修改身份状态。
+- 当前只读 CLI 使用 SQLite `readonly` 打开模式和 `query_only` 连接约束，不执行迁移、不创建目录、不写入数据库。
 - CLI 的所有变更必须复用现有事务、schema 校验、内容哈希和审计事件。
 
 这是一条适合当前单管理员 Unraid 部署的最小管理通道。未来若需要手机、桌面端或多管理员远程管理，再单独设计认证、授权、会话、TLS、撤销和审计机制；不能把 CLI 信任模型直接搬到 HTTP。
