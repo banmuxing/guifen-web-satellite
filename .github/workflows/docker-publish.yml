@@ -13,8 +13,6 @@ on:
       - "nginx.conf"
       - "vite.config.ts"
       - "index.html"
-    tags:
-      - "v*"
   workflow_dispatch:
 
 permissions:
@@ -23,7 +21,7 @@ permissions:
 
 jobs:
   build-and-publish:
-    if: github.ref == 'refs/heads/satellite/main' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/satellite/main'
     runs-on: ubuntu-latest
 
     steps:
