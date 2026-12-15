@@ -81,6 +81,9 @@
 
 限制：
 - CLI 是本地 host-admin 操作边界，不是账号登录系统；不代表未来 HTTP 用户认证已经完成。
-- 用户当前 Unraid Core 数据库仍是 v3；Memory CLI 的数据操作要求 v6，因此当前不能直接在现有数据库使用。
+- 用户当前 Unraid Core 数据库仍是 v3；Memory CLI 的数据操作要求 v7，因此当前不能直接在现有数据库使用。
 - 最新镜像包含 v4/v5/v6 migrations；Core 启动时会执行待处理迁移。部署前必须备份并单独验收，当前未在 Unraid 执行。
 - 不开放 HTTP Memory API，不接 MCP，不发送真实模型请求。
+
+
+M6 补充：可使用 `memory ledger status` 或 `memory ledger verify` 对现有账本执行只读检查；这两个命令不初始化账本、不重放事件，也不修复账本。
