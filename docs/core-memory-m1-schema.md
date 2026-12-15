@@ -137,7 +137,7 @@ M1 不会向生产数据库写入任何内容；迁移只在代码与测试中�
 - `source_locator TEXT NULL`：来源内部定位符，例如消息片段范围；不保存原文。
 - `source_occurred_at TEXT NULL`、`source_captured_at TEXT NOT NULL`。
 - `extraction_method TEXT NOT NULL`。
-- `validation_status TEXT NOT NULL CHECK (...)`。
+- `validation_status TEXT NOT NULL CHECK (...)`。 状态由 Core 的来源解析器写入，调用方不能自行声明 `verified`。
 - `created_at TEXT NOT NULL`。
 - 复合外键 `(principal_id, memory_id)` 引用 item，`ON DELETE CASCADE`。
 
