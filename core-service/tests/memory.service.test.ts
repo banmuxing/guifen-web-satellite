@@ -33,10 +33,12 @@ function setup() {
     .run("conversation-a", "principal-a", now, now);
   database.prepare("INSERT INTO dialogue_turns (id, principal_id, conversation_id, request_id, request_fingerprint, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'accepted', ?, ?)")
     .run("turn-a", "principal-a", "conversation-a", "request-a", "fingerprint-a", now, now);
-  for (const [id, role, sequence] of [["message-a", "user", 1], ["message-b", "user", 2]] as const) {
-    database.prepare("INSERT INTO dialogue_messages (id, conversation_id, turn_id, sequence_no, role, content, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'accepted', ?)")
-      .run(id, "conversation-a", "turn-a", sequence, role, "用户明确表达", now);
-  }
+  database.prepare("INSERT INTO dialogue_turns (id, principal_id, conversation_id, request_id, request_fingerprint, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'accepted', ?, ?)")
+    .run("turn-b", "principal-a", "conversation-a", "request-b", "fingerprint-b", now, now);
+  database.prepare("INSERT INTO dialogue_messages (id, conversation_id, turn_id, sequence_no, role, content, status, created_at) VALUES (?, ?, ?, 1, 'user', ?, 'accepted', ?)")
+    .run("message-a", "conversation-a", "turn-a", "用户明确表达", now);
+  database.prepare("INSERT INTO dialogue_messages (id, conversation_id, turn_id, sequence_no, role, content, status, created_at) VALUES (?, ?, ?, 2, 'user', ?, 'accepted', ?)")
+    .run("message-b", "conversation-a", "turn-b", "用户明确表达", now);
   const authorization = new FakeAuthorizationPort();
   const repository = new MemoryRepository(database);
   const service = new MemoryService(repository, authorization);
@@ -177,7 +179,6 @@ describe("MemoryService", () => {
     service.confirm("principal-a", proposed.item.id);
     const retracted = service.retract("principal-a", proposed.item.id);
     assert.equal(retracted.status, "retracted");
-    assert.equal(database.prepare("SELECT COUNT(*) AS count FROM memory_versions WHERE memory_id = ?").get(proposed.item.id)?.count, undefined);
     assert.equal((database.prepare("SELECT COUNT(*) AS count FROM memory_versions WHERE memory_id = ?").get(proposed.item.id) as { count: number }).count, 2);
     assert.throws(() => service.retract("principal-a", proposed.item.id), /MEMORY_NOT_RETRACTABLE/);
   });
@@ -199,6 +200,7 @@ describe("MemoryService", () => {
   it("authorizes reads and keeps principal scoping", () => {
     const { authorization, service, input } = setup();
     const proposed = service.propose(input);
+    authorization.actor = { principalId: "principal-b", actorType: "user", actorId: "user-b" };
     assert.equal(service.getMemory("principal-b", proposed.item.id), null);
     authorization.actor = null;
     assert.throws(() => service.listMemories("principal-a"), /MEMORY_AUTHORIZATION_DENIED/);
