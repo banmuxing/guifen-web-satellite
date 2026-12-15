@@ -313,7 +313,7 @@ export class MemoryRepository {
       const result = this.getMemory(input.principalId, proposed.item.id);
       if (!result) throw new Error("MEMORY_REMEMBER_READBACK_FAILED");
       return result;
-    });
+    }).immediate();
     try {
       return remember();
     } catch (error) {
