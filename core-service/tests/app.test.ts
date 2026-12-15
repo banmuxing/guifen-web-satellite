@@ -68,6 +68,7 @@ describe("Core service foundation", () => {
 
     assert.equal(app.hasDecorator("modelProvider"), true);
     assert.equal(app.hasDecorator("modelService"), true);
+    assert.equal(app.hasDecorator("memoryService"), true);
     assert.equal(called, false);
     assert.equal((await app.inject({ method: "GET", url: "/health/ready" })).statusCode, 200);
     assert.equal((await app.inject({ method: "POST", url: "/chat" })).statusCode, 404);
