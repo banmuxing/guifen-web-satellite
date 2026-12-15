@@ -17,6 +17,31 @@ function createRepository() {
     "principal-b",
     "2026-12-15T00:00:00.000Z"
   );
+
+  const createSourceMessage = (principalId: string, suffix: string, messageId: string) => {
+    const now = "2026-12-15T00:00:00.000Z";
+    const conversationId = `conversation-${suffix}`;
+    const turnId = `turn-${suffix}`;
+    database.prepare(`
+      INSERT INTO conversations (id, principal_id, status, created_at, updated_at)
+      VALUES (?, ?, 'active', ?, ?)
+    `).run(conversationId, principalId, now, now);
+    database.prepare(`
+      INSERT INTO dialogue_turns (
+        id, principal_id, conversation_id, request_id, request_fingerprint,
+        status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, 'fingerprint', 'accepted', ?, ?)
+    `).run(turnId, principalId, conversationId, `request-${suffix}`, now, now);
+    database.prepare(`
+      INSERT INTO dialogue_messages (
+        id, conversation_id, turn_id, sequence_no, role, content, status, created_at
+      ) VALUES (?, ?, ?, 1, 'user', '用户明确表达的内容', 'accepted', ?)
+    `).run(messageId, conversationId, turnId, now);
+  };
+
+  createSourceMessage("principal-a", "a1", "message-123");
+  createSourceMessage("principal-a", "a2", "message-456");
+  createSourceMessage("principal-b", "b1", "message-b");
   return { database, repository: new MemoryRepository(database) };
 }
 
@@ -57,7 +82,7 @@ describe("MemoryRepository", () => {
     assert.equal(created.currentVersion?.versionNo, 1);
     assert.equal(created.currentVersion?.content, "用户偏好使用中文交流。");
     assert.equal(created.sources.length, 1);
-    assert.equal(created.sources[0]?.validationStatus, "unverified");
+    assert.equal(created.sources[0]?.validationStatus, "verified");
 
     const events = database.prepare(
       "SELECT event_type, reason_code, metadata_json FROM memory_events WHERE principal_id = ?"
