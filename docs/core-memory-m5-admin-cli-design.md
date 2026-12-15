@@ -1,6 +1,6 @@
 # Core Memory M5：本地可信管理与人工记忆维护
 
-> 状态：设计基线。目标是在真实用户认证/HTTP API 尚未完成前，提供仅限宿主机交互式终端的可信管理入口。
+> 状态：M5 第一版本地管理 CLI 已实现并通过 CI/GHCR；仅允许宿主机交互式终端写入，远程/非交互写入被拒绝。
 > 分支：`feature/core-1.0`
 > 前置：M1–M4 Memory schema、Service、检索和 Cognition 只读接入。
 
@@ -56,3 +56,31 @@
 - CLI 不能访问外部网络，不触发模型请求。
 - 测试覆盖参数解析、hash 校验、TTY gate、状态限制、来源归属和审计。
 - 不开放 HTTP Memory API，不修改 Caddy，不迁移 Unraid 生产数据库。
+
+
+## 6. M5 第一版实施记录（2026-12-15）
+
+已实现命令：
+- `memory principals`：列出 principal。
+- `memory sources <principalId> [limit]`：列出最近用户消息与 messageId，帮助选择可验证来源。
+- `memory hash "<text>"`：计算 SHA-256，不访问数据库。
+- `memory list/show/search`：浏览状态、来源、正文和确定性检索结果；敏感正文与哈希均隐藏。
+- `memory remember`：必须引用同一 principal 的真实 user Dialogue message，形成 explicit_remember_request。
+- `memory confirm/correct/retract/delete`：全部经 MemoryService，写入 host-admin 用户审计。
+- 所有写操作必须在 TTY 输入精确二次确认短语；缺失或不匹配的 64 位 SHA-256 拒绝执行。
+- 读写连接均打开已有数据库；实际 Memory 命令检查 schema v6，不执行 migrations、不创建数据库。
+
+验收：
+- Commit：`8760cb1466de106f598142c39b012e331ed84477`
+- Core CI：run `49509580678` success，168/168 tests。
+- npm audit：0 vulnerabilities。
+- Docker build、只读/非 root 容器、FTS5 runtime probe、持久化重启 Smoke Test：success。
+- GHCR publish：run `49509580763` success。
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-8760cb1466de106f598142c39b012e331ed84477`
+- Digest：`sha256:aa54037ace9f3b131b9f7c4a9e1c759736e14e6ce17e31817846e1232e970af1`
+
+限制：
+- CLI 是本地 host-admin 操作边界，不是账号登录系统；不代表未来 HTTP 用户认证已经完成。
+- 用户当前 Unraid Core 数据库仍是 v3；Memory CLI 的数据操作要求 v6，因此当前不能直接在现有数据库使用。
+- 最新镜像包含 v4/v5/v6 migrations；Core 启动时会执行待处理迁移。部署前必须备份并单独验收，当前未在 Unraid 执行。
+- 不开放 HTTP Memory API，不接 MCP，不发送真实模型请求。
