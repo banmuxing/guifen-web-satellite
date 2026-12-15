@@ -1,6 +1,6 @@
 # Core Dialogue D2：应用服务层设计
 
-状态：D2 最小应用服务实现已提交，等待 CI 与代码复审。  
+状态：D2 最小应用服务实现已提交；CI 100/100、npm audit、Docker build 与持久化 smoke 全部通过。Unraid 真实数据库升级验收待用户执行。  
 适用分支：`feature/core-1.0`
 
 ## 目标

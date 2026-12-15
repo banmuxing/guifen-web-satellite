@@ -199,6 +199,17 @@ describe("Identity foundation", () => {
     assert.deepEqual(first, second);
     assert.equal(first.identityVersion, 1);
     assert.match(first.systemContext, /桂芬儿/);
+
+    const withProposedValue = structuredClone(initial);
+    withProposedValue.document.values.push({
+      key: "unconfirmed_experiment",
+      statement: "这条原则尚未获得确认，不应进入正式人格上下文。",
+      priority: 1,
+      confirmationStatus: "proposed"
+    });
+    const projectedWithProposal = projectIdentity(withProposedValue);
+    assert.doesNotMatch(projectedWithProposal.systemContext, /尚未获得确认/);
+    assert.match(projectedWithProposal.systemContext, /诚实表达事实/);
     assert.throws(
       () => projectIdentity(initial, { maxCharacters: 500 }),
       IdentityProjectionError

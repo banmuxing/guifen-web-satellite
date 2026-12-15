@@ -22,6 +22,7 @@ function renderDocument(document: IdentityDocument): string {
     document.identity.selfDescription,
     renderList("身份边界：", document.identity.responsibilityBoundaries),
     renderList("稳定原则：", [...document.values]
+      .filter((value) => value.confirmationStatus === "confirmed")
       .sort((a, b) => a.priority - b.priority || a.key.localeCompare(b.key))
       .map((value) => value.statement)),
     renderList("人格特征：", document.personality.traits),
