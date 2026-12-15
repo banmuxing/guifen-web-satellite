@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 import { validateCorrectMemoryInput, validateCreateMemoryInput } from "./memory.validation.js";
 import { MemorySourceResolver } from "./memory.source-resolver.js";
+import { MemoryDeletionLedger } from "./memory.deletion-ledger.js";
 import type {
   CorrectMemoryInput,
   CreateMemoryInput,
@@ -155,8 +156,12 @@ function validateDeleteReasonCode(reasonCode: string): void {
 export class MemoryRepository {
   private readonly sourceResolver: MemorySourceResolver;
 
-  constructor(private readonly database: CoreDatabase) {
+  constructor(
+    private readonly database: CoreDatabase,
+    private readonly deletionLedger: MemoryDeletionLedger
+  ) {
     this.sourceResolver = new MemorySourceResolver(database);
+    this.deletionLedger.initializeAndReplay();
   }
 
   private removeSearchIndex(principalId: string, memoryId: string): void {
@@ -169,6 +174,7 @@ export class MemoryRepository {
   }
 
   createProposedMemory(input: CreateMemoryInput, actorInput?: MemoryActor): MemoryAggregate {
+    this.deletionLedger.assertReady();
     validateCreateMemoryInput(input);
     const actor = actorInput ?? { principalId: input.principalId, actorType: "system" as const, actorId: null };
     validateMemoryActor(actor, input.principalId, false);
@@ -259,6 +265,7 @@ export class MemoryRepository {
 
 
   createRememberedMemory(input: CreateMemoryInput, actor: MemoryActor): MemoryAggregate {
+    this.deletionLedger.assertReady();
     validateCreateMemoryInput(input);
     validateMemoryActor(actor, input.principalId, true);
     if (input.sources.some(source => source.sourceKind !== "user_remember_request")) {
@@ -299,6 +306,7 @@ export class MemoryRepository {
   }
 
   getMemory(principalId: string, memoryId: string): MemoryAggregate | null {
+    this.deletionLedger.assertReady();
     validatePrincipalId(principalId);
     const row = this.database.prepare(
       "SELECT * FROM memory_items WHERE principal_id = ? AND id = ?"
@@ -326,6 +334,7 @@ export class MemoryRepository {
   }
 
   listMemories(principalId: string, limit = 50): MemoryRecord[] {
+    this.deletionLedger.assertReady();
     validatePrincipalId(principalId);
     if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
       throw new Error("MEMORY_INVALID_LIST_LIMIT");
@@ -341,6 +350,7 @@ export class MemoryRepository {
 
 
   confirmMemory(principalId: string, memoryId: string, actor: MemoryActor): MemoryAggregate {
+    this.deletionLedger.assertReady();
     validatePrincipalId(principalId);
     validateMemoryActor(actor, principalId, true);
     const now = new Date().toISOString();
@@ -368,6 +378,7 @@ export class MemoryRepository {
   }
 
   correctMemory(input: CorrectMemoryInput, actor: MemoryActor): MemoryAggregate {
+    this.deletionLedger.assertReady();
     validateCorrectMemoryInput(input);
     validateMemoryActor(actor, input.principalId, true);
     const now = new Date().toISOString();
@@ -400,6 +411,7 @@ export class MemoryRepository {
   }
 
   retractMemory(principalId: string, memoryId: string, actor: MemoryActor): MemoryRecord {
+    this.deletionLedger.assertReady();
     validatePrincipalId(principalId);
     validateMemoryActor(actor, principalId, true);
     const now = new Date().toISOString();
@@ -423,6 +435,7 @@ export class MemoryRepository {
 
 
   searchMemories(principalId: string, query: string, options: MemorySearchOptions = {}): MemorySearchResult[] {
+    this.deletionLedger.assertReady();
     validatePrincipalId(principalId);
     if (typeof query !== "string") throw new Error("MEMORY_INVALID_SEARCH_QUERY");
     const normalized = query.trim();
@@ -483,6 +496,7 @@ export class MemoryRepository {
   }
 
   rebuildSearchIndex(): number {
+    this.deletionLedger.assertReady();
     const rebuild = this.database.transaction(() => {
       this.database.exec("DELETE FROM memory_fts");
       const result = this.database.prepare("INSERT INTO memory_fts (principal_id, memory_id, content) SELECT i.principal_id, i.id, v.content FROM memory_items i INNER JOIN memory_versions v ON v.principal_id = i.principal_id AND v.memory_id = i.id AND v.id = i.current_version_id WHERE i.status = 'active' AND i.sensitivity IN ('ordinary', 'personal') AND v.confirmation_state IN ('user_confirmed', 'explicit_remember_request', 'source_verified')").run();
@@ -497,92 +511,42 @@ export class MemoryRepository {
     reasonCode: string,
     actorInput?: MemoryActor
   ): MemoryDeleteResult {
+    this.deletionLedger.assertReady();
     validatePrincipalId(principalId);
     validateDeleteReasonCode(reasonCode);
     const actor = actorInput ?? { principalId, actorType: "system" as const, actorId: null };
     validateMemoryActor(actor, principalId, false);
-    const remove = this.database.transaction((): MemoryDeleteResult => {
-      const item = this.database.prepare(
-        "SELECT id FROM memory_items WHERE principal_id = ? AND id = ?"
-      ).get(principalId, memoryId) as { id: string } | undefined;
-      if (!item) return { deleted: false, tombstoneCount: 0 };
+    const item = this.database.prepare(
+      "SELECT id FROM memory_items WHERE principal_id = ? AND id = ?"
+    ).get(principalId, memoryId) as { id: string } | undefined;
+    if (!item) return { deleted: false, tombstoneCount: 0 };
 
-      const sources = this.database.prepare(`
-        SELECT source_type, source_ref, source_locator
-        FROM memory_sources
-        WHERE principal_id = ? AND memory_id = ?
-      `).all(principalId, memoryId) as Array<{
-        source_type: string;
-        source_ref: string;
-        source_locator: string | null;
-      }>;
-
-      let tombstoneCount = 0;
-      const tombstoneIds: string[] = [];
-      const insertTombstone = this.database.prepare(`
-        INSERT INTO memory_deletion_tombstones (
-          id, principal_id, source_type, source_ref, source_locator, deleted_at
-        ) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT DO NOTHING
-      `);
-      const findTombstone = this.database.prepare(`
-        SELECT id FROM memory_deletion_tombstones
-        WHERE principal_id = ? AND source_type = ? AND source_ref = ?
-          AND source_locator IS ? AND released_at IS NULL
-        ORDER BY deleted_at DESC
-        LIMIT 1
-      `);
-
-      for (const source of sources) {
-        const tombstoneId = randomUUID();
-        const result = insertTombstone.run(
-          tombstoneId,
-          principalId,
-          source.source_type,
-          source.source_ref,
-          source.source_locator,
-          new Date().toISOString()
-        );
-        if (result.changes > 0) tombstoneCount += 1;
-        const existing = findTombstone.get(
-          principalId,
-          source.source_type,
-          source.source_ref,
-          source.source_locator
-        ) as { id: string } | undefined;
-        if (existing) tombstoneIds.push(existing.id);
-      }
-
-      const now = new Date().toISOString();
-      this.database.prepare(`
-        INSERT INTO memory_events (
-          id, principal_id, memory_id, event_type, actor_type, actor_id,
-          reason_code, metadata_json, recorded_at
-        ) VALUES (?, ?, ?, 'deleted', ?, ?, ?, ?, ?)
-      `).run(
-        randomUUID(),
-        principalId,
-        memoryId,
-        actor.actorType,
-        actor.actorId,
-        reasonCode,
-        JSON.stringify({ tombstoneIds }),
-        now
-      );
-
-      this.removeSearchIndex(principalId, memoryId);
-      this.database.prepare(
-        "UPDATE memory_events SET memory_id = NULL WHERE principal_id = ? AND memory_id = ?"
-      ).run(principalId, memoryId);
-      this.database.prepare(
-        "UPDATE memory_items SET supersedes_memory_id = NULL WHERE principal_id = ? AND supersedes_memory_id = ?"
-      ).run(principalId, memoryId);
-      this.database.prepare(
-        "DELETE FROM memory_items WHERE principal_id = ? AND id = ?"
-      ).run(principalId, memoryId);
-
-      return { deleted: true, tombstoneCount };
+    const sources = this.database.prepare(`
+      SELECT source_type, source_ref, source_locator
+      FROM memory_sources
+      WHERE principal_id = ? AND memory_id = ?
+    `).all(principalId, memoryId) as Array<{
+      source_type: "dialogue_message" | "imported_document" | "public_url" | "core_event";
+      source_ref: string;
+      source_locator: string | null;
+    }>;
+    const now = new Date().toISOString();
+    const tombstones = sources.map(source => ({
+      id: randomUUID(),
+      principalId,
+      sourceType: source.source_type,
+      sourceRef: source.source_ref,
+      sourceLocator: source.source_locator,
+      deletedAt: now
+    }));
+    this.deletionLedger.deleteMemory({
+      principalId,
+      memoryId,
+      reasonCode,
+      actorType: actor.actorType,
+      actorId: actor.actorId,
+      tombstones
     });
-    return remove();
+    return { deleted: true, tombstoneCount: tombstones.length };
   }
 }
