@@ -42,7 +42,8 @@ describe("Core service foundation", () => {
     assert.deepEqual(response.json(), {
       status: "ready",
       service: "guifen-core",
-      database: "ok"
+      database: "ok",
+      memoryLedger: "ok"
     });
 
     await app.close();
