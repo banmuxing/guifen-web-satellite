@@ -15,6 +15,8 @@ import { CoreInternalMemoryReadAuthorization } from "./memory/internal-read-auth
 import { MemoryDeletionLedger } from "./memory/memory.deletion-ledger.js";
 import { DeviceService } from "./device/device.service.js";
 import { registerDeviceRoutes } from "./device/device.routes.js";
+import { DialogueService } from "./dialogue/dialogue.service.js";
+import { registerDialogueRoutes } from "./dialogue/dialogue.routes.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -39,6 +41,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   );
   const cognitionService = new CognitionService(database, modelService, memoryService);
   const deviceService = new DeviceService(database);
+  const dialogueService = new DialogueService(database);
   const app = Fastify({
     logger: options.logger === false ? false : {
       redact: {
@@ -55,15 +58,20 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("memoryService", memoryService);
   app.decorate("memoryDeletionLedger", deletionLedger);
   app.decorate("deviceService", deviceService);
+  app.decorate("dialogueService", dialogueService);
   app.decorate("cognitionService", cognitionService);
 
   app.addHook("onClose", async () => {
     database.close();
   });
 
-  registerDeviceRoutes(app, {
-    deviceService,
-    allowedOrigin: options.allowedOrigin ?? process.env.CORE_ALLOWED_ORIGIN
+  const allowedOrigin = options.allowedOrigin ?? process.env.CORE_ALLOWED_ORIGIN;
+  registerDeviceRoutes(app, { deviceService, allowedOrigin });
+  registerDialogueRoutes(app, {
+    devices: deviceService,
+    dialogue: dialogueService,
+    cognition: cognitionService,
+    allowedOrigin
   });
 
   app.get("/health/live", async () => ({
