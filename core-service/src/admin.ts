@@ -36,6 +36,8 @@ function usage(): string {
     "记忆管理（要求 schema v6；CLI 不会自动迁移数据库）：",
     "  node dist/src/admin.js memory principals",
     "  node dist/src/admin.js memory hash \"<text>\"",
+    "  node dist/src/admin.js memory ledger status",
+    "  node dist/src/admin.js memory ledger verify",
     "  node dist/src/admin.js memory sources <principalId> [limit]",
     "  node dist/src/admin.js memory list <principalId>",
     "  node dist/src/admin.js memory show <principalId> <memoryId>",
@@ -199,7 +201,7 @@ function assertMemorySchemaV7(database: ReturnType<typeof openExistingDatabaseFo
 async function runMemoryAdmin(args: string[]): Promise<void> {
   const action = args[0];
   const writeActions = new Set(["remember", "confirm", "correct", "retract", "delete"]);
-  const readActions = new Set(["principals", "hash", "sources", "list", "show", "search"]);
+  const readActions = new Set(["principals", "hash", "sources", "list", "show", "search", "ledger"]);
   if (!writeActions.has(action ?? "") && !readActions.has(action ?? "")) {
     process.stdout.write(usage() + "\n");
     process.exitCode = 2;
@@ -208,6 +210,29 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
   if (action === "hash") {
     if (args.length !== 2) throw new Error("用法：memory hash \"<text>\"");
     process.stdout.write(memoryContentHash(args[1]!) + "\n");
+    return;
+  }
+  if (action === "ledger") {
+    if (args.length !== 2 || !["status", "verify"].includes(args[1]!)) {
+      throw new Error("用法：memory ledger status|verify");
+    }
+    const databasePath = process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
+    const database = openDatabaseReadOnly(databasePath);
+    try {
+      assertMemorySchemaV7(database);
+      const ledgerPath = process.env.CORE_MEMORY_DELETION_LEDGER_PATH ?? join(dirname(databasePath), "memory-deletion-ledger.jsonl");
+      const result = new MemoryDeletionLedger(database, ledgerPath).verify();
+      process.stdout.write(JSON.stringify({
+        status: result.replayRequired ? "replay_required" : "verified",
+        ledgerId: result.ledgerId,
+        sequence: result.sequence,
+        checkpointSequence: result.checkpointSequence,
+        lastHash: result.lastHash,
+        pendingReleaseIntents: result.pendingReleaseIntents
+      }, null, 2) + "\\n");
+    } finally {
+      database.close();
+    }
     return;
   }
   if (writeActions.has(action ?? "") && (!stdin.isTTY || !stdout.isTTY)) {
