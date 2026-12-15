@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatIdentityDiff, validateActivationTarget } from "../src/admin.js";
+import { formatIdentityDiff, formatMemoryAggregate, memoryContentHash, validateActivationTarget, validateMemoryContentHash } from "../src/admin.js";
 import type { IdentityVersionRecord } from "../src/identity/identity.types.js";
+import type { MemoryAggregate } from "../src/memory/memory.types.js";
 
 function record(version: number, displayName: string): IdentityVersionRecord {
   return {
@@ -86,5 +87,61 @@ describe("Identity activation CLI guard", () => {
     const target = { ...record(1, "桂芬儿"), status: "review" as const, contentHash: "a".repeat(64) };
     assert.throws(() => validateActivationTarget(target, "abc"), /完整的 64 位小写 SHA-256/);
     assert.throws(() => validateActivationTarget(target, "A".repeat(64)), /完整的 64 位小写 SHA-256/);
+  });
+});
+
+
+function memoryAggregate(sensitivity: "ordinary" | "personal" | "sensitive" = "ordinary"): MemoryAggregate {
+  return {
+    item: {
+      id: "memory-a",
+      principalId: "principal-a",
+      memoryType: "preference",
+      status: "active",
+      sensitivity,
+      sensitiveSaveAuthorized: false,
+      currentVersionId: "version-a",
+      validFrom: null,
+      validUntil: null,
+      createdAt: "2026-12-15T00:00:00.000Z",
+      updatedAt: "2026-12-15T00:00:00.000Z",
+      lastVerifiedAt: null,
+      expiresAt: null,
+      supersedesMemoryId: null
+    },
+    currentVersion: {
+      id: "version-a",
+      principalId: "principal-a",
+      memoryId: "memory-a",
+      versionNo: 1,
+      content: "用户偏好中文交流。",
+      confirmationState: "user_confirmed",
+      confidence: 1,
+      importance: 80,
+      changeReason: "explicit",
+      actorType: "user",
+      actorId: "host-admin",
+      recordedAt: "2026-12-15T00:00:00.000Z"
+    },
+    sources: []
+  };
+}
+
+describe("Memory admin CLI safeguards", () => {
+  it("computes and validates exact SHA-256 content confirmations", () => {
+    const hash = memoryContentHash("hello");
+    assert.equal(hash, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
+    assert.doesNotThrow(() => validateMemoryContentHash("hello", hash));
+    assert.throws(() => validateMemoryContentHash("hello", "b".repeat(64)), /SHA-256 不匹配/);
+    assert.throws(() => validateMemoryContentHash("hello", "abc"), /完整的 64 位小写 SHA-256/);
+  });
+
+  it("formats ordinary memory with source metadata and hides sensitive content", () => {
+    const ordinary = formatMemoryAggregate(memoryAggregate("ordinary"));
+    assert.match(ordinary, /用户偏好中文交流/);
+    assert.match(ordinary, /当前版本 SHA-256/);
+    const sensitive = formatMemoryAggregate(memoryAggregate("sensitive"));
+    assert.doesNotMatch(sensitive, /用户偏好中文交流/);
+    assert.match(sensitive, /敏感内容已隐藏/);
   });
 });
