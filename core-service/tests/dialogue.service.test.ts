@@ -60,6 +60,7 @@ describe("DialogueService", () => {
     const { databasePath } = openTestDatabase();
     const database = openDatabase(databasePath);
     const service = new DialogueService(database);
+    service.provisionPrincipal("principal-a");
     const conversation = service.createConversation("principal-a");
     const accepted = service.acceptUserMessage(
       "principal-a", conversation.id, "satellite-req-2", "帮我记住这个约定"
@@ -81,6 +82,7 @@ describe("DialogueService", () => {
     const { databasePath } = openTestDatabase();
     const database = openDatabase(databasePath);
     const service = new DialogueService(database);
+    service.provisionPrincipal("principal-a");
     const conversation = service.createConversation("principal-a");
     const accepted = service.acceptUserMessage(
       "principal-a", conversation.id, "satellite-req-3", "今天忙吗？"
@@ -117,6 +119,7 @@ describe("DialogueService", () => {
     const { databasePath } = openTestDatabase();
     const database = openDatabase(databasePath);
     const service = new DialogueService(database);
+    service.provisionPrincipal("principal-a");
     const conversation = service.createConversation("principal-a");
     const accepted = service.acceptUserMessage(
       "principal-a", conversation.id, "satellite-req-4", "保留这条记录"
