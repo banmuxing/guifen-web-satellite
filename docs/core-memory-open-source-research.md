@@ -128,4 +128,4 @@ Graphiti 将事实关系与 Episode 来源关联，并区分事实在现实中�
 
 ---
 
-**阶段结论：** 调研已转化为实现：SQLite 仍是唯一权威存储，Core 自己管理记忆生命周期；复用现有 SQLite FTS5/trigram，不新增常驻服务或 npm 依赖；借鉴 Mem0 / Letta / Graphiti 的局部设计，不引入整套框架。M1/M2/M3 已在开发分支实现并通过 CI，但未迁移 Unraid 生产数据库，也未开放真实认证、HTTP API 或模型自动提取。
+**阶段结论：** 调研已转化为实现：SQLite 仍是唯一权威存储，Core 自己管理记忆生命周期；复用现有 SQLite FTS5/trigram，不新增常驻服务或 npm 依赖；借鉴 Mem0 / Letta / Graphiti 的局部设计，不引入整套框架。M1/M2/M3/M4 已在开发分支实现并通过 CI；M4 已把有限只读记忆检索接入内部 Cognition，但未迁移 Unraid 生产数据库，也未开放真实认证、HTTP API 或模型自动提取。
