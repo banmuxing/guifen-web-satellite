@@ -1,6 +1,6 @@
 # 桂芬儿 Core 1.0 Model 模型适配设计
 
-> 状态：阶段 3 实现中；Provider-neutral 契约、DeepSeek Adapter、ModelService 与启动装配已实现；真实模型请求尚未完成
+> 状态：阶段 3 实现中；Provider-neutral 契约、DeepSeek Adapter、ModelService 与启动装配已实现；真实模型请求尚未执行；已准备宿主机 TTY 二次确认的最小验收命令
 > 分支：`feature/core-1.0`
 > 首个 Provider：DeepSeek Chat Completions
 > 目标：建立供应商无关的模型调用契约，并以 DeepSeek 作为首个可替换适配器。
@@ -224,7 +224,8 @@ API Key 不得写入 SQLite、人格文档、Context Package、Docker 镜像层�
 4. 接入启动配置与密钥校验，但不开放聊天路由。
 5. 完成架构测试、依赖审计、Docker 构建和 CI。
 6. 实现 ModelService，将服务端预算、默认参数、取消和错误策略统一封装；不向业务层暴露供应商实现。
-7. 由用户在 Unraid 配置服务端 API Key 后，单独确认是否进行一次真实最小请求；未经确认不发起真实 API 调用。
-8. Model 阶段验收后，再进入 Dialogue，把用户、会话、消息和轮次持久化接入 Model。
+7. [x] 增加仅限宿主机 TTY 的 `model probe` 命令：固定短文本、64 输出 Token、关闭 thinking、无自动重试；执行需显式参数和二次确认。CI 只用 mock，不调用真实 API。
+8. 由用户在 Unraid 配置服务端 API Key 后，单独确认是否进行一次真实最小请求；未经确认不发起真实 API 调用。
+9. Model 阶段验收后，再进入 Dialogue，把用户、会话、消息和轮次持久化接入 Model。
 
-**阶段结论（2026-12-15）：Provider-neutral 契约、DeepSeek 非流式与 SSE 流式 Adapter、标准错误映射、Token usage 归一化、启动配置、ModelService 统一调用编排和全 mock 测试已实现；最新提交 CI 78 项测试通过，依赖审计、Docker 构建和容器持久化冒烟测试通过。仍未进行真实供应商请求，也没有聊天 HTTP 路由或 Dialogue 接入；完成当前代码不代表 Core 已能独立聊天。**
+**阶段结论（2026-12-15）：Provider-neutral 契约、DeepSeek 非流式与 SSE 流式 Adapter、标准错误映射、Token usage 归一化、启动配置、ModelService 统一调用编排和全 mock 测试已实现；最新提交 CI 78 项测试通过，依赖审计、Docker 构建和容器持久化冒烟测试通过。尚未执行真实供应商请求；已准备受宿主机 TTY 保护的单次最小验收命令，必须由用户显式执行并二次确认。仍没有聊天 HTTP 路由或 Dialogue 接入；完成当前代码不代表 Core 已能独立聊天。**

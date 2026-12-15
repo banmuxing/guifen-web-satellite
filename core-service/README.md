@@ -128,6 +128,7 @@ ghcr.io/banmuxing/guifen-core
 - 缺少 API Key 不影响健康检查和服务启动；构造 Provider 与 ModelService 不会产生网络请求。
 - 可选服务端环境变量：`DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_MODEL`、`MODEL_DEFAULT_TIMEOUT_MS`、`MODEL_DEFAULT_MAX_OUTPUT_TOKENS`、`MODEL_DEFAULT_THINKING`、`MODEL_DEFAULT_TEMPERATURE`。不得把真实 Key 提交到仓库或写进镜像。
 - CI 全部 78 项测试通过，依赖审计 0 已知漏洞，Docker 构建和容器持久化冒烟测试通过。
+- 新增仅限宿主机 TTY 的 `model probe` 管理命令：固定单条短文本、64 输出 Token、关闭 thinking、无自动重试；需要 `--confirm-live-request` 参数和二次输入 `SEND ONE TEST REQUEST`。不会通过 HTTP 暴露，也不会发送人格、历史或私人记忆。该命令只有在管理员明确执行并确认后才会发起真实 API 请求。
 - **尚未实现：** Dialogue、Model 业务 HTTP API、用户认证、真实供应商请求和 Satellite 接入。
 
-Model 设计边界见 `docs/core-model-design.md`。当前仍不需要更新 Unraid，也不需要配置或提供 API Key。
+Model 设计边界见 `docs/core-model-design.md`。真实模型验收需用户先部署包含 probe 命令的镜像并在 Unraid 容器环境配置 `DEEPSEEK_API_KEY`；不得把 Key 发到聊天或提交到仓库。

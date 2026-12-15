@@ -226,7 +226,7 @@ const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).hr
 if (invokedPath === import.meta.url) {
   runAdmin(process.argv.slice(2)).catch((error: unknown) => {
     const message = error instanceof Error ? error.message : "未知错误";
-    process.stderr.write(`Identity 管理命令失败：${message}\n`);
+    process.stderr.write(`Core 管理命令失败：${message}\n`);
     process.exitCode = 1;
   });
 }
