@@ -7,7 +7,9 @@ import type {
   MemoryAggregate,
   MemoryAuthorizationPort,
   MemoryDeleteResult,
-  MemoryRecord
+  MemoryRecord,
+  MemorySearchOptions,
+  MemorySearchResult
 } from "./memory.types.js";
 
 /**
@@ -57,6 +59,11 @@ export class MemoryService {
   listMemories(principalId: string, limit = 50): MemoryRecord[] {
     this.authorize(principalId, "read");
     return this.repository.listMemories(principalId, limit);
+  }
+
+  search(principalId: string, query: string, options: MemorySearchOptions = {}): MemorySearchResult[] {
+    this.authorize(principalId, "search");
+    return this.repository.searchMemories(principalId, query, options);
   }
 
   confirm(principalId: string, memoryId: string): MemoryAggregate {
