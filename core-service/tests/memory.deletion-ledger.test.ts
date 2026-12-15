@@ -42,6 +42,26 @@ afterEach(() => {
 });
 
 describe("Memory independent deletion ledger", () => {
+  it("bootstraps pre-existing v6 tombstones into the first independent ledger", () => {
+    const state = setup();
+    const now = "2026-12-15T00:04:00.000Z";
+    state.database.prepare("INSERT INTO memory_deletion_tombstones (id, principal_id, source_type, source_ref, source_locator, deleted_at) VALUES ('legacy-tombstone', 'principal-a', 'dialogue_message', 'message-a', NULL, ?)")
+      .run(now);
+    state.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = 'pending-initialization', initialized = 0, last_sequence = 0, last_hash = ? WHERE singleton_id = 1")
+      .run("0".repeat(64));
+    state.database.close();
+    rmSync(state.ledgerPath, { force: true });
+
+    const upgraded = openDatabase(state.databasePath);
+    const repository = new MemoryRepository(upgraded, new MemoryDeletionLedger(upgraded, state.ledgerPath));
+    assert.equal(repository.getMemory("principal-a", "memory-a"), null);
+    const ledger = readFileSync(state.ledgerPath, "utf8");
+    assert.match(ledger, /"eventType":"bootstrap"/);
+    assert.match(ledger, /legacy-tombstone/);
+    assert.equal((upgraded.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones WHERE released_at IS NULL").get() as { count: number }).count, 1);
+    upgraded.close();
+  });
+
   it("writes and fsyncs a content-free deletion event before purging SQLite memory", () => {
     const state = setup();
     const result = state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
