@@ -41,6 +41,7 @@
 
 - 三份 README 原始长文已分别归档到各自分支的 `docs/archive/`。
 - `main` 改为项目宪章入口；Core 与 Satellite README 改为各自开发线入口。
+- 已建立 ADR-0001 至 ADR-0005，记录 Core/Satellite 分离、模型适配、SQLite 权威存储、Token/上下文预算和设备最小权限决策。
 - GitHub Actions 应分别监听 `core/main` 与 `satellite/main`；治理分支文档提交不构建应用镜像。
 - 默认分支仍为 `main`；本轮不执行默认分支切换、旧分支删除、PR 合并或 Release 创建。
 
