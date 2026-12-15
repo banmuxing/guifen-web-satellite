@@ -103,6 +103,17 @@ export interface CreateMemoryInput {
   sources: MemorySourceInput[];
 }
 
+export interface MemoryAggregate {
+  item: MemoryRecord;
+  currentVersion: MemoryVersionRecord | null;
+  sources: MemorySourceRecord[];
+}
+
+export interface MemoryDeleteResult {
+  deleted: boolean;
+  tombstoneCount: number;
+}
+
 export interface MemoryRecord {
   id: string;
   principalId: string;
