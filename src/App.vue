@@ -14,6 +14,7 @@ import {
 import { createBrowserSatelliteAudioDependencies } from "./terminal/browser/createBrowserSatelliteAudioDependencies";
 import { browserSpeechTurnPolicy } from "./terminal/browser/browserSpeechTurnPolicy";
 import { createBrowserTimerScheduler } from "./terminal/browser/createBrowserTimerScheduler";
+import CoreChatPanel from "./components/CoreChatPanel.vue";
 
 const ROOM = "study";
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
@@ -544,6 +545,8 @@ onUnmounted(() => {
         {{ sending ? "发送并排队" : "发送" }}
       </button>
     </form>
+
+    <CoreChatPanel />
 
     <footer>桂芬儿 · 我们的第一个卫星终端</footer>
   </main>
