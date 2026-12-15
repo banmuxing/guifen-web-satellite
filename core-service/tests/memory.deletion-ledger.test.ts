@@ -45,13 +45,18 @@ describe("Memory independent deletion ledger", () => {
 
   it("verifies the ledger hash chain and SQLite checkpoint without changing them", () => {
     const state = setup();
+    state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "host-admin"
+    });
     const before = state.database.prepare("SELECT last_sequence, last_hash FROM memory_deletion_ledger_state WHERE singleton_id = 1")
       .get() as { last_sequence: number; last_hash: string };
     const result = state.ledger.verify();
-    assert.equal(result.sequence, 1);
-    assert.equal(result.checkpointSequence, 1);
+    assert.equal(result.sequence, 2);
+    assert.equal(result.checkpointSequence, 2);
     assert.equal(result.replayRequired, false);
     assert.equal(result.pendingReleaseIntents, 0);
+    assert.equal(result.activeTombstones, 1);
+    assert.equal(result.releasedTombstones, 0);
     const after = state.database.prepare("SELECT last_sequence, last_hash FROM memory_deletion_ledger_state WHERE singleton_id = 1")
       .get() as { last_sequence: number; last_hash: string };
     assert.deepEqual(after, before);
