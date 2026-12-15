@@ -223,6 +223,10 @@ describe("Memory independent deletion ledger", () => {
     const tombstone = state.database.prepare("SELECT id FROM memory_deletion_tombstones WHERE principal_id = ?")
       .get("principal-a") as { id: string };
     state.ledger.beginSuppressionRelease("principal-a", [tombstone.id]);
+    const verification = state.ledger.verify();
+    assert.equal(verification.replayRequired, true);
+    assert.equal(verification.pendingReleaseIntents, 1);
+    assert.equal(verification.checkpointSequence, 2);
 
     const now = "2026-12-15T00:02:00.000Z";
     state.database.prepare("UPDATE memory_deletion_tombstones SET released_at = ?, release_reason_code = 'USER_EXPLICIT_REMEMBER' WHERE id = ?")
