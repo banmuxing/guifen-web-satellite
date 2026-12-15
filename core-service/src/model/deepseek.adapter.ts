@@ -1,6 +1,7 @@
 import type { ModelProvider } from "./model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "./model.types.js";
 import { ModelProviderError } from "./model.error.js";
+import { ServerSentEventDecoder } from "./sse.decoder.js";
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
 const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -14,23 +15,15 @@ export interface DeepSeekAdapterConfig {
 
 export type FetchLike = typeof fetch;
 
-interface DeepSeekUsage {
-  prompt_tokens?: unknown;
-  completion_tokens?: unknown;
-  total_tokens?: unknown;
-  prompt_cache_hit_tokens?: unknown;
-  prompt_cache_miss_tokens?: unknown;
-  completion_tokens_details?: { reasoning_tokens?: unknown } | null;
-}
-
 interface DeepSeekCompletion {
   id?: unknown;
   model?: unknown;
   choices?: Array<{
     message?: { content?: unknown };
+    delta?: { content?: unknown };
     finish_reason?: unknown;
   }>;
-  usage?: DeepSeekUsage | null;
+  usage?: unknown;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -41,17 +34,19 @@ function tokenCount(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
+function emptyUsage(): ModelUsage {
+  return {
+    inputTokens: null,
+    outputTokens: null,
+    totalTokens: null,
+    cacheHitInputTokens: null,
+    cacheMissInputTokens: null,
+    reasoningTokens: null
+  };
+}
+
 function normalizeUsage(value: unknown): ModelUsage {
-  if (!isRecord(value)) {
-    return {
-      inputTokens: null,
-      outputTokens: null,
-      totalTokens: null,
-      cacheHitInputTokens: null,
-      cacheMissInputTokens: null,
-      reasoningTokens: null
-    };
-  }
+  if (!isRecord(value)) return emptyUsage();
   const details = isRecord(value.completion_tokens_details) ? value.completion_tokens_details : null;
   return {
     inputTokens: tokenCount(value.prompt_tokens),
@@ -123,6 +118,19 @@ function safeBaseUrl(value: string | undefined): URL {
     throw new ModelProviderError("configuration_error", "DeepSeek base URL must be a trusted HTTPS origin without credentials, query, or fragment");
   }
   return url;
+}
+
+function failedEvent(requestId: string, error: unknown, timedOut: boolean, cancelled: boolean): ModelStreamEvent {
+  if (timedOut) {
+    return { type: "failed", requestId, kind: "timeout", message: "Model request timed out" };
+  }
+  if (cancelled) {
+    return { type: "failed", requestId, kind: "cancelled", message: "Model request was cancelled" };
+  }
+  if (error instanceof ModelProviderError) {
+    return { type: "failed", requestId, kind: error.kind, message: error.message };
+  }
+  return { type: "failed", requestId, kind: "unknown", message: "Model request failed unexpectedly" };
 }
 
 export class DeepSeekAdapter implements ModelProvider {
@@ -236,7 +244,166 @@ export class DeepSeekAdapter implements ModelProvider {
     }
   }
 
-  async *stream(_request: ModelRequest): AsyncIterable<ModelStreamEvent> {
-    throw new ModelProviderError("configuration_error", "DeepSeek streaming is not implemented yet");
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    if (!request.stream) {
+      yield { type: "failed", requestId: request.requestId, kind: "request_rejected", message: "Streaming requires stream=true" };
+      return;
+    }
+    if (!this.apiKey) {
+      yield { type: "failed", requestId: request.requestId, kind: "configuration_error", message: "DeepSeek API key is not configured" };
+      return;
+    }
+    if (request.signal?.aborted) {
+      yield { type: "failed", requestId: request.requestId, kind: "cancelled", message: "Model request was cancelled" };
+      return;
+    }
+
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    let timedOut = false;
+    let completed = false;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    const onCallerAbort = (): void => controller.abort(request.signal?.reason);
+    request.signal?.addEventListener("abort", onCallerAbort, { once: true });
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort(new Error("Model request timed out"));
+    }, request.timeoutMs);
+
+    let responseId: string | null = null;
+    let responseModel = this.modelId;
+    let finishReason: string | null = null;
+    let usage: ModelUsage = emptyUsage();
+    let receivedUsage = false;
+    let receivedDone = false;
+    const decoder = new TextDecoder();
+    const sse = new ServerSentEventDecoder();
+
+    const consumeData = (data: string): { done: boolean; deltas: string[] } => {
+      if (data.trim() === "[DONE]") return { done: true, deltas: [] };
+      let payload: unknown;
+      try {
+        payload = JSON.parse(data);
+      } catch {
+        throw new ModelProviderError("response_invalid", "Model provider returned invalid SSE JSON");
+      }
+      if (!isRecord(payload)) {
+        throw new ModelProviderError("response_invalid", "Model provider returned an invalid SSE event");
+      }
+      if (typeof payload.id === "string") responseId = payload.id;
+      if (typeof payload.model === "string") responseModel = payload.model;
+      if (isRecord(payload.usage)) {
+        usage = normalizeUsage(payload.usage);
+        receivedUsage = true;
+      }
+      const choice = Array.isArray(payload.choices) && isRecord(payload.choices[0]) ? payload.choices[0] : null;
+      if (choice) {
+        if (typeof choice.finish_reason === "string") finishReason = choice.finish_reason;
+        const delta = isRecord(choice.delta) ? choice.delta : null;
+        if (typeof delta?.content === "string" && delta.content.length > 0) {
+          return { done: false, deltas: [delta.content] };
+        }
+      }
+      return { done: false, deltas: [] };
+    };
+
+    try {
+      const response = await this.fetchImpl(this.endpoint, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${this.apiKey}`,
+          "content-type": "application/json",
+          accept: "text/event-stream"
+        },
+        body: JSON.stringify({
+          model: this.modelId,
+          messages: request.messages,
+          max_tokens: request.maxOutputTokens,
+          stream: true,
+          stream_options: { include_usage: true },
+          thinking: { type: request.reasoning },
+          ...(request.temperature === undefined ? {} : { temperature: request.temperature })
+        }),
+        signal: controller.signal
+      });
+
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw classifyHttpError(response.status);
+      }
+      if (!response.body) {
+        throw new ModelProviderError("response_invalid", "Model provider returned an empty stream");
+      }
+      const declaredLength = response.headers.get("content-length");
+      if (declaredLength !== null && Number(declaredLength) > this.maxResponseBytes) {
+        await response.body.cancel().catch(() => undefined);
+        throw new ModelProviderError("response_invalid", "Model provider response exceeded the configured size limit");
+      }
+
+      reader = response.body.getReader();
+      let totalBytes = 0;
+      let stopReading = false;
+      while (!stopReading) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > this.maxResponseBytes) {
+          throw new ModelProviderError("response_invalid", "Model provider response exceeded the configured size limit");
+        }
+        const frames = sse.push(decoder.decode(value, { stream: true }));
+        for (const data of frames) {
+          const parsed = consumeData(data);
+          for (const delta of parsed.deltas) {
+            yield { type: "text_delta", requestId: request.requestId, text: delta };
+          }
+          if (parsed.done) {
+            receivedDone = true;
+            stopReading = true;
+            break;
+          }
+        }
+      }
+
+      if (!receivedDone && !stopReading) {
+        const tail = decoder.decode();
+        const finalFrames = [...sse.push(tail), ...sse.finish()];
+        for (const data of finalFrames) {
+          const parsed = consumeData(data);
+          for (const delta of parsed.deltas) {
+            yield { type: "text_delta", requestId: request.requestId, text: delta };
+          }
+          if (parsed.done) {
+            receivedDone = true;
+            break;
+          }
+        }
+      }
+
+      if (!receivedDone) {
+        throw new ModelProviderError("response_invalid", "Model provider stream ended without a [DONE] marker");
+      }
+      await reader.cancel().catch(() => undefined);
+      completed = true;
+      yield {
+        type: "completed",
+        requestId: request.requestId,
+        provider: this.providerId,
+        model: responseModel,
+        providerResponseId: responseId,
+        finishReason,
+        usage: receivedUsage ? usage : emptyUsage(),
+        durationMs: Date.now() - startedAt
+      };
+    } catch (error) {
+      yield failedEvent(request.requestId, error, timedOut, request.signal?.aborted ?? false);
+    } finally {
+      clearTimeout(timeout);
+      request.signal?.removeEventListener("abort", onCallerAbort);
+      if (!completed) controller.abort();
+      if (reader) {
+        await reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+      }
+    }
   }
 }
