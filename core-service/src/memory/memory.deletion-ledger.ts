@@ -312,6 +312,99 @@ export class MemoryDeletionLedger {
     if (this.blocked || this.pendingReleaseIntent) throw new Error("MEMORY_LEDGER_UNAVAILABLE");
   }
 
+  beginSuppressionRelease(principalId: string, tombstoneIds: string[]): MemorySuppressionReleaseIntent {
+    this.assertReady();
+    if (!principalId || tombstoneIds.length === 0 || new Set(tombstoneIds).size !== tombstoneIds.length) {
+      throw new Error("MEMORY_LEDGER_RELEASE_INPUT_INVALID");
+    }
+    const state = this.readState();
+    const entries = this.readEntries();
+    if (state.initialized !== 1 || entries.length !== state.last_sequence ||
+        entries.at(-1)?.entryHash !== state.last_hash) {
+      this.blocked = true;
+      throw new Error("MEMORY_LEDGER_CHANGED_OR_CHECKPOINT_MISMATCH");
+    }
+    const intentId = randomUUID();
+    try {
+      const entry = this.appendEntry({
+        sequence: state.last_sequence + 1,
+        ledgerId: state.ledger_id,
+        eventType: "release_intent",
+        intentId,
+        principalId,
+        tombstoneIds,
+        recordedAt: new Date().toISOString(),
+        previousHash: state.last_hash
+      }) as ReleaseIntentEntry;
+      this.pendingReleaseIntent = true;
+      return {
+        intentId: entry.intentId,
+        principalId: entry.principalId,
+        tombstoneIds: [...entry.tombstoneIds],
+        sequence: entry.sequence,
+        ledgerId: entry.ledgerId,
+        previousHash: entry.previousHash,
+        entryHash: entry.entryHash
+      };
+    } catch (error) {
+      this.blocked = true;
+      throw error;
+    }
+  }
+
+  stageSuppressionRelease(intent: MemorySuppressionReleaseIntent, releasedAt: string): void {
+    this.assertReady();
+    if (!this.pendingReleaseIntent) throw new Error("MEMORY_LEDGER_RELEASE_INTENT_NOT_PENDING");
+    const update = this.database.prepare("UPDATE memory_deletion_tombstones SET released_at = ?, release_reason_code = 'USER_EXPLICIT_REMEMBER' WHERE id = ? AND principal_id = ? AND released_at IS NULL");
+    let updated = 0;
+    for (const id of intent.tombstoneIds) updated += update.run(releasedAt, id, intent.principalId).changes;
+    if (updated !== intent.tombstoneIds.length) throw new Error("MEMORY_LEDGER_RELEASE_TOMBSTONE_MISMATCH");
+  }
+
+  commitSuppressionRelease(
+    intent: MemorySuppressionReleaseIntent,
+    memoryId: string,
+    actor: { actorType: "user" | "system"; actorId: string | null },
+    recordedAt: string
+  ): void {
+    if (!this.pendingReleaseIntent) throw new Error("MEMORY_LEDGER_RELEASE_INTENT_NOT_PENDING");
+    const state = this.readState();
+    const entries = this.readEntries();
+    const latest = entries.at(-1);
+    if (state.initialized !== 1 || latest?.eventType !== "release_intent" ||
+        latest.intentId !== intent.intentId || latest.entryHash !== intent.entryHash ||
+        latest.sequence !== state.last_sequence + 1 || latest.ledgerId !== state.ledger_id) {
+      this.blocked = true;
+      throw new Error("MEMORY_LEDGER_RELEASE_INTENT_MISMATCH");
+    }
+    try {
+      const commit = this.appendEntry({
+        sequence: latest.sequence + 1,
+        ledgerId: latest.ledgerId,
+        eventType: "release_commit",
+        intentId: intent.intentId,
+        principalId: intent.principalId,
+        memoryId,
+        tombstoneIds: intent.tombstoneIds,
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        recordedAt,
+        previousHash: latest.entryHash
+      }) as ReleaseCommitEntry;
+      const event = this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'suppression_released', ?, ?, 'USER_EXPLICIT_REMEMBER', ?, ?)");
+      for (const tombstoneId of intent.tombstoneIds) {
+        event.run(randomUUID(), intent.principalId, memoryId, actor.actorType, actor.actorId,
+          JSON.stringify({ tombstoneId, intentId: intent.intentId }), recordedAt);
+      }
+      this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
+        .run(commit.ledgerId, commit.sequence, commit.entryHash, commit.recordedAt);
+      this.pendingReleaseIntent = false;
+    } catch (error) {
+      this.blocked = true;
+      throw error;
+    }
+  }
+
   deleteMemory(input: {
     principalId: string; memoryId: string; reasonCode: string;
     actorType: "user" | "system"; actorId: string | null;
