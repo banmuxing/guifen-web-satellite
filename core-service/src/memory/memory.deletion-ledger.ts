@@ -497,13 +497,21 @@ export class MemoryDeletionLedger {
         recordedAt,
         previousHash: latest.entryHash
       }) as ReleaseCommitEntry;
-      const event = this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'suppression_released', ?, ?, 'USER_EXPLICIT_REMEMBER', ?, ?)");
-      for (const tombstoneId of intent.tombstoneIds) {
-        event.run(randomUUID(), intent.principalId, memoryId, actor.actorType, actor.actorId,
-          JSON.stringify({ tombstoneId, intentId: intent.intentId }), recordedAt);
-      }
-      this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
-        .run(commit.ledgerId, commit.sequence, commit.entryHash, commit.recordedAt);
+      const apply = this.database.transaction(() => {
+        const event = this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'suppression_released', ?, ?, 'USER_EXPLICIT_REMEMBER', ?, ?)");
+        for (const tombstoneId of intent.tombstoneIds) {
+          const tombstone = this.database.prepare("SELECT released_at, release_reason_code FROM memory_deletion_tombstones WHERE id = ? AND principal_id = ?")
+            .get(tombstoneId, intent.principalId) as { released_at: string | null; release_reason_code: string | null } | undefined;
+          if (!tombstone || !tombstone.released_at || tombstone.release_reason_code !== "USER_EXPLICIT_REMEMBER") {
+            throw new Error("MEMORY_LEDGER_RELEASE_TOMBSTONE_MISMATCH");
+          }
+          event.run(randomUUID(), intent.principalId, memoryId, actor.actorType, actor.actorId,
+            JSON.stringify({ tombstoneId, intentId: intent.intentId }), recordedAt);
+        }
+        this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
+          .run(commit.ledgerId, commit.sequence, commit.entryHash, commit.recordedAt);
+      });
+      apply();
       this.pendingReleaseIntent = false;
     } catch (error) {
       this.blocked = true;
