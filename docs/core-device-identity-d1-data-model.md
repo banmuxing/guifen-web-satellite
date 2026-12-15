@@ -53,6 +53,7 @@ D1 建议通过一个新的 v10 migration 扩展 `device_tokens`，不重命名�
 改为以下方案：
 - 为 `(principal_id, terminal_id, revoked_at, expires_at)` 建立**普通非唯一查询索引**，仅用于快速定位候选记录。
 - 在现有 `BEGIN IMMEDIATE` 配对事务中，检查同一 principal 下是否存在 `terminal_id = ? AND revoked_at IS NULL AND expires_at > now` 的记录；存在则拒绝。
+- 当前时间戳必须在成功取得 `BEGIN IMMEDIATE` 写锁之后、执行冲突查询之前生成，不能沿用等待锁之前生成的时间值，否则长时间等待可能把刚过期的记录误判为仍有效。
 - SQLite 的 `BEGIN IMMEDIATE` 在执行检查前取得写事务锁，两个并发配对不能同时通过检查并插入，因此该事务内检查是并发安全的；必须保留自动化并发测试。
 - 已撤销或已过期记录不阻止重新配对；不需要把过期设备改写为 revoked，也不需要新增身份释放字段。
 - 该索引不是身份认证机制。不同 principal 可以各自注册相同 terminalId，保持主体隔离。
@@ -166,6 +167,7 @@ legacy 路径应有明确的代码分支、测试和可观测标记，不得把�
 
 ### Identity uniqueness / concurrency
 - 同一 principal 同一 terminalId 的第二次活动配对失败，配对码保持未消费。
+- 传入恶意或不同的客户端 deviceName 时，最终设备名仍与管理员创建配对码时指定的名称完全一致。
 - 不同 principal 可以分别使用相同 terminalId。
 - 撤销原设备后允许同一 terminalId 重新配对，新旧 deviceId 不同，旧 Token 仍失效。
 - 原设备 Token 到期但未撤销时，允许同一 terminalId 重新配对；旧设备记录保持未撤销且仍可在列表中显示 expired。
