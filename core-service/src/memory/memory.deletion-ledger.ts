@@ -418,6 +418,7 @@ export class MemoryDeletionLedger {
     if (state.initialized === 0 && state.ledger_id !== "pending-initialization") throw new Error("MEMORY_LEDGER_UNINITIALIZED_CHECKPOINT_INVALID");
     if (state.initialized !== 1 && state.initialized !== 0) throw new Error("MEMORY_LEDGER_INITIALIZATION_STATE_INVALID");
     if (state.initialized === 1) {
+      if (state.last_sequence < 1) throw new Error("MEMORY_LEDGER_CHECKPOINT_INVALID");
       if (state.last_sequence > entries.length) throw new Error("MEMORY_LEDGER_CHECKPOINT_AHEAD");
       if (state.last_sequence > 0 && entries[state.last_sequence - 1]!.entryHash !== state.last_hash) {
         throw new Error("MEMORY_LEDGER_CHECKPOINT_HASH_MISMATCH");
