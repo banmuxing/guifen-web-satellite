@@ -55,13 +55,16 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.get("/health/ready", async (_request, reply) => {
     try {
       checkDatabase(database);
-      deletionLedger.assertReady();
-      return {
-        status: "ready",
+    } catch {
+      return reply.code(503).send({
+        status: "not_ready",
         service: "guifen-core",
-        database: "ok",
-        memoryLedger: "ok"
-      };
+        database: "unavailable",
+        memoryLedger: "unknown"
+      });
+    }
+    try {
+      deletionLedger.assertReady();
     } catch {
       return reply.code(503).send({
         status: "not_ready",
@@ -70,6 +73,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         memoryLedger: "unavailable"
       });
     }
+    return {
+      status: "ready",
+      service: "guifen-core",
+      database: "ok",
+      memoryLedger: "ok"
+    };
   });
 
   return app;
