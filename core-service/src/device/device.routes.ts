@@ -165,13 +165,9 @@ export function registerDeviceRoutes(
           terminalType: { type: "string", minLength: 1, maxLength: 32 },
           platform: { type: "string", minLength: 1, maxLength: 32 },
           clientVersion: { type: "string", minLength: 1, maxLength: 64, pattern: "^[A-Za-z0-9._+-]+$" },
-          capabilities: {
-            type: "array", maxItems: 16, uniqueItems: true,
-            items: {
-              type: "string", minLength: 1, maxLength: 40,
-              enum: ["dialogue", "audio.input", "audio.output", "camera.capture", "location.read", "motion.control"]
-            }
-          }
+          // Keep semantic capability validation in DeviceService so unknown,
+          // duplicate, and over-limit declarations share one stable API error.
+          capabilities: { type: "array" }
         }
       }
     }
