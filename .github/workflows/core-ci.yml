@@ -75,6 +75,17 @@ jobs:
             guifen-core:ci
 
           wait_ready
+
+          docker exec guifen-core-smoke node --input-type=module -e '
+            import Database from "better-sqlite3";
+            const db = new Database(":memory:");
+            db.exec("CREATE VIRTUAL TABLE temp.fts_probe USING fts5(content, tokenize='''trigram''')");
+            db.prepare("INSERT INTO fts_probe (content) VALUES (?)").run("桂芬儿喜欢使用 Unraid");
+            const result = db.prepare("SELECT COUNT(*) AS count FROM fts_probe WHERE fts_probe MATCH ?").get('"桂芬儿"');
+            if (result.count !== 1) throw new Error("FTS5 trigram runtime probe failed");
+            db.close();
+          '
+
           docker stop guifen-core-smoke
           docker rm guifen-core-smoke
 
