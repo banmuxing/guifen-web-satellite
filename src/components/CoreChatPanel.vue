@@ -352,7 +352,7 @@ onUnmounted(() => {
         </button>
       </form>
 
-      <button type="button" class="core-quiet-button core-reconnect" :disabled="loading" @click="recoverRequest">
+      <button type="button" class="core-quiet-button core-reconnect" :disabled="loading" @click="reconnectAndRecover">
         重新连接 / 恢复请求状态
       </button>
     </template>
