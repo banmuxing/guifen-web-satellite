@@ -104,6 +104,44 @@ describe("MemoryRepository", () => {
     assert.throws(() => repository.listMemories("principal-a", 201), /MEMORY_INVALID_LIST_LIMIT/);
   });
 
+  it("rejects Dialogue source references owned by another principal atomically", () => {
+    const { database, repository } = createRepository();
+    assert.throws(
+      () => repository.createProposedMemory(memoryInput({
+        sources: [{
+          sourceKind: "user_remember_request",
+          sourceType: "dialogue_message",
+          sourceRef: "message-b",
+          sourceCapturedAt: "2026-12-15T00:00:00.000Z",
+          extractionMethod: "explicit-command"
+        }]
+      })),
+      /MEMORY_SOURCE_NOT_FOUND_OR_NOT_OWNED/
+    );
+    assert.equal(
+      (database.prepare("SELECT COUNT(*) AS count FROM memory_items").get() as { count: number }).count,
+      0
+    );
+    assert.equal(
+      (database.prepare("SELECT COUNT(*) AS count FROM memory_sources").get() as { count: number }).count,
+      0
+    );
+  });
+
+  it("keeps external source references unverified until a trusted resolver exists", () => {
+    const { repository } = createRepository();
+    const created = repository.createProposedMemory(memoryInput({
+      sources: [{
+        sourceKind: "user_explicit",
+        sourceType: "public_url",
+        sourceRef: "https://example.org/reference",
+        sourceCapturedAt: "2026-12-15T00:00:00.000Z",
+        extractionMethod: "manual-reference"
+      }]
+    }));
+    assert.equal(created.sources[0]?.validationStatus, "unverified");
+  });
+
   it("requires sensitive save authorization and never stores secrets", () => {
     const { repository } = createRepository();
     assert.throws(
