@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { CoreApiClient, CoreApiError, type CoreDevice, type CoreMessage, type CoreTurn } from "../core/CoreApiClient";
+import {
+  CoreApiClient,
+  CoreApiError,
+  type CoreDevice,
+  type CoreMessage,
+  type CoreMemory,
+  type CoreMemoryType,
+  type CoreMemorySensitivity,
+  type CoreTurn
+} from "../core/CoreApiClient";
 import { CoreBackendAdapter } from "../adapters/core/CoreBackendAdapter";
 import { CorrelatedConversationCoordinator } from "../interaction/CorrelatedConversationCoordinator";
 import type { MessageDeliverySnapshot } from "../interaction/SpeechTurnContracts";
@@ -25,6 +34,26 @@ const pairing = ref(false);
 const connected = ref(false);
 const sending = ref(false);
 const deliverySnapshot = ref<MessageDeliverySnapshot | null>(null);
+const activeTab = ref<"chat" | "memories">("chat");
+const memories = ref<CoreMemory[]>([]);
+const memorySearchResults = ref<CoreMemory[] | null>(null);
+const memorySearchText = ref("");
+const memoryLoading = ref(false);
+const memoryError = ref("");
+const rememberTarget = ref<DisplayMessage | null>(null);
+const rememberContent = ref("");
+const rememberType = ref<CoreMemoryType>("preference");
+const rememberSensitivity = ref<CoreMemorySensitivity>("ordinary");
+const editingMemoryId = ref<string | null>(null);
+const editingMemoryContent = ref("");
+const editingSourceMessageId = ref("");
+const deleteConfirmMemoryId = ref<string | null>(null);
+const canReadMemories = computed(() => device.value?.scopes.includes("memory:read") ?? false);
+const canWriteMemories = computed(() => device.value?.scopes.includes("memory:write") ?? false);
+const displayedMemories = computed(() => memorySearchResults.value ?? memories.value);
+const userSourceMessages = computed(() => messages.value.filter(message =>
+  message.role === "我" && isUuid(message.id)
+));
 const uncertain = computed(() => deliverySnapshot.value?.blockedByUncertainMessageId !== null
   && deliverySnapshot.value?.blockedByUncertainMessageId !== undefined);
 
@@ -45,6 +74,197 @@ function addSystemMessage(text: string): void {
     role: "系统",
     text
   });
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+async function refreshHistory(): Promise<void> {
+  const currentConversationId = conversationId.value;
+  if (!currentConversationId) return;
+  try {
+    const history = await api.getMessages(currentConversationId, 200);
+    const systemMessages = messages.value.filter(message => message.role === "系统");
+    messages.value = [
+      ...history.map(message => ({
+        id: message.id,
+        role: message.role === "user" ? "我" as const : "桂芬儿" as const,
+        text: message.content
+      })),
+      ...systemMessages
+    ];
+  } catch {
+    // The persisted request status remains authoritative; a history refresh is best-effort.
+  }
+}
+
+async function refreshMemories(): Promise<void> {
+  if (!canReadMemories.value) {
+    memories.value = [];
+    memorySearchResults.value = null;
+    return;
+  }
+  memoryLoading.value = true;
+  memoryError.value = "";
+  try {
+    memories.value = [...await api.listMemories(100)];
+    memorySearchResults.value = null;
+  } catch (error) {
+    memoryError.value = error instanceof Error ? error.message : "读取记忆失败。";
+  } finally {
+    memoryLoading.value = false;
+  }
+}
+
+async function showMemoryTab(): Promise<void> {
+  activeTab.value = "memories";
+  await refreshMemories();
+}
+
+function beginRemember(message: DisplayMessage): void {
+  if (!canWriteMemories.value || !isUuid(message.id)) return;
+  rememberTarget.value = message;
+  rememberContent.value = message.text;
+  rememberType.value = "preference";
+  rememberSensitivity.value = "ordinary";
+}
+
+function cancelRemember(): void {
+  rememberTarget.value = null;
+  rememberContent.value = "";
+}
+
+async function saveRemember(): Promise<void> {
+  const target = rememberTarget.value;
+  if (!target || !canWriteMemories.value || !rememberContent.value.trim()) return;
+  memoryLoading.value = true;
+  memoryError.value = "";
+  try {
+    await api.rememberMemory({
+      memoryType: rememberType.value,
+      sensitivity: rememberSensitivity.value,
+      content: rememberContent.value.trim(),
+      sourceMessageId: target.id
+    });
+    cancelRemember();
+    await refreshMemories();
+    statusText.value = "这条经历已经作为明确记忆保存。";
+    addSystemMessage("已保存一条记忆；你可以在“记忆”页查看和管理。");
+  } catch (error) {
+    memoryError.value = error instanceof Error ? error.message : "保存记忆失败。";
+    statusText.value = memoryError.value;
+  } finally {
+    memoryLoading.value = false;
+  }
+}
+
+function beginCorrection(memory: CoreMemory): void {
+  if (!canWriteMemories.value || !memory.currentVersion) return;
+  if (userSourceMessages.value.length === 0) {
+    memoryError.value = "请先在对话中发送一条说明正确内容的消息，再回来选择它作为纠正依据。";
+    return;
+  }
+  editingMemoryId.value = memory.item.id;
+  editingMemoryContent.value = memory.currentVersion.content;
+  editingSourceMessageId.value = userSourceMessages.value[userSourceMessages.value.length - 1]?.id ?? "";
+  memoryError.value = "";
+}
+
+function cancelCorrection(): void {
+  editingMemoryId.value = null;
+  editingMemoryContent.value = "";
+  editingSourceMessageId.value = "";
+}
+
+async function saveCorrection(): Promise<void> {
+  if (!editingMemoryId.value || !editingSourceMessageId.value || !editingMemoryContent.value.trim()) return;
+  memoryLoading.value = true;
+  memoryError.value = "";
+  try {
+    await api.correctMemory(editingMemoryId.value, {
+      content: editingMemoryContent.value.trim(),
+      sourceMessageId: editingSourceMessageId.value
+    });
+    cancelCorrection();
+    await refreshMemories();
+    statusText.value = "记忆已按你提供的来源纠正，并保留了版本记录。";
+  } catch (error) {
+    memoryError.value = error instanceof Error ? error.message : "纠正记忆失败。";
+  } finally {
+    memoryLoading.value = false;
+  }
+}
+
+async function confirmMemory(memory: CoreMemory): Promise<void> {
+  if (!canWriteMemories.value) return;
+  memoryLoading.value = true;
+  memoryError.value = "";
+  try {
+    await api.confirmMemory(memory.item.id);
+    await refreshMemories();
+  } catch (error) {
+    memoryError.value = error instanceof Error ? error.message : "确认记忆失败。";
+  } finally {
+    memoryLoading.value = false;
+  }
+}
+
+async function retractMemory(memory: CoreMemory): Promise<void> {
+  if (!canWriteMemories.value) return;
+  memoryLoading.value = true;
+  memoryError.value = "";
+  try {
+    await api.retractMemory(memory.item.id);
+    await refreshMemories();
+  } catch (error) {
+    memoryError.value = error instanceof Error ? error.message : "撤回记忆失败。";
+  } finally {
+    memoryLoading.value = false;
+  }
+}
+
+async function deleteMemory(memory: CoreMemory): Promise<void> {
+  if (!canWriteMemories.value) return;
+  if (deleteConfirmMemoryId.value !== memory.item.id) {
+    deleteConfirmMemoryId.value = memory.item.id;
+    return;
+  }
+  memoryLoading.value = true;
+  memoryError.value = "";
+  try {
+    await api.deleteMemory(memory.item.id);
+    deleteConfirmMemoryId.value = null;
+    await refreshMemories();
+  } catch (error) {
+    memoryError.value = error instanceof Error ? error.message : "删除记忆失败。";
+  } finally {
+    memoryLoading.value = false;
+  }
+}
+
+function memoryTypeLabel(value: CoreMemoryType): string {
+  return ({
+    personal_fact: "个人事实",
+    preference: "偏好",
+    relationship: "关系",
+    commitment: "约定",
+    project: "项目"
+  })[value];
+}
+
+function memoryStatusLabel(value: string): string {
+  return ({
+    proposed: "待确认",
+    active: "已生效",
+    superseded: "已被新版本取代",
+    retracted: "已撤回"
+  } as Record<string, string>)[value] ?? value;
+}
+
+function sourceMessageLabel(message: DisplayMessage): string {
+  const compact = message.text.replace(/\\s+/g, " ").trim();
+  return compact.length > 64 ? compact.slice(0, 64) + "…" : compact;
 }
 
 function disposeCoordinator(): void {
@@ -93,6 +313,7 @@ function createCoordinator(currentConversationId: string): void {
         if (text && !messages.value.some(item => item.id === "assistant-" + request.requestId)) {
           messages.value.push({ id: "assistant-" + request.requestId, role: "桂芬儿", text });
         }
+        void refreshHistory();
       } else if (request.status === "failed" && !terminalRequests.has(request.requestId)) {
         terminalRequests.add(request.requestId);
         pendingTurns.value = pendingTurns.value.filter(turn => turn.requestId !== request.requestId);
@@ -176,6 +397,7 @@ async function restoreSession(): Promise<void> {
       role: message.role === "user" ? "我" : "桂芬儿",
       text: message.content
     }));
+    await refreshMemories();
     await reconcilePendingTurns();
     terminalRequests.clear();
     createCoordinator(conversation.id);
@@ -250,6 +472,11 @@ async function logout(): Promise<void> {
     conversationId.value = null;
     messages.value = [];
     pendingTurns.value = [];
+    memories.value = [];
+    memorySearchResults.value = null;
+    activeTab.value = "chat";
+    cancelRemember();
+    cancelCorrection();
     statusText.value = "已退出 Core 设备配对。";
   } catch (error) {
     statusText.value = error instanceof Error ? error.message : "退出失败，请检查连接。";
