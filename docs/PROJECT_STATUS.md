@@ -36,6 +36,7 @@
 - Satellite 当前主线验证：GitHub Actions run `49572748687`，架构边界检查、单元测试、TypeScript 与生产构建全部成功。
 - Core 当前主线验证：GitHub Actions run `49572921872`，依赖安装、安全审计、测试、Docker 构建和容器持久化 Smoke Test 全部成功。
 - 迁移期间，旧版 main Docker 工作流曾在文档提交时误触发；后续构建失败于旧应用 Dockerfile 的 `npm install` 步骤，未完成镜像推送。工作流现已限制到 `satellite/main` 的应用文件变更，治理文档提交不再触发应用镜像构建。
+- 迁移最早期的归档提交曾触发一次旧 main 工作流成功发布：标签 `latest` / `sha-5881f99`，digest `sha256:b9acccc6bf788fe4ca076d5b5f2296b0ce2719a1a18748f241d297d3c7a20cd2`。该镜像来自旧 main 应用代码快照，不是 `satellite/main` 当前代码；现将 `latest` 视为历史遗留标签。新的 `satellite-edge` 规则已配置，但本轮没有从 Satellite 主线重新构建镜像。
 
 ## 本轮治理动作
 
