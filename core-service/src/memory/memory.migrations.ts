@@ -166,3 +166,28 @@ export const memorySearchMigrationV5: CoreMigration = {
   name: "memory_fts5_trigram_search_index",
   up: applyMemorySearchSchema
 };
+
+
+function applyMemoryDeletionLedgerSchema(database: CoreDatabase): void {
+  database.exec(`
+    CREATE TABLE memory_deletion_ledger_state (
+      singleton_id INTEGER PRIMARY KEY CHECK(singleton_id = 1),
+      ledger_id TEXT NOT NULL,
+      initialized INTEGER NOT NULL CHECK(initialized IN (0, 1)),
+      last_sequence INTEGER NOT NULL CHECK(last_sequence >= 0),
+      last_hash TEXT NOT NULL CHECK(length(last_hash) = 64),
+      updated_at TEXT NOT NULL
+    );
+  `);
+  database.prepare(`
+    INSERT INTO memory_deletion_ledger_state (
+      singleton_id, ledger_id, initialized, last_sequence, last_hash, updated_at
+    ) VALUES (1, 'pending-initialization', 0, 0, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  `).run("0".repeat(64));
+}
+
+export const memoryDeletionLedgerMigrationV7: CoreMigration = {
+  version: 7,
+  name: "memory_independent_deletion_ledger_checkpoint",
+  up: applyMemoryDeletionLedgerSchema
+};
