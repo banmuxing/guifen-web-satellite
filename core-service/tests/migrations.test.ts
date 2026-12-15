@@ -147,7 +147,7 @@ describe("Core migration runner", () => {
   });
 
   it("upgrades a real v7 database to v9 without changing existing principal data", () => {
-    const directory = mkdtempSync(join(tmpdir(), "guifen-v7-to-v8-test-"));
+    const directory = mkdtempSync(join(tmpdir(), "guifen-v7-to-v9-test-"));
     directories.push(directory);
     const path = join(directory, "core.sqlite");
     const legacy = new Database(path);
@@ -187,7 +187,7 @@ describe("Core migration runner", () => {
     assert.deepEqual(deviceTables.map(row => row.name), ["device_events", "device_pairing_codes", "device_tokens"]);
     assert.deepEqual(foreignKeyErrors, []);
     assert.equal((upgraded.prepare("SELECT COUNT(*) AS count FROM device_tokens").get() as { count: number }).count, 0);
-    const pairingScopes = upgraded.prepare("SELECT scopes_json FROM pragma_table_info('device_pairing_codes') WHERE name = 'scopes_json'").get();
+    const pairingScopes = upgraded.prepare("SELECT name FROM pragma_table_info('device_pairing_codes') WHERE name = 'scopes_json'").get();
     assert.ok(pairingScopes);
     upgraded.close();
   });
