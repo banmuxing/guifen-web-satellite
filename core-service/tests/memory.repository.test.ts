@@ -72,7 +72,7 @@ afterEach(() => {
 });
 
 describe("MemoryRepository", () => {
-  it("creates proposed memory, initial version, unverified source and audit event atomically", () => {
+  it("creates proposed memory, initial version, verified Dialogue source and audit event atomically", () => {
     const { database, repository } = createRepository();
     const created = repository.createProposedMemory(memoryInput());
 
