@@ -48,7 +48,7 @@ describe("Core service foundation", () => {
     await app.close();
   });
 
-  it("starts with model configuration but does not call the provider or expose model routes", async () => {
+  it("composes the Model Provider and Model Service without exposing model routes", async () => {
     let called = false;
     const app = buildApp({
       databasePath: temporaryDatabasePath(),
@@ -67,6 +67,7 @@ describe("Core service foundation", () => {
     });
 
     assert.equal(app.hasDecorator("modelProvider"), true);
+    assert.equal(app.hasDecorator("modelService"), true);
     assert.equal(called, false);
     assert.equal((await app.inject({ method: "GET", url: "/health/ready" })).statusCode, 200);
     assert.equal((await app.inject({ method: "POST", url: "/chat" })).statusCode, 404);
