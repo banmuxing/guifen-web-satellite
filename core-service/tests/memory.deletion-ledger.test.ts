@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { openDatabase } from "../src/database.js";
+import { MemoryDeletionLedger } from "../src/memory/memory.deletion-ledger.js";
+import { MemoryRepository } from "../src/memory/memory.repository.js";
+
+const directories: string[] = [];
+function setup() {
+  const directory = mkdtempSync(join(tmpdir(), "guifen-memory-ledger-"));
+  directories.push(directory);
+  const databasePath = join(directory, "core.sqlite");
+  const ledgerPath = join(directory, "memory-deletion-ledger.jsonl");
+  const database = openDatabase(databasePath);
+  const now = "2026-12-15T00:00:00.000Z";
+  database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run("principal-a", now);
+  database.prepare("INSERT INTO conversations (id, principal_id, status, created_at, updated_at) VALUES (?, ?, 'active', ?, ?)")
+    .run("conversation-a", "principal-a", now, now);
+  database.prepare("INSERT INTO dialogue_turns (id, principal_id, conversation_id, request_id, request_fingerprint, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'accepted', ?, ?)")
+    .run("turn-a", "principal-a", "conversation-a", "request-a", "fingerprint-a", now, now);
+  database.prepare("INSERT INTO dialogue_messages (id, conversation_id, turn_id, sequence_no, role, content, status, created_at) VALUES (?, ?, ?, 1, 'user', ?, 'accepted', ?)")
+    .run("message-a", "conversation-a", "turn-a", "这是一条不应进入删除账本的私人记忆正文。", now);
+  database.prepare("INSERT INTO memory_items (id, principal_id, memory_type, status, sensitivity, sensitive_save_authorized, created_at, updated_at) VALUES (?, ?, 'preference', 'active', 'ordinary', 0, ?, ?)")
+    .run("memory-a", "principal-a", now, now);
+  database.prepare("INSERT INTO memory_versions (id, principal_id, memory_id, version_no, content, confirmation_state, importance, change_reason, actor_type, actor_id, recorded_at) VALUES (?, ?, ?, 1, ?, 'user_confirmed', 80, 'test', 'user', 'host-admin', ?)")
+    .run("version-a", "principal-a", "memory-a", "这是一条不应进入删除账本的私人记忆正文。", now);
+  database.prepare("UPDATE memory_items SET current_version_id = ? WHERE principal_id = ? AND id = ?")
+    .run("version-a", "principal-a", "memory-a");
+  database.prepare("INSERT INTO memory_sources (id, principal_id, memory_id, source_kind, source_type, source_ref, source_locator, source_captured_at, extraction_method, validation_status, created_at) VALUES (?, ?, ?, 'user_remember_request', 'dialogue_message', ?, NULL, ?, 'test', 'verified', ?)")
+    .run("source-a", "principal-a", "memory-a", "message-a", now, now);
+  database.prepare("INSERT INTO memory_fts (principal_id, memory_id, content) VALUES (?, ?, ?)")
+    .run("principal-a", "memory-a", "这是一条不应进入删除账本的私人记忆正文。");
+  const ledger = new MemoryDeletionLedger(database, ledgerPath);
+  const repository = new MemoryRepository(database, ledger);
+  return { directory, databasePath, ledgerPath, database, repository };
+}
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+describe("Memory independent deletion ledger", () => {
+  it("writes and fsyncs a content-free deletion event before purging SQLite memory", () => {
+    const state = setup();
+    const result = state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "host-admin"
+    });
+    assert.deepEqual(result, { deleted: true, tombstoneCount: 1 });
+    assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM memory_items").get() as { count: number }).count, 0);
+    assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM memory_versions").get() as { count: number }).count, 0);
+    assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM memory_sources").get() as { count: number }).count, 0);
+    assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM memory_fts").get() as { count: number }).count, 0);
+    assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").get() as { count: number }).count, 1);
+    const ledger = readFileSync(state.ledgerPath, "utf8");
+    assert.match(ledger, /"eventType":"delete"/);
+    assert.doesNotMatch(ledger, /这是一条不应进入删除账本的私人记忆正文/);
+    assert.match(ledger, /"actorType":"user"/);
+    state.database.close();
+  });
+
+  it("replays a newer deletion ledger over an older restored SQLite backup", async () => {
+    const state = setup();
+    const backupPath = join(state.directory, "before-delete.sqlite");
+    await state.database.backup(backupPath);
+    state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "host-admin"
+    });
+    state.database.close();
+
+    copyFileSync(backupPath, state.databasePath);
+    const restored = openDatabase(state.databasePath);
+    const recoveredRepository = new MemoryRepository(
+      restored,
+      new MemoryDeletionLedger(restored, state.ledgerPath)
+    );
+    assert.equal(recoveredRepository.getMemory("principal-a", "memory-a"), null);
+    assert.equal((restored.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").get() as { count: number }).count, 1);
+    assert.equal((restored.prepare("SELECT COUNT(*) AS count FROM memory_fts").get() as { count: number }).count, 0);
+    const checkpoint = restored.prepare("SELECT last_sequence FROM memory_deletion_ledger_state").get() as { last_sequence: number };
+    assert.equal(checkpoint.last_sequence, 2);
+    restored.close();
+  });
+
+  it("fails closed when an initialized ledger is missing", () => {
+    const state = setup();
+    state.database.close();
+    rmSync(state.ledgerPath, { force: true });
+    const reopened = openDatabase(state.databasePath);
+    assert.throws(
+      () => new MemoryRepository(reopened, new MemoryDeletionLedger(reopened, state.ledgerPath)),
+      /MEMORY_LEDGER_MISSING/
+    );
+    reopened.close();
+  });
+
+  it("fails closed when a ledger record is modified", () => {
+    const state = setup();
+    state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "host-admin"
+    });
+    state.database.close();
+    const raw = readFileSync(state.ledgerPath, "utf8");
+    const tampered = raw.replace('"reasonCode":"USER_REQUESTED_DELETE"', '"reasonCode":"ALTERED_DELETE_EVENT"');
+    assert.notEqual(tampered, raw);
+    rmSync(state.ledgerPath);
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(state.ledgerPath, tampered);
+    const reopened = openDatabase(state.databasePath);
+    assert.throws(
+      () => new MemoryRepository(reopened, new MemoryDeletionLedger(reopened, state.ledgerPath)),
+      /MEMORY_LEDGER_HASH_MISMATCH/
+    );
+    reopened.close();
+  });
+
+  it("fails closed when the database checkpoint is ahead of the ledger", () => {
+    const state = setup();
+    state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "host-admin"
+    });
+    state.database.close();
+    const lines = readFileSync(state.ledgerPath, "utf8").trimEnd().split("\n");
+    const { writeFileSync } = require("node:fs") as typeof import("node:fs");
+    writeFileSync(state.ledgerPath, lines[0] + "\n");
+    const reopened = openDatabase(state.databasePath);
+    assert.throws(
+      () => new MemoryRepository(reopened, new MemoryDeletionLedger(reopened, state.ledgerPath)),
+      /MEMORY_LEDGER_CHECKPOINT_AHEAD/
+    );
+    reopened.close();
+  });
+});
