@@ -1,6 +1,6 @@
 # 桂芬儿 Core Service
 
-独立于 Web Satellite 的 Core 1.0 服务。当前已包含进程健康检查、SQLite 持久化、Identity 身份版本存储、DeepSeek Model Adapter、ModelService 与受保护的宿主机模型验收 CLI。Dialogue、Memory、Cognition 和聊天 HTTP API 尚未实现。
+独立于 Web Satellite 的 Core 1.0 服务。当前已包含进程健康检查、SQLite 持久化、Identity 身份版本存储、DeepSeek Model Adapter、ModelService、受保护的宿主机模型验收 CLI，以及 Dialogue 的 D1 持久化层。Memory、Cognition 和聊天 HTTP API 尚未实现。
 
 ## 当前边界
 
@@ -164,3 +164,15 @@ volumes:
 Model 已通过一次用户明确确认的真实 DeepSeek 最小请求验收。返回实际模型 `deepseek-flash`，响应成功，usage 为输入 25、输出 10、总计 35 Tokens；本次缓存命中 0、未命中 25。该结果只证明真实连接和 usage 解析成功，不代表已完成缓存优化验证。
 
 Dialogue 当前先进入设计与领域边界确认，不开放聊天 HTTP API。实施基线见 `docs/core-dialogue-design.md`。第一阶段将采用 principal / conversation / turn / message 四个概念，确保会话归属、消息顺序、requestId 幂等和未知模型调用状态有明确语义。真实认证、Cognition 编排、Memory、Context Manager 和 Satellite 接入仍按后续步骤实施。
+
+## Dialogue D1：领域存储（代码已实现，自动化待最新提交复验）
+
+- 数据库迁移 v2 新增 principals、conversations、dialogue_turns、dialogue_messages；保留 Identity migration v1，采用追加式迁移。
+- Repository 提供内部主体创建、会话创建/列表/归档、消息读取、用户轮次接收、助手结果完成及失败/未知状态标记。
+- 所有会话读取和写入均同时按 principal ID 与 conversation ID 约束；当前 principal 只是内部主体标识，不是已完成的认证机制。
+- requestId 在 principal 范围内唯一；相同请求指纹返回原轮次，不同内容或会话复用同一 requestId 返回冲突。
+- 消息序号由 SQLite immediate transaction 分配；历史分页按最近消息倒序取页，再按升序返回给上下文消费者。
+- 单条消息限制 32,000 字符；暂不支持 system 消息、音频、HTTP 聊天接口或自动模型重试。
+- 模型结果未知时可标记 indeterminate；相同 requestId 重试只返回既有状态，不会自动再次调用模型。
+
+D1 自动化覆盖：主体/会话隔离、requestId 幂等与冲突、消息顺序、最近历史分页、重启持久化、indeterminate 保护、归档/输入限制、失败状态和迁移兼容性。

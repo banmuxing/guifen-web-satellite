@@ -150,10 +150,11 @@ Dialogue 不负责 Token 估算或裁剪。Context Manager 后续消费其有序
 ## 10. 分步实施与验收
 
 ### D1：领域与存储
-- [ ] 加入追加式 migration，不改写 Identity v1。
-- [ ] 创建会话、轮次、消息表及约束/索引。
-- [ ] 建立 repository 和领域类型。
-- [ ] 测试外键、唯一约束、消息顺序、事务回滚和重启持久化。
+- [x] 加入追加式 migration v2，不改写 Identity v1。
+- [x] 创建主体、会话、轮次、消息表及约束/索引。
+- [x] 建立 DialogueRepository 和领域类型。
+- [x] 自动化覆盖会话隔离、requestId 幂等/冲突、消息顺序、最近历史分页、失败/未知状态、归档、输入限制和重启持久化。
+- [ ] 最新提交的 CI、Docker smoke 和完整测试结果确认后，封存 D1。
 
 ### D2：服务层与幂等
 - [ ] 建立 DialogueService。
@@ -186,3 +187,10 @@ Dialogue 不负责 Token 估算或裁剪。Context Manager 后续消费其有序
 - 不实现登录注册或声纹认证；principal 仅作为内部边界，真正认证另行设计。
 
 完成标准：Core 能可靠记录并读取多轮会话；会话和主体隔离；消息顺序稳定；重复请求不会重复创建轮次或触发模型；模型失败/未知状态不会丢失用户输入；所有原始消息在上下文压缩前保持可追溯。
+
+
+## 实施记录：D1 初始实现（2026-12-15）
+
+代码提交：`4540f7b7e7d4bb443b06dfda6a3643f83a0dcbdb`。后续历史分页修正与测试提交：`42e4bdae72235fca74b60d286c0f8d16f12847fb`。
+
+新增 `src/dialogue/dialogue.migrations.ts`、`dialogue.types.ts`、`dialogue.repository.ts`，并将 migration v2 接入数据库启动流程。新增 repository 测试，并同步调整 migration runner 测试以容纳 v2。第一轮 CI（提交 4540f7b）通过 93 项测试、npm audit 0 vulnerabilities、Docker build 与持久化 smoke；随后增加最近历史分页测试，最新提交等待完整 CI 再验证。未开放 HTTP 聊天接口，未触发真实模型请求。
