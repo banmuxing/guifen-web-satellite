@@ -10,10 +10,10 @@ export class MemorySourceResolver {
     }
 
     const message = this.database.prepare(`
-      SELECT m.id
+      SELECT m.id, m.role
       FROM dialogue_messages m
       INNER JOIN conversations c ON c.id = m.conversation_id
-      WHERE m.id = ? AND c.principal_id = ?
+      WHERE m.id = ? AND c.principal_id = ? AND m.role = 'user'
       LIMIT 1
     `).get(source.sourceRef, principalId) as { id: string } | undefined;
 
