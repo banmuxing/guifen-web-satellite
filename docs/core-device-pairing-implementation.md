@@ -1,6 +1,6 @@
 # Core M7：设备认证、对话 API 与 Satellite 接入实施记录
 
-> 状态：M7.1–M7.3 Core 端已实现；M7.4 Satellite 同源代理与独立文本测试面板已完成代码集成，尚待真实浏览器与 Unraid 验收。
+> 状态：M7.1–M7.4 Core API、设备配对和 Satellite Core 文本测试通道已实现；M8.1 设备授权 Memory HTTP API 已实现并通过 CI/镜像发布。M8.1 尚未部署到 Unraid，Memory 图形管理界面仍待 Satellite 阶段实现。
 > 分支：`feature/core-1.0`
 
 ## 1. 已实现
@@ -17,7 +17,8 @@
 - 配对码使用 24 字节密码学安全随机数，base64url 编码；有效期 5 分钟。
 - 设备 Token 使用 32 字节密码学安全随机数，base64url 编码；默认有效期 365 天，可通过数据库撤销。
 - 数据库只存 SHA-256；明文配对码只在 CLI 创建时显示一次，明文设备 Token 只在配对成功时返回给后续 HTTP 层设置 Cookie。
-- 固定权限只有 `dialogue:read` 和 `dialogue:write`；不包含 Memory、Identity、Model 配置或工具执行权限。
+- v8 初始设备权限只有 `dialogue:read` 和 `dialogue:write`。
+- v9 增加配对码权限快照；默认配对仍只有 dialogue scopes，只有本地管理员显式使用 `--memory` 才授予 `memory:read` 和 `memory:write`。不包含 Identity、Model 配置或工具执行权限。
 - 配对码消费、principal 创建、配对码创建、设备撤销均使用 `BEGIN IMMEDIATE` 事务，避免一次性码并发重放。
 - 设备认证通过 Token 哈希查找数据库记录；撤销/过期设备即时失效；最后使用时间最多每分钟更新一次。
 - 设备列表不返回 Token 哈希或配对码。
@@ -35,10 +36,11 @@
 - `node dist/src/admin.js principal list`
 - `node dist/src/admin.js principal create`
 - `node dist/src/admin.js device list <principalId>`
-- `node dist/src/admin.js device pair-code <principalId> "<deviceName>"`
+- `node dist/src/admin.js device pair-code <principalId> "<deviceName>"`（仅 dialogue scopes）
+- `node dist/src/admin.js device pair-code <principalId> "<deviceName>" --memory`（额外授予 Memory 读写 scopes）
 - `node dist/src/admin.js device revoke <principalId> <deviceId>`
 
-写操作要求交互式 TTY 和二次确认。CLI 不自动迁移数据库；设备管理要求 schema v8。配对码一次性显示，管理员应直接在受信任设备上输入，不要发到群聊或写入文档。
+写操作要求交互式 TTY 和二次确认。CLI 不自动迁移数据库；当前设备管理要求 schema v9。配对码一次性显示，管理员应直接在受信任设备上输入，不要发到群聊或写入文档。
 
 ## 2. 验收
 
@@ -61,7 +63,41 @@
 - Satellite image publish run `49538428953` success；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-fe39bc0`，Digest `sha256:fbbb6236429c2754a4a932269a5409403d944a657f3bdcd982de9c57cb423dc3`。
 - 上述镜像尚未部署到 Unraid；真实浏览器配对、Cookie、登出、聊天与断线恢复尚未验收。
 
-## 3. 尚未完成的验收
+
+## 5. M8.1：设备授权的 Memory HTTP API
+
+### 权限与迁移
+
+- SQLite schema v9：`device_pairing_codes.scopes_json` 保存创建配对码时明确授予的权限快照。
+- v9 迁移为旧配对码填入 dialogue-only 默认权限；已有 device token 的 scopes 不会被扩大。
+- 默认配对仍为 `dialogue:read` + `dialogue:write`。
+- 只有管理员使用 `device pair-code <principalId> "<deviceName>" --memory`，新设备才会获得 `memory:read` + `memory:write`。
+- Memory API 每次请求均校验设备 Token、principal 归属和所需 scope；写操作还校验精确 HTTPS Origin，并有独立设备级限流。
+- Memory actor 绑定已认证 device ID；不接受客户端提交 principalId 或 actor 身份。
+
+### HTTP API
+
+- `GET /core/v1/memories`：列表与当前版本。
+- `GET /core/v1/memories/:memoryId`：详情和来源。
+- `GET /core/v1/memories/search?q=...`：搜索已确认记忆。
+- `POST /core/v1/memories`：从 principal 自己的一条真实 user dialogue message 来源，显式创建记忆。
+- `POST /core/v1/memories/:memoryId/confirm`：确认待确认候选。
+- `PATCH /core/v1/memories/:memoryId`：基于新的 user dialogue message 来源纠正记忆。
+- `POST /core/v1/memories/:memoryId/retract`：撤回记忆。
+- `DELETE /core/v1/memories/:memoryId`：通过独立 deletion ledger 执行删除抑制。
+
+M8.1 只开放用户显式记住与管理流程；尚未实现自动记忆候选提取，因此模型输出不会自动写入 Memory。Sensitive/secret 正文不能通过该 API 保存。
+
+### CI 与镜像
+
+- Core CI run `49559111003`：206/206 tests、npm audit、Docker build、启动与持久化 Smoke Test 全部成功。
+- Core publish run `49559111001`：成功。
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-a0a061a45824140dc29b73649214e8168b57a2b2`
+- Digest：`sha256:4fe055523bb2bd31ede27d27258549525f9b87a719677b634d2d8d730f935a94`
+- Satellite 代码未增加 Memory 管理界面；CoreChatPanel 仍是独立文本测试通道，正式语音链路仍走 Nestor。
+- 当前 M8.1 镜像尚未部署到 Unraid；生产 Core 仍是 M7.4/schema v8。不得把 CI/发布状态表述为生产已验收。
+
+## 6. 尚未完成的验收
 
 - Unraid 生产数据库仍为旧 schema；尚未备份、恢复演练或迁移 v8（且生产部署前应按当前 Core migrations 核对完整目标版本）。
 - 尚未在真实浏览器/Unraid 上验收配对、Cookie、登出、设备撤销、聊天和断线恢复。
@@ -71,10 +107,10 @@
 
 M7.4 代码层已经具备浏览器配对、创建会话和文本聊天能力；但生产数据库尚未迁移，当前 Identity v1 仍为 `review`，所以即使完成配对，发送消息也会按设计返回 `IDENTITY_NOT_ACTIVE`，不会调用模型。必须先完成备份与副本迁移演练，再由用户明确决定生产迁移和是否激活人格。
 
-## 4. 部署边界
+## 7. 部署边界
 
 - Unraid 生产 Core 数据库仍为 v3；v4–v8 尚未迁移。
 - 不要将本镜像直接替换当前 Unraid 容器。
-- 尚未创建任何生产 principal、配对码或设备 Token。
+- 生产环境已有一个 principal；尚无配对设备、配对码或设备 Token。
 - 不修改 Caddy 网络；Satellite Nginx `/core/` 已在开发分支加入，但尚未部署到生产。未激活 Identity，未发送新的真实模型请求。
-- 生产迁移仍需 SQLite + deletion ledger 双文件备份、恢复演练和用户明确确认。
+- 尚未创建 Memory 权限配对码；尚未进行真实浏览器 Memory API 验收。
