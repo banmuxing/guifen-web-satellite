@@ -59,9 +59,9 @@ D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，�
 - Satellite CI 增加针对 PR base `core/main` 的验证触发。
 
 尚待完成：
-- 最新 Core CI 通过后继续补充并发/锁等待边界测试与安全回归。
-- Docker build、容器 Smoke Test 必须通过。
-- 完成源码交叉审查和 PR 描述/文档状态核对。
+- 已补齐真实多进程 terminalId 冲突、同一配对码重复消费、锁等待跨过设备过期时间、配对码等待期间过期四类测试。
+- Core 225/225 tests、依赖审计、Docker build、容器启动/持久化 Smoke Test 全部通过；Satellite CI 检查、测试、类型检查和生产构建通过。
+- 最终源码交叉审查仍在进行；PR 保持 Draft，不合并、不发布、不部署。
 
 以上仅是代码分支工作；没有在 Unraid 生产数据库执行 migration，没有升级或重启生产容器，没有发布 GHCR 镜像。
 
@@ -77,7 +77,7 @@ D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，�
 - 独立进程持有真实 `BEGIN IMMEDIATE` 写锁，等待中的配对在锁释放后才判断现有设备是否过期；锁等待跨过 expires_at 后允许 terminalId 重配。
 - 配对码在等待写锁期间过期时，锁释放后必须拒绝配对，且 `used_at` 保持 NULL。
 
-CI 必须实际运行这三项测试，并继续通过完整 Core 测试、依赖审计、Docker 构建及容器持久化 Smoke Test。若测试进程异常退出或 SQLite busy timeout 泄漏，不得把它归类为预期冲突。
+CI 必须实际运行上述并发与锁等待测试，并继续通过完整 Core 测试、依赖审计、Docker 构建及容器持久化 Smoke Test。若测试进程异常退出或 SQLite busy timeout 泄漏，不得把它归类为预期冲突。
 
 ## 3. Migration / 旧数据兼容矩阵
 
