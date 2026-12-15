@@ -72,7 +72,7 @@ SQLite + WAL / 外部模型 API
 |---|---|
 | 容器 | `guifen-core`，运行状态 `running / healthy` |
 | 已部署镜像 | `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786` |
-| Core 主线基准 | `core/main` 当前分支 head：`861699db4838bd587a2541de44b1d5c69dce35a7` |
+| Core 主线基准 | 以 GitHub `core/main` 当前分支引用为准；部署镜像 SHA 单独记录 |
 | Identity | v1 草稿状态为 `review`，**尚未激活** |
 | Memory deletion ledger | `verified`；sequence=1，checkpointSequence=1，pendingReleaseIntents=0 |
 | 配对设备 | 当前验收时尚无设备记录 |
