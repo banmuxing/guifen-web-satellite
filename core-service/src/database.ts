@@ -35,6 +35,17 @@ export function openDatabase(databasePath: string): CoreDatabase {
   return database;
 }
 
+export function openDatabaseReadOnly(databasePath: string): CoreDatabase {
+  const database = new Database(databasePath, {
+    readonly: true,
+    fileMustExist: true
+  });
+  database.pragma("foreign_keys = ON");
+  database.pragma("busy_timeout = 5000");
+  database.pragma("query_only = ON");
+  return database;
+}
+
 export function checkDatabase(database: CoreDatabase): void {
   const result = database.prepare("SELECT 1 AS ok").get() as { ok: number } | undefined;
   if (result?.ok !== 1) {
