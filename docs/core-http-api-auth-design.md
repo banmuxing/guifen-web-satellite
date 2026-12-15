@@ -35,14 +35,14 @@
 
 ### Fastify 官方生态
 
-- `@fastify/cookie`：Fastify 官方 Cookie 插件，支持解析和设置 Cookie；官方文档明确建议 HttpOnly、Secure、签名 Cookie，并介绍 `__Host-` 前缀限制。当前 Core 使用 Fastify 5；插件兼容表显示 10.x 对应 Fastify 5。参考：[fastify/fastify-cookie](https://github.com/fastify/fastify-cookie)。
-- `@fastify/rate-limit`：Fastify 官方低开销限流插件，支持按请求客户端限流并返回 429；兼容表显示 10.x 对应 Fastify 5，仓库标注 MIT。参考：[fastify/fastify-rate-limit](https://github.com/fastify/fastify-rate-limit)。
+- `@fastify/cookie`：Fastify 官方 Cookie 插件，支持解析和设置 Cookie；官方文档明确建议 HttpOnly、Secure，并提供 `setCookie` / `clearCookie`。当前核验版本为 11.1.5，兼容 Fastify 5，MIT。参考：[npm 包与兼容表](https://www.npmjs.com/package/%40fastify/cookie)。
+- `@fastify/rate-limit`：Fastify 官方低开销限流插件，当前核验版本 11.3.0，兼容 Fastify 5，MIT。必须固定在 11.3.0 或更高修复版本：11.1.0–11.2.2 在文档中的失败登录 peek-then-consume 用法存在并发限流绕过问题；M7 只采用默认原子 per-request 限流，不采用先检查再扣次数的失败登录模式。参考：[npm 版本与兼容表](https://www.npmjs.com/package/%40fastify/rate-limit)、[GHSA-24mh-2vvh-5r45 安全公告](https://github.com/fastify/fastify-rate-limit/security/advisories/GHSA-24mh-2vvh-5r45)。
 - `@fastify/csrf-protection`、`@fastify/helmet`、`@fastify/cors` 均在官方插件生态中；本阶段先评估是否需要，不为“安全感”盲目增加依赖。参考：[Fastify 官方插件生态](https://fastify.dev/ecosystem/)。
 
 ### 采用方向
 
-- 使用 `@fastify/cookie` 管理安全 Cookie。
-- 使用 `@fastify/rate-limit` 限制配对尝试和敏感入口。
+- 使用 `@fastify/cookie@11.1.5` 管理安全 Cookie。
+- 使用 `@fastify/rate-limit@11.3.0` 限制配对尝试和敏感入口；只使用默认原子计数路径。反向代理 IP 信任配置必须基于实测的 Nginx 来源地址，绝不盲目信任客户端可控的 `X-Forwarded-For`。
 - 设备凭据采用随机不透明 Token，不采用 JWT。Token 需要服务端撤销和 principal 绑定；数据库哈希查找更简单，避免引入 JWT 刷新、过期、密钥轮换和撤销列表等额外状态。
 - Token 生成、SHA-256 哈希、随机配对码和恒定时间比较使用 Node.js 内置 `node:crypto`，不增加通用认证框架。
 - 不采用浏览器 localStorage 保存长期 API Key；不把长期凭据放入前端 JavaScript bundle。
