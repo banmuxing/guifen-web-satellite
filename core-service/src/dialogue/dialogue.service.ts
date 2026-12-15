@@ -97,6 +97,14 @@ export class DialogueService {
     return this.repository.markIndeterminate(validatePrincipalId(principalId), turnId, errorCode);
   }
 
+  getTurnByRequestId(principalId: string, requestId: string): DialogueTurnRecord | null {
+    return this.repository.getTurnByRequestId(validatePrincipalId(principalId), requestId);
+  }
+
+  getMessage(principalId: string, messageId: string): DialogueMessageRecord | null {
+    return this.repository.getMessage(validatePrincipalId(principalId), messageId);
+  }
+
   getTurn(principalId: string, turnId: string): DialogueTurnRecord | null {
     return this.repository.getTurn(validatePrincipalId(principalId), turnId);
   }
