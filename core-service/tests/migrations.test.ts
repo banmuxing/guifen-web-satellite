@@ -98,6 +98,11 @@ describe("Core migration runner", () => {
       },
       {
         version: 8,
+        name: "device_pairing_tokens_and_audit",
+        up: () => { throw new Error("already applied migration must not execute"); }
+      },
+      {
+        version: 9,
         name: "migration_runner_test",
         up: (db: typeof database) => {
           executions += 1;
@@ -110,7 +115,7 @@ describe("Core migration runner", () => {
     runMigrations(database, migrations);
     assert.equal(executions, 1);
     assert.ok(database.prepare(
-      "SELECT 1 FROM schema_migrations WHERE version = 8 AND name = 'migration_runner_test'"
+      "SELECT 1 FROM schema_migrations WHERE version = 9 AND name = 'migration_runner_test'"
     ).get());
 
     assert.throws(
@@ -122,7 +127,8 @@ describe("Core migration runner", () => {
         { version: 5, name: "memory_fts5_trigram_search_index", up: () => undefined },
         { version: 6, name: "cognition_memory_context_audit", up: () => undefined },
         { version: 7, name: "memory_independent_deletion_ledger_checkpoint", up: () => undefined },
-        { version: 8, name: "migration_runner_test", up: () => undefined }
+        { version: 8, name: "device_pairing_tokens_and_audit", up: () => undefined },
+        { version: 9, name: "migration_runner_test", up: () => undefined }
       ]),
       /CORE_MIGRATION_NAME_MISMATCH/
     );
@@ -158,6 +164,11 @@ describe("Core migration runner", () => {
       },
       {
         version: 8,
+        name: "device_pairing_tokens_and_audit",
+        up: () => undefined
+      },
+      {
+        version: 9,
         name: "failing_migration",
         up: (db: typeof database) => {
           db.exec("CREATE TABLE migration_partial_probe (value TEXT NOT NULL)");
@@ -170,7 +181,7 @@ describe("Core migration runner", () => {
       "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'migration_partial_probe'"
     ).get(), undefined);
     assert.equal(database.prepare(
-      "SELECT 1 FROM schema_migrations WHERE version = 8"
+      "SELECT 1 FROM schema_migrations WHERE version = 9"
     ).get(), undefined);
     database.close();
   });
