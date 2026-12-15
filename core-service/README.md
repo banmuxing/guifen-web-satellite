@@ -199,7 +199,7 @@ D1 自动化覆盖：主体/会话隔离、requestId 幂等与冲突、消息顺
 - 已修正归档会话的幂等重放：旧 requestId 可读取原轮次；归档会话仍拒绝新 requestId。
 - Fastify 组合根仅装配内部 CognitionService，不新增聊天 HTTP 路由，不接入 Nestor、Satellite、ASR、TTS、Memory、工具/MCP，也不进行真实模型调用。
 - 自动化覆盖无 active identity、成功完成与 usage、重放、并发重复、会话轮次顺序、超大上下文、超大模型响应、timeout/indeterminate、重启恢复、principal 隔离和原子事务回滚。
-- 当前提交 `162e9ed7c040af40c11947670c5f680fb91fe5ad`：CI 115/115 通过，npm audit 0 已知漏洞，Docker 构建与容器持久化 smoke 通过。GHCR 镜像已发布：`ghcr.io/banmuxing/guifen-core:sha-162e9ed7c040af40c11947670c5f680fb91fe5ad`；Digest：`sha256:248b9330a2a9e3a5febf89450fc1f8bb10f75a00095a68152dd41da266b47e83`。
+- D3 代码提交 `162e9ed7c040af40c11947670c5f680fb91fe5ad`：CI 115/115 通过，npm audit 0 已知漏洞，Docker 构建与容器持久化 smoke 通过。随后在文档同步提交 `82b873a983e744fef392a0ea80fe9aea2aa3351c` 上重新构建并发布镜像：`ghcr.io/banmuxing/guifen-core:sha-82b873a983e744fef392a0ea80fe9aea2aa3351c`；Digest：`sha256:f7b84de2fb0ff92a270c4b5f0f86e368c7132b49d6fdd490ceb2ed8885f9854a`。该镜像包含相同 D3 代码，后续仅有文档修订。
 - D1/D2/D3 迁移尚未由用户在 Unraid 完成真实数据库升级验收；当前不要求更新生产容器。人格 v1 仍为 review，未激活。
 
 下一步：最终复审 D3 代码和镜像后，等待用户安排 D1–D3 的一次性数据库备份与 Unraid 升级验收；之后再继续 Memory / Context Manager 设计。

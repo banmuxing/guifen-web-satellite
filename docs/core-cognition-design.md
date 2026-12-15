@@ -12,7 +12,7 @@ D3 已实现内部 service-level 单轮对话闭环：
 - 完成时 assistant message、usage 和 invocation completed 同事务提交；不确定结果不自动重试。
 - requestId 幂等、并发重复保护、同会话轮次顺序、归档会话重放和上下文预算均有自动化覆盖。
 - Fastify 仅装配内部 CognitionService，不新增聊天 HTTP 路由；没有用户认证、Memory、工具或 Satellite 接入。
-- 当前提交 `162e9ed7c040af40c11947670c5f680fb91fe5ad` 的 CI 115/115 通过、npm audit 0 已知漏洞、Docker build 与持久化 smoke 通过；GHCR 镜像已发布，Digest 为 `sha256:248b9330a2a9e3a5febf89450fc1f8bb10f75a00095a68152dd41da266b47e83`。
+- D3 代码提交 `162e9ed7c040af40c11947670c5f680fb91fe5ad` 的 CI 115/115 通过、npm audit 0 已知漏洞、Docker build 与持久化 smoke 通过。随后在文档同步提交 `82b873a983e744fef392a0ea80fe9aea2aa3351c` 上重新构建并发布镜像，Digest 为 `sha256:f7b84de2fb0ff92a270c4b5f0f86e368c7132b49d6fdd490ceb2ed8885f9854a`；该镜像包含相同 D3 代码，后续仅有文档修订。
 - D1/D2/D3 数据库迁移尚未由用户在 Unraid 完成真实升级验收；当前不要求更新生产容器。人格 v1 仍为 review，未激活。
 
 ## 1. 目标
