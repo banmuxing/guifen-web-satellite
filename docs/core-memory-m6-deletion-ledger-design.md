@@ -1,6 +1,6 @@
 # Core Memory M6：删除抑制账本与备份恢复安全设计
 
-> 状态：第一版实现与 CI 验证进行中；完整 Unraid 生产迁移仍须等待最终 CI/GHCR、恢复演练和人工备份验收。
+> 状态：第一版实现与 CI 验证进行中；readiness 已纳入账本健康检查，管理 CLI 提供只读 verify/status。完整 Unraid 生产迁移仍须等待最终 CI/GHCR、恢复演练和人工备份验收。
 > 分支：`feature/core-1.0`
 > 前置：M1–M5 Memory 生命周期、FTS5 检索、Cognition 只读接入和本地管理 CLI。
 
@@ -64,7 +64,7 @@ SQLite 记录的是已应用账本 checkpoint，不是删除事件的唯一来�
 - 不允许静默重建一个空账本覆盖旧账本。
 - 不允许因账本不可用而自动关闭删除抑制或继续执行自动记忆写入。
 - Core 可以保留基础 health 信息，但对话若必须依赖 Memory，应明确报告 Memory unavailable，不得谎称已检索记忆。
-- 管理 CLI 提供 ledger verify/status；修复/重新初始化必须是单独的、明确确认的灾难恢复操作，不提供自动“清空账本”按钮。
+- 管理 CLI 提供 `memory ledger status` / `memory ledger verify`，通过只读数据库连接验证 JSONL 哈希链、ledgerId、DB checkpoint 和待重放事件；命令不会初始化、重放或修复账本。修复/重新初始化必须是单独的、明确确认的灾难恢复操作，不提供自动“清空账本”按钮。
 
 ## 7. 备份与恢复验收
 
