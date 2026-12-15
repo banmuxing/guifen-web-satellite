@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
@@ -8,6 +8,7 @@ import { IdentityService } from "./identity/identity.service.js";
 import { executeModelProbe, formatModelProbeResult } from "./model/model.probe.js";
 import { loadModelRuntimeConfig } from "./model/runtime-config.js";
 import { MemoryRepository } from "./memory/memory.repository.js";
+import { MemoryDeletionLedger } from "./memory/memory.deletion-ledger.js";
 import { MemoryService } from "./memory/memory.service.js";
 import type { MemoryAggregate, MemoryAction, MemoryActor, MemoryAuthorizationPort, MemoryType } from "./memory/memory.types.js";
 import type { IdentityVersionRecord } from "./identity/identity.types.js";
@@ -182,7 +183,7 @@ export function formatMemoryAggregate(memory: MemoryAggregate): string {
   ].join("\n");
 }
 
-function assertMemorySchemaV6(database: ReturnType<typeof openDatabaseReadOnly>): void {
+function assertMemorySchemaV7(database: ReturnType<typeof openExistingDatabaseForAdminWrite>): void {
   let version = 0;
   try {
     const row = database.prepare("SELECT MAX(version) AS version FROM schema_migrations").get() as { version: number | null } | undefined;
@@ -190,8 +191,8 @@ function assertMemorySchemaV6(database: ReturnType<typeof openDatabaseReadOnly>)
   } catch {
     throw new Error("数据库缺少迁移记录；Memory CLI 不会创建或升级数据库。");
   }
-  if (version < 6) {
-    throw new Error("当前数据库 schema 版本为 " + version + "，Memory CLI 要求 v6。此命令不会自动迁移；请先备份并单独完成数据库升级验收。");
+  if (version < 7) {
+    throw new Error("当前数据库 schema 版本为 " + version + "，Memory CLI 要求 v7。此命令不会自动迁移；请先备份并单独完成数据库升级验收。");
   }
 }
 
@@ -214,9 +215,7 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
   }
 
   const databasePath = process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
-  const database = writeActions.has(action ?? "")
-    ? openExistingDatabaseForAdminWrite(databasePath)
-    : openDatabaseReadOnly(databasePath);
+  const database = openExistingDatabaseForAdminWrite(databasePath);
 
   try {
     if (action === "sources" && (args.length === 2 || args.length === 3)) {
@@ -238,8 +237,10 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
       return;
     }
 
-    assertMemorySchemaV6(database);
-    const service = new MemoryService(new MemoryRepository(database), new HostAdminMemoryAuthorization());
+    assertMemorySchemaV7(database);
+    const ledgerPath = process.env.CORE_MEMORY_DELETION_LEDGER_PATH ?? join(dirname(databasePath), "memory-deletion-ledger.jsonl");
+    const deletionLedger = new MemoryDeletionLedger(database, ledgerPath);
+    const service = new MemoryService(new MemoryRepository(database, deletionLedger), new HostAdminMemoryAuthorization());
 
     if (action === "list" && args.length === 2) {
       const records = service.listMemories(args[1]!, 50);
