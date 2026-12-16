@@ -167,7 +167,7 @@ test("timeout blocks later messages; a late matching terminal event resolves the
   h.manager.dispose();
 });
 
-test("connection loss does not trigger retry and a correlated late failure resolves the block", () => {
+test("connection loss does not trigger retry and a correlated late failure requires explicit skip", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);
   const id = h.manager.enqueue({ source: "user-text", text: "断线请求" });
@@ -181,6 +181,9 @@ test("connection loss does not trigger retry and a correlated late failure resol
     outcome: "not-executed", retryable: true,
   }));
   assert.equal(h.manager.getSnapshot().messages[0].state, "failed");
+  assert.equal(h.manager.getSnapshot().blockedByFailedMessageId, id);
+  assert.equal(h.submitted.length, 1);
+  assert.equal(h.manager.skipFailed(id), true);
   assert.equal(h.submitted.length, 2);
   h.manager.dispose();
 });
