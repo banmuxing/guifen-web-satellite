@@ -424,7 +424,7 @@ onUnmounted(() => {
       </span>
     </header>
 
-    <details class="core-test-drawer" :open="backendMode === 'core' && !paired">
+    <details v-if="backendMode === 'core'" class="core-test-drawer" :open="!paired">
       <summary>Core 配对与独立管理面板</summary>
       <CoreTextPanel @paired="handleCorePairingChanged" @revoked="handleCorePairingChanged" />
     </details>
