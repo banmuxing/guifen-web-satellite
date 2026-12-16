@@ -65,7 +65,7 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>) {
   };
   const model = new ModelService(provider, config);
   const cognition = new CognitionService(database, model);
-  return { database, dialogue, conversation, cognition, getCalls: () => calls };
+  return { database, dialogue, conversation, cognition, model, getCalls: () => calls };
 }
 
 describe("CognitionService", () => {
@@ -282,8 +282,9 @@ describe("CognitionService", () => {
     // A new CognitionService instance represents the post-restart process.
     // No model invocation existed before the restart, so replaying the exact
     // original request safely continues the accepted turn rather than duplicating it.
-    const resumed = await state.cognition.respond(input);
-    const replay = await state.cognition.respond(input);
+    const restartedCognition = new CognitionService(state.database, state.model);
+    const resumed = await restartedCognition.respond(input);
+    const replay = await restartedCognition.respond(input);
 
     assert.equal(resumed.status, "completed");
     assert.equal(resumed.turn.id, accepted.turn.id);
