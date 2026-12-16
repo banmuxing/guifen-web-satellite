@@ -79,8 +79,8 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 | 阶段 | 目标 | 当前状态 |
 |---|---|---|
-| 0. 独立基础与双线分离 | Core 独立部署、Satellite 独立运行、建立认证与通信契约 | 双线已独立运行；请求恢复闭环、Core LAN 管理中心与 Satellite 配对诊断已实现并通过 CI；等待 Unraid 设备验收 |
-| 1. 独立身份、人格与长期记忆 | 身份生命周期、人格、对话连续性、记忆治理与上下文管理 | 基础已实现，持续完善 |
+| 0. 独立基础与双线分离 | Core 独立部署、Satellite 独立运行、建立认证与通信契约 | 双线独立运行；Core LAN 管理中心、设备配对与 Satellite 凭证刷新恢复已在 Unraid 真实设备验收；正式消息/多轮对话仍待后续授权与验收 |
+| 1. 独立身份、人格与长期记忆 | 身份生命周期、人格、对话连续性、记忆治理与上下文管理 | Identity 草稿尚未激活；Memory API 已实现但未进行真实设备闭环验收；保持用户明确授权门槛 |
 | 2. 说话人身份与授权 | 声纹登记/验证、未知说话人处理、身份与权限策略联动 | 计划中；优先于视觉感知 |
 | 3. 自主认知与规划 | 兴趣、目标、日程、学习、主动交流、长期任务与复盘 | 计划中 |
 | 4. 工具与现实系统连接 | MCP、外部软件、智能家居、分级权限、执行验证与审计 | 计划中；先完成安全基础 |
@@ -179,28 +179,38 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 | 项目 | 当前主线 | 已知状态 |
 |---|---|---|
-| Core | [`core/main`](https://github.com/banmuxing/guifen-web-satellite/tree/core/main) | 请求恢复闭环已合并；LAN 管理中心、管理员登录、设备列表/权限/配对码/撤销已合并；schema v11；CI、Docker 构建与持久化 smoke 通过；新镜像已发布，等待 Unraid 验收；Identity v1 仍为 review，Memory 尚未正式启用 |
-| Satellite | [`satellite/main`](https://github.com/banmuxing/guifen-web-satellite/tree/satellite/main) | 请求恢复与 Core 配对诊断已合并；通过架构检查、单测、类型检查和生产构建；新镜像已发布，等待与 Core 新镜像一起进行 Unraid 设备验收 |
+| Core | [`core/main`](https://github.com/banmuxing/guifen-web-satellite/tree/core/main) | 当前审查提交 `0a0e6a5`；Core CI run `49728351335` 与镜像发布 run `49728351380` 成功；管理中心已由用户实际访问，设备“书房”有效，Scope 为 `dialogue:read`、`dialogue:write`。当前运行镜像 Tag/Digest、schema 与 health 尚未在本轮只读核实；Identity 未激活，Memory 未进行真实设备验收 |
+| Satellite | [`satellite/main`](https://github.com/banmuxing/guifen-web-satellite/tree/satellite/main) | 当前提交 `b17fa40`；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-b17fa40`，用户确认测试容器正在运行；CI run `49783414983` 与 Docker 发布 run `49783414915` 成功；设备配对与刷新后连接恢复已通过，正式消息成功、多轮对话、语音和 Core 重启恢复仍未验收 |
 | 默认分支 | `main` | 仅保留本项目宪章；应用源码分别维护在 Core 和 Satellite 主线 |
 | 旧开发分支 | 已清理 | 长期只保留上述三条主线；Packages、Releases 与 Tags 独立保留 |
 
 
 ### 2026-12-16：Core LAN 管理中心与双端配对闭环
 
-- Core 管理中心直接由 Core 提供；当前局域网入口为 `http://192.168.0.2:8788/`（自动跳转到管理中心）。默认只允许 `192.168.0.0/24` 和 loopback，不经 Satellite/Caddy 暴露管理页面。
+- Core 管理中心直接由 Core 提供；当前局域网入口为 `http://192.168.0.2:8788/`（自动跳转到管理中心）。代码默认允许 `192.168.0.0/24`、`10.100.0.0/24`（WireGuard）和 loopback；`trustProxy=false`，不信任转发头。管理页面不经 Satellite/Caddy 暴露。若未来访问策略只允许家庭 LAN，应单独调整并验证该 CIDR。 当前管理员页面使用 HTTP，管理员 Cookie 只有 HTTPS 请求才带 `Secure`；因此管理员密码与会话 Cookie 在普通 LAN 链路上不加密。IP 白名单不是传输加密，需保持可信 LAN/VPN 环境，不应暴露到公网或不可信 Wi‑Fi；后续可单独规划内网 HTTPS。
 - 首次访问设置独立管理员密码；管理员会话与 Satellite 设备 Cookie 完全分离。Core 统一创建 Principal、设备、配对码、授权 scopes、撤销设备并记录审计。
 - Satellite 只负责本终端配对与状态展示；网络失败会自动调用 Core 连通性探测，减少依赖浏览器开发者工具。
 - Nestor 的中枢管理/卫星管理模型、Home Assistant 的图形化配置、Syncthing 的设备配对与撤销流程作为设计参考；不引入其运行时依赖。
-- 不激活 Identity、不启动正式 Memory、不调用模型或工具；不修改 Caddy 网络。
+- 当前未激活 Identity、未开始真实 Memory 使用、未启用工具执行；本轮设备验收没有调用模型完成对话，也没有修改 Caddy 网络。
 
-**等待设备验收的镜像：**
+**2026-12-16 真实设备验收结果：**
 
-| 组件 | 镜像标签 | Digest |
+- Core 管理中心显示设备“书房”状态有效，授权 `dialogue:read`、`dialogue:write`。
+- Satellite 终端 ID：`guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`。
+- 用户确认 `sha-b17fa40` 版本配对后刷新仍显示“已连接 Core”。这证明设备凭证可跨页面刷新恢复。
+- 首次消息“在么”未被后台接受。Core 源码在 Identity 未激活时会返回 `409 IDENTITY_NOT_ACTIVE`，并在持久化用户消息和调用模型前拒绝；Satellite 会将其标记为不可自动重试的 `not-executed`。该代码路径与现象吻合，但该次原始 HTTP 响应/requestId 未留存，故精确运行时错误码尚未实证。
+- 因此当前通过的是**设备身份配对与刷新恢复**，不是正式对话验收。Identity、Memory、MCP 和工具执行仍保持未激活/未开放。
+- 只读代码审查发现 Core 服务启动会通过 `openDatabase() → runMigrations()` 自动应用未执行的数据库迁移，与项目要求生产迁移先核对/批准存在冲突；Core 启动还会初始化并回放 Memory deletion ledger。需先明确迁移闸门和备份策略，不在本轮触发重启或迁移。
+- Satellite 当前刷新后只恢复连接状态和 pending requests，不加载 Core 已保存的可见聊天历史；此外 Core 待处理轮次按新到旧排序，Satellite 仅取 8 条并按原序恢复，存在 FIFO 反转/旧请求遗漏风险。两项都需要在正式对话前修复并验收。
+
+**当前代码与设备验收证据：**
+
+| 组件 | 当前代码/镜像证据 | 设备验收状态 |
 |---|---|---|
-| Core | `ghcr.io/banmuxing/guifen-core:sha-edac014912739c71f13b2833e6cd950fc23c8ec3` | `sha256:26e766021e7692931c7e640cae7ce758b4c537e0a1387ad87665210793fe3c73` |
-| Satellite | `ghcr.io/banmuxing/guifen-web-satellite:sha-e05eb90` | `sha256:60b56b272a20151e26c2e0fe8eed38deb3bd788dd795ce3d12ab864a4160c1f9` |
+| Core | `core/main` 提交 `0a0e6a5`；CI `49728351335` 与发布 `49728351380` 成功；当前生产运行镜像 Tag/Digest 尚未重新核实 | 管理中心、设备有效状态与 dialogue scopes 已由用户确认；正式消息/模型对话未验收 |
+| Satellite | `satellite/main` 提交 `b17fa40`；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-b17fa40`；Digest `sha256:008e01751e2950b71b13a181fb6224b9af6befc89177a5b6d47549ac9e446193`；CI `49783414983`、发布 `49783414915` 成功 | 用户确认测试容器运行此镜像；配对和刷新恢复通过 |
 
-两张镜像均已由 GitHub Actions 成功构建并推送，但尚未部署到 Unraid。真实设备验收前，生产仍保持原有镜像和数据库状态。
+Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA。不得仅凭管理界面可用推断生产镜像版本；后续应只读核对准确 Tag/Digest。
 
 ### 开发入口
 
