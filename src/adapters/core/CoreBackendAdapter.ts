@@ -1,0 +1,251 @@
+import {
+  CoreApiClient,
+  CoreApiError,
+  type CoreBackendCapabilities,
+  type CoreMessageResult,
+} from "../../core/CoreApiClient.ts";
+import type {
+  BackendCorrelationCapability,
+  BackendEvent,
+  BackendRequest,
+} from "../../core/BackendProtocol.ts";
+import type {
+  CorrelatedBackendAdapter,
+  CorrelatedBackendAdapterCallbacks,
+} from "../../core/CorrelatedBackendAdapter.ts";
+
+const CORE_CORRELATION_CAPABILITY: BackendCorrelationCapability = Object.freeze({
+  mode: "request-id",
+  protocolVersion: 1,
+  idempotency: true,
+  statusQuery: true,
+  eventResume: false,
+});
+
+export interface CoreBackendAdapterOptions {
+  /** Same-origin Satellite origin; Core remains behind the existing /core proxy. */
+  readonly baseUrl: string;
+  readonly client?: CoreApiClient;
+  readonly onReady?: (details: { conversationId: string; capabilities: CoreBackendCapabilities }) => void;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Runtime validation: a TypeScript cast is not a protocol handshake. */
+function assertCoreCapabilities(value: unknown): asserts value is CoreBackendCapabilities {
+  if (!isRecord(value) || value.apiVersion !== 1
+    || !isRecord(value.backendProtocol) || !isRecord(value.statusSemantics)) {
+    throw new Error("CORE_CAPABILITIES_INVALID");
+  }
+  const protocol = value.backendProtocol;
+  const semantics = value.statusSemantics;
+  if (protocol.mode !== "request-id" || protocol.protocolVersion !== 1
+    || protocol.idempotency !== true || protocol.statusQuery !== true
+    || protocol.eventResume !== false
+    || semantics.notFound !== "unknown" || semantics.indeterminate !== "unknown"
+    || semantics.completedIncludesAssistantMessage !== true) {
+    throw new Error("CORE_PROTOCOL_V1_UNSUPPORTED");
+  }
+}
+
+function makeEventId(requestId: string, suffix: string): string {
+  return `core:${requestId}:${suffix}`;
+}
+
+function resultToEvents(result: CoreMessageResult): BackendEvent[] {
+  const { turn, assistantMessage } = result;
+  if (turn.status === "completed") {
+    if (!assistantMessage || assistantMessage.role !== "assistant") {
+      throw new Error("CORE_COMPLETED_WITHOUT_ASSISTANT_MESSAGE");
+    }
+    return [
+      {
+        protocolVersion: 1,
+        eventId: makeEventId(turn.requestId, "output-0"),
+        type: "assistant.output.delta",
+        requestId: turn.requestId,
+        sequence: 0,
+        text: assistantMessage.content,
+      },
+      {
+        protocolVersion: 1,
+        eventId: makeEventId(turn.requestId, "completed"),
+        type: "request.completed",
+        requestId: turn.requestId,
+        finalSequence: 0,
+      },
+    ];
+  }
+  if (turn.status === "failed") {
+    return [{
+      protocolVersion: 1,
+      eventId: makeEventId(turn.requestId, "failed"),
+      type: "request.failed",
+      requestId: turn.requestId,
+      code: turn.errorCode ?? "CORE_TURN_FAILED",
+      message: "Core 已将本轮请求标记为失败。",
+      outcome: "execution-failed",
+      retryable: false,
+    }];
+  }
+  if (turn.status === "accepted" || turn.status === "processing") {
+    return [{
+      protocolVersion: 1,
+      eventId: makeEventId(turn.requestId, "accepted"),
+      type: "request.accepted",
+      requestId: turn.requestId,
+    }];
+  }
+  // indeterminate is deliberately not translated into success or failure.
+  return [];
+}
+
+/**
+ * Core adapter for the shared correlated-backend contract.
+ *
+ * It uses only Core's public same-origin HTTP API. Identity, scopes, memory,
+ * model selection and execution policy remain exclusively in Core.
+ */
+export class CoreBackendAdapter implements CorrelatedBackendAdapter {
+  readonly capability = CORE_CORRELATION_CAPABILITY;
+  private readonly api: CoreApiClient;
+  private readonly options: CoreBackendAdapterOptions;
+  private callbacks: CorrelatedBackendAdapterCallbacks | null = null;
+  private conversationId: string | null = null;
+  private connected = false;
+  private disposed = false;
+  private generation = 0;
+
+  constructor(options: CoreBackendAdapterOptions) {
+    this.options = options;
+    this.api = options.client ?? new CoreApiClient(options.baseUrl);
+  }
+
+  connect(signal: AbortSignal, callbacks: CorrelatedBackendAdapterCallbacks): void {
+    if (this.disposed || signal.aborted || this.callbacks) return;
+    this.callbacks = callbacks;
+    const generation = ++this.generation;
+    signal.addEventListener("abort", () => {
+      if (generation !== this.generation) return;
+      this.connected = false;
+      this.conversationId = null;
+      this.callbacks = null;
+    }, { once: true });
+    void this.initialize(generation);
+  }
+
+  submit(request: Extract<BackendRequest, { type: "request.submit" }>): boolean {
+    if (this.disposed || !this.connected || !this.conversationId || !this.callbacks) return false;
+    // A true return means only that this adapter accepted the work locally.
+    // A network failure is an unknown remote outcome; the manager will query
+    // this exact requestId after reconnect rather than submitting it again.
+    void this.api.sendMessage(this.conversationId, request.requestId, request.text)
+      .then((result) => this.emitResult(result))
+      .catch((error: unknown) => {
+        if (this.disposed) return;
+        if (error instanceof CoreApiError && error.status === 409
+          && error.code === "IDENTITY_NOT_ACTIVE") {
+          this.emitFailure(request.requestId, error.code, "Core 当前人格未激活，拒绝执行本轮请求。", "not-executed");
+          return;
+        }
+        this.reportError(error);
+      });
+    return true;
+  }
+
+  async recoverRequest(requestId: string, _afterStreamCursor: string | null): Promise<readonly BackendEvent[]> {
+    if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
+    try {
+      const result = await this.api.getRequest(requestId);
+      return resultToEvents(result);
+    } catch (error) {
+      // Core explicitly defines 404/not-found as unknown, never as "not sent".
+      if (error instanceof CoreApiError && error.status === 404
+        && error.code === "DIALOGUE_RESOURCE_NOT_FOUND") return [];
+      throw error;
+    }
+  }
+
+  notifyWake(_notificationId: string): boolean {
+    // Core v1 does not declare a wake-notification channel. Do not fabricate a
+    // user message or smuggle a wake event into the dialogue API.
+    return false;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.connected = false;
+    this.conversationId = null;
+    this.callbacks = null;
+    this.generation += 1;
+  }
+
+  private async initialize(generation: number): Promise<void> {
+    try {
+      const [me, rawCapabilities] = await Promise.all([
+        this.api.getMe(),
+        this.api.getCapabilities(),
+      ]);
+      if (!this.isCurrent(generation)) return;
+      assertCoreCapabilities(rawCapabilities);
+      if (!me.device.scopes.includes("dialogue:read")
+        || !me.device.scopes.includes("dialogue:write")) {
+        throw new CoreApiError(403, "DEVICE_SCOPE_REQUIRED");
+      }
+
+      const listed = await this.api.listConversations();
+      if (!this.isCurrent(generation)) return;
+      let conversation = listed.conversations.find((item) => item.status === "active");
+      if (!conversation) {
+        const created = await this.api.createConversation("桂芬儿");
+        if (!this.isCurrent(generation)) return;
+        conversation = created.conversation;
+      }
+      this.conversationId = conversation.id;
+      this.connected = true;
+      try {
+        this.options.onReady?.({ conversationId: conversation.id, capabilities: rawCapabilities });
+      } catch { /* Diagnostics cannot break the adapter. */ }
+      this.callbacks?.onConnectionChange(true);
+    } catch (error) {
+      if (!this.isCurrent(generation)) return;
+      this.connected = false;
+      this.callbacks?.onConnectionChange(false);
+      this.reportError(error);
+    }
+  }
+
+  private emitResult(result: CoreMessageResult): void {
+    if (!this.connected || this.disposed) return;
+    for (const event of resultToEvents(result)) this.callbacks?.onEvent(event);
+  }
+
+  private emitFailure(
+    requestId: string,
+    code: string,
+    message: string,
+    outcome: "not-executed" | "execution-failed",
+  ): void {
+    this.callbacks?.onEvent({
+      protocolVersion: 1,
+      eventId: makeEventId(requestId, "failed"),
+      type: "request.failed",
+      requestId,
+      code,
+      message,
+      outcome,
+      retryable: false,
+    });
+  }
+
+  private reportError(error: unknown): void {
+    this.callbacks?.onError(error);
+  }
+
+  private isCurrent(generation: number): boolean {
+    return !this.disposed && generation === this.generation;
+  }
+}
