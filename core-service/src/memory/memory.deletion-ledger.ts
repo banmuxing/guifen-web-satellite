@@ -103,6 +103,7 @@ function validEntry(value: unknown): value is LedgerEntry {
   if (value.eventType === "initialize") return value.sequence === 1 && value.previousHash === ZERO_HASH;
   if (value.eventType === "recovery") return value.sequence === 1 && value.previousHash === ZERO_HASH &&
     value.recoveryType === "missing_initial_ledger" && typeof value.previousLedgerId === "string" && value.previousLedgerId.length > 0 &&
+    value.previousLedgerId !== value.ledgerId && value.previousLedgerId !== "pending-initialization" &&
     Number.isSafeInteger(value.previousSequence) && Number(value.previousSequence) === 1 &&
     typeof value.priorCheckpointHash === "string" && /^[a-f0-9]{64}$/.test(value.priorCheckpointHash) &&
     value.tombstoneCount === 0 && value.deletedEventCount === 0 &&
