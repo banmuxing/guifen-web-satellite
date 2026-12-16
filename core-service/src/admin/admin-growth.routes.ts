@@ -295,6 +295,27 @@ export function registerAdminGrowthRoutes(
       const args = principalId ? [principalId] : [];
       const memoryRows = database.prepare("SELECT id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, recorded_at FROM memory_events" + scoped + " ORDER BY recorded_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
       add(memoryRows, "memory", row => ({ eventId: row.id, sourceRecordId: row.memory_id, principalId: row.principal_id, eventType: "memory." + row.event_type, actorType: row.actor_type, actorId: row.actor_id, summary: String(row.reason_code), occurredAt: row.recorded_at, recordedAt: row.recorded_at }));
+      const deletionRows = deletionLedger.listRecentAudit(200)
+        .filter(row => !principalId || row.principalId === principalId)
+        .map(row => ({
+          id: "ledger-" + row.sequence,
+          principal_id: row.principalId,
+          memory_id: row.memoryId,
+          event_type: row.eventType,
+          actor_type: row.actorType,
+          actor_id: row.actorId,
+          reason_code: row.reasonCode,
+          recorded_at: row.recordedAt,
+          tombstone_count: row.tombstoneCount,
+          entry_hash: row.entryHash
+        }));
+      add(deletionRows, "memory_deletion_ledger", row => ({
+        eventId: row.id, sourceRecordId: row.memory_id, principalId: row.principal_id,
+        eventType: "memory." + (row.event_type === "delete" ? "deleted" : "suppression_released"),
+        actorType: row.actor_type, actorId: row.actor_id,
+        summary: String(row.reason_code) + " · tombstones=" + String(row.tombstone_count),
+        auditHash: row.entry_hash, occurredAt: row.recorded_at, recordedAt: row.recorded_at
+      }));
       const deviceRows = database.prepare("SELECT id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, recorded_at FROM device_events" + scoped + " ORDER BY recorded_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
       add(deviceRows, "device", row => ({ eventId: row.id, sourceRecordId: row.device_id, principalId: row.principal_id, eventType: "device." + row.event_type, actorType: row.actor_type, actorId: row.actor_id, summary: String(row.reason_code), occurredAt: row.recorded_at, recordedAt: row.recorded_at }));
       const turnRows = database.prepare("SELECT id, principal_id, status, error_code, created_at, updated_at, completed_at FROM dialogue_turns" + scoped + " ORDER BY updated_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
