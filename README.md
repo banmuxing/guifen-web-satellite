@@ -146,6 +146,7 @@ SQLite + WAL / 外部模型 API
 - 对应 Satellite 终端 ID：`guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`；用户确认测试镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-b17fa40` 刷新后仍显示已连接。
 - 本次只验收了设备身份、Scope 展示和凭证刷新恢复；没有完成成功对话，也没有激活 Identity/Memory。
 - Core 管理员 IP 默认白名单包含 `192.168.0.0/24`、`10.100.0.0/24`（WireGuard）和 loopback；Fastify `trustProxy=false`。项目治理文档应明确这一 VPN 边界。
+- Core 管理中心当前使用 `http://192.168.0.2:8788/admin` 局域网 HTTP 入口；管理员 Cookie 只有在 HTTPS 请求时才带 `Secure`，因此当前 HTTP 管理密码与会话 Cookie 在普通 LAN 链路上不加密。IP 白名单限制访问范围但不提供传输加密；应保持可信 LAN/VPN 使用，不经公网或不可信 Wi‑Fi 暴露，后续可单独规划内网 HTTPS。
 - 只读代码审查发现 Satellite `CoreBackendAdapter.initialize()` 在没有 active conversation 时会自动创建一个空 conversation。它不会调用模型或写入用户消息，但与配对阶段不创建正式会话记录的目标不完全一致，列为后续修正。
 
 ## 9. 进度记录模板
