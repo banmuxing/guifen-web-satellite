@@ -37,6 +37,7 @@ export class CorrelatedMessageDeliveryManager {
   private connected = false;
   private activeMessageId: string | null = null;
   private blockedMessageId: string | null = null;
+  private failedMessageId: string | null = null;
   private timeoutHandle: unknown | null = null;
   private recoveryPromise: Promise<void> | null = null;
   private disposed = false;
@@ -156,6 +157,15 @@ export class CorrelatedMessageDeliveryManager {
     }
   }
 
+  skipFailed(messageId: string): boolean {
+    if (this.disposed || this.failedMessageId !== messageId) return false;
+    this.failedMessageId = null;
+    this.pruneTerminalHistory();
+    this.emit();
+    this.pump();
+    return true;
+  }
+
   /**
    * Recover the one uncertain request without resubmitting it. A query/replay
    * adapter must return canonical events carrying the original requestId.
@@ -251,7 +261,7 @@ export class CorrelatedMessageDeliveryManager {
       queuedCount: this.messages.filter((item) => item.state === "queued").length,
       activeMessageId: this.activeMessageId,
       blockedByUncertainMessageId: this.blockedMessageId,
-      blockedByFailedMessageId: null,
+      blockedByFailedMessageId: this.failedMessageId,
       messages: Object.freeze(this.messages.map((item) => Object.freeze({ ...item }))),
     });
   }
@@ -273,6 +283,7 @@ export class CorrelatedMessageDeliveryManager {
     this.listeners.clear();
     this.activeMessageId = null;
     this.blockedMessageId = null;
+    this.failedMessageId = null;
     this.connected = false;
   }
 
@@ -373,7 +384,12 @@ export class CorrelatedMessageDeliveryManager {
       const failure = request.failure!;
       this.replace(messageId, { ...message, state: "failed",
         failure: { code: failure.code, message: failure.message } } as DeliveryMessage);
-      this.finishRequest(request.requestId, messageId);
+      this.activeMessageId = null;
+      this.requestToMessage.delete(request.requestId);
+      this.observedRequestIds.delete(request.requestId);
+      this.tracker.releaseRequest(request.requestId);
+      this.failedMessageId = messageId;
+      this.pruneTerminalHistory();
     } else if (request.status === "accepted" || request.status === "awaiting-output") {
       // Acknowledgement/output progress is not a terminal resolution. In
       // particular, never clear an uncertainty block on accepted/partial data.
