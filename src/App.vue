@@ -53,7 +53,8 @@ const failedDelivery = computed(() => deliverySnapshot.value.messages.find(
 ));
 
 let audioController!: BrowserSatelliteAudioController;
-let backendSession: BackendSessionController | undefined;
+let backendSession!: BackendSessionController;
+let backendSessionInitialized = false;
 let unsubscribeDelivery = () => {};
 let manualSpeechTurnSequence = 0;
 const audioState = reactive(createBrowserSatelliteAudioState());
@@ -153,7 +154,7 @@ audioController = new BrowserSatelliteAudioController(audioState, {
 }, createBrowserSatelliteAudioDependencies(browserSpeechTurnPolicy));
 
 function initializeBackendSession(currentDeviceId: string): void {
-  if (backendSession) return;
+  if (backendSessionInitialized) return;
   backendSession = new BackendSessionController({
     mode: backendMode.value,
     state: connectionState,
@@ -203,6 +204,7 @@ function initializeBackendSession(currentDeviceId: string): void {
     },
   });
 
+  backendSessionInitialized = true;
   deliverySnapshot.value = backendSession.getSnapshot();
   unsubscribeDelivery = backendSession.subscribe((snapshot) => {
     deliverySnapshot.value = snapshot;
@@ -374,7 +376,7 @@ function handleBackendModeChange(value: string): void {
 }
 
 function handleCoreAuthenticated(): void {
-  if (!deviceId.value || backendSession) return;
+  if (!deviceId.value || backendSessionInitialized) return;
   connectionState.paired = true;
   initializeBackendSession(deviceId.value);
 }
