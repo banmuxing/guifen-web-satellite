@@ -239,7 +239,7 @@ D1 自动化覆盖：主体/会话隔离、requestId 幂等与冲突、消息顺
 
 ## LAN 管理中心（设备管理第一阶段）
 
-Core 提供独立管理入口：`http://<Unraid-LAN-IP>:8788/admin`。在当前家庭网络中对应 `http://192.168.0.2:8788/admin`。
+Core 提供独立管理入口：`http://<Unraid-LAN-IP>:8788/admin`。在当前家庭网络中对应 `http://192.168.0.2:8788/admin`；从允许的局域网打开 Core 根地址 `http://192.168.0.2:8788/` 也会自动跳转到管理中心。
 
 - 管理页面与管理 API 默认只接受 `192.168.0.0/24`（当前 Unraid LAN）和 loopback；Docker bridge 网段默认不在允许列表。可通过 `CORE_ADMIN_ALLOWED_CIDRS` 配置逗号分隔的 IPv4 CIDR。不信任 `X-Forwarded-For`，Core 的 `trustProxy` 保持关闭。
 - 首次从局域网打开时设置管理员密码（至少 12 位）；密码使用 Node scrypt 哈希保存于 Core SQLite，不保存明文。
