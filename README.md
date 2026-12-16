@@ -226,7 +226,7 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 已提交两个相互配套、分支隔离的修复 PR：
 
 - [Core PR #48：固定快照与 SQLite 插入序列 Keyset 分页](https://github.com/banmuxing/guifen-web-satellite/pull/48)。接口按稳定插入顺序返回待恢复请求，页大小最多 100，固定快照排除扫描期间新增请求；无数据库迁移。
-- [Satellite PR #49：完整分页恢复与本地容量 fail-closed](https://github.com/banmuxing/guifen-web-satellite/pull/49)。读取全部页面、按原始 requestId 去重；超过 1,000 条安全扫描上限、游标异常或本地恢复容量不足时，明确暂停，不静默截断或部分恢复。Nestor 继续使用原有 legacy Adapter，不引入 Core 依赖。
+- [Satellite PR #49：完整分页恢复与本地容量 fail-closed](https://github.com/banmuxing/guifen-web-satellite/pull/49)。读取全部页面、按原始 requestId 去重；超过 1,000 条安全扫描上限、游标异常或本地恢复容量不足时，明确暂停，不静默截断或部分恢复。当前 Core 会话本地待处理容量仍为 8；若后台待恢复请求超过 8 条，Satellite 会整批暂停而不是只恢复前 8 条，扩容属于后续单独决策。Nestor 继续使用原有 legacy Adapter，不引入 Core 依赖。
 
 自动化验证：
 - Core：Repository/Route 测试、Core 服务构建、Docker 镜像构建与容器启动/持久化卷 Smoke Test 已通过。
