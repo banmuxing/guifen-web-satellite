@@ -720,6 +720,60 @@ export class MemoryDeletionLedger {
     }
   }
 
+  listMemoryAudit(principalId: string, memoryId: string): Array<{
+    sequence: number;
+    eventType: "delete" | "release_commit";
+    recordedAt: string;
+    reasonCode: string;
+    actorType: "user" | "system";
+    actorId: string | null;
+    tombstoneCount: number;
+    sourceReferences: Array<{ sourceType: string; sourceRef: string; sourceLocator: string | null }>;
+    entryHash: string;
+  }> {
+    this.assertReady();
+    const state = this.readState();
+    const entries = this.readEntries();
+    if (state.initialized !== 1 || entries.length !== state.last_sequence ||
+        entries.at(-1)?.entryHash !== state.last_hash) {
+      this.blocked = true;
+      throw new Error("MEMORY_LEDGER_CHECKPOINT_MISMATCH");
+    }
+    return entries.flatMap(entry => {
+      if (entry.eventType === "delete" && entry.principalId === principalId && entry.memoryId === memoryId) {
+        return [{
+          sequence: entry.sequence,
+          eventType: "delete" as const,
+          recordedAt: entry.recordedAt,
+          reasonCode: entry.reasonCode,
+          actorType: entry.actorType,
+          actorId: entry.actorId,
+          tombstoneCount: entry.tombstones.length,
+          sourceReferences: entry.tombstones.map(item => ({
+            sourceType: item.sourceType,
+            sourceRef: item.sourceRef,
+            sourceLocator: item.sourceLocator
+          })),
+          entryHash: entry.entryHash
+        }];
+      }
+      if (entry.eventType === "release_commit" && entry.principalId === principalId && entry.memoryId === memoryId) {
+        return [{
+          sequence: entry.sequence,
+          eventType: "release_commit" as const,
+          recordedAt: entry.recordedAt,
+          reasonCode: "USER_EXPLICIT_REMEMBER",
+          actorType: entry.actorType,
+          actorId: entry.actorId,
+          tombstoneCount: entry.tombstoneIds.length,
+          sourceReferences: [],
+          entryHash: entry.entryHash
+        }];
+      }
+      return [];
+    });
+  }
+
   deleteMemory(input: {
     principalId: string; memoryId: string; reasonCode: string;
     actorType: "user" | "system"; actorId: string | null;
