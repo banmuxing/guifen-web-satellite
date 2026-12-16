@@ -175,7 +175,15 @@ export class CorrelatedMessageDeliveryManager {
     const task = this.performRecovery(requestId, messageId);
     this.recoveryPromise = task;
     try { await task; }
-    finally { if (this.recoveryPromise === task) this.recoveryPromise = null; }
+    finally {
+      if (this.recoveryPromise === task) this.recoveryPromise = null;
+      // Continue with the next restored server-owned request only after the
+      // previous one reached a terminal state. An unresolved request is never
+      // polled in a tight loop and continues to block the FIFO.
+      if (this.connected && this.blockedMessageId && this.blockedMessageId !== messageId) {
+        void this.recoverUncertain();
+      }
+    }
   }
 
   private async performRecovery(requestId: string, messageId: string): Promise<void> {
@@ -386,8 +394,7 @@ export class CorrelatedMessageDeliveryManager {
     this.observedRequestIds.delete(requestId);
     this.tracker.releaseRequest(requestId);
     this.pruneTerminalHistory();
-    if (this.blockedMessageId && this.connected) void this.recoverUncertain();
-    else if (!this.dispatching) this.pump();
+    if (!this.blockedMessageId && !this.dispatching) this.pump();
   }
 
   private pruneTerminalHistory(): void {
