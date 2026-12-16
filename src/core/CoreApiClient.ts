@@ -88,12 +88,14 @@ export interface CoreBackendCapabilities {
 export class CoreApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly path: string;
 
-  constructor(status: number, code: string) {
+  constructor(status: number, code: string, path = "") {
     super(`Core API 请求失败：${code} (HTTP ${status})`);
     this.name = "CoreApiError";
     this.status = status;
     this.code = code;
+    this.path = path;
   }
 }
 
@@ -223,12 +225,12 @@ export class CoreApiClient {
       // Keep the failure category for diagnostics without exposing browser details,
       // request headers, cookies, or payloads to the UI.
       if (error instanceof DOMException && error.name === "AbortError") {
-        throw new CoreApiError(0, "CORE_REQUEST_ABORTED");
+        throw new CoreApiError(0, "CORE_REQUEST_ABORTED", path);
       }
       if (error instanceof TypeError) {
-        throw new CoreApiError(0, "CORE_FETCH_REJECTED");
+        throw new CoreApiError(0, "CORE_FETCH_REJECTED", path);
       }
-      throw new CoreApiError(0, "CORE_FETCH_FAILED");
+      throw new CoreApiError(0, "CORE_FETCH_FAILED", path);
     }
 
     if (response.status === 204) return undefined as T;
@@ -237,7 +239,7 @@ export class CoreApiClient {
     try {
       payload = await response.json();
     } catch {
-      throw new CoreApiError(response.status, "CORE_INVALID_RESPONSE");
+      throw new CoreApiError(response.status, "CORE_INVALID_RESPONSE", path);
     }
 
     if (!response.ok) {
@@ -245,11 +247,11 @@ export class CoreApiClient {
         "error" in payload && typeof payload.error === "string"
         ? payload.error
         : "CORE_REQUEST_FAILED";
-      throw new CoreApiError(response.status, code);
+      throw new CoreApiError(response.status, code, path);
     }
 
     if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-      throw new CoreApiError(response.status, "CORE_INVALID_RESPONSE");
+      throw new CoreApiError(response.status, "CORE_INVALID_RESPONSE", path);
     }
     return payload as T;
   }
