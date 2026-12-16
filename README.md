@@ -187,7 +187,7 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 ### 2026-12-16：Core LAN 管理中心与双端配对闭环
 
-- Core 管理中心直接由 Core 提供；当前局域网入口为 `http://192.168.0.2:8788/`（自动跳转到管理中心）。代码默认允许 `192.168.0.0/24`、`10.100.0.0/24`（WireGuard）和 loopback；`trustProxy=false`，不信任转发头。管理页面不经 Satellite/Caddy 暴露。若未来访问策略只允许家庭 LAN，应单独调整并验证该 CIDR。
+- Core 管理中心直接由 Core 提供；当前局域网入口为 `http://192.168.0.2:8788/`（自动跳转到管理中心）。代码默认允许 `192.168.0.0/24`、`10.100.0.0/24`（WireGuard）和 loopback；`trustProxy=false`，不信任转发头。管理页面不经 Satellite/Caddy 暴露。若未来访问策略只允许家庭 LAN，应单独调整并验证该 CIDR。 当前管理员页面使用 HTTP，管理员 Cookie 只有 HTTPS 请求才带 `Secure`；因此管理员密码与会话 Cookie 在普通 LAN 链路上不加密。IP 白名单不是传输加密，需保持可信 LAN/VPN 环境，不应暴露到公网或不可信 Wi‑Fi；后续可单独规划内网 HTTPS。
 - 首次访问设置独立管理员密码；管理员会话与 Satellite 设备 Cookie 完全分离。Core 统一创建 Principal、设备、配对码、授权 scopes、撤销设备并记录审计。
 - Satellite 只负责本终端配对与状态展示；网络失败会自动调用 Core 连通性探测，减少依赖浏览器开发者工具。
 - Nestor 的中枢管理/卫星管理模型、Home Assistant 的图形化配置、Syncthing 的设备配对与撤销流程作为设计参考；不引入其运行时依赖。
