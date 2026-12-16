@@ -47,7 +47,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 
 ### 当前重点：阶段 9.2 语音轮次与消息交付可靠性
 
-历史 PR [#9](https://github.com/banmuxing/guifen-web-satellite/pull/9) 已于 2026-12-15 关闭且未合并。其代码和设计仅作为历史参考，不代表当前主线已包含或已验收这些改动。后续语音轮次、FIFO 与 requestId 工作必须在新的、明确基于 `satellite/main` 的开发任务中重新核对与推进。
+阶段 9.2 已进入当前主线：`CoreBackendAdapter`、`CoreApiClient`、`CorrelatedMessageDeliveryManager` 和统一后台会话已接入 App；Core 与 Nestor 显式选择，文字与 finalized ASR 语音轮次共享所选会话。Core 当前采用 requestId + REST 状态查询，不支持 event resume。
 
 已实现的主要机制包括：
 
@@ -58,7 +58,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 - 明确区分 failed、uncertain、retry/skip；结果不确定时不自动重发。
 - Backend Protocol v1 定义 requestId、eventId、streamCursor、事件顺序和恢复语义，并有 CP-001 至 CP-024 一致性规格。
 
-**关键限制：** 当前 Nestor 0.7.0 仍为 `legacy-uncorrelated`，不提供真正的 requestId/notificationId 关联。单飞 FIFO 能降低并发串线风险，但不能证明 legacy 纯文本回复严格属于某个 requestId。严格协议 v1 服务端与生产 CorrelatedBackendAdapter 尚未完成。
+**关键限制：** Nestor 0.7.0 仍为 `legacy-uncorrelated`；Core Adapter 已实现并进入主链路，但当前只有 REST status-query，不支持 event resume 或完整流式输出。页面刷新后的 pending turn 重建与 accepted 安全续接正在独立分支实现，尚未 CI/设备验收；indeterminate 仍必须人工核对，不会自动重发。
 
 ### 当前初始候选参数（待持续设备校准）
 
@@ -73,19 +73,20 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 
 ## 4. 当前主链路与 Core 集成边界
 
-- 当前 Satellite 页面主语音/对话链路仍使用 `ConversationController → NestorAdapter → Nestor`。
-- `CoreChatPanel` 是独立 Core 文本测试面板；`CoreBackendAdapter/CoreApiClient` 用于 Core API 集成验证。
-- **CoreChatPanel 可用不等于主语音链路已切换到 Core。**
-- 主链路迁移必须先满足 Core/Satellite API 契约、设备认证、对话连续性、错误/取消/恢复和真实设备验收要求。
+- App 通过 `BackendSessionController` 显式选择 Nestor 或 Core；没有自动回退，也不会双发。
+- Core 模式使用 `CoreBackendAdapter → CoreApiClient → /core/v1`；Nestor 模式保留 legacy adapter。
+- 文字输入和 finalized ASR 语音轮次进入同一个所选后台会话。
+- Core 当前声明 `idempotency=true`、`statusQuery=true`、`eventResume=false`；不能宣称完整 Backend Protocol v1 conformance。
+- 当前可靠性收尾目标：服务端 pending turns 启动发现、页面重载后原 requestId 重建、accepted 请求安全续接、processing/indeterminate 只查询不重发、failed 状态人工处理。
 - Caddy 与用户现有反向代理部署不属于本分支自动变更范围；Satellite 容器内部 Nginx 与外层反代必须区分。
 
 ## 5. 下一步工作顺序
 
-1. 完成 9.1 的文档封存与代码审查，确保用户设备验收和自动化结果有可追溯记录。
-2. 继续 9.2：语音轮次、FIFO、背压、失败/不确定状态与连续指令的设备校准。
-3. 明确 legacy Nestor 与 Backend Protocol v1 的能力差异，不把客户端 FIFO 误当成服务端严格关联。
-4. 设计并实现 Core 侧可验证的 requestId/eventId/streamCursor 协议支持，再通过双方契约测试联调。
-5. 继续维护手动录音、文字输入、语音唤醒、TTS 播报、插话和停止/恢复的回归测试。
+1. 完成 Core/Satellite pending request 恢复、accepted 安全续接和页面重载恢复的自动化测试。
+2. 补充 Core 重启、网络超时、重复 requestId、状态查询失败和终态恢复故障注入。
+3. 明确 Core failed 与 indeterminate 的 UI 处置语义，绝不对不确定结果自动重发。
+4. 发布 SHA 镜像并完成真实设备配对、文字、语音、刷新、断网和 Core 重启验收。
+5. 再校准连续语音指令与 FIFO 的用户体验；不因停顿擅自拆分自然语言指令。
 6. 之后再评估摄像头、视觉、多端原生终端和机器人设备；不越过 Core 身份/权限和声纹优先级。
 
 ## 6. 架构与能力边界
