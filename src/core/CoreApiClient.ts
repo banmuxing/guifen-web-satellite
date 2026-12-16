@@ -219,8 +219,16 @@ export class CoreApiClient {
         cache: "no-store",
         redirect: "error",
       });
-    } catch {
-      throw new CoreApiError(0, "CORE_NETWORK_UNAVAILABLE");
+    } catch (error) {
+      // Keep the failure category for diagnostics without exposing browser details,
+      // request headers, cookies, or payloads to the UI.
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw new CoreApiError(0, "CORE_REQUEST_ABORTED");
+      }
+      if (error instanceof TypeError) {
+        throw new CoreApiError(0, "CORE_FETCH_REJECTED");
+      }
+      throw new CoreApiError(0, "CORE_FETCH_FAILED");
     }
 
     if (response.status === 204) return undefined as T;
