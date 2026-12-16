@@ -395,11 +395,11 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
     if (action === "ledger-recover") {
       if (args.length !== 1) throw new Error("用法：memory ledger-recover");
       const assessment = deletionLedger.assessMissingInitialLedgerRecovery();
-      process.stdout.write("缺失账本恢复预检：\\n" + JSON.stringify(assessment, null, 2) + "\\n");
+      process.stdout.write("缺失账本恢复预检：\n" + JSON.stringify(assessment, null, 2) + "\n");
       if (!assessment.eligible) throw new Error("当前数据库不满足安全恢复条件；未修改任何数据。");
       await requireInteractiveConfirmation("RECOVER MISSING INITIAL MEMORY LEDGER");
       const result = deletionLedger.recoverMissingInitialLedger();
-      process.stdout.write("已创建新的可审计账本代次：\\n" + JSON.stringify(result, null, 2) + "\\n");
+      process.stdout.write("已创建新的可审计账本代次：\n" + JSON.stringify(result, null, 2) + "\n");
       return;
     }
     const service = new MemoryService(new MemoryRepository(database, deletionLedger), new HostAdminMemoryAuthorization());
