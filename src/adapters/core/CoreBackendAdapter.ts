@@ -257,14 +257,17 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       if (!this.isCurrent(generation)) return;
       const pending = await this.api.listPendingTurns(8);
       if (!this.isCurrent(generation)) return;
-      this.callbacks?.onPendingRequests?.(pending.turns
-        .filter(({ turn }) => turn.status === "accepted"
-          || turn.status === "processing" || turn.status === "indeterminate")
-        .map(({ turn, userMessage }) => ({
-          requestId: turn.requestId,
-          text: userMessage.content,
-          status: turn.status,
-        })));
+      const pendingRequests = pending.turns.flatMap(({ turn, userMessage }) => {
+        switch (turn.status) {
+          case "accepted":
+          case "processing":
+          case "indeterminate":
+            return [{ requestId: turn.requestId, text: userMessage.content, status: turn.status }];
+          default:
+            return [];
+        }
+      });
+      this.callbacks?.onPendingRequests?.(pendingRequests);
       let conversation = listed.conversations.find((item) => item.status === "active");
       if (!conversation) {
         const created = await this.api.createConversation("桂芬儿");
