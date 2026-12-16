@@ -70,7 +70,10 @@ describe("Memory independent deletion ledger", () => {
     state.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ? WHERE singleton_id = 1")
       .run(previous.ledger_id, previous.last_sequence, previous.last_hash);
     new MemoryRepository(state.database, new MemoryDeletionLedger(state.database, state.ledgerPath));
-    const verified = new MemoryDeletionLedger(state.database, state.ledgerPath).verify();
+    const restartedLedger = new MemoryDeletionLedger(state.database, state.ledgerPath);
+    restartedLedger.initializeAndReplay();
+    restartedLedger.assertReady();
+    const verified = restartedLedger.verify();
     assert.equal(verified.ledgerId, recovered.ledgerId);
     assert.equal(verified.sequence, 1);
     assert.equal(verified.checkpointSequence, 1);
