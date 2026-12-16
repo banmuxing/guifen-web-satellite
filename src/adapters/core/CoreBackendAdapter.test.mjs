@@ -333,4 +333,68 @@ describe("CoreBackendAdapter", () => {
     adapter.dispose();
   });
 
+  it("loads every pending Core page in stable FIFO order instead of truncating at eight", async () => {
+    const rows = Array.from({ length: 12 }, (_, index) => ({
+      turn: {
+        id: `turn-${index + 1}`, conversationId: "conversation-1",
+        requestId: `request-${index + 1}`, status: "indeterminate",
+        errorCode: null, createdAt: new Date(1_700_000_000_000 + index).toISOString(),
+        updatedAt: new Date(1_700_000_000_000 + index).toISOString(), completedAt: null,
+      },
+      userMessage: {
+        id: `message-${index + 1}`, conversationId: "conversation-1",
+        turnId: `turn-${index + 1}`, sequenceNo: index + 1,
+        role: "user", content: `请求${index + 1}`, status: "accepted",
+        createdAt: new Date(1_700_000_000_000 + index).toISOString(),
+      },
+    }));
+    const calls = [];
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listPendingTurns: async (limit, cursor) => {
+          calls.push({ limit, cursor });
+          if (!cursor) return { turns: rows.slice(0, 5), snapshot: 12, nextCursor: 5 };
+          if (cursor.after === 5) return { turns: rows.slice(5, 10), snapshot: 12, nextCursor: 10 };
+          return { turns: rows.slice(10), snapshot: 12, nextCursor: null };
+        },
+      }),
+    });
+    let recovered = [];
+    let connected = false;
+    adapter.connect(new AbortController().signal, {
+      onEvent: () => {},
+      onPendingRequests: items => { recovered = items; },
+      onConnectionChange: value => { connected = value; },
+      onError: error => { throw error; },
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(connected, true);
+    assert.deepEqual(calls, [
+      { limit: 100, cursor: undefined },
+      { limit: 100, cursor: { after: 5, snapshot: 12 } },
+      { limit: 100, cursor: { after: 10, snapshot: 12 } },
+    ]);
+    assert.deepEqual(recovered.map(item => item.requestId),
+      rows.map(item => item.turn.requestId));
+    assert.deepEqual(recovered.map(item => item.text),
+      rows.map(item => item.userMessage.content));
+    adapter.dispose();
+  });
+
+  it("fails initialization when the pending recovery cursor loops instead of silently truncating", async () => {
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listPendingTurns: async () => ({
+          turns: [], snapshot: 10, nextCursor: 5,
+        }),
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, false);
+    assert.equal(state.error.message.includes("CORE_PENDING_RECOVERY_CURSOR_INVALID"), true);
+    adapter.dispose();
+  });
+
 });
