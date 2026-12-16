@@ -100,7 +100,9 @@ function resultToEvents(result: CoreMessageResult): BackendEvent[] {
       requestId: turn.requestId,
       code: turn.errorCode ?? "CORE_TURN_FAILED",
       message: "Core 已将本轮请求标记为失败。",
-      outcome: "execution-failed",
+      // Core failed turns are only emitted when Cognition knows execution did not occur.
+      // Retrying is deliberately disabled until Core exposes a same-request retry contract.
+      outcome: "not-executed",
       retryable: false,
     }];
   }
@@ -201,6 +203,17 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
     try {
       const result = await this.api.getRequest(requestId);
+      if (result.turn.status === "accepted" && result.userMessage?.role === "user") {
+        // An accepted turn without a model invocation is safe to resume using
+        // the exact same requestId and original content. Core's idempotency
+        // fingerprint rejects any content mismatch.
+        const resumed = await this.api.sendMessage(
+          result.turn.conversationId,
+          result.turn.requestId,
+          result.userMessage.content,
+        );
+        return resultToEvents(resumed);
+      }
       return resultToEvents(result);
     } catch (error) {
       // Core explicitly defines 404/not-found as unknown, never as "not sent".
@@ -242,6 +255,19 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
 
       const listed = await this.api.listConversations();
       if (!this.isCurrent(generation)) return;
+      const pending = await this.api.listPendingTurns(8);
+      if (!this.isCurrent(generation)) return;
+      const pendingRequests = pending.turns.flatMap(({ turn, userMessage }) => {
+        switch (turn.status) {
+          case "accepted":
+          case "processing":
+          case "indeterminate":
+            return [{ requestId: turn.requestId, text: userMessage.content, status: turn.status }];
+          default:
+            return [];
+        }
+      });
+      this.callbacks?.onPendingRequests?.(pendingRequests);
       let conversation = listed.conversations.find((item) => item.status === "active");
       if (!conversation) {
         const created = await this.api.createConversation("桂芬儿");

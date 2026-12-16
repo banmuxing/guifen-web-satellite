@@ -23,6 +23,7 @@ The Web Satellite host uses one application-facing session contract for both Nes
 - enqueue finalized speech turns
 - subscribe to a common delivery snapshot
 - recover uncertain Core requests
+- restore server-owned pending Core turns after page reload
 - resolve/retry/skip legacy Nestor delivery states where supported
 
 The implementation deliberately retains different delivery semantics underneath:
@@ -39,7 +40,11 @@ Core requires an authenticated device cookie with both `dialogue:read` and `dial
 ## Safety
 
 - Unknown Core request outcomes remain blocked and are queried using the original requestId.
+- Startup recovery discovers pending turns from Core and rebuilds the original requestId/content in the local queue.
+- Only an `accepted` turn with no model invocation may be resumed by posting the exact original requestId and content; Core enforces the original payload fingerprint.
+- `processing` and `indeterminate` turns are queried only; neither is automatically resubmitted.
 - A Core 404/not-found response or indeterminate turn is not proof that a request was never executed.
 - Core is never silently replaced by Nestor after an error.
+- A Core terminal failed request pauses the FIFO; the user can explicitly skip it. Core retry is intentionally unavailable until a safe same-request retry contract exists.
 - The adapter does not send Memory scopes or fabricate unsupported wake notifications.
 - Switching backend is a local selection only; it does not change Core credentials, permissions, Nestor configuration or production deployment.

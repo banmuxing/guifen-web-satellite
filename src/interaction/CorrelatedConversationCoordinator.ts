@@ -1,4 +1,4 @@
-import type { CorrelatedBackendAdapter } from "../core/CorrelatedBackendAdapter.ts";
+import type { CorrelatedBackendAdapter, CorrelatedPendingRequest } from "../core/CorrelatedBackendAdapter.ts";
 import type { CorrelatedMessageDeliveryOptions } from "./CorrelatedMessageDeliveryManager.ts";
 import { CorrelatedMessageDeliveryManager } from "./CorrelatedMessageDeliveryManager.ts";
 import type { MessageDeliverySnapshot, UserTurn } from "./SpeechTurnContracts.ts";
@@ -58,6 +58,9 @@ export class CorrelatedConversationCoordinator {
         onEvent: (event) => {
           if (!this.disposed) this.manager.handleBackendEvent(event);
         },
+        onPendingRequests: (requests: readonly CorrelatedPendingRequest[]) => {
+          if (!this.disposed) this.manager.restorePending(requests);
+        },
         onConnectionChange: (connected) => {
           if (this.disposed) return;
           this.manager.setConnectionState(connected);
@@ -98,6 +101,10 @@ export class CorrelatedConversationCoordinator {
   /** Explicit recovery hook for a host that wants to retry status/replay after an outage. */
   recoverUncertain(): Promise<void> {
     return this.manager.recoverUncertain();
+  }
+
+  skipFailed(messageId: string): boolean {
+    return this.manager.skipFailed(messageId);
   }
 
   getSnapshot(): MessageDeliverySnapshot {

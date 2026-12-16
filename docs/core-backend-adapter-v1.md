@@ -22,8 +22,10 @@ Core v1 declares request-id idempotency and status query, but no event resume. T
 - `submit()` returning true means local adapter acceptance only.
 - A transport/network error is an unknown remote outcome; reconnect and query the same requestId.
 - A Core `404 DIALOGUE_RESOURCE_NOT_FOUND` is unknown, not proof that the request was never executed.
-- A Core `indeterminate` turn remains unresolved.
-- Neither case causes automatic resubmission.
+- A Core `indeterminate` turn remains unresolved and is never automatically resubmitted.
+- On initialization, the adapter reads the authenticated pending-turn list and reports the original requestId and user content to the delivery manager for restoration.
+- An `accepted` turn may be continued by POSTing the exact original content with the exact original requestId. Core's request fingerprint prevents payload changes and idempotency prevents a second logical turn. This path is only for turns with no claimed model invocation.
+- `processing` and `indeterminate` turns are status-queried only; they are never re-POSTed.
 - A completed turn must include its assistant message, as declared by the capability contract.
 - Failed turns are terminal and are not automatically retried.
 - Core v1 has no wake-notification API; wake notifications are not converted into fake user dialogue.
@@ -34,4 +36,4 @@ The first implementation reuses an existing active Core conversation and creates
 
 ## Scope boundary
 
-This adapter is a transport bridge, not the full application backend selector. The current App composition still uses the legacy Nestor conversation controller and delivery coordinator. Wiring this adapter into the shared host lifecycle and routing both text and finalized speech through a single selected-backend facade is a separate integration step, with Nestor remaining the default until explicit acceptance.
+This adapter is wired through `BackendSessionController` and the App's explicit backend selector. Text and finalized speech use the same selected session; Nestor remains a separate compatibility path. Startup recovery reconstructs server-owned pending requests in the correlated delivery manager. Unresolved requests remain visibly blocked for manual status checks; no polling loop or blind retry is introduced.

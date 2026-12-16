@@ -2,7 +2,7 @@
 
 日期：2026-12-16  
 所属分支：`satellite/main`  
-状态：审计完成，分阶段实施前置设计
+状态：Core 主链路已实现；请求重载恢复与真实设备验收进行中
 
 ## 1. 目标
 
@@ -14,11 +14,11 @@
 
 ### Satellite
 
-- `src/App.vue` 通过 `createNestorBackendAdapter` 创建唯一后端。
-- `ConversationController` 只依赖旧版 `BackendAdapter`：`connect`、`sendText`、`notifyWakeWithoutCommand`；回调只有无关联的 `onMessage(text)`。
-- 当前主链路的 `ConversationDeliveryCoordinator` 使用 legacy 单飞 FIFO。
-- 已有独立严格关联基础设施：`BackendProtocol.ts`、`CorrelatedBackendAdapter.ts`、`BackendRequestTracker.ts`、`CorrelatedMessageDeliveryManager.ts`。但未发现真实 Core HTTP adapter，也未接入 `App.vue`。
-- 当前主线没有 Core API Client、Core 配对 UI 或 Core 文本面板文件。历史记录/摘要不能替代当前分支树的实际证据。
+- `src/App.vue` 通过 `BackendSessionController` 显式选择 Nestor 或 Core；切换时销毁旧会话并重新初始化。
+- Core 模式由 `CoreBackendAdapter` + `CoreApiClient` 访问同源 `/core/v1` API；Nestor 仍走独立 legacy adapter。
+- 文字输入和 finalized ASR 语音轮次进入同一所选后台会话，不双发、不静默回退。
+- Core Adapter 已接入 App 主链路；当前 requestId + REST status-query，不支持 event resume。
+- 开发分支正在加入 Core pending-turn 启动发现、原 requestId 恢复和 accepted 安全续接；processing/indeterminate 仅查询不重发。
 - Nestor 的配对码和连接生命周期属于 Nestor adapter，不可直接复用为 Core 设备认证。
 
 ### Core
@@ -63,15 +63,13 @@
 - 默认只授予 dialogue scopes；Memory UI 仅在用户单独批准并授予 memory scopes 后启用。
 - 仍需在生产 Core 镜像更新后完成真实设备配对验收。
 
-### 第三阶段：文字主链路切换
+### 第三阶段：文字主链路切换（代码已实现）
 
-- CoreTextPanel 已提供独立文字闭环测试入口；尚未接管主页面的文字/语音主链路。
-- 下一步实现 status-query Core adapter 与明确的 backend selector / configuration：Core 或 Nestor。
-- 用户验收前保持 Nestor 为现有默认；切换 Core 必须显式选择。
-- 同一用户消息只能进入一个后台；不得双发。
-- Core 不可用时显示明确错误和恢复状态；不得静默回退 Nestor。
-- 会话 ID、历史读取和 requestId 状态恢复由 Core API 管理。
-- UI 的消息状态区分 queued、submitted/accepted、completed、failed、uncertain；本地发送成功不等于远端执行成功。
+- CoreTextPanel 提供配对/设备管理；主页面通过统一会话控制器接入 Core。
+- Core/Nestor 由用户显式选择；默认仍为 Nestor，禁止双发和静默回退。
+- 会话、历史、幂等提交和状态查询由 Core API 管理。
+- UI 区分 queued、sending、waiting-reply、completed、failed、uncertain；Core failed 与 uncertain 均阻塞后续队列，需用户明确处理。
+- 页面重载后的服务端 pending turn 重建与 accepted 安全续接正在本开发分支实现，尚未 CI/设备验收。
 
 ### 第四阶段：语音接入
 
@@ -91,12 +89,12 @@
 
 ## 5. 验收顺序
 
-1. Core capability endpoint 单元/路由测试：能力声明与实际接口一致。
-2. Satellite adapter contract tests：提交、completed、failed、pending、timeout、404、重连恢复、重复恢复。
-3. Core 设备配对：最小 scope、Cookie 属性、撤销。
-4. 真实设备文字多轮、历史、刷新、Core 重启恢复。
-5. 语音接入后设备连续多指令测试。
-6. 完整协议 v1 conformance 另行验收；在没有 event resume 时，不宣称支持 eventResume。
+1. Core pending-turn API 路由测试：原 userMessage 与 requestId 仅向已认证且具备 dialogue:read scope 的设备返回。
+2. Core Cognition restart test：accepted 且无 invocation 时以相同 requestId/payload 安全续接；pending invocation 重启后 indeterminate 且不重试。
+3. Satellite adapter/manager 测试：pending 发现、原 requestId 重建、accepted 续接、processing/indeterminate 不重发、failed 阻塞/跳过。
+4. CI 通过后部署 SHA 镜像，完成真实设备配对、文字/语音、刷新、网络中断、Core 重启和重复请求验收。
+5. 连续语音多指令回归测试，确认自然语言上下文不被停顿规则擅自拆分。
+6. 完整协议 v1 conformance 另行验收；当前 Core 没有 event resume，不宣称支持 eventResume。
 
 ## 6. 生产边界
 

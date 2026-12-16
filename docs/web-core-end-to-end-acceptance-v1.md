@@ -18,10 +18,13 @@ Status: test plan only. No production pairing, deployment, image publication, or
 4. Confirm the page reinitializes the selected Core session after pairing; the main conversation input becomes available without a manual refresh.
 5. Send a short text message through the main page. Confirm exactly one Core turn is created and its assistant reply appears in the main conversation UI.
 6. Submit one finalized ASR utterance. Confirm it enters the same Core conversation path; do not use the pairing panel as a second chat surface.
-7. Refresh the page. Confirm the HttpOnly device credential still authenticates the browser and the stable terminal ID remains unchanged.
-8. Revoke the device from the Core panel. Confirm the host session is reinitialized into an unpaired state and the main input is no longer able to submit to Core.
-9. Re-pair only with a newly issued valid code if another test is needed. Confirm the Core audit/device view shows the new credential lifecycle and does not silently reuse the revoked Core device ID.
-10. Switch explicitly back to Nestor and verify its legacy path remains unchanged. Do not expect Core request-id guarantees from Nestor.
+7. Refresh the page with no pending work. Confirm the HttpOnly device credential still authenticates the browser and the stable terminal ID remains unchanged.
+8. In a controlled test, create a pending Core request, refresh the page, and confirm Satellite restores the same original requestId and content from Core without creating a new request. Complete the original request and verify the FIFO advances exactly once.
+9. Repeat with Core restarting while a request is accepted but before model invocation; verify the exact original requestId/content resumes and the model is called once.
+10. Repeat with a request already in `processing` or `indeterminate`; verify Satellite only queries status and never POSTs it again. Keep the queue blocked while the outcome remains unknown.
+11. Revoke the device from the Core panel. Confirm the host session is reinitialized into an unpaired state and the main input is no longer able to submit to Core.
+12. Re-pair only with a newly issued valid code if another test is needed. Confirm the Core audit/device view shows the new credential lifecycle and does not silently reuse the revoked Core device ID.
+13. Switch explicitly back to Nestor and verify its legacy path remains unchanged. Do not expect Core request-id guarantees from Nestor.
 
 ## Safety and failure cases
 

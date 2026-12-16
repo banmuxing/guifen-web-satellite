@@ -580,7 +580,8 @@ onUnmounted(() => {
       <p>这条消息没有被后台接受。为保证指令顺序，后续消息不会越过它自动发送。</p>
       <p v-if="failedDelivery && 'text' in failedDelivery">未发送内容：{{ failedDelivery.text }}</p>
       <div class="delivery-actions">
-        <button type="button" @click="retryFailedDelivery">重新发送此条</button>
+        <button v-if="backendMode === 'nestor'" type="button" @click="retryFailedDelivery">重新发送此条</button>
+        <p v-else>Core 已明确标记本条未执行。当前不提供同一 requestId 的安全重试；可跳过后继续，或保留现场等待后续处理。</p>
         <button type="button" @click="skipFailedDelivery">跳过此条，继续队列</button>
       </div>
     </section>

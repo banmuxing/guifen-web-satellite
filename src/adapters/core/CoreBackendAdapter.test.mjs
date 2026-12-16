@@ -50,6 +50,7 @@ function makeClient(overrides = {}) {
     getMe: async () => ({ device }),
     getCapabilities: async () => capabilities,
     listConversations: async () => ({ conversations: [conversation] }),
+    listPendingTurns: async () => ({ turns: [] }),
     createConversation: async () => ({ conversation }),
     sendMessage: async (_conversationId, requestId) => completed(requestId),
     getRequest: async (requestId) => completed(requestId),
@@ -262,4 +263,74 @@ describe("CoreBackendAdapter", () => {
     assert.equal(adapter.notifyWake("wake-1"), false);
     adapter.dispose();
   });
+
+  it("discovers pending server turns on startup and restores their original request identity", async () => {
+    const pending = {
+      turn: {
+        id: "turn-pending", conversationId: "conversation-1", requestId: "original-request",
+        status: "indeterminate", errorCode: "CORE_RESTART_DURING_MODEL_CALL",
+        createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:01.000Z",
+        completedAt: "2026-01-01T00:00:01.000Z",
+      },
+      userMessage: {
+        id: "user-message", conversationId: "conversation-1", turnId: "turn-pending",
+        sequenceNo: 1, role: "user", content: "原始请求内容", status: "accepted",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    };
+    let recovered = [];
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({ listPendingTurns: async () => ({ turns: [pending] }) }),
+    });
+    adapter.connect(new AbortController().signal, {
+      onEvent: () => {},
+      onPendingRequests: (items) => { recovered = items; },
+      onConnectionChange: () => {},
+      onError: () => {},
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(recovered, [{
+      requestId: "original-request", text: "原始请求内容", status: "indeterminate",
+    }]);
+    adapter.dispose();
+  });
+
+  it("resumes accepted turns with the same requestId and exact original content", async () => {
+    let sent = null;
+    const accepted = {
+      turn: {
+        id: "turn-accepted", conversationId: "conversation-1", requestId: "accepted-original",
+        status: "accepted", errorCode: null,
+        createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:01.000Z",
+        completedAt: null,
+      },
+      userMessage: {
+        id: "user-message", conversationId: "conversation-1", turnId: "turn-accepted",
+        sequenceNo: 1, role: "user", content: "继续处理原请求", status: "accepted",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+      assistantMessage: null,
+    };
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        getRequest: async () => accepted,
+        sendMessage: async (conversationId, requestId, content) => {
+          sent = { conversationId, requestId, content };
+          return completed(requestId, "续接完成");
+        },
+      }),
+    });
+    await connect(adapter);
+    const events = await adapter.recoverRequest("accepted-original", null);
+    assert.deepEqual(sent, {
+      conversationId: "conversation-1",
+      requestId: "accepted-original",
+      content: "继续处理原请求",
+    });
+    assert.equal(events.some(event => event.type === "request.completed"), true);
+    adapter.dispose();
+  });
+
 });

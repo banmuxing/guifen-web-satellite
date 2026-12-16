@@ -19,7 +19,15 @@ export interface CorrelatedBackendTransport {
   recoverRequest(requestId: string, afterStreamCursor: string | null): Promise<readonly BackendEvent[]>;
 }
 
+export interface CorrelatedPendingRequest {
+  readonly requestId: string;
+  readonly text: string;
+  readonly status: "accepted" | "processing" | "indeterminate";
+}
+
 export interface CorrelatedBackendAdapterCallbacks {
+  /** Pending server-owned requests discovered during session initialization. */
+  onPendingRequests?(requests: readonly CorrelatedPendingRequest[]): void;
   /**
    * Unknown is intentional: the manager validates every event at the trust boundary.
    * Forward all events from the same global stream in source order, including

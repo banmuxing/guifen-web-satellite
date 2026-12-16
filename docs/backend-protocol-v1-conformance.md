@@ -1,6 +1,6 @@
 # Backend Protocol v1 一致性规格（Conformance Specification）
 
-状态：**规范草案 v1.0；尚无真实服务端实现通过验收。**
+状态：**规范草案 v1.0；Core 已实现 request-id + status-query 子集，尚未通过完整协议 v1 conformance。**
 
 本文定义任何声称支持 `BackendCorrelationCapability.mode = "request-id"` 的后台必须满足的可观察行为。它是服务端、传输适配器和未来自动化 conformance suite 的共同验收依据，不代表当前 Nestor 0.7.0 已支持这些能力。
 
@@ -240,9 +240,9 @@ interface BackendProtocolV1TestDriver {
 截至本规格创建时：
 
 - 终端核心协议类型、请求跟踪器、严格消息交付管理器和协调器已实现并通过项目自动化测试。
-- `CorrelatedBackendAdapter` 只有接口，没有真实服务端适配器。
+- Core `CoreBackendAdapter` 已接入 Satellite 主链路，使用 Core REST requestId 幂等与状态查询；能力声明 `eventResume=false`，因此只实现本规格的 status-query 子集。
+- Core pending-turn 查询正在增加原始 userMessage 返回，以支持页面重载后的原 requestId 恢复；accepted 且尚无模型 invocation 的轮次可使用原 requestId + 原内容安全续接。
+- `processing/indeterminate` 结果仍为 unknown；不得自动重发。跨重启和真实设备故障注入尚待通过。
 - Nestor 0.7.0 仍为 `legacy-uncorrelated`。
-- 尚无服务端通过本规格，也尚无端到端设备验收。
-- 本规格本身不改变生产运行链路，不需要用户更新镜像或设备。
-
-下一步应先确定协议 v1 后台的归属、部署边界和持久化技术，再基于本规格实现服务端及黑盒 conformance runner。
+- 完整协议 v1 conformance 与真实设备验收尚未通过。
+- 本规格本身不改变生产运行链路；开发分支变更须通过 CI、发布和用户设备验收后才进入生产。

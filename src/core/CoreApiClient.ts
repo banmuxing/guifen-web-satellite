@@ -41,6 +41,7 @@ export interface CoreDialogueTurn {
 
 export interface CoreMessageResult {
   readonly turn: CoreDialogueTurn;
+  readonly userMessage?: CoreDialogueMessage;
   readonly assistantMessage: CoreDialogueMessage | null;
 }
 
@@ -52,8 +53,13 @@ export interface CoreMessageHistory {
   readonly messages: readonly CoreDialogueMessage[];
 }
 
+export interface CorePendingTurn {
+  readonly turn: CoreDialogueTurn;
+  readonly userMessage: CoreDialogueMessage;
+}
+
 export interface CorePendingTurns {
-  readonly turns: readonly CoreDialogueTurn[];
+  readonly turns: readonly CorePendingTurn[];
 }
 
 export interface CoreBackendCapabilities {
