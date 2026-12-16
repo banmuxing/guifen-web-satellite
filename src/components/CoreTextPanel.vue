@@ -100,7 +100,7 @@ async function logoutDevice(): Promise<void> {
     statusText.value = "已退出并撤销此设备的 Core 凭证。";
     emit("revoked");
   } catch (error) {
-    errorText.value = describeError(error);
+    errorText.value = await describeFailure(error);
   } finally {
     busy.value = false;
   }
