@@ -380,10 +380,8 @@ export function registerDialogueRoutes(
 
   app.get<{ Querystring: {
     limit?: string;
-    afterCreatedAt?: string;
-    afterId?: string;
-    snapshotCreatedAt?: string;
-    snapshotId?: string;
+    after?: string;
+    snapshot?: string;
   } }>("/core/v1/turns", async (request, reply) => {
     reply.header("cache-control", "no-store");
     const device = requireDevice(request, reply, options.devices, "dialogue:read");
@@ -391,20 +389,21 @@ export function registerDialogueRoutes(
     const limit = parseLimit(request.query.limit, 100, 100);
     if (limit === null) return reply.code(422).send({ error: "DIALOGUE_INVALID_LIMIT" });
 
-    const query = request.query;
-    const hasAfter = query.afterCreatedAt !== undefined || query.afterId !== undefined;
-    const hasSnapshot = query.snapshotCreatedAt !== undefined || query.snapshotId !== undefined;
-    if ((hasAfter && (!query.afterCreatedAt || !query.afterId || !validTimestamp(query.afterCreatedAt))) ||
-        (hasSnapshot && (!query.snapshotCreatedAt || !query.snapshotId || !validTimestamp(query.snapshotCreatedAt))) ||
-        (query.afterId !== undefined && !/^[0-9a-f-]{36}$/i.test(query.afterId)) ||
-        (query.snapshotId !== undefined && !/^[0-9a-f-]{36}$/i.test(query.snapshotId))) {
+    const parseRowId = (value: string | undefined): number | undefined => {
+      if (value === undefined) return undefined;
+      if (!/^[1-9]\\d{0,15}$/.test(value)) return Number.NaN;
+      const parsed = Number(value);
+      return Number.isSafeInteger(parsed) ? parsed : Number.NaN;
+    };
+    const afterRowId = parseRowId(request.query.after);
+    const snapshotRowId = parseRowId(request.query.snapshot);
+    if (Number.isNaN(afterRowId) || Number.isNaN(snapshotRowId) ||
+        (afterRowId !== undefined && snapshotRowId === undefined)) {
       return reply.code(422).send({ error: "DIALOGUE_INVALID_CURSOR" });
     }
+
     const page = options.dialogue.listPendingTurnsPage(
-      device.principalId,
-      limit,
-      hasAfter ? { createdAt: query.afterCreatedAt!, id: query.afterId! } : undefined,
-      hasSnapshot ? { createdAt: query.snapshotCreatedAt!, id: query.snapshotId! } : undefined
+      device.principalId, limit, afterRowId, snapshotRowId
     );
     const pending = page.turns.map((turn) => {
       const userMessage = turn.userMessageId
@@ -415,7 +414,7 @@ export function registerDialogueRoutes(
     });
     return {
       turns: pending,
-      snapshot: page.snapshot,
+      snapshot: page.snapshotRowId,
       nextCursor: page.nextCursor
     };
   });
