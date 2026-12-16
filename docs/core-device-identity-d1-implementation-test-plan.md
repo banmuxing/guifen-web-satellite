@@ -1,6 +1,6 @@
 # D1.5 统一终端身份实施前测试计划
 
-状态：D2.1/D2.2 runtime 与自动化测试已在独立 Draft PR #21 完成；D2.3 最终源码审查进行中。生产环境尚未修改。
+状态：D2.1/D2.2 runtime 与自动化测试已完成；D2.3 最终源码审查通过。PR #21 仍为 Draft，生产环境尚未修改。
 所属分支：`core/main`
 前置设计：[D1 数据模型与迁移方案](./core-device-identity-d1-data-model.md)
 前置审计：[D0 设备身份源码审计](./core-device-identity-d0-audit.md)
@@ -62,7 +62,7 @@ D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，�
 D2.2 已完成：
 - 已补齐真实多进程 terminalId 冲突、同一配对码重复消费、锁等待跨过设备过期时间、配对码等待期间过期四类测试。
 - Core 225/225 tests、依赖审计、Docker build、容器启动/持久化 Smoke Test 全部通过；Satellite CI 检查、测试、类型检查和生产构建通过。
-- D2.3 最终源码交叉审查进行中；PR 保持 Draft，不合并、不发布、不部署。
+- D2.3 最终源码交叉审查已通过，详见 [审查记录](./core-device-identity-d2.3-final-source-review.md)；PR 保持 Draft，不合并、不发布、不部署。
 
 以上仅是代码分支工作；没有在 Unraid 生产数据库执行 migration，没有升级或重启生产容器，没有发布 GHCR 镜像。
 
@@ -286,6 +286,8 @@ Core 配对 metadata 改动不影响既有 NestorAdapter、语音输入输出、
 - 核对 capabilities 与服务端 scopes/权限严格分离，撤销仍保持当前强撤销语义。
 - 核对 D0/D1/D1.5/D2 文档与实际实现状态一致，清除已过期的“尚未实施”描述。
 - 复查最新 head SHA 对应的 Core 与 Satellite CI；若源码或文档有修改，必须以修改后的 head 重新验收。
+
+审查结果记录：[D2.3 最终源码审查](./core-device-identity-d2.3-final-source-review.md)。
 
 审查通过后只形成合并建议，不自动合并。合并、GHCR 发布、生产数据库迁移和 Unraid 部署仍是彼此独立的授权步骤。
 
