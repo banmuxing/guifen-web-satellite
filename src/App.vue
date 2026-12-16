@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, toRefs } from "vue";
-import { BackendSessionController, type BackendMode } from "./interaction/BackendSessionController";
+import { BackendSessionController, type BackendMode } from "./composition/BackendSessionController";
 import type { MessageDeliverySnapshot } from "./interaction/SpeechTurnContracts";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
 import type { SpeechInteractionState } from "./interaction/SpeechInteraction";
