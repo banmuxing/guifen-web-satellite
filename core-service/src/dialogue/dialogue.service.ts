@@ -100,11 +100,11 @@ export class DialogueService {
   listPendingTurnsPage(
     principalId: string,
     limit = 100,
-    after?: { createdAt: string; id: string },
-    snapshot?: { createdAt: string; id: string }
+    afterRowId?: number,
+    snapshotRowId?: number
   ) {
     return this.repository.listPendingTurnsPage(
-      validatePrincipalId(principalId), limit, after, snapshot
+      validatePrincipalId(principalId), limit, afterRowId, snapshotRowId
     );
   }
 
