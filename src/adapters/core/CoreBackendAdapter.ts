@@ -22,11 +22,25 @@ const CORE_CORRELATION_CAPABILITY: BackendCorrelationCapability = Object.freeze(
   eventResume: false,
 });
 
+export interface CoreBackendRetryScheduler {
+  schedule(task: () => void, delayMs: number): unknown;
+  cancel(handle: unknown): void;
+}
+
+const DEFAULT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
+const defaultRetryScheduler: CoreBackendRetryScheduler = {
+  schedule: (task, delayMs) => setTimeout(task, delayMs),
+  cancel: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
 export interface CoreBackendAdapterOptions {
   /** Same-origin Satellite origin; Core remains behind the existing /core proxy. */
   readonly baseUrl: string;
   readonly client?: CoreApiClient;
   readonly onReady?: (details: { conversationId: string; capabilities: CoreBackendCapabilities }) => void;
+  /** Injectable so reconnect behavior can be tested without real-time sleeps. */
+  readonly retryScheduler?: CoreBackendRetryScheduler;
+  readonly retryDelaysMs?: readonly number[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -117,22 +131,32 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
   private connected = false;
   private disposed = false;
   private generation = 0;
+  private retryHandle: unknown | null = null;
+  private retryAttempt = 0;
+  private signal: AbortSignal | null = null;
+  private readonly retryScheduler: CoreBackendRetryScheduler;
+  private readonly retryDelaysMs: readonly number[];
 
   constructor(options: CoreBackendAdapterOptions) {
     this.options = options;
     this.api = options.client ?? new CoreApiClient(options.baseUrl);
+    this.retryScheduler = options.retryScheduler ?? defaultRetryScheduler;
+    this.retryDelaysMs = options.retryDelaysMs?.length ? options.retryDelaysMs : DEFAULT_RETRY_DELAYS_MS;
   }
 
   connect(signal: AbortSignal, callbacks: CorrelatedBackendAdapterCallbacks): void {
     if (this.disposed || signal.aborted || this.callbacks) return;
     this.callbacks = callbacks;
+    this.signal = signal;
     const generation = ++this.generation;
     signal.addEventListener("abort", () => {
       if (generation !== this.generation) return;
+      this.cancelRetry();
       this.connected = false;
       this.conversationId = null;
       this.callbacks?.onConnectionChange(false);
       this.callbacks = null;
+      this.signal = null;
       this.generation += 1;
     }, { once: true });
     void this.initialize(generation);
@@ -159,7 +183,16 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
           this.connected = false;
           this.callbacks?.onConnectionChange(false);
           this.reportError(error);
+          return;
         }
+        if (this.isTransient(error)) {
+          this.connected = false;
+          this.callbacks?.onConnectionChange(false);
+          this.reportError(error);
+          this.scheduleRetry(this.generation);
+          return;
+        }
+        this.reportError(error);
       });
     return true;
   }
@@ -186,9 +219,11 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.cancelRetry();
     this.connected = false;
     this.conversationId = null;
     this.callbacks = null;
+    this.signal = null;
     this.generation += 1;
   }
 
@@ -215,6 +250,8 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       }
       this.conversationId = conversation.id;
       this.connected = true;
+      this.retryAttempt = 0;
+      this.cancelRetry();
       try {
         this.options.onReady?.({ conversationId: conversation.id, capabilities: rawCapabilities });
       } catch { /* Diagnostics cannot break the adapter. */ }
@@ -224,9 +261,14 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       this.connected = false;
       this.callbacks?.onConnectionChange(false);
       this.reportError(error);
-      this.callbacks = null;
       this.conversationId = null;
-      this.generation += 1;
+      if (this.isTransient(error)) {
+        this.scheduleRetry(generation);
+      } else {
+        this.callbacks = null;
+        this.signal = null;
+        this.generation += 1;
+      }
     }
   }
 
@@ -251,6 +293,29 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       outcome,
       retryable: false,
     });
+  }
+
+  private isTransient(error: unknown): boolean {
+    return error instanceof CoreApiError && (error.status === 0 || error.status >= 500);
+  }
+
+  private scheduleRetry(generation: number): void {
+    if (!this.isCurrent(generation) || !this.callbacks || this.signal?.aborted || this.retryHandle !== null) return;
+    const index = Math.min(this.retryAttempt, this.retryDelaysMs.length - 1);
+    const delayMs = this.retryDelaysMs[index];
+    this.retryAttempt += 1;
+    this.retryHandle = this.retryScheduler.schedule(() => {
+      this.retryHandle = null;
+      if (this.isCurrent(generation) && this.callbacks && !this.signal?.aborted) {
+        void this.initialize(generation);
+      }
+    }, delayMs);
+  }
+
+  private cancelRetry(): void {
+    if (this.retryHandle === null) return;
+    this.retryScheduler.cancel(this.retryHandle);
+    this.retryHandle = null;
   }
 
   private reportError(error: unknown): void {
