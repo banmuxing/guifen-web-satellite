@@ -87,7 +87,7 @@ describe("Memory independent deletion ledger", () => {
     const recoveryLedger = new MemoryDeletionLedger(state.database, state.ledgerPath);
     assert.equal(recoveryLedger.assessMissingInitialLedgerRecovery().eligible, true);
 
-    const unexpected = "{\\"eventType\\":\\"unexpected\\",\\"sentinel\\":true}\\n";
+    const unexpected = JSON.stringify({ eventType: "unexpected", sentinel: true }) + "\n";
     writeFileSync(state.ledgerPath, unexpected, { flag: "wx", mode: 0o600 });
     assert.throws(
       () => recoveryLedger.recoverMissingInitialLedger(),
