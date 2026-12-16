@@ -49,6 +49,18 @@ describe("CoreApiClient", () => {
     assert.equal(result.status, "reachable");
   });
 
+  it("preserves the global receiver when invoking a native-style fetch function", async () => {
+    let observedThis;
+    const nativeStyleFetch = async function (input) {
+      observedThis = this;
+      assert.equal(String(input), "https://guifen.example.test/core/v1/connectivity");
+      return jsonResponse(200, { service: "guifen-core", status: "reachable", apiVersion: 1 });
+    };
+    const client = new CoreApiClient("https://guifen.example.test", nativeStyleFetch);
+    await client.getConnectivity();
+    assert.equal(observedThis, globalThis);
+  });
+
   it("reads the server-declared status-query capability without guessing event resume", async () => {
     let url;
     const client = new CoreApiClient("https://guifen.example.test", async input => {
