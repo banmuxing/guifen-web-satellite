@@ -11,6 +11,8 @@ import {
   type CoreBackendCapabilities,
 } from "../core/CoreApiClient";
 
+const emit = defineEmits<{ paired: []; revoked: [] }>();
+
 const api = new CoreApiClient(window.location.origin);
 const phase = ref<"checking" | "unpaired" | "paired" | "error">("checking");
 const device = ref<CoreDevice | null>(null);
@@ -104,6 +106,7 @@ async function pairDevice(): Promise<void> {
     await api.pair(code, deviceName.value.trim() || "Web Satellite");
     pairingCode.value = "";
     await refreshSession();
+    if (phase.value === "paired") emit("paired");
   } catch (error) {
     errorText.value = describeError(error);
   } finally {
@@ -219,6 +222,7 @@ async function logoutDevice(): Promise<void> {
     pendingRequest.value = null;
     phase.value = "unpaired";
     statusText.value = "已退出并撤销此设备的 Core 凭证。";
+    emit("revoked");
   } catch (error) {
     errorText.value = describeError(error);
   } finally {
