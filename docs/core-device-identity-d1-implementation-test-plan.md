@@ -37,6 +37,7 @@ D1.5 将 D1 的原则转成可执行的自动化验收清单，并持续记录�
 |---|---|
 | `core-service/tests/device.identity.v10.test.ts` | 真实 v9→v10、v7→v10；历史设备 metadata 保持 NULL；原设备字段/配对码/scopes/审计/外键完整；普通非唯一索引；v1 terminal metadata 持久化；capabilities 不扩大 scopes；同 principal 冲突不消费配对码；跨 principal 可重用 terminalId；撤销/过期后允许重配 |
 | `core-service/tests/device.identity.v10.routes.test.ts` | v1 HTTP 配对；旧 deviceName 字段不能覆盖管理员名称；legacy metadata 保持 NULL；不完整 v1 不得降级；未知协议版本拒绝且不消费配对码 |
+| `src/utils/deviceIdentity.test.mjs` | 复用有效 terminalId；首次生成并持久化 UUIDv4；损坏存储值修复；清除 localStorage 后生成新的逻辑终端 ID |
 
 D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，列顺序为 `principal_id, terminal_id, revoked_at, expires_at`，并断言 `unique=0`。
 
@@ -55,7 +56,7 @@ D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，�
 - capabilities 仅存储为终端声明，不改变 pairing code 决定的 scopes。
 - HTTP route 支持 v1 与 legacy 两条明确路径；不完整 v1、未知版本、未知能力拒绝；冲突返回 409，不泄露现有设备资料。
 - 旧版 `deviceName` 字段只做 schema 兼容接收，服务端始终采用 pairing code 中的管理员名称。
-- Satellite 发送稳定的浏览器 terminalId 与协议 v1 声明；不再向 Core 提交 deviceName。
+- Satellite 发送稳定的浏览器 terminalId 与协议 v1 声明；不再向 Core 提交 deviceName。新增 `deviceIdentity.test.mjs` 覆盖稳定复用、首次生成/持久化、损坏值修复与清除存储后的新 ID。
 - Satellite CI 增加针对 PR base `core/main` 的验证触发。
 
 D2.2 已完成：
