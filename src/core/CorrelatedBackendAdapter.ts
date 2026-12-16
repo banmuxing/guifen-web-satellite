@@ -37,6 +37,8 @@ export interface CorrelatedBackendAdapterCallbacks {
  */
 export interface CorrelatedBackendAdapter extends CorrelatedBackendTransport {
   connect(signal: AbortSignal, callbacks: CorrelatedBackendAdapterCallbacks): void;
+  /** Optional transport cleanup for adapters that own resources beyond AbortSignal. */
+  dispose?(): void;
   /** Wake notifications use a separate channel and never occupy a user-request slot. */
   notifyWake(notificationId: string): boolean;
 }
