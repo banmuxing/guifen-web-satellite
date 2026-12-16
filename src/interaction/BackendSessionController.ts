@@ -1,4 +1,4 @@
-import { CoreApiError } from "../core/CoreApiClient.ts";
+import { CoreApiError, type CoreApiClient } from "../core/CoreApiClient.ts";
 import { CoreBackendAdapter } from "../adapters/core/CoreBackendAdapter.ts";
 import { createNestorBackendAdapter } from "../adapters/nestor/createNestorBackendAdapter.ts";
 import type { BackendAdapter } from "../core/BackendAdapter.ts";
@@ -28,6 +28,7 @@ export interface BackendSessionOptions {
   readonly state: BackendSessionState;
   readonly deviceId: string;
   readonly coreOrigin: string;
+  readonly coreClient?: CoreApiClient;
   readonly nestorRoom: string;
   readonly scheduler: UserTurnTimerScheduler;
   readonly callbacks: BackendSessionCallbacks;
@@ -159,7 +160,10 @@ export class BackendSessionController {
   }
 
   private createCoreSession(): void {
-    const adapter = new CoreBackendAdapter({ baseUrl: this.options.coreOrigin });
+    const adapter = new CoreBackendAdapter({
+      baseUrl: this.options.coreOrigin,
+      ...(this.options.coreClient ? { client: this.options.coreClient } : {}),
+    });
     this.correlatedDelivery = new CorrelatedConversationCoordinator({
       adapter,
       maxPendingMessages: 8,
