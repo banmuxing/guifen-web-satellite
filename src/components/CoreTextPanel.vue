@@ -34,6 +34,7 @@ function describeError(error: unknown): string {
     if (error.code === "IDENTITY_NOT_ACTIVE") return "Core 尚未激活人格，因此拒绝了本次对话请求。";
     if (error.code === "DEVICE_AUTH_REQUIRED") return "设备认证已失效，请重新配对。";
     if (error.code === "DEVICE_SCOPE_REQUIRED") return "当前设备没有所需的对话权限。";
+    if (error.code === "DEVICE_TERMINAL_ALREADY_PAIRED") return "这个浏览器终端 ID 已绑定到另一条有效设备凭证。请先在 Core 管理端撤销旧设备，再使用当前配对码重试；本次冲突不会消耗配对码。";
     if (error.code === "ORIGIN_NOT_ALLOWED") return "当前网页 Origin 不在 Core 允许列表中。";
     if (error.code === "DIALOGUE_RESOURCE_NOT_FOUND") return "Core 当前没有找到这条记录；这不代表原请求一定没有执行。";
     return `${error.code}（HTTP ${error.status}）`;
