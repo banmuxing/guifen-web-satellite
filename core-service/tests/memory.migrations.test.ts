@@ -8,6 +8,7 @@ import { deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentit
 import { runMigrations } from "../src/migrations.js";
 import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
+import { coreAdminMigrationV11 } from "../src/admin/admin.migrations.js";
 
 const databases: ReturnType<typeof openDatabase>[] = [];
 
@@ -110,12 +111,12 @@ describe("Memory SQLite v4 schema", () => {
       database.prepare("UPDATE memory_items SET current_version_id = ? WHERE principal_id = ? AND id = ?")
         .run("version-existing", "principal-existing", "memory-existing");
 
-      runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10]);
+      runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10, coreAdminMigrationV11]);
 
       const rows = database.prepare(
         "SELECT version, name FROM schema_migrations ORDER BY version"
       ).all() as Array<{ version: number; name: string }>;
-      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
       assert.deepEqual(rows.slice(0, 3).map((row) => row.name), [
         "identity_versioned_storage",
         "dialogue_principals_conversations_turns_messages",
@@ -161,7 +162,8 @@ describe("Memory SQLite v4 schema", () => {
       "memory_independent_deletion_ledger_checkpoint",
       "device_pairing_tokens_and_audit",
       "device_pairing_memory_scopes",
-      "device_terminal_identity_metadata"
+      "device_terminal_identity_metadata",
+      "core_lan_admin_credentials"
     ]);
     assert.deepEqual(database.pragma("foreign_key_check"), []);
   });
