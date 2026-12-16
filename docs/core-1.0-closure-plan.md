@@ -78,6 +78,7 @@ Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式�
 - `CoreBackendAdapter.initialize()` 在设备认证、权限检查后，如果没有 active conversation，会自动创建一个空 conversation。它不发送用户消息、不调用模型，但设备连接阶段仍产生会话记录；应在后续修正为首次用户主动发送时再创建。
 - Satellite 当前对 `IDENTITY_NOT_ACTIVE` 的代码处理正确，但主页面失败提示只展示通用“未被后台接受”，没有把 `failure.code/message` 清晰展示给用户；需要补充 UI 和 Adapter 回归测试。
 - Core 管理员 IP 默认白名单为 `192.168.0.0/24`、`10.100.0.0/24`（WireGuard）和 loopback；`trustProxy=false`。项目宪章应同步记录该范围。
+- Core 管理中心当前使用 `http://192.168.0.2:8788/admin` 局域网 HTTP 入口；管理员 Cookie 只有在 HTTPS 请求时才带 `Secure`，因此当前 HTTP 管理密码与会话 Cookie 在普通 LAN 链路上不加密。IP 白名单限制访问范围但不提供传输加密；应保持可信 LAN/VPN 使用，不经公网或不可信 Wi‑Fi 暴露，后续可单独规划内网 HTTPS。
 - `core/main` 当前仍保留根目录 Satellite 前端 `src/`、根 Dockerfile 和 Nginx 配置；Core 发布工作流实际只构建 `core-service/`。这是分支清理/维护风险，不是当前 Core 镜像把两个服务打包为一个容器。暂不在本轮清理。
 
 ## 4. 不在本阶段抢跑的能力
