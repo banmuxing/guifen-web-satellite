@@ -65,8 +65,11 @@ async function pairDevice(): Promise<void> {
     terminalId.value = terminalId.value || getOrCreateDeviceId();
     await api.pair(code, terminalId.value);
     pairingCode.value = "";
-    await refreshSession();
-    if (phase.value === "paired") emit("paired");
+    statusText.value = "配对请求已由 Core 确认成功，正在重新初始化主会话……";
+    // The pair response has already set the HttpOnly credential. Reload now;
+    // do not let a secondary status read prevent the host from replacing its
+    // stale pre-pair 401 session.
+    emit("paired");
   } catch (error) {
     errorText.value = describeError(error);
   } finally {
