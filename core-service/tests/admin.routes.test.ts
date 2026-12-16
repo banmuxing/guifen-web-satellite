@@ -51,6 +51,25 @@ describe("Core LAN administration", () => {
     await state.app.close();
   });
 
+  it("allows clients on the configured Unraid LAN subnet", async () => {
+    const state = setup();
+    const response = await state.app.inject({
+      method: "GET", url: "/admin", remoteAddress: "192.168.0.42"
+    });
+    assert.equal(response.statusCode, 200);
+    assert.match(response.headers["content-type"] as string, /text\/html/);
+    await state.app.close();
+  });
+
+  it("does not treat Docker bridge addresses as trusted LAN clients by default", async () => {
+    const state = setup();
+    const response = await state.app.inject({
+      method: "GET", url: "/admin", remoteAddress: "172.20.0.4"
+    });
+    assert.equal(response.statusCode, 403);
+    await state.app.close();
+  });
+
   it("bootstraps one administrator, manages principals and devices, and revokes sessions on logout", async () => {
     const state = setup();
     const session = await state.app.inject({
