@@ -60,6 +60,9 @@ export interface CorePendingTurn {
 
 export interface CorePendingTurns {
   readonly turns: readonly CorePendingTurn[];
+  /** Stable snapshot boundary and continuation cursor are server-owned row sequences. */
+  readonly snapshot?: number | null;
+  readonly nextCursor?: number | null;
 }
 
 export interface CoreConnectivity {
@@ -197,8 +200,13 @@ export class CoreApiClient {
     return this.request(`/core/v1/requests/${encodeURIComponent(requestId)}`, { method: "GET" });
   }
 
-  async listPendingTurns(limit = 100): Promise<CorePendingTurns> {
+  async listPendingTurns(
+    limit = 100,
+    cursor?: { readonly after?: number; readonly snapshot?: number },
+  ): Promise<CorePendingTurns> {
     const query = new URLSearchParams({ limit: String(limit) });
+    if (cursor?.after !== undefined) query.set("after", String(cursor.after));
+    if (cursor?.snapshot !== undefined) query.set("snapshot", String(cursor.snapshot));
     return this.request(`/core/v1/turns?${query.toString()}`, { method: "GET" });
   }
 
