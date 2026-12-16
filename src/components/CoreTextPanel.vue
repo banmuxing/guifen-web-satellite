@@ -79,6 +79,7 @@ async function refreshSession(): Promise<void> {
     emit("authenticated");
   } catch (error) {
     if (isCoreUnauthorized(error)) {
+      bootstrapStage.value = "收到 HTTP 401：此浏览器尚未配对，或设备凭证已失效";
       device.value = null;
       capabilities.value = null;
       phase.value = "unpaired";
