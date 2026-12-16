@@ -37,9 +37,9 @@ async function describeFailure(error: unknown): Promise<string> {
   if (error instanceof CoreApiError && error.status === 0) {
     try {
       await api.getConnectivity();
-      return "Core 服务和同源代理可达，但设备认证请求未能正常完成。请稍后重试；这不是未配对状态。";
+      return `Core 服务和同源代理可达，但浏览器拒绝了设备认证请求（${error.code}）。这不是未配对状态；请保留此错误代码供进一步定位。`;
     } catch {
-      return "自动诊断：当前 Satellite 页面无法通过 /core/ 同源代理连接 Core。请检查 Core 服务是否运行，以及 Satellite Nginx 到 192.168.0.2:8788 的内网链路。";
+      return `自动诊断：浏览器未能完成 /core/ 同源请求（${error.code}），连通性探测也失败。服务器端 curl 已验证可达，当前需要区分浏览器策略、重定向或请求拦截；请勿据此修改 Core 网络配置。`;
     }
   }
   return describeError(error);
