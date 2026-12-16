@@ -29,16 +29,18 @@ This is an API contract change consumed by Satellite's Core adapter. It does not
 
 ## Release and device-acceptance checklist
 
-This PR is code/CI complete only. It is not merged or deployed.
+The implementation PR #48 is merged into `core/main` at `83106612a2714dc66242bc4e0a677f4d673c3e8e`. Core CI, Docker build, startup and persistent-volume smoke test passed. The Core image is published; production deployment to Unraid is still pending.
 
 ### Before any production rollout
-- Obtain explicit approval to merge and deploy.
+- Merge authorization and image publication are complete. Production deployment still requires an operator to update the existing Unraid container after verified backup.
 - Record the currently running Core image reference and digest for rollback; do not infer it from a branch or README.
 - Back up the Core data directory and verify the backup before replacing the image.
-- After merge to `core/main`, capture the exact `ghcr.io/banmuxing/guifen-core:sha-...` tag and registry digest from the successful Core publish run. Do not guess the SHA tag.
+- Published image: `ghcr.io/banmuxing/guifen-core:sha-83106612a2714dc66242bc4e0a677f4d673c3e8e`.
+- Registry digest: `sha256:93156b8f2f34c9e7740e388cc1927057f6b97a28f2c9f9545430cb917ecb8fca`.
+- Mutable convenience tag: `ghcr.io/banmuxing/guifen-core:edge`; prefer the immutable SHA tag for deployment.
 - Preserve the existing container name, port, environment, persistent data mount, and network arrangement. No Caddy/Nginx changes are part of this work.
 
-### Device acceptance (after separate approval)
+### Device acceptance (after image deployment)
 - Confirm Core health/ready and existing device authentication still work.
 - Confirm the pending-turn API returns the new `snapshot` and `nextCursor` fields for both empty and non-empty result sets.
 - Verify a 23-record fixture across multiple pages in CI; do not manufacture production dialogue records for this acceptance.
