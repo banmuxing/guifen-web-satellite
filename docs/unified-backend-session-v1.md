@@ -45,5 +45,6 @@ Core requires an authenticated device cookie with both `dialogue:read` and `dial
 - `processing` and `indeterminate` turns are queried only; neither is automatically resubmitted.
 - A Core 404/not-found response or indeterminate turn is not proof that a request was never executed.
 - Core is never silently replaced by Nestor after an error.
+- A Core terminal failed request pauses the FIFO; the user can explicitly skip it. Core retry is intentionally unavailable until a safe same-request retry contract exists.
 - The adapter does not send Memory scopes or fabricate unsupported wake notifications.
 - Switching backend is a local selection only; it does not change Core credentials, permissions, Nestor configuration or production deployment.
