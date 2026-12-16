@@ -84,12 +84,13 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 ## 5. 下一步工作顺序
 
 1. 调整 Core Adapter：设备认证/权限检查只建立连接，不应在用户主动开始对话前自动创建空 conversation。
-2. 补齐 Core 确定性 HTTP 拒绝分类：`401/403/409/422` 以及提交阶段明确的资源错误应生成 `request.failed`（`not-executed`、不可重试）；不能把已明确拒绝的请求误标为 `uncertain`。保留状态查询阶段 404 的 unknown 语义，并为各状态补充 Adapter 回归测试。
-3. 改进 Core 失败提示：把 `IDENTITY_NOT_ACTIVE` 等明确错误码与说明展示给用户，避免只显示“未被后台接受”。
-4. 继续审查并验证 pending request 恢复、accepted 安全续接、重复 requestId、Core 重启和状态查询失败；不确定结果绝不自动重发。
-5. 在用户单独明确决定 Identity 激活后，再进行真实文字多轮、历史、模型失败和恢复验收；在此之前不激活 Identity、不启动正式对话。
-6. 文字链路通过后，再验收 finalized ASR 语音轮次、FIFO、连续指令、断网恢复和 TTS 播报；ASR/KWS/VAD/TTS 继续留在 Satellite。
-7. 之后再评估摄像头、视觉、多端原生终端和机器人设备；不越过声纹身份与权限优先级。
+2. 补齐页面刷新后的历史恢复：Core API 已提供 `getMessages()`，但当前 Adapter 未读取历史，`App.vue` 消息列表刷新后为空；需按当前会话分页加载历史，并与 pending request 恢复正确合并，避免重复或乱序。
+3. 补齐 Core 确定性 HTTP 拒绝分类：`401/403/409/422` 以及提交阶段明确的资源错误应生成 `request.failed`（`not-executed`、不可重试）；不能把已明确拒绝的请求误标为 `uncertain`。保留状态查询阶段 404 的 unknown 语义，并为各状态补充 Adapter 回归测试。
+4. 改进 Core 失败提示：把 `IDENTITY_NOT_ACTIVE` 等明确错误码与说明展示给用户，避免只显示“未被后台接受”。
+5. 继续审查并验证 pending request 恢复、accepted 安全续接、重复 requestId、Core 重启和状态查询失败；不确定结果绝不自动重发。
+6. 在用户单独明确决定 Identity 激活后，再进行真实文字多轮、历史、模型失败和恢复验收；在此之前不激活 Identity、不启动正式对话。
+7. 文字链路通过后，再验收 finalized ASR 语音轮次、FIFO、连续指令、断网恢复和 TTS 播报；ASR/KWS/VAD/TTS 继续留在 Satellite。
+8. 之后再评估摄像头、视觉、多端原生终端和机器人设备；不越过声纹身份与权限优先级。
 
 ## 6. 架构与能力边界
 
