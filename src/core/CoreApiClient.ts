@@ -251,7 +251,7 @@ export class CoreApiClient {
     }
 
     if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-      throw new CoreApiError(response.status, "CORE_INVALID_RESPONSE");
+      throw new CoreApiError(response.status, "CORE_INVALID_RESPONSE", path);
     }
     return payload as T;
   }
