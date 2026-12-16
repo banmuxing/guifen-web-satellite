@@ -59,9 +59,9 @@
 
 - 已在 Satellite `CoreTextPanel` 中实现独立 Core pairing flow，不复用 Nestor 配对码。
 - 配对使用 Core 的 HttpOnly Secure SameSite Cookie；长期 token 不进入 localStorage、源码、日志或聊天。
-- 配对码只在 Unraid 交互式终端生成，短时有效且只显示一次；用户在本地页面完成兑换。聊天中不传配对码。
+- 配对码由 Core LAN 管理中心生成，短时有效且只显示一次；用户在 Satellite 页面完成兑换。管理界面不依赖 Unraid CLI。
 - 默认只授予 dialogue scopes；Memory UI 仅在用户单独批准并授予 memory scopes 后启用。
-- 仍需在生产 Core 镜像更新后完成真实设备配对验收。
+- Core LAN 管理中心、管理员会话、设备列表、权限选择、一次性配对码和撤销功能已进入实现；真实设备配对验收仍待部署后执行。
 
 ### 第三阶段：文字主链路切换（代码已实现）
 
@@ -99,3 +99,10 @@
 ## 6. 生产边界
 
 本设计文档不改变运行代码。真实 DeepSeek 调用与设备验收仍需 Identity 由用户单独提交并激活、设备配对完成且用户允许真实请求。开发和 CI 可使用 mock provider，不要求提前激活人格。
+
+
+## Core 管理中心与配对体验
+
+设备创建和授权由 Core 局域网管理中心统一完成：`http://<Unraid-LAN-IP>:8788/admin`。管理员在 Core 中选择 Principal、设备名称与 scopes，生成五分钟有效的一次性配对码；Satellite 只负责输入配对码、兑换设备凭证、展示本终端授权状态和退出撤销本设备凭证。浏览器不再要求用户通过 Unraid CLI 生成配对码。
+
+Satellite 在 Core 认证网络请求失败时，会额外调用不含敏感信息的 `GET /core/v1/connectivity` 进行诊断：若探测也失败，界面提示 Core/同源代理链路不可达；若探测成功，则提示 Core 可达但认证请求异常。诊断不读取或暴露设备 Cookie。
