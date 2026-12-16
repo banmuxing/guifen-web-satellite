@@ -143,12 +143,25 @@ export class CorrelatedMessageDeliveryManager {
       return;
     }
 
+    const restoredRequestIds: string[] = [];
     for (const request of unique.values()) {
       if (!this.tracker.registerRequest(request.requestId)) {
+        // Roll back the whole restore batch. A partial snapshot must never be
+        // mistaken for a complete FIFO backlog.
+        for (const restoredRequestId of restoredRequestIds) {
+          const restoredMessageId = this.requestToMessage.get(restoredRequestId);
+          if (restoredMessageId) {
+            const index = this.messages.findIndex(item => item.messageId === restoredMessageId);
+            if (index >= 0) this.messages.splice(index, 1);
+            this.requestToMessage.delete(restoredRequestId);
+          }
+          this.tracker.discardUnsubmittedRequest(restoredRequestId);
+        }
         this.recoveryIncomplete = true;
+        this.blockedMessageId = null;
         this.reportFault({
           code: "delivery.pending-recovery-capacity",
-          message: "请求关联器无法完整登记待恢复请求；已暂停后续发送",
+          message: "请求关联器无法完整登记待恢复请求；已回滚整批恢复并暂停后续发送",
           requestId: request.requestId,
         });
         this.emit();
@@ -171,6 +184,7 @@ export class CorrelatedMessageDeliveryManager {
       }) as DeliveryMessage;
       this.messages.push(record);
       this.requestToMessage.set(request.requestId, messageId);
+      restoredRequestIds.push(request.requestId);
       if (!this.blockedMessageId) this.blockedMessageId = messageId;
     }
     this.emit();
