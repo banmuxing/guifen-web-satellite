@@ -42,6 +42,7 @@ The recovery entry is fsynced before the SQLite checkpoint is updated. If the pr
 - Recovery never clears tombstones, deleted events, or memory content.
 - Any tombstone, deletion event, later checkpoint sequence, existing ledger file, or non-persistent ledger path blocks this recovery path.
 - The command requires an interactive confirmation phrase.
+- Restart the Core container after recovery so the running service replays the new generation and refreshes its file-integrity signature.
 - Back up the SQLite database using a consistent SQLite backup before running the recovery command.
 - This is a repair for a lost initial-only ledger, not a general ledger reset or repair tool.
 
