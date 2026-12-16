@@ -118,6 +118,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 - [总体架构](docs/architecture.md)
 - [Backend Protocol v1 一致性规格](docs/backend-protocol-v1-conformance.md)
 - [用户语音轮次与消息交付](docs/user-turn-and-message-delivery.md)
+- [Core 浏览器连接与设备配对故障复盘（2026-12-16）](docs/incidents/core-browser-fetch-and-device-pairing-2026-12-16.md)
 
 ## 8. 当前分支与发布纪律
 
