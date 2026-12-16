@@ -8,7 +8,7 @@ import {
 } from "../core/CoreApiClient";
 import { getOrCreateDeviceId } from "../utils/deviceIdentity";
 
-const emit = defineEmits<{ paired: []; revoked: [] }>();
+const emit = defineEmits<{ authenticated: []; paired: []; revoked: [] }>();
 const api = new CoreApiClient(window.location.origin);
 const phase = ref<"checking" | "unpaired" | "paired" | "error">("checking");
 const device = ref<CoreDevice | null>(null);
@@ -53,7 +53,8 @@ async function refreshSession(): Promise<void> {
     device.value = me.device;
     capabilities.value = declared;
     phase.value = "paired";
-    statusText.value = "Core 设备已认证。主页面文字和语音输入将通过统一会话连接 Core。";
+    statusText.value = "Core 设备已认证。正在初始化统一会话……";
+    emit("authenticated");
   } catch (error) {
     if (error instanceof CoreApiError && error.status === 401) {
       device.value = null;
