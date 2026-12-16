@@ -207,8 +207,8 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 | 组件 | 当前代码/镜像证据 | 设备验收状态 |
 |---|---|---|
-| Core | `core/main` 提交 `0a0e6a5`；CI `49728351335` 与发布 `49728351380` 成功；当前生产运行镜像 Tag/Digest 尚未重新核实 | 管理中心、设备有效状态与 dialogue scopes 已由用户确认；正式消息/模型对话未验收 |
-| Satellite | `satellite/main` 提交 `b17fa40`；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-b17fa40`；Digest `sha256:008e01751e2950b71b13a181fb6224b9af6befc89177a5b6d47549ac9e446193`；CI `49783414983`、发布 `49783414915` 成功 | 用户确认测试容器运行此镜像；配对和刷新恢复通过 |
+| Core | `core/main` 提交 `83106612a2714dc66242bc4e0a677f4d673c3e8e`；镜像 `ghcr.io/banmuxing/guifen-core:sha-83106612a2714dc66242bc4e0a677f4d673c3e8e`；Digest `sha256:93156b8f2f34c9e7740e388cc1927057f6b97a28f2c9f9545430cb917ecb8fca`；发布 CI `49838454270` 成功 | 镜像已发布，Unraid 生产容器尚未更新；设备配对已验收，正式消息/模型对话未验收 |
+| Satellite | `satellite/main` 提交 `2615242a3839e7778bcbe9cec99903a790f8bf1b`；镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-2615242`；Digest `sha256:9a8e520beb6f5d4d5d0f1843d295f41b92c02acaad2828f7b81b775f481a2342`；发布 CI `49838473868` 成功 | 新镜像已发布，Unraid 生产容器尚未更新；之前版本配对和刷新恢复通过 |
 
 Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA。不得仅凭管理界面可用推断生产镜像版本；后续应只读核对准确 Tag/Digest。
 
@@ -223,7 +223,7 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 
 正式对话验收前发现：Core 原待恢复接口使用可变的 `updated_at DESC` 排序且最多返回 100 条，Satellite 仅拉取 8 条，可能导致恢复顺序反转和较早请求遗漏。
 
-已提交两个相互配套、分支隔离的修复 PR：
+已合并两个相互配套、分支隔离的修复 PR，并成功发布对应镜像：
 
 - [Core PR #48：固定快照与 SQLite 插入序列 Keyset 分页](https://github.com/banmuxing/guifen-web-satellite/pull/48)。接口按稳定插入顺序返回待恢复请求，页大小最多 100，固定快照排除扫描期间新增请求；无数据库迁移。
 - [Satellite PR #49：完整分页恢复与本地容量 fail-closed](https://github.com/banmuxing/guifen-web-satellite/pull/49)。读取全部页面、按原始 requestId 去重；超过 1,000 条安全扫描上限、游标异常或本地恢复容量不足时，明确暂停，不静默截断或部分恢复。当前 Core 会话本地待处理容量仍为 8；若后台待恢复请求超过 8 条，Satellite 会整批暂停而不是只恢复前 8 条，扩容属于后续单独决策。Nestor 继续使用原有 legacy Adapter，不引入 Core 依赖。
@@ -233,6 +233,6 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - Satellite：架构边界检查、全部单元测试、类型检查与构建均已通过。
 - 测试覆盖包括 23 条 Core 请求跨页、分页期间新增请求、12 条 Satellite 恢复请求、重复 requestId、游标异常和本地容量溢出。
 
-**当前状态：代码已提交并处于 PR 审查/CI 阶段，尚未合并、发布镜像或部署到 Unraid。** 不改变当前生产容器、Core 数据库、Identity/Memory 状态、Caddy/Nginx 配置，也未发送真实对话。合并后仍需单独安排 Core/Satellite 镜像发布和设备恢复验收。
+**当前状态：PR #48、#49、#50 均已合并；Core 与 Satellite 主分支 CI 均通过；两个新镜像已推送 GHCR。尚未部署到 Unraid，生产容器仍需先备份再按 Core → Satellite 顺序更新。** 本轮没有修改生产容器、Core 数据库、Identity/Memory 状态、Caddy/Nginx 配置，也未发送真实对话。
 
 **本 README 是项目级治理基准。** 两个开发分支 README 负责具体技术进度；发生冲突时，实际代码、自动化结果、生产部署证据和用户验收记录优先于过时文档，并应尽快修正文档。
