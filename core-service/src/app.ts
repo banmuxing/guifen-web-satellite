@@ -48,7 +48,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const app = Fastify({
     logger: options.logger === false ? false : {
       redact: {
-        paths: ["req.headers.cookie", "res.headers.set-cookie", "req.body.pairingCode"],
+        paths: ["req.headers.cookie", "res.headers.set-cookie", "req.body.pairingCode", "req.body.password"],
         censor: "[REDACTED]"
       }
     },
