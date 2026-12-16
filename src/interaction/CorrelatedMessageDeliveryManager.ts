@@ -42,6 +42,7 @@ export class CorrelatedMessageDeliveryManager {
   private recoveryPromise: Promise<void> | null = null;
   private disposed = false;
   private dispatching = false;
+  private recoveryIncomplete = false;
   private readonly options: CorrelatedMessageDeliveryOptions;
 
   constructor(options: CorrelatedMessageDeliveryOptions) {
@@ -79,6 +80,10 @@ export class CorrelatedMessageDeliveryManager {
 
   enqueue(message: NewDeliveryMessage): string | null {
     this.assertActive();
+    if (this.recoveryIncomplete) {
+      this.reportFault({ code: "delivery.recovery-incomplete", message: "待恢复请求尚未完整装载，已暂停接收新请求" });
+      return null;
+    }
     if (message.source === "wake-notification") {
       this.reportFault({ code: "delivery.unsupported-intent", message: "严格 request-id 队列不接收唤醒通知；通知应走独立通知通道" });
       return null;
@@ -108,17 +113,60 @@ export class CorrelatedMessageDeliveryManager {
   /** Restore server-owned pending work after a page reload; never submit a new request ID. */
   restorePending(requests: readonly CorrelatedPendingRequest[]): void {
     this.assertActive();
+    const unique = new Map<string, CorrelatedPendingRequest>();
     for (const request of requests) {
-      if (!request.requestId || !request.text.trim() || this.requestToMessage.has(request.requestId)) continue;
-      const pending = this.messages.filter((item) =>
-        item.state === "queued" || item.state === "sending" || item.state === "waiting-reply" || item.state === "uncertain").length;
-      if (pending >= this.options.maxPendingMessages || !this.tracker.registerRequest(request.requestId)) {
+      if (!request || typeof request.requestId !== "string" || !request.requestId.trim()
+        || typeof request.text !== "string" || !request.text.trim()) {
+        this.recoveryIncomplete = true;
+        this.reportFault({ code: "delivery.pending-recovery-invalid", message: "后台待恢复请求数据无效；为避免漏发，已暂停发送" });
+        this.emit();
+        return;
+      }
+      if (!unique.has(request.requestId) && !this.requestToMessage.has(request.requestId)) {
+        unique.set(request.requestId, request);
+      }
+    }
+    const existingPending = this.messages.filter((item) =>
+      item.state === "queued" || item.state === "sending" || item.state === "waiting-reply" || item.state === "uncertain"
+    ).length;
+    const capacity = Math.min(
+      this.options.maxPendingMessages - existingPending,
+      this.options.maxTrackedRequests,
+    );
+    if (unique.size > capacity) {
+      this.recoveryIncomplete = true;
+      this.reportFault({
+        code: "delivery.pending-recovery-capacity",
+        message: `Core 有 ${unique.size} 条待恢复请求，本地安全容量为 ${capacity}；未部分恢复，已暂停后续发送`,
+      });
+      this.emit();
+      return;
+    }
+
+    const previousBlockedMessageId = this.blockedMessageId;
+    const restoredRequestIds: string[] = [];
+    for (const request of unique.values()) {
+      if (!this.tracker.registerRequest(request.requestId)) {
+        // Roll back the whole restore batch. A partial snapshot must never be
+        // mistaken for a complete FIFO backlog.
+        for (const restoredRequestId of restoredRequestIds) {
+          const restoredMessageId = this.requestToMessage.get(restoredRequestId);
+          if (restoredMessageId) {
+            const index = this.messages.findIndex(item => item.messageId === restoredMessageId);
+            if (index >= 0) this.messages.splice(index, 1);
+            this.requestToMessage.delete(restoredRequestId);
+          }
+          this.tracker.discardUnsubmittedRequest(restoredRequestId);
+        }
+        this.recoveryIncomplete = true;
+        this.blockedMessageId = previousBlockedMessageId;
         this.reportFault({
           code: "delivery.pending-recovery-capacity",
-          message: "Core 存在待恢复请求，但本地恢复容量不足；未重新提交这些请求",
+          message: "请求关联器无法完整登记待恢复请求；已回滚整批恢复并暂停后续发送",
           requestId: request.requestId,
         });
-        continue;
+        this.emit();
+        return;
       }
       const messageId = this.createMessageId();
       const now = this.options.now();
@@ -137,6 +185,7 @@ export class CorrelatedMessageDeliveryManager {
       }) as DeliveryMessage;
       this.messages.push(record);
       this.requestToMessage.set(request.requestId, messageId);
+      restoredRequestIds.push(request.requestId);
       if (!this.blockedMessageId) this.blockedMessageId = messageId;
     }
     this.emit();
@@ -264,6 +313,7 @@ export class CorrelatedMessageDeliveryManager {
       activeMessageId: this.activeMessageId,
       blockedByUncertainMessageId: this.blockedMessageId,
       blockedByFailedMessageId: this.failedMessageId,
+      recoveryIncomplete: this.recoveryIncomplete,
       messages: Object.freeze(this.messages.map((item) => Object.freeze({ ...item }))),
     });
   }
@@ -291,7 +341,7 @@ export class CorrelatedMessageDeliveryManager {
 
   private pump(): void {
     if (this.disposed || this.dispatching || !this.connected || this.activeMessageId
-      || this.blockedMessageId || this.failedMessageId) return;
+      || this.blockedMessageId || this.failedMessageId || this.recoveryIncomplete) return;
     const queued = this.messages.find((item) => item.state === "queued");
     if (!queued || !("text" in queued)) return;
 

@@ -50,7 +50,7 @@ function makeClient(overrides = {}) {
     getMe: async () => ({ device }),
     getCapabilities: async () => capabilities,
     listConversations: async () => ({ conversations: [conversation] }),
-    listPendingTurns: async () => ({ turns: [] }),
+    listPendingTurns: async () => ({ turns: [], snapshot: null, nextCursor: null }),
     createConversation: async () => ({ conversation }),
     sendMessage: async (_conversationId, requestId) => completed(requestId),
     getRequest: async (requestId) => completed(requestId),
@@ -85,6 +85,20 @@ async function connect(adapter) {
   let error = null;
   adapter.connect(new AbortController().signal, {
     onEvent: event => events.push(event),
+    onConnectionChange: value => { connected = value; },
+    onError: value => { error = value; },
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  return { events, get connected() { return connected; }, get error() { return error; } };
+}
+
+async function connectWithPendingCallback(adapter, onPendingRequests) {
+  const events = [];
+  let connected = false;
+  let error = null;
+  adapter.connect(new AbortController().signal, {
+    onEvent: event => events.push(event),
+    onPendingRequests,
     onConnectionChange: value => { connected = value; },
     onError: value => { error = value; },
   });
@@ -281,7 +295,7 @@ describe("CoreBackendAdapter", () => {
     let recovered = [];
     const adapter = new CoreBackendAdapter({
       baseUrl: "https://guifen.example.test",
-      client: makeClient({ listPendingTurns: async () => ({ turns: [pending] }) }),
+      client: makeClient({ listPendingTurns: async () => ({ turns: [pending], snapshot: 1, nextCursor: null }) }),
     });
     adapter.connect(new AbortController().signal, {
       onEvent: () => {},
@@ -330,6 +344,104 @@ describe("CoreBackendAdapter", () => {
       content: "继续处理原请求",
     });
     assert.equal(events.some(event => event.type === "request.completed"), true);
+    adapter.dispose();
+  });
+
+  it("loads every pending Core page in stable FIFO order instead of truncating at eight", async () => {
+    const rows = Array.from({ length: 12 }, (_, index) => ({
+      turn: {
+        id: `turn-${index + 1}`, conversationId: "conversation-1",
+        requestId: `request-${index + 1}`, status: "indeterminate",
+        errorCode: null, createdAt: new Date(1_700_000_000_000 + index).toISOString(),
+        updatedAt: new Date(1_700_000_000_000 + index).toISOString(), completedAt: null,
+      },
+      userMessage: {
+        id: `message-${index + 1}`, conversationId: "conversation-1",
+        turnId: `turn-${index + 1}`, sequenceNo: index + 1,
+        role: "user", content: `请求${index + 1}`, status: "accepted",
+        createdAt: new Date(1_700_000_000_000 + index).toISOString(),
+      },
+    }));
+    const calls = [];
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listPendingTurns: async (limit, cursor) => {
+          calls.push({ limit, cursor });
+          if (!cursor) return { turns: rows.slice(0, 5), snapshot: 12, nextCursor: 5 };
+          if (cursor.after === 5) return { turns: rows.slice(5, 10), snapshot: 12, nextCursor: 10 };
+          return { turns: rows.slice(10), snapshot: 12, nextCursor: null };
+        },
+      }),
+    });
+    let recovered = [];
+    let connected = false;
+    adapter.connect(new AbortController().signal, {
+      onEvent: () => {},
+      onPendingRequests: items => { recovered = items; },
+      onConnectionChange: value => { connected = value; },
+      onError: error => { throw error; },
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(connected, true);
+    assert.deepEqual(calls, [
+      { limit: 100, cursor: undefined },
+      { limit: 100, cursor: { after: 5, snapshot: 12 } },
+      { limit: 100, cursor: { after: 10, snapshot: 12 } },
+    ]);
+    assert.deepEqual(recovered.map(item => item.requestId),
+      rows.map(item => item.turn.requestId));
+    assert.deepEqual(recovered.map(item => item.text),
+      rows.map(item => item.userMessage.content));
+    adapter.dispose();
+  });
+
+  it("fails initialization when the pending recovery cursor loops instead of silently truncating", async () => {
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listPendingTurns: async () => ({
+          turns: [], snapshot: 10, nextCursor: 5,
+        }),
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, false);
+    assert.equal(state.error.message.includes("CORE_PENDING_RECOVERY_CURSOR_INVALID"), true);
+    adapter.dispose();
+  });
+
+  it("does not publish a partial pending snapshot when a later page fails", async () => {
+    const pending = {
+      turn: {
+        id: "turn-first", conversationId: "conversation-1", requestId: "request-first",
+        status: "processing", errorCode: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z", completedAt: null,
+      },
+      userMessage: {
+        id: "message-first", conversationId: "conversation-1", turnId: "turn-first",
+        sequenceNo: 1, role: "user", content: "原始请求", status: "accepted",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    };
+    let pageCalls = 0;
+    let published = null;
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listPendingTurns: async () => {
+          pageCalls += 1;
+          if (pageCalls === 1) return { turns: [pending], snapshot: 2, nextCursor: 1 };
+          throw new Error("later page unavailable");
+        },
+      }),
+    });
+    const state = await connectWithPendingCallback(adapter, items => { published = items; });
+    assert.equal(pageCalls, 2);
+    assert.equal(state.connected, false);
+    assert.equal(published, null);
+    assert.match(state.error.message, /later page unavailable/);
     adapter.dispose();
   });
 

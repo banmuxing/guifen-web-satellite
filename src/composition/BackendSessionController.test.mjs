@@ -32,7 +32,7 @@ function makeClient() {
     getMe: async () => ({ device }),
     getCapabilities: async () => capabilities,
     listConversations: async () => ({ conversations: [conversation] }),
-    listPendingTurns: async () => ({ turns: [] }),
+    listPendingTurns: async () => ({ turns: [], snapshot: null, nextCursor: null }),
     createConversation: async () => ({ conversation }),
     sendMessage: async (_conversationId, requestId, content) => ({
       turn: {

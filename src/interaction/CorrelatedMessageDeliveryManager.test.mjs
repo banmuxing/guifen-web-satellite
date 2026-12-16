@@ -493,6 +493,40 @@ test("recovery accepts a shared ordered stream and isolates other requestIds", a
 });
 
 
+test("restores more than eight pending requests in stable FIFO order with requestId deduplication", () => {
+  const h = createHarness({ maxPendingMessages: 20, maxTrackedRequests: 20 });
+  const requests = Array.from({ length: 12 }, (_, index) => ({
+    requestId: `persisted-${index + 1}`,
+    text: `原始请求${index + 1}`,
+    status: "indeterminate",
+  }));
+  h.manager.restorePending([...requests.slice(0, 6), requests[5], ...requests.slice(6)]);
+  const snapshot = h.manager.getSnapshot();
+  assert.equal(snapshot.recoveryIncomplete, false);
+  assert.deepEqual(snapshot.messages.map(message => message.requestId),
+    requests.map(request => request.requestId));
+  assert.deepEqual(snapshot.messages.map(message => message.text),
+    requests.map(request => request.text));
+  assert.equal(h.submitted.length, 0);
+  h.manager.dispose();
+});
+
+test("fails closed without partially restoring or dispatching when pending recovery exceeds local capacity", () => {
+  const h = createHarness({ maxPendingMessages: 2, maxTrackedRequests: 2 });
+  h.manager.restorePending([
+    { requestId: "persisted-1", text: "第一条", status: "processing" },
+    { requestId: "persisted-2", text: "第二条", status: "processing" },
+    { requestId: "persisted-3", text: "第三条", status: "processing" },
+  ]);
+  assert.equal(h.manager.getSnapshot().recoveryIncomplete, true);
+  assert.equal(h.manager.getSnapshot().messages.length, 0);
+  assert.equal(h.manager.enqueue({ source: "user-text", text: "不能越过" }), null);
+  h.manager.setConnectionState(true);
+  assert.equal(h.submitted.length, 0);
+  assert.equal(h.faults.some(fault => fault.code === "delivery.pending-recovery-capacity"), true);
+  h.manager.dispose();
+});
+
 test("restores server-owned pending requests after reload without creating new request IDs", async () => {
   const h = createHarness();
   h.manager.restorePending([
