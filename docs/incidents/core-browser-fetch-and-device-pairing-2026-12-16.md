@@ -101,6 +101,10 @@ Core 路由明确对凭证/Scope、Origin、会话状态、幂等冲突和消息
 
 `CoreApiClient` 已实现 `getMessages(conversationId)`，Core REST API 也提供会话历史读取接口；但当前 `CoreBackendAdapter.initialize()` 只读取会话列表与 pending turns，没有调用 `getMessages()`。`App.vue` 的 `messages` 初始值为空，未从本地存储恢复聊天内容。因此当前用户验收的“刷新后仍已连接”只证明设备凭证与连接恢复，不证明历史消息在页面刷新后仍可见。后续需在 Adapter/会话层加载当前会话历史，并与 pending request 恢复合并，验证分页、重复消息去重、序列顺序和失败请求展示。
 
+### 5.4 Pending request 恢复顺序可能违反 FIFO
+
+Core `DialogueRepository.listPendingTurns()` 当前按 `updated_at DESC, id DESC` 返回 pending turns（新记录优先）；Satellite `CoreBackendAdapter.initialize()` 只请求 `listPendingTurns(8)`，并按服务端返回顺序直接构造 `pendingRequests`。`CorrelatedMessageDeliveryManager` 的恢复流程按传入数组顺序重建消息队列。因此当有多条待恢复请求时，可能先恢复较新的请求；超过 8 条时，较旧请求可能完全未进入本地恢复队列。当前单条设备验收未触发此问题，属于源码确定的多请求恢复风险。后续应按原始 conversation/sequence 顺序恢复，明确分页/容量溢出处理，并增加 2+ 条请求乱序、超过 8 条和跨会话恢复测试。
+
 ## 6. 安全边界与未完成验收
 
 本次故障修复和配对验收没有要求：
