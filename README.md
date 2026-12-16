@@ -79,7 +79,7 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 | 阶段 | 目标 | 当前状态 |
 |---|---|---|
-| 0. 独立基础与双线分离 | Core 独立部署、Satellite 独立运行、建立认证与通信契约 | 推进中 |
+| 0. 独立基础与双线分离 | Core 独立部署、Satellite 独立运行、建立认证与通信契约 | 双线已独立运行并完成基础对接；请求恢复与设备验收进行中 |
 | 1. 独立身份、人格与长期记忆 | 身份生命周期、人格、对话连续性、记忆治理与上下文管理 | 基础已实现，持续完善 |
 | 2. 说话人身份与授权 | 声纹登记/验证、未知说话人处理、身份与权限策略联动 | 计划中；优先于视觉感知 |
 | 3. 自主认知与规划 | 兴趣、目标、日程、学习、主动交流、长期任务与复盘 | 计划中 |
@@ -175,12 +175,12 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 每次交接至少留下：当前阶段、最近完成、当前工作、未解决问题、下一步、分支 SHA、镜像 Tag/Digest、自动化结果和设备验收范围。
 
-## 10. 当前项目快照（2026-12-15）
+## 10. 当前项目快照（2026-12-16）
 
 | 项目 | 当前主线 | 已知状态 |
 |---|---|---|
-| Core | [`core/main`](https://github.com/banmuxing/guifen-web-satellite/tree/core/main) | M8.1 Memory API 与设备 Memory Scopes 已部署；容器 healthy；身份仍为 review、未激活；删除抑制账本验证通过 |
-| Satellite | [`satellite/main`](https://github.com/banmuxing/guifen-web-satellite/tree/satellite/main) | 阶段 8.5 已设备验收；9.1 插话判定已设备验收；9.2 语音轮次/FIFO 交付仍需设备校准与验收 |
+| Core | [`core/main`](https://github.com/banmuxing/guifen-web-satellite/tree/core/main) | M8.1 Memory API 与设备 Memory Scopes 已部署；已部署 SHA `85fad79` 容器 healthy；身份仍未激活；删除抑制账本验证通过；请求恢复收尾开发中 |
+| Satellite | [`satellite/main`](https://github.com/banmuxing/guifen-web-satellite/tree/satellite/main) | 阶段 8.5、9.1 已设备验收；Core/Nestor 显式后台选择与 Core request-id 主链路已实现；pending 恢复收尾后进入 9.2 真实设备验收 |
 | 默认分支 | `main` | 仅保留本项目宪章；应用源码分别维护在 Core 和 Satellite 主线 |
 | 旧开发分支 | 已清理 | 长期只保留上述三条主线；Packages、Releases 与 Tags 独立保留 |
 
