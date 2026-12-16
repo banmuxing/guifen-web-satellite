@@ -71,6 +71,24 @@ describe("Core LAN administration", () => {
     await state.app.close();
   });
 
+  it("allows clients on the configured WireGuard home-access subnet", async () => {
+    const state = setup();
+    const response = await state.app.inject({
+      method: "GET", url: "/admin", remoteAddress: "10.100.0.2"
+    });
+    assert.equal(response.statusCode, 200);
+    await state.app.close();
+  });
+
+  it("does not allow addresses outside the explicitly trusted WireGuard subnet", async () => {
+    const state = setup();
+    const response = await state.app.inject({
+      method: "GET", url: "/admin", remoteAddress: "10.100.1.2"
+    });
+    assert.equal(response.statusCode, 403);
+    await state.app.close();
+  });
+
   it("does not treat Docker bridge addresses as trusted LAN clients by default", async () => {
     const state = setup();
     const response = await state.app.inject({
