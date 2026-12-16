@@ -391,7 +391,7 @@ export function registerDialogueRoutes(
 
     const parseRowId = (value: string | undefined): number | undefined => {
       if (value === undefined) return undefined;
-      if (!/^[1-9]\\d{0,15}$/.test(value)) return Number.NaN;
+      if (!/^[1-9]\d{0,15}$/.test(value)) return Number.NaN;
       const parsed = Number(value);
       return Number.isSafeInteger(parsed) ? parsed : Number.NaN;
     };
