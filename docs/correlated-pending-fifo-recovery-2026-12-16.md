@@ -34,15 +34,17 @@ This change does not alter deterministic 4xx classification, chat history hydrat
 
 ## Release and device-acceptance checklist
 
-This PR is code/CI complete only. It is not merged or deployed.
+The implementation PR #49 is merged into `satellite/main` at `2615242a3839e7778bcbe9cec99903a790f8bf1b`. Satellite architecture checks, all tests, type-check and build passed. The image is published; production deployment to Unraid is still pending.
 
 ### Before any production rollout
-- Obtain explicit approval to merge and deploy.
+- Merge authorization and image publication are complete. Production deployment still requires an operator to update the existing Unraid container after verified backup.
 - Record the currently running Satellite image reference and digest; current previously accepted baseline was `ghcr.io/banmuxing/guifen-web-satellite:sha-b17fa40`.
-- After merge to `satellite/main`, capture the exact `sha-...` image tag and digest from the successful Docker publish run. Do not guess the resulting merge-commit tag.
+- Published image: `ghcr.io/banmuxing/guifen-web-satellite:sha-2615242`.
+- Registry digest: `sha256:9a8e520beb6f5d4d5d0f1843d295f41b92c02acaad2828f7b81b775f481a2342`.
+- Mutable convenience tag: `ghcr.io/banmuxing/guifen-web-satellite:satellite-edge`; prefer the immutable SHA tag for deployment.
 - Keep the existing Unraid container, port mapping, volumes, environment, and Caddy host-network arrangement unchanged.
 
-### Device acceptance (after separate approval)
+### Device acceptance (after image deployment)
 - Deploy Core's compatible API first, then Satellite; do not deploy Satellite against an older Core API.
 - Confirm the existing paired device remains authenticated and still shows Core connected after a browser refresh.
 - Confirm an empty pending backlog initializes successfully.
