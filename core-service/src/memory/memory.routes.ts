@@ -337,7 +337,7 @@ export function registerMemoryRoutes(
   }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     if (!requireOrigin(request, reply, options.allowedOrigin)) return;
-    const device = requireDevice(request, reply, options.devices, "memory:write");
+    const device = requireDevice(request, reply, options.devices, "memory:delete");
     if (!device) return;
     if (!limiter.consume(device.id)) return reply.header("retry-after", "60").code(429).send({ error: "MEMORY_WRITE_RATE_LIMITED" });
     try {
