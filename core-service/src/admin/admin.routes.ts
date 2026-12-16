@@ -309,5 +309,5 @@ export function registerAdminRoutes(
     return { events: rows.map(row => ({ id: row.id, principalId: row.principal_id, deviceId: row.device_id, eventType: row.event_type, actorType: row.actor_type, actorId: row.actor_id, reasonCode: row.reason_code, recordedAt: row.recorded_at })) };
   });
 
-  registerAdminGrowthRoutes(app, { database, devices, identity, memories, deletionLedger });
+  registerAdminGrowthRoutes(app, { database, identity, memories, deletionLedger });
 }
