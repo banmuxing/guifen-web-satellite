@@ -210,43 +210,40 @@ export class DialogueRepository {
   listPendingTurnsPage(
     principalId: string,
     limit = 100,
-    after?: { createdAt: string; id: string },
-    snapshot?: { createdAt: string; id: string }
+    afterRowId?: number,
+    snapshotRowId?: number
   ): {
     turns: DialogueTurnRecord[];
-    snapshot: { createdAt: string; id: string } | null;
-    nextCursor: { createdAt: string; id: string } | null;
+    snapshotRowId: number | null;
+    nextCursor: number | null;
   } {
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 100));
-    const highWater = snapshot ?? (() => {
+    // SQLite rowid is the immutable insertion sequence for this table. Unlike
+    // updated_at or random UUIDs, it preserves FIFO even for same-millisecond inserts.
+    const highWater = snapshotRowId ?? (() => {
       const row = this.database.prepare(
-        "SELECT created_at, id FROM dialogue_turns WHERE principal_id = ? AND status IN ('accepted', 'processing', 'indeterminate') ORDER BY created_at DESC, id DESC LIMIT 1"
-      ).get(principalId) as { created_at: string; id: string } | undefined;
-      return row ? { createdAt: row.created_at, id: row.id } : null;
+        "SELECT MAX(rowid) AS row_id FROM dialogue_turns WHERE principal_id = ? AND status IN ('accepted', 'processing', 'indeterminate')"
+      ).get(principalId) as { row_id: number | null };
+      return row.row_id;
     })();
-    if (!highWater) return { turns: [], snapshot: null, nextCursor: null };
+    if (highWater === null) return { turns: [], snapshotRowId: null, nextCursor: null };
 
     const rows = this.database.prepare(`
-      SELECT * FROM dialogue_turns
+      SELECT rowid AS recovery_row_id, * FROM dialogue_turns
       WHERE principal_id = ?
         AND status IN ('accepted', 'processing', 'indeterminate')
-        AND (created_at < ? OR (created_at = ? AND id <= ?))
-        AND (? IS NULL OR created_at > ? OR (created_at = ? AND id > ?))
-      ORDER BY created_at ASC, id ASC
+        AND rowid <= ?
+        AND (? IS NULL OR rowid > ?)
+      ORDER BY rowid ASC
       LIMIT ?
-    `).all(
-      principalId,
-      highWater.createdAt, highWater.createdAt, highWater.id,
-      after?.createdAt ?? null, after?.createdAt ?? null, after?.createdAt ?? null, after?.id ?? null,
-      safeLimit + 1
-    ) as TurnRow[];
+    `).all(principalId, highWater, afterRowId ?? null, afterRowId ?? null, safeLimit + 1) as (TurnRow & { recovery_row_id: number })[];
     const hasMore = rows.length > safeLimit;
     const pageRows = hasMore ? rows.slice(0, safeLimit) : rows;
     const last = pageRows.at(-1);
     return {
       turns: pageRows.map(row => mapTurn(row)!),
-      snapshot: highWater,
-      nextCursor: hasMore && last ? { createdAt: last.created_at, id: last.id } : null
+      snapshotRowId: highWater,
+      nextCursor: hasMore && last ? last.recovery_row_id : null
     };
   }
 
