@@ -65,7 +65,7 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>) {
   };
   const model = new ModelService(provider, config);
   const cognition = new CognitionService(database, model);
-  return { database, dialogue, conversation, cognition, model, getCalls: () => calls };
+  return { database, databasePath, dialogue, conversation, cognition, model, getCalls: () => calls };
 }
 
 describe("CognitionService", () => {
@@ -279,10 +279,11 @@ describe("CognitionService", () => {
     );
     assert.equal(accepted.turn.status, "accepted");
 
-    // A new CognitionService instance represents the post-restart process.
-    // No model invocation existed before the restart, so replaying the exact
-    // original request safely continues the accepted turn rather than duplicating it.
-    const restartedCognition = new CognitionService(state.database, state.model);
+    // Close and reopen SQLite to model a real Core process restart. The accepted
+    // user message is durable, while no model invocation was claimed before shutdown.
+    state.database.close();
+    const reopenedDatabase = openDatabase(state.databasePath);
+    const restartedCognition = new CognitionService(reopenedDatabase, state.model);
     const resumed = await restartedCognition.respond(input);
     const replay = await restartedCognition.respond(input);
 
@@ -291,7 +292,7 @@ describe("CognitionService", () => {
     assert.equal(replay.status, "completed");
     assert.equal(replay.duplicate, true);
     assert.equal(state.getCalls(), 1);
-    state.database.close();
+    reopenedDatabase.close();
   });
 
 });
