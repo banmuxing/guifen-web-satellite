@@ -235,3 +235,19 @@ D1 自动化覆盖：主体/会话隔离、requestId 幂等与冲突、消息顺
 - D1/D2/D3 迁移尚未由用户在 Unraid 完成真实数据库升级验收；当前不要求更新生产容器。人格 v1 仍为 review，未激活。
 
 下一步：最终复审 D3 代码和镜像后，等待用户安排 D1–D3 的一次性数据库备份与 Unraid 升级验收；之后再继续 Memory / Context Manager 设计。
+
+
+## LAN 管理中心（设备管理第一阶段）
+
+Core 提供独立管理入口：`http://<Unraid-LAN-IP>:8788/admin`。在当前家庭网络中对应 `http://192.168.0.2:8788/admin`。
+
+- 管理页面与管理 API 只接受 loopback、RFC1918 IPv4 和 IPv6 ULA/link-local 来源；不信任 `X-Forwarded-For`，Core 的 `trustProxy` 保持关闭。
+- 首次从局域网打开时设置管理员密码（至少 12 位）；密码使用 Node scrypt 哈希保存于 Core SQLite，不保存明文。
+- 登录会话使用随机 HttpOnly、SameSite=Strict Cookie；会话只保存在 Core 进程内，Core 重启后失效。
+- 管理写请求要求同源 Origin；登录失败按来源 IP 限速。
+- 管理中心支持健康状态、Principal 创建/列表、设备列表、一次性配对码、权限选择、设备撤销和最近 100 条设备审计事件。
+- 配对码仅生成时返回一次，数据库只保存 SHA-256 哈希；默认只有 dialogue:read/dialogue:write。Memory scopes 必须单独勾选，memory:write 必须同时勾选 memory:read。
+- `GET /core/v1/connectivity` 提供不含敏感信息的同源连通性探测，供 Satellite 在认证请求网络失败时自动区分 Core/代理不可达与认证接口异常。
+- 此管理界面不提供人格激活、记忆写入、模型调用或工具执行入口，不改变 Identity/Memory 当前状态。
+
+内网范围限制是第一阶段的网络边界，不代表可以将 8788 端口转发到公网。公网管理、远程管理员身份与恢复流程暂不纳入本阶段。
