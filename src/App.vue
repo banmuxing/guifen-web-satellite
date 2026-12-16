@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, toRefs } from "vue";
 import { BackendSessionController, type BackendMode } from "./composition/BackendSessionController";
 import type { MessageDeliverySnapshot } from "./interaction/SpeechTurnContracts";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
+import { createNestorBackendAdapter } from "./adapters/nestor/createNestorBackendAdapter";
 import type { SpeechInteractionState } from "./interaction/SpeechInteraction";
 import type { ContinuousListeningState } from "./services/vad/ContinuousListeningService";
 import {
@@ -158,6 +159,11 @@ function initializeBackendSession(currentDeviceId: string): void {
     deviceId: currentDeviceId,
     coreOrigin: window.location.origin,
     nestorRoom: ROOM,
+    createNestorAdapter: (options) => createNestorBackendAdapter({
+      core: window.location.origin,
+      room: ROOM,
+      ...options,
+    }),
     scheduler: createBrowserTimerScheduler(),
     callbacks: {
       onMessage: (text) => {
