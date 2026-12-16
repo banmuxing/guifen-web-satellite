@@ -7,7 +7,7 @@ import type {
   BackendAdapter,
   BackendAdapterCallbacks,
 } from "../../core/BackendAdapter";
-import { NestorTextTurnBuffer } from "./NestorTextTurnBuffer.ts";
+import { NestorTextTurnBuffer } from "./NestorTextTurnBuffer";
 
 /**
  * Nestor currently exposes text input rather than a typed wake-event API.
