@@ -143,7 +143,7 @@ export interface MessageDeliverySnapshot {
   readonly blockedByUncertainMessageId: string | null;
   readonly blockedByFailedMessageId: string | null;
   /** True when server recovery could not be completed safely; dispatch stays disabled. */
-  readonly recoveryIncomplete: boolean;
+  readonly recoveryIncomplete?: boolean;
   readonly messages: readonly DeliveryMessage[];
 }
 
