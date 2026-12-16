@@ -120,7 +120,7 @@ test("completion with a missing output sequence keeps the message active until t
   h.manager.dispose();
 });
 
-test("request.failed is an explicit terminal failure and allows the next FIFO item", () => {
+test("request.failed blocks FIFO until the user explicitly skips the known failed request", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);
   h.manager.enqueue({ source: "user-text", text: "会失败" });
@@ -131,8 +131,12 @@ test("request.failed is an explicit terminal failure and allows the next FIFO it
   }));
   const snapshot = h.manager.getSnapshot();
   assert.equal(snapshot.messages[0].state, "failed");
-  assert.equal(snapshot.activeMessageId, next);
+  assert.equal(snapshot.activeMessageId, null);
+  assert.equal(snapshot.blockedByFailedMessageId, h.manager.getSnapshot().messages[0].messageId);
+  assert.equal(h.submitted.length, 1);
+  assert.equal(h.manager.skipFailed(snapshot.blockedByFailedMessageId), true);
   assert.equal(h.submitted.length, 2);
+  assert.equal(h.manager.getSnapshot().activeMessageId, next);
   h.manager.dispose();
 });
 
