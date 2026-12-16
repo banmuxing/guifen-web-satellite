@@ -131,7 +131,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       if (generation !== this.generation) return;
       this.connected = false;
       this.conversationId = null;
+      this.callbacks?.onConnectionChange(false);
       this.callbacks = null;
+      this.generation += 1;
     }, { once: true });
     void this.initialize(generation);
   }
@@ -150,7 +152,14 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
           this.emitFailure(request.requestId, error.code, "Core 当前人格未激活，拒绝执行本轮请求。", "not-executed");
           return;
         }
-        this.reportError(error);
+        // Transport/5xx failures do not prove that Core rejected the request.
+        // Keep the adapter query-capable: the correlated manager will query this
+        // original requestId on timeout and keep the FIFO blocked if still unknown.
+        if (error instanceof CoreApiError && (error.status === 401 || error.status === 403)) {
+          this.connected = false;
+          this.callbacks?.onConnectionChange(false);
+          this.reportError(error);
+        }
       });
     return true;
   }
@@ -215,6 +224,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       this.connected = false;
       this.callbacks?.onConnectionChange(false);
       this.reportError(error);
+      this.callbacks = null;
+      this.conversationId = null;
+      this.generation += 1;
     }
   }
 
