@@ -36,6 +36,16 @@ afterEach(() => {
 });
 
 describe("Core LAN administration", () => {
+  it("redirects the LAN root URL to the Core management center", async () => {
+    const state = setup();
+    const response = await state.app.inject({
+      method: "GET", url: "/", remoteAddress: "192.168.0.42"
+    });
+    assert.equal(response.statusCode, 302);
+    assert.equal(response.headers.location, "/admin");
+    await state.app.close();
+  });
+
   it("denies non-LAN clients before serving the management page or API", async () => {
     const state = setup();
     const page = await state.app.inject({
