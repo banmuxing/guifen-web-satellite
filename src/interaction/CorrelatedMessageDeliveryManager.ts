@@ -1,4 +1,5 @@
 import type { BackendEvent, BackendRequest } from "../core/BackendProtocol.ts";
+import type { CorrelatedPendingRequest } from "../core/CorrelatedBackendAdapter.ts";
 import type { CorrelatedBackendTransport } from "../core/CorrelatedBackendAdapter.ts";
 import { isBackendEvent, isRequestIdCorrelation } from "../core/BackendProtocol.ts";
 import { BackendRequestTracker, type TrackedBackendRequest } from "../core/BackendRequestTracker.ts";
@@ -101,6 +102,44 @@ export class CorrelatedMessageDeliveryManager {
     this.emit();
     this.pump();
     return record.messageId;
+  }
+
+  /** Restore server-owned pending work after a page reload; never submit a new request ID. */
+  restorePending(requests: readonly CorrelatedPendingRequest[]): void {
+    this.assertActive();
+    for (const request of requests) {
+      if (!request.requestId || !request.text.trim() || this.requestToMessage.has(request.requestId)) continue;
+      const pending = this.messages.filter((item) =>
+        item.state === "queued" || item.state === "sending" || item.state === "waiting-reply" || item.state === "uncertain").length;
+      if (pending >= this.options.maxPendingMessages || !this.tracker.registerRequest(request.requestId)) {
+        this.reportFault({
+          code: "delivery.pending-recovery-capacity",
+          message: "Core 存在待恢复请求，但本地恢复容量不足；未重新提交这些请求",
+          requestId: request.requestId,
+        });
+        continue;
+      }
+      const messageId = this.createMessageId();
+      const now = this.options.now();
+      const record = Object.freeze({
+        messageId,
+        source: "user-text" as const,
+        text: request.text,
+        requestId: request.requestId,
+        state: "uncertain" as const,
+        createdAt: now,
+        attemptedAt: now,
+        failure: {
+          code: "delivery.page-reload-recovery",
+          message: "页面重载后恢复到 Core 的 " + request.status + " 请求；正在查询原请求状态",
+        },
+      }) as DeliveryMessage;
+      this.messages.push(record);
+      this.requestToMessage.set(request.requestId, messageId);
+      if (!this.blockedMessageId) this.blockedMessageId = messageId;
+    }
+    this.emit();
+    if (this.connected && this.blockedMessageId) void this.recoverUncertain();
   }
 
   setConnectionState(connected: boolean): void {
@@ -340,12 +379,15 @@ export class CorrelatedMessageDeliveryManager {
 
   private finishRequest(requestId: string, messageId: string): void {
     if (this.activeMessageId === messageId) this.activeMessageId = null;
-    if (this.blockedMessageId === messageId) this.blockedMessageId = null;
+    if (this.blockedMessageId === messageId) {
+      this.blockedMessageId = this.messages.find((item) => item.state === "uncertain")?.messageId ?? null;
+    }
     this.requestToMessage.delete(requestId);
     this.observedRequestIds.delete(requestId);
     this.tracker.releaseRequest(requestId);
     this.pruneTerminalHistory();
-    if (!this.dispatching) this.pump();
+    if (this.blockedMessageId && this.connected) void this.recoverUncertain();
+    else if (!this.dispatching) this.pump();
   }
 
   private pruneTerminalHistory(): void {
