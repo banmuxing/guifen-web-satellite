@@ -32,6 +32,16 @@ interface LedgerEntryBase {
   entryHash: string;
 }
 interface InitializeEntry extends LedgerEntryBase { eventType: "initialize"; }
+interface RecoveryEntry extends LedgerEntryBase {
+  eventType: "recovery";
+  recoveryType: "missing_initial_ledger";
+  previousLedgerId: string;
+  previousSequence: number;
+  previousHash: string;
+  tombstoneCount: 0;
+  deletedEventCount: 0;
+  reasonCode: "MISSING_INITIAL_LEDGER_NO_DELETE_HISTORY";
+}
 interface BootstrapEntry extends LedgerEntryBase {
   eventType: "bootstrap";
   tombstones: MemoryDeletionLedgerTombstone[];
@@ -60,7 +70,7 @@ interface DeleteEntry extends LedgerEntryBase {
   actorId: string | null;
   tombstones: MemoryDeletionLedgerTombstone[];
 }
-type LedgerEntry = InitializeEntry | BootstrapEntry | DeleteEntry | ReleaseIntentEntry | ReleaseCommitEntry;
+type LedgerEntry = InitializeEntry | RecoveryEntry | BootstrapEntry | DeleteEntry | ReleaseIntentEntry | ReleaseCommitEntry;
 interface LedgerStateRow {
   ledger_id: string;
   initialized: number;
@@ -91,6 +101,12 @@ function validEntry(value: unknown): value is LedgerEntry {
       typeof value.previousHash !== "string" || !/^[a-f0-9]{64}$/.test(value.previousHash) ||
       typeof value.entryHash !== "string" || !/^[a-f0-9]{64}$/.test(value.entryHash)) return false;
   if (value.eventType === "initialize") return value.sequence === 1 && value.previousHash === ZERO_HASH;
+  if (value.eventType === "recovery") return value.sequence === 1 && value.previousHash === ZERO_HASH &&
+    value.recoveryType === "missing_initial_ledger" && typeof value.previousLedgerId === "string" && value.previousLedgerId.length > 0 &&
+    Number.isSafeInteger(value.previousSequence) && Number(value.previousSequence) === 1 &&
+    typeof value.previousHash === "string" && /^[a-f0-9]{64}$/.test(value.previousHash) &&
+    value.tombstoneCount === 0 && value.deletedEventCount === 0 &&
+    value.reasonCode === "MISSING_INITIAL_LEDGER_NO_DELETE_HISTORY";
   if (value.eventType === "bootstrap") return value.sequence === 2 && Array.isArray(value.tombstones) && value.tombstones.every(validTombstone);
   if (value.eventType === "release_intent" || value.eventType === "release_commit") {
     if (typeof value.intentId !== "string" || !value.intentId ||
@@ -143,7 +159,8 @@ export class MemoryDeletionLedger {
       }
       const { entryHash, ...unsigned } = parsed;
       if (hashEntry(unsigned) !== entryHash) throw new Error("MEMORY_LEDGER_HASH_MISMATCH");
-      if (index === 0 && parsed.eventType !== "initialize") throw new Error("MEMORY_LEDGER_INITIALIZATION_MISSING");
+      if (index === 0 && parsed.eventType !== "initialize" && parsed.eventType !== "recovery") throw new Error("MEMORY_LEDGER_INITIALIZATION_MISSING");
+      if (index > 0 && parsed.eventType === "recovery") throw new Error("MEMORY_LEDGER_DUPLICATE_RECOVERY");
       if (index === 1 && parsed.eventType === "bootstrap" && parsed.sequence !== 2) throw new Error("MEMORY_LEDGER_BOOTSTRAP_INVALID");
       if (index > 1 && parsed.eventType === "bootstrap") throw new Error("MEMORY_LEDGER_DUPLICATE_BOOTSTRAP");
       if (index > 0 && (parsed.eventType === "initialize" || parsed.ledgerId !== entries[0]!.ledgerId)) {
@@ -342,7 +359,7 @@ export class MemoryDeletionLedger {
   initializeAndReplay(): void {
     if (this.blocked) throw new Error("MEMORY_LEDGER_UNAVAILABLE");
     try {
-      const state = this.readState();
+      let state = this.readState();
       let entries = this.readEntries();
       if (entries.length === 0) {
         if (state.initialized === 1) throw new Error("MEMORY_LEDGER_MISSING");
@@ -381,6 +398,13 @@ export class MemoryDeletionLedger {
         const legacyCount = this.database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones").get() as { count: number };
         if (legacyCount.count > 0) throw new Error("MEMORY_LEDGER_LEGACY_TOMBSTONES_UNACCOUNTED");
       }
+      const firstEntry = entries[0]!;
+      if (firstEntry.eventType === "recovery" && state.initialized === 1 &&
+          state.ledger_id === firstEntry.previousLedgerId && state.last_sequence === firstEntry.previousSequence &&
+          state.last_hash === firstEntry.previousHash) {
+        this.applyEntry(firstEntry);
+        state = this.readState();
+      }
       const ledgerId = entries[0]!.ledgerId;
       if (state.initialized === 1 && state.ledger_id !== ledgerId) throw new Error("MEMORY_LEDGER_ID_MISMATCH");
       if (state.initialized === 1) {
@@ -398,6 +422,71 @@ export class MemoryDeletionLedger {
       }
       this.captureFileSignature();
     } catch (error) { this.blocked = true; throw error; }
+  }
+
+  assessMissingInitialLedgerRecovery(): {
+    eligible: boolean;
+    reason: string;
+    previousLedgerId: string;
+    previousSequence: number;
+    previousHash: string;
+    tombstoneCount: number;
+    deletedEventCount: number;
+  } {
+    const state = this.readState();
+    const tombstoneCount = (this.database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones")
+      .get() as { count: number }).count;
+    const deletedEventCount = (this.database.prepare("SELECT COUNT(*) AS count FROM memory_events WHERE event_type = 'deleted'")
+      .get() as { count: number }).count;
+    let reason = "eligible";
+    if (this.ledgerPath === ":memory:") reason = "persistent_ledger_required";
+    else if (existsSync(this.ledgerPath)) reason = "ledger_file_exists";
+    else if (state.initialized !== 1) reason = "checkpoint_not_initialized";
+    else if (state.last_sequence !== 1) reason = "checkpoint_not_initial_only";
+    else if (tombstoneCount !== 0) reason = "deletion_tombstones_exist";
+    else if (deletedEventCount !== 0) reason = "deleted_memory_events_exist";
+    return {
+      eligible: reason === "eligible",
+      reason,
+      previousLedgerId: state.ledger_id,
+      previousSequence: state.last_sequence,
+      previousHash: state.last_hash,
+      tombstoneCount,
+      deletedEventCount
+    };
+  }
+
+  recoverMissingInitialLedger(): { ledgerId: string; sequence: number; entryHash: string } {
+    const assessment = this.assessMissingInitialLedgerRecovery();
+    if (!assessment.eligible) throw new Error("MEMORY_LEDGER_RECOVERY_NOT_SAFE:" + assessment.reason);
+    const recordedAt = new Date().toISOString();
+    const recovery = this.appendEntry({
+      sequence: 1,
+      ledgerId: randomUUID(),
+      eventType: "recovery",
+      recoveryType: "missing_initial_ledger",
+      previousLedgerId: assessment.previousLedgerId,
+      previousSequence: 1,
+      previousHash: assessment.previousHash,
+      tombstoneCount: 0,
+      deletedEventCount: 0,
+      reasonCode: "MISSING_INITIAL_LEDGER_NO_DELETE_HISTORY",
+      recordedAt,
+      previousHash: ZERO_HASH
+    }) as RecoveryEntry;
+    const update = this.database.transaction(() => {
+      const latest = this.readState();
+      if (latest.initialized !== 1 || latest.ledger_id !== assessment.previousLedgerId ||
+          latest.last_sequence !== assessment.previousSequence || latest.last_hash !== assessment.previousHash) {
+        throw new Error("MEMORY_LEDGER_RECOVERY_CHECKPOINT_CHANGED");
+      }
+      this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = 1, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
+        .run(recovery.ledgerId, recovery.entryHash, recovery.recordedAt);
+    });
+    try { update(); } catch (error) { this.blocked = true; throw error; }
+    this.blocked = false;
+    this.captureFileSignature();
+    return { ledgerId: recovery.ledgerId, sequence: recovery.sequence, entryHash: recovery.entryHash };
   }
 
   verify(): {
