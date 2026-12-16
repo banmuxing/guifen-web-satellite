@@ -11,6 +11,7 @@ export type BackendMode = "nestor" | "core";
 export interface BackendSessionState {
   paired: boolean;
   connected: boolean;
+  sending: boolean;
 }
 
 export interface BackendSessionCallbacks {
