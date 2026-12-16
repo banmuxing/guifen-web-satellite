@@ -9,16 +9,33 @@ const COOKIE = "guifen_core_admin";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const sessions = new Map<string, number>();
 const loginAttempts = new Map<string, { since: number; count: number }>();
-const PRIVATE_IPV4 = /^(10\\.|127\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)/;
+const DEFAULT_ADMIN_CIDRS = ["192.168.0.0/24", "127.0.0.0/8"];
+const ADMIN_CIDRS = (process.env.CORE_ADMIN_ALLOWED_CIDRS ?? DEFAULT_ADMIN_CIDRS.join(","))
+  .split(",").map(value => value.trim()).filter(Boolean);
 
-function isLanAddress(input: string): boolean {
+function ipv4Number(value: string): number | null {
+  const parts = value.split(".");
+  if (parts.length !== 4 || parts.some(part => !/^\d{1,3}$/.test(part) || Number(part) > 255)) return null;
+  return parts.reduce((result, part) => ((result << 8) | Number(part)) >>> 0, 0);
+}
+
+function isAllowedAdminAddress(input: string): boolean {
   const ip = input.toLowerCase().replace(/^::ffff:/, "");
-  return ip === "::1" || ip === "localhost" || PRIVATE_IPV4.test(ip) ||
-    ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe80:");
+  if (ip === "::1" || ip === "localhost") return true;
+  const address = ipv4Number(ip);
+  if (address === null) return false;
+  return ADMIN_CIDRS.some(cidr => {
+    const [networkText, prefixText] = cidr.split("/");
+    const network = ipv4Number(networkText ?? "");
+    const prefix = prefixText === undefined ? 32 : Number(prefixText);
+    if (network === null || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false;
+    const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+    return ((address & mask) >>> 0) === ((network & mask) >>> 0);
+  });
 }
 
 function hasLocalAccess(request: FastifyRequest): boolean {
-  return isLanAddress(request.ip);
+  return isAllowedAdminAddress(request.ip);
 }
 
 function hasSameOrigin(request: FastifyRequest): boolean {
