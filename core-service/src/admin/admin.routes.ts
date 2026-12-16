@@ -273,7 +273,7 @@ export function registerAdminRoutes(
         type: "object", additionalProperties: false, required: ["deviceName", "scopes"],
         properties: {
           deviceName: { type: "string", minLength: 1, maxLength: 80 },
-          scopes: { type: "array", minItems: 2, maxItems: 4, items: { type: "string", enum: ["dialogue:read", "dialogue:write", "memory:read", "memory:write"] } }
+          scopes: { type: "array", minItems: 2, maxItems: 5, items: { type: "string", enum: ["dialogue:read", "dialogue:write", "memory:read", "memory:write", "memory:delete"] } }
         }
       }
     }
