@@ -29,18 +29,24 @@ function describeError(error: unknown): string {
       return "这个浏览器终端 ID 已绑定到另一条有效设备凭证。请先在 Core 管理端撤销旧设备，再使用当前配对码重试；本次冲突不会消耗配对码。";
     }
     if (error.code === "ORIGIN_NOT_ALLOWED") return "当前网页 Origin 不在 Core 允许列表中。";
-    return `${error.code}（HTTP ${error.status}）`;
+    const endpoint = error.path ? `请求 ${error.path}：` : "";
+    return `${endpoint}${error.code}（HTTP ${error.status}）`;
   }
   return error instanceof Error ? error.message : "未知错误";
 }
 
 async function describeFailure(error: unknown): Promise<string> {
   if (error instanceof CoreApiError && error.status === 0) {
+    const failedPath = error.path || "未知接口";
     try {
       await api.getConnectivity();
-      return `Core 服务和同源代理可达，但浏览器拒绝了设备认证请求（${error.code}）。这不是未配对状态；请保留此错误代码供进一步定位。`;
-    } catch {
-      return `自动诊断：浏览器未能完成 /core/ 同源请求（${error.code}），连通性探测也失败。服务器端 curl 已验证可达，当前需要区分浏览器策略、重定向或请求拦截；请勿据此修改 Core 网络配置。`;
+      return `主请求 ${failedPath} 失败（${error.code}）；独立探测 /core/v1/connectivity 成功。Core 与同源代理可达，问题集中在主请求链路；不是未配对状态。`;
+    } catch (probeError) {
+      const probeCode = probeError instanceof CoreApiError ? probeError.code : "UNKNOWN_ERROR";
+      const probePath = probeError instanceof CoreApiError && probeError.path
+        ? probeError.path
+        : "/core/v1/connectivity";
+      return `主请求 ${failedPath} 失败（${error.code}）；独立探测 ${probePath} 也失败（${probeCode}）。浏览器请求尚未得到有效 HTTP 响应；请勿据此修改 Core 网络配置。`;
     }
   }
   return describeError(error);
