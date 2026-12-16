@@ -58,7 +58,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 - 明确区分 failed、uncertain、retry/skip；结果不确定时不自动重发。
 - Backend Protocol v1 定义 requestId、eventId、streamCursor、事件顺序和恢复语义，并有 CP-001 至 CP-024 一致性规格。
 
-**关键限制：** Nestor 0.7.0 仍为 `legacy-uncorrelated`；Core Adapter 已实现并进入主链路，但当前只有 REST status-query，不支持 event resume 或完整流式输出。页面刷新后的 pending turn 重建与 accepted 安全续接正在独立分支实现，尚未 CI/设备验收；indeterminate 仍必须人工核对，不会自动重发。
+**关键限制：** Nestor 0.7.0 仍为 `legacy-uncorrelated`；Core Adapter 已实现并进入主链路，但当前只有 REST status-query，不支持 event resume 或完整流式输出。页面刷新后的 pending turn 重建与 accepted 安全续接已合并并通过 CI；对应 SHA 镜像已发布，真实设备验收待用户执行。indeterminate 仍必须人工核对，不会自动重发。
 
 ### 当前初始候选参数（待持续设备校准）
 
@@ -77,7 +77,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 - Core 模式使用 `CoreBackendAdapter → CoreApiClient → /core/v1`；Nestor 模式保留 legacy adapter。
 - 文字输入和 finalized ASR 语音轮次进入同一个所选后台会话。
 - Core 当前声明 `idempotency=true`、`statusQuery=true`、`eventResume=false`；不能宣称完整 Backend Protocol v1 conformance。
-- 当前可靠性收尾目标：服务端 pending turns 启动发现、页面重载后原 requestId 重建、accepted 请求安全续接、processing/indeterminate 只查询不重发、failed 状态人工处理。
+- 已实现并通过 CI：服务端 pending turns 启动发现、页面重载后原 requestId 重建、accepted 请求安全续接、processing/indeterminate 只查询不重发、failed 状态人工处理。下一门槛为真实设备验收。
 - Caddy 与用户现有反向代理部署不属于本分支自动变更范围；Satellite 容器内部 Nginx 与外层反代必须区分。
 
 ## 5. 下一步工作顺序
