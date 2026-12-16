@@ -1,0 +1,44 @@
+# Unified Satellite Backend Session v1
+
+## Purpose
+
+The Web Satellite host uses one application-facing session contract for both Nestor and Core. Text input and finalized ASR speech enter the same selected session; the audio capture, wake-word, VAD, ASR and TTS pipeline remains owned by the Satellite.
+
+## Backend selection
+
+- `nestor` remains the default compatibility backend.
+- `core` is an explicit opt-in selection.
+- The selected mode is a non-secret browser preference stored as `guifen-satellite-backend-mode`.
+- Switching modes reloads the page so the previous transport, delivery queue and callbacks are disposed before another backend starts.
+- Switching is refused while a message is active/queued/uncertain/failed, while speech is playing or recording, or while autonomous listening is enabled.
+- There is no automatic fallback between Core and Nestor. A Core failure never silently sends the same message to Nestor.
+
+## Shared host contract
+
+`BackendSessionController` exposes the host-level operations:
+
+- connect/dispose
+- enqueue user text
+- enqueue finalized speech turns
+- subscribe to a common delivery snapshot
+- recover uncertain Core requests
+- resolve/retry/skip legacy Nestor delivery states where supported
+
+The implementation deliberately retains different delivery semantics underneath:
+
+- Nestor uses the existing legacy single-flight FIFO because its current SDK does not expose request IDs.
+- Core uses the correlated request-id manager, Core idempotency and authoritative request-status queries.
+
+The shared host API does not pretend that Nestor has request correlation or that Core supports Nestor's wake-notification behavior.
+
+## Core pairing
+
+Core requires an authenticated device cookie with both `dialogue:read` and `dialogue:write`. If the selected Core backend is not paired, the Core management/pairing panel is opened. After pairing, refresh the page to initialize the selected Core session. Pairing and credential issuance remain Core-owned.
+
+## Safety
+
+- Unknown Core request outcomes remain blocked and are queried using the original requestId.
+- A Core 404/not-found response or indeterminate turn is not proof that a request was never executed.
+- Core is never silently replaced by Nestor after an error.
+- The adapter does not send Memory scopes or fabricate unsupported wake notifications.
+- Switching backend is a local selection only; it does not change Core credentials, permissions, Nestor configuration or production deployment.
