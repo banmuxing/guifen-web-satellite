@@ -378,21 +378,46 @@ export function registerDialogueRoutes(
     };
   });
 
-  app.get<{ Querystring: { limit?: string } }>("/core/v1/turns", async (request, reply) => {
+  app.get<{ Querystring: {
+    limit?: string;
+    afterCreatedAt?: string;
+    afterId?: string;
+    snapshotCreatedAt?: string;
+    snapshotId?: string;
+  } }>("/core/v1/turns", async (request, reply) => {
     reply.header("cache-control", "no-store");
     const device = requireDevice(request, reply, options.devices, "dialogue:read");
     if (!device) return;
     const limit = parseLimit(request.query.limit, 100, 100);
     if (limit === null) return reply.code(422).send({ error: "DIALOGUE_INVALID_LIMIT" });
-    const turns = options.dialogue.listPendingTurns(device.principalId, limit);
-    const pending = turns.map((turn) => {
+
+    const query = request.query;
+    const hasAfter = query.afterCreatedAt !== undefined || query.afterId !== undefined;
+    const hasSnapshot = query.snapshotCreatedAt !== undefined || query.snapshotId !== undefined;
+    if ((hasAfter && (!query.afterCreatedAt || !query.afterId || !validTimestamp(query.afterCreatedAt))) ||
+        (hasSnapshot && (!query.snapshotCreatedAt || !query.snapshotId || !validTimestamp(query.snapshotCreatedAt))) ||
+        (query.afterId !== undefined && !/^[0-9a-f-]{36}$/i.test(query.afterId)) ||
+        (query.snapshotId !== undefined && !/^[0-9a-f-]{36}$/i.test(query.snapshotId))) {
+      return reply.code(422).send({ error: "DIALOGUE_INVALID_CURSOR" });
+    }
+    const page = options.dialogue.listPendingTurnsPage(
+      device.principalId,
+      limit,
+      hasAfter ? { createdAt: query.afterCreatedAt!, id: query.afterId! } : undefined,
+      hasSnapshot ? { createdAt: query.snapshotCreatedAt!, id: query.snapshotId! } : undefined
+    );
+    const pending = page.turns.map((turn) => {
       const userMessage = turn.userMessageId
         ? options.dialogue.getMessage(device.principalId, turn.userMessageId)
         : null;
       if (!userMessage) throw new Error("DIALOGUE_RECOVERY_RECORD_UNAVAILABLE");
       return { turn: publicTurn(turn), userMessage: publicMessage(userMessage) };
     });
-    return { turns: pending };
+    return {
+      turns: pending,
+      snapshot: page.snapshot,
+      nextCursor: page.nextCursor
+    };
   });
 
   app.get<{ Params: TurnParams }>("/core/v1/turns/:turnId", {
