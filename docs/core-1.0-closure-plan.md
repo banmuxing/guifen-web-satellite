@@ -77,6 +77,7 @@ Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式�
 
 - `CoreBackendAdapter.initialize()` 在设备认证、权限检查后，如果没有 active conversation，会自动创建一个空 conversation。它不发送用户消息、不调用模型，但设备连接阶段仍产生会话记录；应在后续修正为首次用户主动发送时再创建。
 - Satellite 当前对 `IDENTITY_NOT_ACTIVE` 的代码处理正确，但主页面失败提示只展示通用“未被后台接受”，没有把 `failure.code/message` 清晰展示给用户；需要补充 UI 和 Adapter 回归测试。
+- 进一步审查 `CoreBackendAdapter.submit()` 发现：当前仅对 `409 IDENTITY_NOT_ACTIVE` 发出确定的 `request.failed`；其他提交阶段 `401/403` 会断开连接但未先终结当前 requestId，`422` 等非瞬态 4xx 只报告错误，可能使已明确拒绝的消息被误标为 `uncertain` 并持续阻塞 FIFO。提交阶段 404 与状态恢复阶段 404 也必须区分：前者可能是明确拒绝，后者仍为 unknown。下一切片需按操作阶段/错误码分类并补齐回归测试。
 - Core 管理员 IP 默认白名单为 `192.168.0.0/24`、`10.100.0.0/24`（WireGuard）和 loopback；`trustProxy=false`。项目宪章应同步记录该范围。
 - Core 管理中心当前使用 `http://192.168.0.2:8788/admin` 局域网 HTTP 入口；管理员 Cookie 只有在 HTTPS 请求时才带 `Secure`，因此当前 HTTP 管理密码与会话 Cookie 在普通 LAN 链路上不加密。IP 白名单限制访问范围但不提供传输加密；应保持可信 LAN/VPN 使用，不经公网或不可信 Wi‑Fi 暴露，后续可单独规划内网 HTTPS。
 - Core 启动路径 `buildApp() → openDatabase() → runMigrations()` 会自动应用未执行的 schema migration；这与本计划“不得自动迁移生产数据库”的操作约束冲突。迁移有顺序/名称校验且逐条事务执行，但并不等同于备份与人工批准。Core 启动还会执行 `MemoryDeletionLedger.initializeAndReplay()`，可能初始化账本或回放既有删除记录。需要单独制定迁移闸门与账本启动变更策略；本次只读审查未触发任何生产操作。
