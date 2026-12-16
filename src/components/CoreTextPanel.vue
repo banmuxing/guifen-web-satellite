@@ -10,13 +10,13 @@ import {
   type CoreMessageResult,
   type CoreBackendCapabilities,
 } from "../core/CoreApiClient";
+import { getOrCreateDeviceId } from "../utils/deviceIdentity";
 
 const api = new CoreApiClient(window.location.origin);
 const phase = ref<"checking" | "unpaired" | "paired" | "error">("checking");
 const device = ref<CoreDevice | null>(null);
 const capabilities = ref<CoreBackendCapabilities | null>(null);
 const pairingCode = ref("");
-const deviceName = ref("Web Satellite");
 const conversations = ref<CoreConversation[]>([]);
 const activeConversationId = ref("");
 const messages = ref<CoreDialogueMessage[]>([]);
@@ -34,6 +34,7 @@ function describeError(error: unknown): string {
     if (error.code === "IDENTITY_NOT_ACTIVE") return "Core 尚未激活人格，因此拒绝了本次对话请求。";
     if (error.code === "DEVICE_AUTH_REQUIRED") return "设备认证已失效，请重新配对。";
     if (error.code === "DEVICE_SCOPE_REQUIRED") return "当前设备没有所需的对话权限。";
+    if (error.code === "DEVICE_TERMINAL_ALREADY_PAIRED") return "这个浏览器终端 ID 已绑定到另一条有效设备凭证。请先在 Core 管理端撤销旧设备，再使用当前配对码重试；本次冲突不会消耗配对码。";
     if (error.code === "ORIGIN_NOT_ALLOWED") return "当前网页 Origin 不在 Core 允许列表中。";
     if (error.code === "DIALOGUE_RESOURCE_NOT_FOUND") return "Core 当前没有找到这条记录；这不代表原请求一定没有执行。";
     return `${error.code}（HTTP ${error.status}）`;
@@ -101,7 +102,8 @@ async function pairDevice(): Promise<void> {
   busy.value = true;
   errorText.value = "";
   try {
-    await api.pair(code, deviceName.value.trim() || "Web Satellite");
+    const terminalId = getOrCreateDeviceId();
+    await api.pair(code, terminalId);
     pairingCode.value = "";
     await refreshSession();
   } catch (error) {
@@ -245,14 +247,10 @@ onMounted(() => { void refreshSession(); });
     <div v-if="phase === 'checking'" class="core-muted">正在检查浏览器中的 HttpOnly 设备凭证……</div>
 
     <form v-else-if="phase === 'unpaired'" class="core-pair-form" @submit.prevent="pairDevice">
-      <p>先在 Unraid 的 Core 管理终端生成一次性配对码，再在这里输入。配对码不要发送到聊天或写入日志。</p>
+      <p>先在 Unraid 的 Core 管理终端为此设备生成一次性配对码，再在这里输入。设备名称由管理员预先指定；浏览器会自动提交稳定的终端 ID。配对码不要发送到聊天或写入日志。</p>
       <label>
         一次性配对码
         <input v-model="pairingCode" type="password" inputmode="text" autocomplete="off" maxlength="32" placeholder="输入 32 位配对码" required />
-      </label>
-      <label>
-        设备名称
-        <input v-model="deviceName" type="text" maxlength="80" autocomplete="off" />
       </label>
       <button type="submit" :disabled="busy || pairingCode.trim().length !== 32">{{ busy ? "正在配对……" : "配对此浏览器" }}</button>
     </form>

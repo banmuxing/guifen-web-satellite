@@ -109,10 +109,17 @@ export class CoreApiClient {
     this.fetcher = fetcher;
   }
 
-  async pair(pairingCode: string, deviceName: string): Promise<{ device: CoreDevice }> {
+  async pair(pairingCode: string, terminalId: string): Promise<{ device: CoreDevice }> {
     return this.request("/core/v1/pair", {
       method: "POST",
-      body: JSON.stringify({ pairingCode, deviceName }),
+      body: JSON.stringify({
+        protocolVersion: 1,
+        terminalId,
+        terminalType: "web",
+        platform: "browser",
+        capabilities: ["dialogue"],
+        pairingCode,
+      }),
     });
   }
 

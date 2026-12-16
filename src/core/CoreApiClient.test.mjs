@@ -10,17 +10,18 @@ function jsonResponse(status, payload) {
 }
 
 describe("CoreApiClient", () => {
-  it("pairs through the same-origin API and relies on the HttpOnly cookie", async () => {
+  it("pairs with the stable Web terminal identity and relies on the HttpOnly cookie", async () => {
     const calls = [];
     const client = new CoreApiClient("https://guifen.example.test", async (url, init) => {
       calls.push({ url: String(url), init });
       return jsonResponse(201, { device: {
-        id: "device-1", deviceName: "Browser", scopes: ["dialogue:read", "dialogue:write"],
+        id: "device-1", deviceName: "Admin approved browser", scopes: ["dialogue:read", "dialogue:write"],
         createdAt: "2026-01-01T00:00:00.000Z", lastUsedAt: null, expiresAt: "2027-01-01T00:00:00.000Z"
       } });
     });
 
-    const result = await client.pair("A".repeat(32), "Browser");
+    const terminalId = "guifen-web-123e4567-e89b-42d3-a456-426614174000";
+    const result = await client.pair("A".repeat(32), terminalId);
     assert.equal(result.device.id, "device-1");
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, "https://guifen.example.test/core/v1/pair");
@@ -28,7 +29,12 @@ describe("CoreApiClient", () => {
     assert.equal(calls[0].init.cache, "no-store");
     assert.equal(calls[0].init.headers.get("authorization"), null);
     assert.deepEqual(JSON.parse(calls[0].init.body), {
-      pairingCode: "A".repeat(32), deviceName: "Browser"
+      protocolVersion: 1,
+      terminalId,
+      terminalType: "web",
+      platform: "browser",
+      capabilities: ["dialogue"],
+      pairingCode: "A".repeat(32)
     });
   });
 
