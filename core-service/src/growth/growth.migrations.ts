@@ -47,6 +47,19 @@ export const growthProvenanceMigrationV12: CoreMigration = {
         )
       );
 
+      CREATE TABLE growth_event_audits (
+        id TEXT PRIMARY KEY,
+        growth_event_id TEXT NOT NULL REFERENCES growth_events(id) ON DELETE RESTRICT,
+        principal_id TEXT NOT NULL REFERENCES principals(id) ON DELETE RESTRICT,
+        action TEXT NOT NULL CHECK(action IN ('created', 'verified')),
+        actor_type TEXT NOT NULL CHECK(actor_type IN ('user', 'agent', 'system')),
+        actor_id TEXT,
+        summary TEXT NOT NULL CHECK(length(trim(summary)) BETWEEN 1 AND 1000),
+        recorded_at TEXT NOT NULL
+      );
+      CREATE INDEX growth_event_audits_event_recorded
+        ON growth_event_audits(growth_event_id, recorded_at, id);
+
       CREATE INDEX growth_events_principal_occurred
         ON growth_events(principal_id, occurred_at DESC, id);
       CREATE INDEX growth_events_principal_type
