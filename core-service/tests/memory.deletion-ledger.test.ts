@@ -81,6 +81,22 @@ describe("Memory independent deletion ledger", () => {
     state.database.close();
   });
 
+  it("refuses recovery if a ledger file appears after the initial assessment", () => {
+    const state = setup();
+    rmSync(state.ledgerPath, { force: true });
+    const recoveryLedger = new MemoryDeletionLedger(state.database, state.ledgerPath);
+    assert.equal(recoveryLedger.assessMissingInitialLedgerRecovery().eligible, true);
+
+    const unexpected = "{\\"eventType\\":\\"unexpected\\",\\"sentinel\\":true}\\n";
+    writeFileSync(state.ledgerPath, unexpected, { flag: "wx", mode: 0o600 });
+    assert.throws(
+      () => recoveryLedger.recoverMissingInitialLedger(),
+      /MEMORY_LEDGER_RECOVERY_NOT_SAFE:ledger_file_exists/
+    );
+    assert.equal(readFileSync(state.ledgerPath, "utf8"), unexpected);
+    state.database.close();
+  });
+
   it("refuses missing-ledger recovery when deletion tombstones exist", () => {
     const state = setup();
     const now = "2026-12-15T00:04:00.000Z";
