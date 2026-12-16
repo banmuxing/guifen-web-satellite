@@ -62,6 +62,12 @@ export interface CorePendingTurns {
   readonly turns: readonly CorePendingTurn[];
 }
 
+export interface CoreConnectivity {
+  readonly service: "guifen-core";
+  readonly status: "reachable";
+  readonly apiVersion: 1;
+}
+
 export interface CoreBackendCapabilities {
   readonly apiVersion: 1;
   readonly backendProtocol: {
@@ -127,6 +133,10 @@ export class CoreApiClient {
         pairingCode,
       }),
     });
+  }
+
+  async getConnectivity(): Promise<CoreConnectivity> {
+    return this.request("/core/v1/connectivity", { method: "GET" });
   }
 
   async getMe(): Promise<{ device: CoreDevice }> {

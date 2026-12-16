@@ -131,3 +131,10 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 ---
 
 详细历史阶段记录已保存在 [归档 README](docs/archive/README-before-satellite-entrypoint-2026-12-15.md)。历史记录用于追溯；如与本 README 的当前状态冲突，以最新代码、CI、PR 和用户设备验收证据为准。
+
+
+## Core 管理中心与配对体验
+
+设备创建和授权由 Core 局域网管理中心统一完成：`http://<Unraid-LAN-IP>:8788/admin`。管理员在 Core 中选择 Principal、设备名称与 scopes，生成五分钟有效的一次性配对码；Satellite 只负责输入配对码、兑换设备凭证、展示本终端授权状态和退出撤销本设备凭证。浏览器不再要求用户通过 Unraid CLI 生成配对码。
+
+Satellite 在 Core 认证网络请求失败时，会额外调用不含敏感信息的 `GET /core/v1/connectivity` 进行诊断：若探测也失败，界面提示 Core/同源代理链路不可达；若探测成功，则提示 Core 可达但认证请求异常。诊断不读取或暴露设备 Cookie。
