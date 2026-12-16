@@ -19,6 +19,7 @@ import { DialogueService } from "./dialogue/dialogue.service.js";
 import { registerDialogueRoutes } from "./dialogue/dialogue.routes.js";
 import { registerMemoryRoutes } from "./memory/memory.routes.js";
 import { registerAdminRoutes } from "./admin/admin.routes.js";
+import { IdentityService } from "./identity/identity.service.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -45,6 +46,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const cognitionService = new CognitionService(database, modelService, memoryService);
   const deviceService = new DeviceService(database);
   const dialogueService = new DialogueService(database);
+  const identityService = new IdentityService(database);
   const app = Fastify({
     logger: options.logger === false ? false : {
       redact: {
@@ -64,6 +66,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("deviceService", deviceService);
   app.decorate("dialogueService", dialogueService);
   app.decorate("cognitionService", cognitionService);
+  app.decorate("identityService", identityService);
 
   app.addHook("onClose", async () => {
     database.close();
@@ -82,7 +85,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     repository: memoryRepository,
     allowedOrigin
   });
-  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger });
+  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository });
 
   app.get("/health/live", async () => ({
     status: "alive",
