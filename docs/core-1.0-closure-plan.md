@@ -53,7 +53,7 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 
 ### 3. Core 文字对话闭环
 
-Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式后端选择已经进入 Satellite 主线。文字输入与 finalized ASR 语音轮次均进入当前选择的后台。当前采用 Core REST + requestId 状态查询，不支持 event resume；代码接入不等于真实设备验收。当前收尾工作为 pending turns 启动恢复、accepted 请求安全续接、页面重载恢复和 Core 重启故障注入。随后通过真实 Satellite 终端验收配对、多轮、历史、刷新、requestId 重放、模型失败及 Core 重启恢复。
+Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式后端选择已经进入 Satellite 主线。文字输入与 finalized ASR 语音轮次均进入当前选择的后台。当前采用 Core REST + requestId 状态查询，不支持 event resume；代码接入不等于真实设备验收。pending turns 启动恢复、accepted 请求安全续接和页面重载恢复代码已合并并通过 CI；Core 重启/SQLite 重开测试通过。下一步通过真实 Satellite 终端验收配对、多轮、历史、刷新、requestId 重放、模型失败及 Core 重启恢复。
 
 ### 4. Memory 真实闭环
 
