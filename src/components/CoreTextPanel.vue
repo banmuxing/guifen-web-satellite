@@ -27,13 +27,36 @@ const meUrl = `${pageOrigin}/core/v1/me`;
 const connectivityUrl = `${pageOrigin}/core/v1/connectivity`;
 const minimalProbeResult = ref("尚未执行");
 
-async function runMinimalProbe(url: string): Promise<string> {
-  try {
-    const response = await fetch(url);
-    return `收到 HTTP ${response.status}`;
-  } catch (error) {
-    return error instanceof TypeError ? "浏览器在取得 HTTP 响应前拒绝请求" : "请求未能完成";
+async function runRequestOptionProbes(url: string): Promise<string> {
+  const acceptHeaders = new Headers({ accept: "application/json" });
+  const probes: Array<{ label: string; init: RequestInit }> = [
+    { label: "仅 method: GET", init: { method: "GET" } },
+    { label: "增加 accept 请求头", init: { method: "GET", headers: acceptHeaders } },
+    { label: "增加 credentials: include", init: { method: "GET", credentials: "include" } },
+    { label: "增加 cache: no-store", init: { method: "GET", cache: "no-store" } },
+    { label: "增加 redirect: error", init: { method: "GET", redirect: "error" } },
+    {
+      label: "CoreApiClient 完整选项",
+      init: {
+        method: "GET",
+        headers: acceptHeaders,
+        credentials: "include",
+        cache: "no-store",
+        redirect: "error",
+      },
+    },
+  ];
+  const results: string[] = [];
+  for (const probe of probes) {
+    try {
+      const response = await fetch(url, probe.init);
+      results.push(`${probe.label}：HTTP ${response.status}`);
+    } catch (error) {
+      const reason = error instanceof TypeError ? "fetch rejected" : "请求未完成";
+      results.push(`${probe.label}：${reason}`);
+    }
   }
+  return results.join("；");
 }
 
 function describeError(error: unknown): string {
@@ -65,13 +88,14 @@ async function describeFailure(error: unknown): Promise<string> {
         ? probeError.path
         : "/core/v1/connectivity";
       bootstrapStage.value = `主请求 ${failedPath} 与独立探测 ${probePath} 均未获得 HTTP 响应；正在进行最小请求对照测试`;
-      const [healthResult, coreResult] = await Promise.all([
-        runMinimalProbe(`${pageOrigin}/health`),
-        runMinimalProbe(connectivityUrl),
-      ]);
-      minimalProbeResult.value = `同源 /health：${healthResult}；最小配置 connectivity：${coreResult}`;
-      bootstrapStage.value = "已完成最小 fetch 对照测试";
-      return `主请求 ${failedPath} 失败（${error.code}）；独立探测 ${probePath} 也失败（${probeCode}）。${minimalProbeResult.value}。本测试不发送配对信息或认证秘密。`;
+      const healthResult = await fetch(`${pageOrigin}/health`).then(
+        response => `HTTP ${response.status}`,
+        () => "fetch rejected",
+      );
+      const optionResults = await runRequestOptionProbes(connectivityUrl);
+      minimalProbeResult.value = `同源 /health：${healthResult}；connectivity 请求选项隔离：${optionResults}`;
+      bootstrapStage.value = "已完成 Core 请求选项隔离测试";
+      return `主请求 ${failedPath} 失败（${error.code}）；独立探测 ${probePath} 也失败（${probeCode}）。${minimalProbeResult.value}。测试仅使用只读 GET，不发送配对码或请求正文。`;
     }
   }
   if (error instanceof CoreApiError) {
@@ -176,7 +200,7 @@ onMounted(() => {
         <dt>组件挂载</dt><dd>{{ panelMounted ? "已挂载" : "尚未挂载" }}</dd>
         <dt>检查启动</dt><dd>{{ bootstrapStarted ? "已启动" : "尚未启动" }}</dd>
         <dt>当前阶段</dt><dd>{{ bootstrapStage }}</dd>
-        <dt>最小请求对照</dt><dd>{{ minimalProbeResult }}</dd>
+        <dt>请求选项隔离</dt><dd>{{ minimalProbeResult }}</dd>
       </dl>
     </details>
 
