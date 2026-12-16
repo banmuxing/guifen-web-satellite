@@ -40,7 +40,9 @@ export const MEMORY_SOURCE_KINDS = [
   "user_remember_request",
   "user_correction",
   "assistant_inference",
-  "system_observation"
+  "system_observation",
+  "agent_experience",
+  "agent_preference"
 ] as const;
 
 export type MemorySourceKind = (typeof MEMORY_SOURCE_KINDS)[number];
