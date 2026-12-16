@@ -1,14 +1,14 @@
 # D2 Web Satellite 配对契约与字段决策
 
-状态：契约已在独立 Draft PR #21 的代码分支实现并通过自动化验收；尚未合并到 core/main，未迁移生产数据库或部署。
+状态：Core Web 终端身份 v1 已通过 PR #21 合并到 core/main；Satellite 配套改造正在独立 Draft PR #22 中进行。生产数据库尚未迁移，未部署。
 所属分支：`core/main`
 关联：[D1 数据模型](./core-device-identity-d1-data-model.md)、[D1.5 测试计划](./core-device-identity-d1-implementation-test-plan.md)、[统一配对协议 v1](./device-registration-pairing-protocol-v1.md)
 
 ## 1. 本文目的
 
-把 Web Satellite 首阶段所需的配对字段收敛为确定契约，避免服务端与前端各自猜测字段含义。首阶段仍使用管理员在 Core 本机 TTY 创建的一次性配对码，不实现通用 registration/polling/admin HTTP 流程。
+把 Web Satellite 首阶段所需的配对字段收敛为确定契约，避免服务端与前端各自猜测字段含义。首阶段仍使用管理员在 Core 本机 TTY 创建的一次性配对码，不实现通用 registration/polling/admin HTTP 流程。Core 实现已合并；Satellite 端正在独立分支按本契约补齐。
 
-本文是 Web v1 实现与验收依据。当前实现仅存在于 test/core-device-identity-v10 分支；生产环境仍未升级。
+本文是 Web v1 实现与验收依据。Core 服务端实现已进入 core/main；Satellite 客户端配套实现见独立 PR #22，尚待 CI 和审查。生产环境仍未升级。
 
 ## 2. Web v1 请求契约
 
@@ -132,7 +132,7 @@ v1 对未知 capability 的策略：拒绝请求并返回稳定的 validation er
 
 ## 10. 实施核对结果与后续约束
 
-D2.1/D2.2 在 PR #21 中已核实并实现：
+D2.1/D2.2 在 PR #21 中已核实并合并至 core/main：
 - Fastify 配对路由保留 additionalProperties=false；旧 deviceName 只为兼容接收，服务端忽略；legacy 与 v1 不完整请求明确分流。
 - clientVersion 为可选字段；当前 Satellite 不发送该字段，不伪造构建版本。
 - v10 migration 字段与 D1 数据模型一致；platform 以枚举字符串保存，索引为普通非唯一索引。
@@ -140,16 +140,16 @@ D2.1/D2.2 在 PR #21 中已核实并实现：
 
 D2.3 最终源码交叉审查已通过，详见 [审查记录](./core-device-identity-d2.3-final-source-review.md)。审查通过只代表可提交合并讨论；本契约不授权合并、GHCR 发布、生产数据库迁移或部署。
 
-## 11. D2.1 / D2.2 实现状态（PR #21）
+## 11. D2.1 / D2.2 实现状态（Core PR #21）
 
-当前分支已实现：
+Core 主分支已实现：
 - v10 migration 增加 nullable terminal metadata，历史设备不回填伪造 ID。
 - Core 使用管理员配对码绑定的 principal、设备名称和 scopes；客户端 deviceName 仅为旧客户端兼容字段，服务端忽略。
 - v1 Web 终端声明在 Core 写事务内验证、冲突检查、消费配对码、创建设备记录和审计事件。
 - 终端冲突返回 409；不消费第二张配对码，也不泄露已有设备资料。
-- Satellite 复用 getOrCreateDeviceId() 的稳定浏览器 terminalId，发送协议 v1，不发送 deviceName。
+- Satellite 端配对适配已在独立 PR #22 开始实施：复用 getOrCreateDeviceId() 的稳定浏览器 terminalId，发送协议 v1，不发送 deviceName；尚待 CI 和审查。
 - 两个独立 Node 进程并发提交不同配对码/同一 terminalId、并发消费同一配对码，以及 SQLite 写锁等待跨过设备/配对码过期边界，均有真实文件数据库自动化测试。
 
-CI 验收见 [PR #21](https://github.com/banmuxing/guifen-web-satellite/pull/21)。代码分支最新验收包含 Core 225/225 tests、依赖审计、Docker build、容器启动与持久化 Smoke Test，以及 Satellite 检查/测试/构建。
+Core PR #21 合并前 CI 验收见 [PR #21](https://github.com/banmuxing/guifen-web-satellite/pull/21)，包含 Core 225/225 tests、依赖审计、Docker build、容器启动与持久化 Smoke Test，以及当时配套 Satellite 检查/测试/构建。当前 Satellite 端配对改造由 [PR #22](https://github.com/banmuxing/guifen-web-satellite/pull/22) 独立验收。
 
-当前仍未合并、未发布 GHCR、未执行 Unraid 生产数据库迁移或容器升级。
+PR #21 已合并；PR #22 尚未合并。当前仍未发布本次 Core v10 正式镜像、未执行 Unraid 生产数据库迁移或容器升级。
