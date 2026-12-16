@@ -53,7 +53,7 @@ const failedDelivery = computed(() => deliverySnapshot.value.messages.find(
 ));
 
 let audioController!: BrowserSatelliteAudioController;
-let backendSession!: BackendSessionController;
+let backendSession: BackendSessionController | undefined;
 let unsubscribeDelivery = () => {};
 let manualSpeechTurnSequence = 0;
 const audioState = reactive(createBrowserSatelliteAudioState());
@@ -153,6 +153,7 @@ audioController = new BrowserSatelliteAudioController(audioState, {
 }, createBrowserSatelliteAudioDependencies(browserSpeechTurnPolicy));
 
 function initializeBackendSession(currentDeviceId: string): void {
+  if (backendSession) return;
   backendSession = new BackendSessionController({
     mode: backendMode.value,
     state: connectionState,
@@ -372,6 +373,12 @@ function handleBackendModeChange(value: string): void {
   }
 }
 
+function handleCoreAuthenticated(): void {
+  if (!deviceId.value || backendSession) return;
+  connectionState.paired = true;
+  initializeBackendSession(deviceId.value);
+}
+
 function handleCorePairingChanged(): void {
   // Recreate the selected session only after Core has confirmed the new cookie.
   // A full reload disposes the stale 401 session before the authenticated one starts.
@@ -393,7 +400,13 @@ onMounted(() => {
     deviceId.value = currentDeviceId;
     console.log("桂芬儿终端 ID：", currentDeviceId);
 
-    initializeBackendSession(currentDeviceId);
+    if (backendMode.value === "nestor") {
+      initializeBackendSession(currentDeviceId);
+    } else {
+      connectionState.paired = false;
+      connectionState.connected = false;
+      statusText.value = "正在检查 Core 设备配对状态；配对成功后才启动正式会话。";
+    }
   } catch (error) {
     console.error("卫星初始化失败：", error);
     statusText.value = error instanceof Error
@@ -426,7 +439,11 @@ onUnmounted(() => {
 
     <details v-if="backendMode === 'core'" class="core-test-drawer" :open="!paired">
       <summary>Core 配对与独立管理面板</summary>
-      <CoreTextPanel @paired="handleCorePairingChanged" @revoked="handleCorePairingChanged" />
+      <CoreTextPanel
+        @authenticated="handleCoreAuthenticated"
+        @paired="handleCorePairingChanged"
+        @revoked="handleCorePairingChanged"
+      />
     </details>
 
     <section class="connection">
