@@ -9,7 +9,7 @@ const COOKIE = "guifen_core_admin";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const sessions = new Map<string, number>();
 const loginAttempts = new Map<string, { since: number; count: number }>();
-const DEFAULT_ADMIN_CIDRS = ["192.168.0.0/24", "127.0.0.0/8"];
+const DEFAULT_ADMIN_CIDRS = ["192.168.0.0/24", "10.100.0.0/24", "127.0.0.0/8"];
 const ADMIN_CIDRS = (process.env.CORE_ADMIN_ALLOWED_CIDRS ?? DEFAULT_ADMIN_CIDRS.join(","))
   .split(",").map(value => value.trim()).filter(Boolean);
 
