@@ -14,8 +14,9 @@ import { cognitionMigrationV3, cognitionMemoryContextMigrationV6 } from "../src/
 import { memoryMigrationV4, memorySearchMigrationV5, memoryDeletionLedgerMigrationV7 } from "../src/memory/memory.migrations.js";
 import { deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10 } from "../src/device/device.migrations.js";
 import { DeviceService } from "../src/device/device.service.js";
+import { coreAdminMigrationV11 } from "../src/admin/admin.migrations.js";
 
-const migrationsV1ToV10: CoreMigration[] = [
+const migrationsV1ToV11: CoreMigration[] = [
   identityMigrationV1,
   dialogueMigrationV2,
   cognitionMigrationV3,
@@ -25,7 +26,8 @@ const migrationsV1ToV10: CoreMigration[] = [
   memoryDeletionLedgerMigrationV7,
   deviceMigrationV8,
   deviceMemoryScopesMigrationV9,
-  deviceTerminalIdentityMigrationV10
+  deviceTerminalIdentityMigrationV10,
+  coreAdminMigrationV11
 ];
 
 const directories: string[] = [];
@@ -41,7 +43,7 @@ function createLegacyDatabase(path: string, version: 7 | 9): Database.Database {
       applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
   `);
-  runMigrations(database, migrationsV1ToV10.filter(migration => migration.version <= version));
+  runMigrations(database, migrationsV1ToV11.filter(migration => migration.version <= version));
   return database;
 }
 
@@ -130,7 +132,7 @@ afterEach(() => {
 });
 
 describe("Core device identity v10 migration", () => {
-  it("upgrades a real v9 database and preserves every legacy device field with NULL terminal metadata", () => {
+  it("upgrades a real v9 database to v11 and preserves every legacy device field with NULL terminal metadata", () => {
     const directory = createDirectory();
     const path = join(directory, "core.sqlite");
     const legacy = createLegacyDatabase(path, 9);
@@ -183,8 +185,8 @@ describe("Core device identity v10 migration", () => {
     const migration = upgraded.prepare(
       "SELECT version, name FROM schema_migrations ORDER BY version DESC LIMIT 1"
     ).get() as { version: number; name: string };
-    assert.equal(migration.version, 10);
-    assert.equal(migration.name, "device_terminal_identity_metadata");
+    assert.equal(migration.version, 11);
+    assert.equal(migration.name, "core_lan_admin_credentials");
 
     const legacyDevices = upgraded.prepare("SELECT * FROM device_tokens ORDER BY id")
       .all() as Array<Record<string, unknown>>;
@@ -230,7 +232,7 @@ describe("Core device identity v10 migration", () => {
     assert.deepEqual(indexedColumns, ["principal_id", "terminal_id", "revoked_at", "expires_at"]);
   });
 
-  it("upgrades a real v7 database directly to v10 without losing existing principal data", () => {
+  it("upgrades a real v7 database directly to v11 without losing existing principal data", () => {
     const directory = createDirectory();
     const path = join(directory, "core.sqlite");
     const legacy = createLegacyDatabase(path, 7);
@@ -242,7 +244,7 @@ describe("Core device identity v10 migration", () => {
     databases.push(upgraded);
     const rows = upgraded.prepare("SELECT version FROM schema_migrations ORDER BY version")
       .all() as Array<{ version: number }>;
-    assert.deepEqual(rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert.deepEqual(rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     assert.equal((upgraded.prepare("SELECT id FROM principals WHERE id = ?")
       .get("v7-principal") as { id: string }).id, "v7-principal");
     assert.deepEqual(upgraded.pragma("foreign_key_check"), []);
