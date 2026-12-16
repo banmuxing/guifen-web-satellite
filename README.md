@@ -79,7 +79,7 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 | 阶段 | 目标 | 当前状态 |
 |---|---|---|
-| 0. 独立基础与双线分离 | Core 独立部署、Satellite 独立运行、建立认证与通信契约 | 双线已独立运行并完成基础对接；请求恢复与设备验收进行中 |
+| 0. 独立基础与双线分离 | Core 独立部署、Satellite 独立运行、建立认证与通信契约 | 双线已独立运行；请求恢复闭环、Core LAN 管理中心与 Satellite 配对诊断已实现并通过 CI；等待 Unraid 设备验收 |
 | 1. 独立身份、人格与长期记忆 | 身份生命周期、人格、对话连续性、记忆治理与上下文管理 | 基础已实现，持续完善 |
 | 2. 说话人身份与授权 | 声纹登记/验证、未知说话人处理、身份与权限策略联动 | 计划中；优先于视觉感知 |
 | 3. 自主认知与规划 | 兴趣、目标、日程、学习、主动交流、长期任务与复盘 | 计划中 |
@@ -179,10 +179,28 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 | 项目 | 当前主线 | 已知状态 |
 |---|---|---|
-| Core | [`core/main`](https://github.com/banmuxing/guifen-web-satellite/tree/core/main) | M8.1 Memory API 与设备 Memory Scopes 已部署；已部署 SHA `85fad79` 容器 healthy；身份仍未激活；删除抑制账本验证通过；请求恢复收尾开发中 |
-| Satellite | [`satellite/main`](https://github.com/banmuxing/guifen-web-satellite/tree/satellite/main) | 阶段 8.5、9.1 已设备验收；Core/Nestor 显式后台选择与 Core request-id 主链路已实现；pending 恢复已合并并通过 CI，SHA 镜像已发布，进入 9.2 真实设备验收 |
+| Core | [`core/main`](https://github.com/banmuxing/guifen-web-satellite/tree/core/main) | 请求恢复闭环已合并；LAN 管理中心、管理员登录、设备列表/权限/配对码/撤销已合并；schema v11；CI、Docker 构建与持久化 smoke 通过；新镜像已发布，等待 Unraid 验收；Identity v1 仍为 review，Memory 尚未正式启用 |
+| Satellite | [`satellite/main`](https://github.com/banmuxing/guifen-web-satellite/tree/satellite/main) | 请求恢复与 Core 配对诊断已合并；通过架构检查、单测、类型检查和生产构建；新镜像已发布，等待与 Core 新镜像一起进行 Unraid 设备验收 |
 | 默认分支 | `main` | 仅保留本项目宪章；应用源码分别维护在 Core 和 Satellite 主线 |
 | 旧开发分支 | 已清理 | 长期只保留上述三条主线；Packages、Releases 与 Tags 独立保留 |
+
+
+### 2026-12-16：Core LAN 管理中心与双端配对闭环
+
+- Core 管理中心直接由 Core 提供；当前局域网入口为 `http://192.168.0.2:8788/`（自动跳转到管理中心）。默认只允许 `192.168.0.0/24` 和 loopback，不经 Satellite/Caddy 暴露管理页面。
+- 首次访问设置独立管理员密码；管理员会话与 Satellite 设备 Cookie 完全分离。Core 统一创建 Principal、设备、配对码、授权 scopes、撤销设备并记录审计。
+- Satellite 只负责本终端配对与状态展示；网络失败会自动调用 Core 连通性探测，减少依赖浏览器开发者工具。
+- Nestor 的中枢管理/卫星管理模型、Home Assistant 的图形化配置、Syncthing 的设备配对与撤销流程作为设计参考；不引入其运行时依赖。
+- 不激活 Identity、不启动正式 Memory、不调用模型或工具；不修改 Caddy 网络。
+
+**等待设备验收的镜像：**
+
+| 组件 | 镜像标签 | Digest |
+|---|---|---|
+| Core | `ghcr.io/banmuxing/guifen-core:sha-edac014912739c71f13b2833e6cd950fc23c8ec3` | `sha256:26e766021e7692931c7e640cae7ce758b4c537e0a1387ad87665210793fe3c73` |
+| Satellite | `ghcr.io/banmuxing/guifen-web-satellite:sha-e05eb90` | `sha256:60b56b272a20151e26c2e0fe8eed38deb3bd788dd795ce3d12ab864a4160c1f9` |
+
+两张镜像均已由 GitHub Actions 成功构建并推送，但尚未部署到 Unraid。真实设备验收前，生产仍保持原有镜像和数据库状态。
 
 ### 开发入口
 
