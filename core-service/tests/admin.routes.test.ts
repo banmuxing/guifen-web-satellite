@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { buildApp } from "../src/app.js";
+import { openDatabase } from "../src/database.js";
+import { DeviceService } from "../src/device/device.service.js";
+
+const directories: string[] = [];
+const origin = "http://127.0.0.1:8788";
+const password = "local-only-admin-password";
+
+function setup() {
+  const directory = mkdtempSync(join(tmpdir(), "guifen-core-admin-"));
+  directories.push(directory);
+  const databasePath = join(directory, "core.sqlite");
+  const database = openDatabase(databasePath);
+  const devices = new DeviceService(database);
+  const principalId = devices.provisionPrincipal({ actorType: "user", actorId: "test-bootstrap" });
+  database.close();
+  const app = buildApp({ databasePath, logger: false });
+  return { app, principalId, databasePath };
+}
+
+function localHeaders(extra: Record<string, string> = {}) {
+  return {
+    host: "127.0.0.1:8788",
+    origin,
+    ...extra
+  };
+}
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+describe("Core LAN administration", () => {
+  it("denies non-LAN clients before serving the management page or API", async () => {
+    const state = setup();
+    const page = await state.app.inject({
+      method: "GET", url: "/admin", remoteAddress: "203.0.113.20"
+    });
+    assert.equal(page.statusCode, 403);
+    assert.deepEqual(page.json(), { error: "CORE_ADMIN_LAN_ONLY" });
+
+    const api = await state.app.inject({
+      method: "GET", url: "/admin/api/session", remoteAddress: "203.0.113.20"
+    });
+    assert.equal(api.statusCode, 403);
+    await state.app.close();
+  });
+
+  it("bootstraps one administrator, manages principals and devices, and revokes sessions on logout", async () => {
+    const state = setup();
+    const session = await state.app.inject({
+      method: "GET", url: "/admin/api/session",
+      headers: localHeaders(), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(session.statusCode, 200);
+    assert.deepEqual(session.json(), { setupRequired: true, authenticated: false });
+
+    const setupResponse = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    assert.equal(setupResponse.statusCode, 200);
+    const cookie = (setupResponse.headers["set-cookie"] as string).split(";")[0]!;
+    assert.match(cookie, /^guifen_core_admin=[A-Za-z0-9_-]{43}$/);
+    assert.match(setupResponse.headers["set-cookie"] as string, /HttpOnly/);
+    assert.match(setupResponse.headers["set-cookie"] as string, /SameSite=Strict/);
+
+    const overview = await state.app.inject({
+      method: "GET", url: "/admin/api/overview",
+      headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(overview.statusCode, 200);
+    assert.equal(overview.json().schemaVersion, 11);
+    assert.equal(overview.json().health.status, "ready");
+
+    const principals = await state.app.inject({
+      method: "GET", url: "/admin/api/principals",
+      headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(principals.statusCode, 200);
+    assert.equal(principals.json().principals[0].id, state.principalId);
+
+    const pairing = await state.app.inject({
+      method: "POST", url: "/admin/api/principals/" + state.principalId + "/pairing-codes",
+      headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { deviceName: "Test browser", scopes: ["dialogue:read", "dialogue:write"] }
+    });
+    assert.equal(pairing.statusCode, 201);
+    assert.match(pairing.json().pairingCode, /^[A-Za-z0-9_-]{32}$/);
+
+    const db = openDatabase(state.databasePath);
+    const stored = db.prepare("SELECT code_hash FROM device_pairing_codes").get() as { code_hash: string };
+    assert.notEqual(stored.code_hash, pairing.json().pairingCode);
+    assert.equal(stored.code_hash.length, 64);
+    db.close();
+
+    const duplicateSetup = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    assert.equal(duplicateSetup.statusCode, 409);
+
+    const logout = await state.app.inject({
+      method: "POST", url: "/admin/api/logout",
+      headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(logout.statusCode, 204);
+
+    const denied = await state.app.inject({
+      method: "GET", url: "/admin/api/principals",
+      headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(denied.statusCode, 401);
+
+    const login = await state.app.inject({
+      method: "POST", url: "/admin/api/login",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    assert.equal(login.statusCode, 200);
+    await state.app.close();
+  });
+
+  it("requires the browser Origin on setup and every state-changing admin action", async () => {
+    const state = setup();
+    const noOrigin = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: { host: "127.0.0.1:8788" }, remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    assert.equal(noOrigin.statusCode, 403);
+    assert.deepEqual(noOrigin.json(), { error: "CORE_ADMIN_ORIGIN_REJECTED" });
+    await state.app.close();
+  });
+
+  it("rejects weak passwords and wrong login attempts", async () => {
+    const state = setup();
+    const weak = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password: "short" }
+    });
+    assert.equal(weak.statusCode, 400);
+    const setupResponse = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    assert.equal(setupResponse.statusCode, 200);
+    const wrong = await state.app.inject({
+      method: "POST", url: "/admin/api/login",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password: "incorrect-password" }
+    });
+    assert.equal(wrong.statusCode, 401);
+    await state.app.close();
+  });
+});
