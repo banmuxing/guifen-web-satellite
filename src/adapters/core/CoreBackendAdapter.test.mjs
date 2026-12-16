@@ -1,0 +1,189 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { CoreApiError } from "../../core/CoreApiClient.ts";
+import { CoreBackendAdapter } from "./CoreBackendAdapter.ts";
+
+const capabilities = {
+  apiVersion: 1,
+  backendProtocol: {
+    mode: "request-id", protocolVersion: 1, idempotency: true,
+    statusQuery: true, eventResume: false,
+  },
+  statusSemantics: {
+    notFound: "unknown", indeterminate: "unknown",
+    completedIncludesAssistantMessage: true,
+  },
+};
+
+const device = {
+  id: "device-1", deviceName: "Browser",
+  scopes: ["dialogue:read", "dialogue:write"],
+  createdAt: "2026-01-01T00:00:00.000Z",
+  lastUsedAt: null, expiresAt: "2027-01-01T00:00:00.000Z",
+};
+
+const conversation = {
+  id: "conversation-1", title: "桂芬儿", status: "active",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
+function completed(requestId, content = "你好呀") {
+  return {
+    turn: {
+      id: "turn-1", conversationId: "conversation-1", requestId,
+      status: "completed", errorCode: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:01.000Z",
+      completedAt: "2026-01-01T00:00:01.000Z",
+    },
+    assistantMessage: {
+      id: "message-1", conversationId: "conversation-1", turnId: "turn-1",
+      sequenceNo: 2, role: "assistant", content,
+      status: "completed", createdAt: "2026-01-01T00:00:01.000Z",
+    },
+  };
+}
+
+function makeClient(overrides = {}) {
+  return {
+    getMe: async () => ({ device }),
+    getCapabilities: async () => capabilities,
+    listConversations: async () => ({ conversations: [conversation] }),
+    createConversation: async () => ({ conversation }),
+    sendMessage: async (_conversationId, requestId) => completed(requestId),
+    getRequest: async (requestId) => completed(requestId),
+    ...overrides,
+  };
+}
+
+async function connect(adapter) {
+  const events = [];
+  let connected = false;
+  let error = null;
+  adapter.connect(new AbortController().signal, {
+    onEvent: event => events.push(event),
+    onConnectionChange: value => { connected = value; },
+    onError: value => { error = value; },
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  return { events, get connected() { return connected; }, get error() { return error; } };
+}
+
+describe("CoreBackendAdapter", () => {
+  it("validates Core's declared protocol before reporting connected", async () => {
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient(),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, true);
+    assert.equal(state.error, null);
+    adapter.dispose();
+  });
+
+  it("translates a completed Core turn into request-correlated protocol events", async () => {
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient(),
+    });
+    const state = await connect(adapter);
+    assert.equal(adapter.submit({
+      type: "request.submit", protocolVersion: 1,
+      requestId: "request-1", kind: "user-message", text: "你好",
+    }), true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(state.events.map(event => event.type), [
+      "assistant.output.delta", "request.completed",
+    ]);
+    assert.equal(state.events[0].requestId, "request-1");
+    assert.equal(state.events[0].text, "你好呀");
+    assert.equal(state.events[1].finalSequence, 0);
+    adapter.dispose();
+  });
+
+  it("keeps indeterminate and not-found recovery outcomes unresolved", async () => {
+    const indeterminate = {
+      turn: { ...completed("request-2").turn, status: "indeterminate" },
+      assistantMessage: null,
+    };
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        getRequest: async () => indeterminate,
+      }),
+    });
+    const state = await connect(adapter);
+    assert.deepEqual(await adapter.recoverRequest("request-2", null), []);
+    adapter.dispose();
+
+    const missing = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        getRequest: async () => { throw new CoreApiError(404, "DIALOGUE_RESOURCE_NOT_FOUND"); },
+      }),
+    });
+    await connect(missing);
+    assert.deepEqual(await missing.recoverRequest("request-3", null), []);
+    missing.dispose();
+    assert.equal(state.connected, true);
+  });
+
+  it("fails closed when the server declares an unsupported protocol", async () => {
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        getCapabilities: async () => ({
+          ...capabilities,
+          backendProtocol: { ...capabilities.backendProtocol, eventResume: true },
+        }),
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, false);
+    assert.match(state.error.message, /CORE_PROTOCOL_V1_UNSUPPORTED/);
+    adapter.dispose();
+  });
+
+  it("does not accept a device without dialogue scopes", async () => {
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        getMe: async () => ({ device: { ...device, scopes: ["dialogue:read"] } }),
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, false);
+    assert.equal(state.error.code, "DEVICE_SCOPE_REQUIRED");
+    adapter.dispose();
+  });
+
+  it("does not classify a transport failure as a definite request rejection", async () => {
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        sendMessage: async () => { throw new CoreApiError(0, "CORE_NETWORK_UNAVAILABLE"); },
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(adapter.submit({
+      type: "request.submit", protocolVersion: 1,
+      requestId: "request-network-1", kind: "user-message", text: "你好",
+    }), true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(state.connected, true);
+    assert.equal(state.error, null);
+    assert.equal(state.events.some(event => event.type === "request.failed"), false);
+    adapter.dispose();
+  });
+
+  it("does not invent a wake-notification endpoint", async () => {
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient(),
+    });
+    await connect(adapter);
+    assert.equal(adapter.notifyWake("wake-1"), false);
+    adapter.dispose();
+  });
+});
