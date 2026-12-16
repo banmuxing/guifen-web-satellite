@@ -38,6 +38,17 @@ describe("CoreApiClient", () => {
     });
   });
 
+  it("uses the non-sensitive Core connectivity probe independently of device authentication", async () => {
+    let requestUrl;
+    const client = new CoreApiClient("https://guifen.example.test", async input => {
+      requestUrl = String(input);
+      return jsonResponse(200, { service: "guifen-core", status: "reachable", apiVersion: 1 });
+    });
+    const result = await client.getConnectivity();
+    assert.equal(requestUrl, "https://guifen.example.test/core/v1/connectivity");
+    assert.equal(result.status, "reachable");
+  });
+
   it("reads the server-declared status-query capability without guessing event resume", async () => {
     let url;
     const client = new CoreApiClient("https://guifen.example.test", async input => {
