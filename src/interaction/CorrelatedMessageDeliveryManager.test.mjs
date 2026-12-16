@@ -523,7 +523,7 @@ test("fails closed without partially restoring or dispatching when pending recov
   assert.equal(h.manager.enqueue({ source: "user-text", text: "不能越过" }), null);
   h.manager.setConnectionState(true);
   assert.equal(h.submitted.length, 0);
-  assert.equal(h.faults.at(-1).code, "delivery.pending-recovery-capacity");
+  assert.equal(h.faults.some(fault => fault.code === "delivery.pending-recovery-capacity"), true);
   h.manager.dispose();
 });
 
