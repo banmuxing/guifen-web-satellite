@@ -126,7 +126,13 @@ export class CorrelatedMessageDeliveryManager {
         unique.set(request.requestId, request);
       }
     }
-    const capacity = Math.min(this.options.maxPendingMessages, this.options.maxTrackedRequests);
+    const existingPending = this.messages.filter((item) =>
+      item.state === "queued" || item.state === "sending" || item.state === "waiting-reply" || item.state === "uncertain"
+    ).length;
+    const capacity = Math.min(
+      this.options.maxPendingMessages - existingPending,
+      this.options.maxTrackedRequests,
+    );
     if (unique.size > capacity) {
       this.recoveryIncomplete = true;
       this.reportFault({
