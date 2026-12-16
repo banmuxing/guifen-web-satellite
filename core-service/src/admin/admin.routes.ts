@@ -154,6 +154,11 @@ export function registerAdminRoutes(
     if (!authenticated(request, database)) return reply.code(401).send({ error: "CORE_ADMIN_AUTH_REQUIRED" });
   });
 
+  app.get("/", async (request, reply) => {
+    if (!requireLocal(request, reply)) return;
+    return reply.redirect(302, "/admin");
+  });
+
   app.get("/admin", async (request, reply) => {
     if (!requireLocal(request, reply)) return;
     reply.header("cache-control", "no-store");
