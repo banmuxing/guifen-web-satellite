@@ -468,30 +468,32 @@ export class MemoryDeletionLedger {
     const assessment = this.assessMissingInitialLedgerRecovery();
     if (!assessment.eligible) throw new Error("MEMORY_LEDGER_RECOVERY_NOT_SAFE:" + assessment.reason);
     const recordedAt = new Date().toISOString();
-    const recovery = this.appendEntry({
-      sequence: 1,
-      ledgerId: randomUUID(),
-      eventType: "recovery",
-      recoveryType: "missing_initial_ledger",
-      previousLedgerId: assessment.previousLedgerId,
-      previousSequence: 1,
-      priorCheckpointHash: assessment.previousHash,
-      tombstoneCount: 0,
-      deletedEventCount: 0,
-      reasonCode: "MISSING_INITIAL_LEDGER_NO_DELETE_HISTORY",
-      recordedAt,
-      previousHash: ZERO_HASH
-    }) as RecoveryEntry;
-    const update = this.database.transaction(() => {
+    const recover = this.database.transaction(() => {
       const latest = this.readState();
       if (latest.initialized !== 1 || latest.ledger_id !== assessment.previousLedgerId ||
           latest.last_sequence !== assessment.previousSequence || latest.last_hash !== assessment.previousHash) {
         throw new Error("MEMORY_LEDGER_RECOVERY_CHECKPOINT_CHANGED");
       }
+      const recovery = this.appendEntry({
+        sequence: 1,
+        ledgerId: randomUUID(),
+        eventType: "recovery",
+        recoveryType: "missing_initial_ledger",
+        previousLedgerId: assessment.previousLedgerId,
+        previousSequence: 1,
+        priorCheckpointHash: assessment.previousHash,
+        tombstoneCount: 0,
+        deletedEventCount: 0,
+        reasonCode: "MISSING_INITIAL_LEDGER_NO_DELETE_HISTORY",
+        recordedAt,
+        previousHash: ZERO_HASH
+      }) as RecoveryEntry;
       this.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = 1, last_hash = ?, updated_at = ? WHERE singleton_id = 1")
         .run(recovery.ledgerId, recovery.entryHash, recovery.recordedAt);
+      return recovery;
     });
-    try { update(); } catch (error) { this.blocked = true; throw error; }
+    let recovery: RecoveryEntry;
+    try { recovery = recover.immediate(); } catch (error) { this.blocked = true; throw error; }
     this.blocked = false;
     this.captureFileSignature();
     return { ledgerId: recovery.ledgerId, sequence: recovery.sequence, entryHash: recovery.entryHash };
