@@ -148,6 +148,11 @@ export function registerDeviceRoutes(
 ): void {
   const limiter = new PairingRateLimiter();
 
+  app.get("/core/v1/connectivity", async (_request, reply) => {
+    reply.header("cache-control", "no-store");
+    return { service: "guifen-core", status: "reachable", apiVersion: 1 };
+  });
+
   app.post<{ Body: PairingBody }>("/core/v1/pair", {
     bodyLimit: 4096,
     schema: {
