@@ -97,6 +97,10 @@ Core 当前代码路径具有明确保护：
 
 Core 路由明确对凭证/Scope、Origin、会话状态、幂等冲突和消息验证返回 401/403/409/422 等响应。后续应按 HTTP 操作阶段和错误码建立明确分类：确定拒绝映射为 `request.failed`、`outcome: not-executed`、`retryable: false`；传输失败/5xx/恢复查询 404 仍保持不确定。需为 401、403、409、422、提交阶段 404 和恢复阶段 404 分别增加回归测试。
 
+### 5.3 刷新后尚未恢复可见聊天历史
+
+`CoreApiClient` 已实现 `getMessages(conversationId)`，Core REST API 也提供会话历史读取接口；但当前 `CoreBackendAdapter.initialize()` 只读取会话列表与 pending turns，没有调用 `getMessages()`。`App.vue` 的 `messages` 初始值为空，未从本地存储恢复聊天内容。因此当前用户验收的“刷新后仍已连接”只证明设备凭证与连接恢复，不证明历史消息在页面刷新后仍可见。后续需在 Adapter/会话层加载当前会话历史，并与 pending request 恢复合并，验证分页、重复消息去重、序列顺序和失败请求展示。
+
 ## 6. 安全边界与未完成验收
 
 本次故障修复和配对验收没有要求：
