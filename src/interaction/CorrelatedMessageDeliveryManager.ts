@@ -289,7 +289,7 @@ export class CorrelatedMessageDeliveryManager {
 
   private pump(): void {
     if (this.disposed || this.dispatching || !this.connected || this.activeMessageId
-      || this.blockedMessageId) return;
+      || this.blockedMessageId || this.failedMessageId) return;
     const queued = this.messages.find((item) => item.state === "queued");
     if (!queued || !("text" in queued)) return;
 
