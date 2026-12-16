@@ -449,6 +449,7 @@ export class MemoryDeletionLedger {
     if (this.ledgerPath === ":memory:") reason = "persistent_ledger_required";
     else if (existsSync(this.ledgerPath)) reason = "ledger_file_exists";
     else if (state.initialized !== 1) reason = "checkpoint_not_initialized";
+    else if (!state.ledger_id || state.ledger_id === "pending-initialization" || !/^[a-f0-9]{64}$/.test(state.last_hash)) reason = "checkpoint_invalid";
     else if (state.last_sequence !== 1) reason = "checkpoint_not_initial_only";
     else if (tombstoneCount !== 0) reason = "deletion_tombstones_exist";
     else if (deletedEventCount !== 0) reason = "deleted_memory_events_exist";
