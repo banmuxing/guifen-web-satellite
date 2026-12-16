@@ -241,7 +241,7 @@ interface BackendProtocolV1TestDriver {
 
 - 终端核心协议类型、请求跟踪器、严格消息交付管理器和协调器已实现并通过项目自动化测试。
 - Core `CoreBackendAdapter` 已接入 Satellite 主链路，使用 Core REST requestId 幂等与状态查询；能力声明 `eventResume=false`，因此只实现本规格的 status-query 子集。
-- Core pending-turn 查询正在增加原始 userMessage 返回，以支持页面重载后的原 requestId 恢复；accepted 且尚无模型 invocation 的轮次可使用原 requestId + 原内容安全续接。
+- Core pending-turn 查询已返回原始 userMessage，支持页面重载后的原 requestId 恢复；accepted 且尚无模型 invocation 的轮次可使用原 requestId + 原内容安全续接。代码已合并并通过 CI，真实设备故障注入尚待验收。
 - `processing/indeterminate` 结果仍为 unknown；不得自动重发。跨重启和真实设备故障注入尚待通过。
 - Nestor 0.7.0 仍为 `legacy-uncorrelated`。
 - 完整协议 v1 conformance 与真实设备验收尚未通过。
