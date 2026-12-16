@@ -87,7 +87,7 @@ SQLite + WAL / 外部模型 API
 
 ### 当前尚未完成
 
-- Core/Satellite 请求可靠性收尾：accepted 未认领请求的安全续接、页面刷新后 pending turns 重建、failed/indeterminate 的用户处理与真实故障注入；代码开发分支正在推进，尚未发布或设备验收。
+- Core/Satellite 请求可靠性代码已合并并通过 CI，SHA 镜像已发布；真实设备验收尚未完成。`accepted` 未认领请求可安全续接，页面刷新可重建 pending turns；`processing/indeterminate` 不自动重发，Core failed 需用户明确跳过。
 
 - Identity 草稿审查、用户确认和激活生命周期；未得到用户明确确认前不得激活。
 - 真实设备配对与 Scope 验收；不得为了方便默认授予 Memory 权限。
