@@ -281,7 +281,7 @@ describe("CoreBackendAdapter", () => {
     let recovered = [];
     const adapter = new CoreBackendAdapter({
       baseUrl: "https://guifen.example.test",
-      client: makeClient({ listPendingTurns: async () => ({ turns: [pending] }) }),
+      client: makeClient({ listPendingTurns: async () => ({ turns: [pending], snapshot: 1, nextCursor: null }) }),
     });
     adapter.connect(new AbortController().signal, {
       onEvent: () => {},
