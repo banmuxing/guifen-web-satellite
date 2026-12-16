@@ -1,4 +1,4 @@
-# D1.5 统一终端身份实施前测试计划
+# D1.5 统一终端身份测试计划与验收记录
 
 状态：D2.1/D2.2 runtime 与自动化测试已完成；D2.3 最终源码审查通过。PR #21 仍为 Draft，生产环境尚未修改。
 所属分支：`core/main`
@@ -44,11 +44,11 @@ D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，�
 现有 `migrations.test.ts` 已覆盖 migration runner 的重复执行、名称一致性、失败回滚和版本缺口；PR #21 进一步增加真实文件数据库、多进程并发和锁等待过期边界测试。
 
 
-## 2.2 D2.1 runtime 实施进度（独立 Draft PR）
+## 2.2 D2.1 runtime 实施记录（独立 Draft PR）
 
 分支：`test/core-device-identity-v10`；PR：[#21](https://github.com/banmuxing/guifen-web-satellite/pull/21)。
 
-已开始实现：
+已实现：
 - schema v10 migration：增加 nullable terminal metadata 字段与普通非唯一查询索引 `device_tokens_principal_terminal_active`。
 - Core 启动 migration registry 注册 v10；设备管理 CLI schema guard 提升至 v10，但仍不自动迁移。
 - DeviceService 在 `BEGIN IMMEDIATE` 获得写锁后生成统一时间点；检查有效 pairing code、检查活动 terminalId 冲突，再消费配对码并创建设备记录。
