@@ -50,6 +50,7 @@ function makeClient(overrides = {}) {
     getMe: async () => ({ device }),
     getCapabilities: async () => capabilities,
     listConversations: async () => ({ conversations: [conversation] }),
+    listPendingTurns: async () => ({ turns: [] }),
     createConversation: async () => ({ conversation }),
     sendMessage: async (_conversationId, requestId) => completed(requestId),
     getRequest: async (requestId) => completed(requestId),
