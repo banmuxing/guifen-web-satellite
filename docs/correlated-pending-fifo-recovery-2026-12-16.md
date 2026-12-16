@@ -51,3 +51,9 @@ This PR is code/CI complete only. It is not merged or deployed.
 - Switch to Nestor mode and confirm its legacy connection/text path remains unchanged.
 - Keep Identity/Memory inactive and do not send real dialogue or voice turns.
 - If the device or backend regresses, restore the previously recorded image digest without changing Core data or Caddy/Nginx.
+
+## Current Core-mode capacity limit
+
+The current Core session composition still configures `maxPendingMessages: 8` (and `maxTrackedRequests: 128`). This PR deliberately does not raise that operational limit. Therefore, if Core returns more than eight unresolved requests, the adapter will fetch the complete backlog, but the delivery manager will reject the entire restore batch, expose `recoveryIncomplete`, and pause all new submissions. It will not restore only the first eight.
+
+This is a safe, visible stop rather than successful processing of a larger backlog. Raising the limit is a separate capacity-policy decision and should be based on memory/UI behavior and device acceptance; it must not be done by silently weakening the overflow guard.
