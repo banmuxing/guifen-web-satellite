@@ -103,14 +103,36 @@ describe("CoreApiClient", () => {
     );
   });
 
-  it("never interprets a network failure as a definite rejection", async () => {
+  it("classifies browser fetch rejection without exposing the underlying error", async () => {
     const client = new CoreApiClient("https://guifen.example.test", async () => {
-      throw new Error("socket closed");
+      throw new TypeError("Failed to fetch");
     });
     await assert.rejects(
       client.getRequest("request-1"),
       error => error instanceof CoreApiError &&
-        error.status === 0 && error.code === "CORE_NETWORK_UNAVAILABLE"
+        error.status === 0 && error.code === "CORE_FETCH_REJECTED" &&
+        !error.message.includes("Failed to fetch")
+    );
+  });
+
+  it("classifies aborted and unexpected fetch failures separately", async () => {
+    const aborted = new CoreApiClient("https://guifen.example.test", async () => {
+      throw new DOMException("aborted", "AbortError");
+    });
+    await assert.rejects(
+      aborted.getRequest("request-1"),
+      error => error instanceof CoreApiError &&
+        error.status === 0 && error.code === "CORE_REQUEST_ABORTED"
+    );
+
+    const unexpected = new CoreApiClient("https://guifen.example.test", async () => {
+      throw new Error("private transport detail");
+    });
+    await assert.rejects(
+      unexpected.getRequest("request-1"),
+      error => error instanceof CoreApiError &&
+        error.status === 0 && error.code === "CORE_FETCH_FAILED" &&
+        !error.message.includes("private transport detail")
     );
   });
 
