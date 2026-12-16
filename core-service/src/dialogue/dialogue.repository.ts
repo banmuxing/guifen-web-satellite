@@ -207,12 +207,47 @@ export class DialogueRepository {
     return this.transitionTurn(principalId, turnId, ["accepted", "processing"], "indeterminate", errorCode);
   }
 
-  listPendingTurns(principalId: string, limit = 100): DialogueTurnRecord[] {
+  listPendingTurnsPage(
+    principalId: string,
+    limit = 100,
+    after?: { createdAt: string; id: string },
+    snapshot?: { createdAt: string; id: string }
+  ): {
+    turns: DialogueTurnRecord[];
+    snapshot: { createdAt: string; id: string } | null;
+    nextCursor: { createdAt: string; id: string } | null;
+  } {
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 100));
-    const rows = this.database.prepare(
-      "SELECT * FROM dialogue_turns WHERE principal_id = ? AND status IN ('accepted', 'processing', 'indeterminate') ORDER BY updated_at DESC, id DESC LIMIT ?"
-    ).all(principalId, safeLimit) as TurnRow[];
-    return rows.map(row => mapTurn(row)!);
+    const highWater = snapshot ?? (() => {
+      const row = this.database.prepare(
+        "SELECT created_at, id FROM dialogue_turns WHERE principal_id = ? AND status IN ('accepted', 'processing', 'indeterminate') ORDER BY created_at DESC, id DESC LIMIT 1"
+      ).get(principalId) as { created_at: string; id: string } | undefined;
+      return row ? { createdAt: row.created_at, id: row.id } : null;
+    })();
+    if (!highWater) return { turns: [], snapshot: null, nextCursor: null };
+
+    const rows = this.database.prepare(`
+      SELECT * FROM dialogue_turns
+      WHERE principal_id = ?
+        AND status IN ('accepted', 'processing', 'indeterminate')
+        AND (created_at < ? OR (created_at = ? AND id <= ?))
+        AND (? IS NULL OR created_at > ? OR (created_at = ? AND id > ?))
+      ORDER BY created_at ASC, id ASC
+      LIMIT ?
+    `).all(
+      principalId,
+      highWater.createdAt, highWater.createdAt, highWater.id,
+      after?.createdAt ?? null, after?.createdAt ?? null, after?.createdAt ?? null, after?.id ?? null,
+      safeLimit + 1
+    ) as TurnRow[];
+    const hasMore = rows.length > safeLimit;
+    const pageRows = hasMore ? rows.slice(0, safeLimit) : rows;
+    const last = pageRows.at(-1);
+    return {
+      turns: pageRows.map(row => mapTurn(row)!),
+      snapshot: highWater,
+      nextCursor: hasMore && last ? { createdAt: last.created_at, id: last.id } : null
+    };
   }
 
   getTurnByRequestId(principalId: string, requestId: string): DialogueTurnRecord | null {
