@@ -33,7 +33,7 @@ The shared host API does not pretend that Nestor has request correlation or that
 
 ## Core pairing
 
-Core requires an authenticated device cookie with both `dialogue:read` and `dialogue:write`. If the selected Core backend is not paired, the Core management/pairing panel is opened. After pairing, refresh the page to initialize the selected Core session. Pairing and credential issuance remain Core-owned.
+Core requires an authenticated device cookie with both `dialogue:read` and `dialogue:write`. If the selected Core backend is not paired, the Core management/pairing panel is opened. The panel is deliberately pairing-and-device-management only; the main page is the single text and speech conversation entry point. The Web client sends the Core D2 protocol v1 terminal metadata and its stable browser terminal ID. After successful pairing or device revocation, the panel notifies the host and the page reloads to dispose the stale session and initialize the selected backend with the new credential state. Pairing and credential issuance remain Core-owned.
 
 ## Safety
 
