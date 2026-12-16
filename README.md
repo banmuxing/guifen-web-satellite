@@ -146,3 +146,5 @@ Satellite 在 Core 认证网络请求失败时，会额外调用不含敏感信�
 **2026-12-16 设备验收补充：** “书房”设备已由 Core 管理中心确认为有效，具备 `dialogue:read`、`dialogue:write`；Satellite 当前终端 ID 为 `guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`。刷新后连接保持。Core 模式首次消息被拒绝，当前代码显示 Identity 未激活时应返回 `409 IDENTITY_NOT_ACTIVE`；具体那次请求的原始响应未留存，正式对话尚未验收。
 
 **只读代码审查发现：** `CoreBackendAdapter.initialize()` 在设备认证后若没有 active conversation 会自动创建空 conversation。它不发送消息或调用模型，但与“设备配对阶段不创建正式对话记录”的目标不够一致，列为下一项代码修正；本次没有修改运行代码。
+
+Correlated Core request recovery now uses complete, snapshot-based FIFO pagination with fail-closed local capacity handling. See [the recovery contract](docs/correlated-pending-fifo-recovery-2026-12-16.md).
