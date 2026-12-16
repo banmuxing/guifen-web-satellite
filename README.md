@@ -230,7 +230,7 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 
 自动化验证：
 - Core：Repository/Route 测试、Core 服务构建、Docker 镜像构建与容器启动/持久化卷 Smoke Test 已通过。
-- Satellite：架构边界检查、单元测试已通过；类型检查与构建正在完成最后一轮 CI。
+- Satellite：架构边界检查、全部单元测试、类型检查与构建均已通过。
 - 测试覆盖包括 23 条 Core 请求跨页、分页期间新增请求、12 条 Satellite 恢复请求、重复 requestId、游标异常和本地容量溢出。
 
 **当前状态：代码已提交并处于 PR 审查/CI 阶段，尚未合并、发布镜像或部署到 Unraid。** 不改变当前生产容器、Core 数据库、Identity/Memory 状态、Caddy/Nginx 配置，也未发送真实对话。合并后仍需单独安排 Core/Satellite 镜像发布和设备恢复验收。
