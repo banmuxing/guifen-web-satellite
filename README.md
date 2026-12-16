@@ -180,7 +180,7 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 | 项目 | 当前主线 | 已知状态 |
 |---|---|---|
 | Core | [`core/main`](https://github.com/banmuxing/guifen-web-satellite/tree/core/main) | M8.1 Memory API 与设备 Memory Scopes 已部署；已部署 SHA `85fad79` 容器 healthy；身份仍未激活；删除抑制账本验证通过；请求恢复收尾开发中 |
-| Satellite | [`satellite/main`](https://github.com/banmuxing/guifen-web-satellite/tree/satellite/main) | 阶段 8.5、9.1 已设备验收；Core/Nestor 显式后台选择与 Core request-id 主链路已实现；pending 恢复收尾后进入 9.2 真实设备验收 |
+| Satellite | [`satellite/main`](https://github.com/banmuxing/guifen-web-satellite/tree/satellite/main) | 阶段 8.5、9.1 已设备验收；Core/Nestor 显式后台选择与 Core request-id 主链路已实现；pending 恢复已合并并通过 CI，SHA 镜像已发布，进入 9.2 真实设备验收 |
 | 默认分支 | `main` | 仅保留本项目宪章；应用源码分别维护在 Core 和 Satellite 主线 |
 | 旧开发分支 | 已清理 | 长期只保留上述三条主线；Packages、Releases 与 Tags 独立保留 |
 
