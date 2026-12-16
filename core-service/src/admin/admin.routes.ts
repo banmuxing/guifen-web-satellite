@@ -117,8 +117,17 @@ function authenticated(request: FastifyRequest, database: CoreDatabase): boolean
 }
 
 function createSession(reply: FastifyReply, request: FastifyRequest): void {
+  const now = Date.now();
+  for (const [key, expiresAt] of sessions) {
+    if (expiresAt <= now) sessions.delete(key);
+  }
+  while (sessions.size >= 1000) {
+    const oldest = sessions.keys().next().value as string | undefined;
+    if (!oldest) break;
+    sessions.delete(oldest);
+  }
   const token = randomBytes(32).toString("base64url");
-  sessions.set(hashToken(token), Date.now() + SESSION_TTL_MS);
+  sessions.set(hashToken(token), now + SESSION_TTL_MS);
   cookie(reply, request, token);
 }
 
@@ -138,6 +147,7 @@ export function registerAdminRoutes(
 
   app.addHook("preHandler", async (request, reply) => {
     if (!request.url.startsWith("/admin/api/")) return;
+    reply.header("cache-control", "no-store");
     if (!requireLocal(request, reply)) return reply;
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method) && !requireOrigin(request, reply)) return reply;
     if (["/admin/api/session", "/admin/api/setup", "/admin/api/login", "/admin/api/logout"].includes(request.url.split("?")[0]!)) return;
@@ -147,11 +157,19 @@ export function registerAdminRoutes(
   app.get("/admin", async (request, reply) => {
     if (!requireLocal(request, reply)) return;
     reply.header("cache-control", "no-store");
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("x-frame-options", "DENY");
+    reply.header("referrer-policy", "no-referrer");
+    reply.header("content-security-policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     return reply.type("text/html; charset=utf-8").send(CORE_ADMIN_HTML);
   });
   app.get("/admin/", async (request, reply) => {
     if (!requireLocal(request, reply)) return;
     reply.header("cache-control", "no-store");
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("x-frame-options", "DENY");
+    reply.header("referrer-policy", "no-referrer");
+    reply.header("content-security-policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     return reply.type("text/html; charset=utf-8").send(CORE_ADMIN_HTML);
   });
 
