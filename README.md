@@ -77,7 +77,7 @@ SQLite + WAL / 外部模型 API
 | 容器 | `guifen-core` 管理中心与设备 API 已由用户实际访问；当前容器 health、schema 和挂载状态本轮未重新读取 |
 | 已部署镜像 | 当前 Unraid Core 镜像 SHA / Digest **待只读核实**；`sha-85fad7964e9782c39048b767ee9879bdcf6634e2` 是 2026-12-15 旧基线，不应直接视为当前版本 |
 | Core 主线基准 | `core/main` 当前审查提交 `0a0e6a5d0bd791f380176fbbd2fffc897aa401ef`；Core CI 与镜像发布均成功 |
-| Identity | **没有激活版本**；项目记录为 v1 `review`、v2/v3 `draft`，生产实际版本仍需只读核对 |
+| Identity | **没有激活版本**；运行时 v3 `draft`（用户已确认并冻结为正式基线）、v2 `draft`、v1 `review`；V3 Core 内容 SHA-256：`07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad` |
 | Memory deletion ledger | 最近已知历史核验为 `verified`；当前 sequence/checkpoint/pending intents 本轮未重新读取 |
 | 配对设备 | 用户确认 Core 管理中心显示 1 台设备“书房”，状态“有效”，权限 `dialogue:read`、`dialogue:write` |
 | Satellite 终端 | `guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`；用户确认 `sha-b17fa40` 配对后刷新仍保持连接 |
@@ -90,7 +90,7 @@ SQLite + WAL / 外部模型 API
 
 - Core/Satellite 请求可靠性代码已合并并通过 CI；真实设备已通过设备配对、权限显示和刷新后连接恢复验收。真实消息成功、多轮对话、历史恢复、Core 重启恢复仍未验收。
 - 首次尝试发送“在么”时 Satellite 显示消息未被后台接受。Core 代码在 Identity 未激活时会返回 `409 IDENTITY_NOT_ACTIVE`，且在保存用户消息、调用模型前拒绝；Satellite Adapter 已针对该错误生成 `not-executed`、不可重试的失败事件。两端代码与自动化测试吻合，但该次原始 HTTP 响应/requestId 未留存，故精确运行时错误码仍待证实。
-- Identity 草稿审查、用户确认和激活生命周期；未得到用户明确确认前不得激活。当前不得为测试而激活。
+- Identity V3 已由用户确认并冻结为正式人格基线；完整文档见 [Identity V3 正式基线](docs/identity-v3-approved.md)。V3 当前仍为 `draft`、没有 active 版本；激活是独立授权动作，未经用户明确授权不得激活。未来任何调整必须创建新版本，不得覆盖 V3。
 - Memory API/UI 真实设备验收尚未开始；“书房”设备目前仅有 dialogue scopes，不具备 Memory 权限。不得为了方便扩大权限。
 - Memory API 的端到端设备验收：读、写、确认、纠正、撤回、删除及删除账本验证。
 - Cognition 上下文策略的持续完善：相关性、Token 预算、缓存命中、模型切换和失败处理。
@@ -103,7 +103,7 @@ SQLite + WAL / 外部模型 API
 当前唯一优先目标是完成真实设备端到端闭环，不抢跑视觉、机器人或大规模工具接入。执行顺序、通过标准、生产基线与安全门槛统一记录在 [Core 1.0 闭环计划](docs/core-1.0-closure-plan.md)。
 
 1. 只读复核生产 Core 基线、配置和现有 principal。
-2. 完成 Identity v1 的完整用户审阅；是否激活由用户另行明确决定。
+2. 保留用户已确认并冻结的 Identity V3；是否提交审阅、是否激活均由用户另行明确决定，当前不得自动激活。
 3. 配对首台受控 Satellite 测试设备，先最小授权；需要 Memory 权限时单独明确同意。
 4. 通过真实设备完成 Core 多轮文字对话、历史/请求恢复和模型失败验收。
 5. 完成 Memory API/UI 的真实设备读写管理与删除账本验收。
@@ -138,6 +138,8 @@ SQLite + WAL / 外部模型 API
 - [Core Context 管理](docs/core-context-management.md)
 - [Core Dialogue 设计](docs/core-dialogue-design.md)
 - [Core 设备配对实现](docs/core-device-pairing-implementation.md)
+- [Identity V3 正式人格基线（冻结、未激活）](docs/identity-v3-approved.md)
+- [Core 成长管理中心内部能力审查](docs/core-growth-management-audit-2026-12-17.md)
 - [Backend Protocol v1 一致性规格](docs/backend-protocol-v1-conformance.md)
 
 ### 2026-12-16 真实设备配对验收补充
