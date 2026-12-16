@@ -485,3 +485,31 @@ test("recovery accepts a shared ordered stream and isolates other requestIds", a
   h.manager.dispose();
 });
 
+
+test("restores server-owned pending requests after reload without creating new request IDs", async () => {
+  const h = createHarness();
+  h.manager.restorePending([
+    { requestId: "persisted-1", text: "服务端原请求一", status: "indeterminate" },
+    { requestId: "persisted-2", text: "服务端原请求二", status: "processing" },
+  ]);
+  let snapshot = h.manager.getSnapshot();
+  assert.equal(snapshot.messages.length, 2);
+  assert.equal(snapshot.messages[0].requestId, "persisted-1");
+  assert.equal(snapshot.messages[1].requestId, "persisted-2");
+  assert.equal(snapshot.blockedByUncertainMessageId, snapshot.messages[0].messageId);
+  assert.equal(h.submitted.length, 0, "restoration must never submit new request IDs");
+
+  h.manager.setConnectionState(true);
+  await h.manager.recoverUncertain();
+  assert.deepEqual(h.recoveryCalls, [{ requestId: "persisted-1", afterStreamCursor: null }]);
+  h.manager.handleBackendEvent(event("request.completed", "restored-done-1", {
+    requestId: "persisted-1", finalSequence: -1,
+  }));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  snapshot = h.manager.getSnapshot();
+  assert.equal(snapshot.messages[0].state, "completed");
+  assert.equal(snapshot.blockedByUncertainMessageId, snapshot.messages[1].messageId);
+  assert.deepEqual(h.recoveryCalls.map(call => call.requestId), ["persisted-1", "persisted-2"]);
+  assert.equal(h.submitted.length, 0);
+  h.manager.dispose();
+});
