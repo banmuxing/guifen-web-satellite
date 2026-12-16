@@ -151,7 +151,7 @@ describe("Memory SQLite v4 schema", () => {
       "SELECT version, name FROM schema_migrations ORDER BY version"
     ).all() as Array<{ version: number; name: string }>;
 
-    assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     assert.deepEqual(rows.map((row) => row.name), [
       "identity_versioned_storage",
       "dialogue_principals_conversations_turns_messages",
