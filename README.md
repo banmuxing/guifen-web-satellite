@@ -219,4 +219,20 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 
 ---
 
+### 2026-12-16：Core/Satellite 待恢复请求 FIFO 与溢出保护
+
+正式对话验收前发现：Core 原待恢复接口使用可变的 `updated_at DESC` 排序且最多返回 100 条，Satellite 仅拉取 8 条，可能导致恢复顺序反转和较早请求遗漏。
+
+已提交两个相互配套、分支隔离的修复 PR：
+
+- [Core PR #48：固定快照与 SQLite 插入序列 Keyset 分页](https://github.com/banmuxing/guifen-web-satellite/pull/48)。接口按稳定插入顺序返回待恢复请求，页大小最多 100，固定快照排除扫描期间新增请求；无数据库迁移。
+- [Satellite PR #49：完整分页恢复与本地容量 fail-closed](https://github.com/banmuxing/guifen-web-satellite/pull/49)。读取全部页面、按原始 requestId 去重；超过 1,000 条安全扫描上限、游标异常或本地恢复容量不足时，明确暂停，不静默截断或部分恢复。Nestor 继续使用原有 legacy Adapter，不引入 Core 依赖。
+
+自动化验证：
+- Core：Repository/Route 测试、Core 服务构建、Docker 镜像构建与容器启动/持久化卷 Smoke Test 已通过。
+- Satellite：架构边界检查、单元测试已通过；类型检查与构建正在完成最后一轮 CI。
+- 测试覆盖包括 23 条 Core 请求跨页、分页期间新增请求、12 条 Satellite 恢复请求、重复 requestId、游标异常和本地容量溢出。
+
+**当前状态：代码已提交并处于 PR 审查/CI 阶段，尚未合并、发布镜像或部署到 Unraid。** 不改变当前生产容器、Core 数据库、Identity/Memory 状态、Caddy/Nginx 配置，也未发送真实对话。合并后仍需单独安排 Core/Satellite 镜像发布和设备恢复验收。
+
 **本 README 是项目级治理基准。** 两个开发分支 README 负责具体技术进度；发生冲突时，实际代码、自动化结果、生产部署证据和用户验收记录优先于过时文档，并应尽快修正文档。
