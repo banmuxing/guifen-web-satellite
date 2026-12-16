@@ -1,21 +1,21 @@
 # D1.5 统一终端身份实施前测试计划
 
-状态：测试计划持续更新；D2.1 runtime 已在独立 Draft PR 分支实施，D2.2 正在补充真实并发与锁等待边界测试。生产环境尚未修改。
+状态：D2.1/D2.2 runtime 与自动化测试已在独立 Draft PR #21 完成；D2.3 最终源码审查进行中。生产环境尚未修改。
 所属分支：`core/main`
 前置设计：[D1 数据模型与迁移方案](./core-device-identity-d1-data-model.md)
 前置审计：[D0 设备身份源码审计](./core-device-identity-d0-audit.md)
 
 ## 1. 本阶段结论与范围
 
-D1.5 将 D1 的原则转成可执行的自动化验收清单。此阶段只确认测试结构、fixture、断言和实施顺序；不实现 v10 migration，不改变 HTTP API，不修改 Satellite 客户端，不运行生产数据库迁移。
+D1.5 将 D1 的原则转成可执行的自动化验收清单，并持续记录后续实现与验收结果。测试计划不授权生产数据库迁移或部署；当前 runtime 改动仅存在于独立 Draft PR #21。
 
 源码复核确认：
-- Core migration runner 已有连续版本、迁移名称一致性、事务回滚、重复启动、版本超前和版本缺口测试；当前主迁移为 v9。
-- 已有 `core-service/tests/migrations.test.ts`，其中包含真实 v7 → v9 升级测试，可在原测试结构上扩展为 v7 → v10，不必另造迁移测试框架。
-- 已有 `device.service.test.ts` 和 `device.routes.test.ts`，但尚未覆盖 terminalId、协议版本、过期 terminalId 重配、终端冲突并发和恶意 deviceName 覆盖等 D1 新行为。
-- 当前 `DeviceService.consumePairingCode` 在进入 `BEGIN IMMEDIATE` 前生成 `now`；v10 实现必须把配对码过期判断、terminalId 冲突判断所用的时间统一改为取得写锁后的时间。
-- 当前 `CoreApiClient.pair()` 只发送 `pairingCode` 与 `deviceName`；`CoreChatPanel` 也未将 `deviceIdentity.ts` 生成的稳定 ID 交给 Core。现有终端 ID 为 localStorage 中的 `guifen-web-<uuid>`，不能据此宣称已完成 Core 设备绑定。
-- 当前配对路由允许请求体携带 `deviceName`，service 会采用客户端名称覆盖管理员预设名称。必须在 service 层消除覆盖，而不是只依赖前端不发送该字段。
+- Core migration runner 已有连续版本、迁移名称一致性、事务回滚、重复启动、版本超前和版本缺口测试；PR #21 将设备 schema 从 v9 增量升级至 v10。
+- 已有 `core-service/tests/migrations.test.ts`，并在 PR #21 中扩展真实 v7 → v10 升级测试；另有设备身份测试覆盖真实 v9 → v10 且保留历史设备记录，不另造迁移测试框架。
+- PR #21 新增独立设备身份 service、HTTP route 与多进程 worker 测试，覆盖 terminalId、协议版本、过期重配、真实并发和恶意 deviceName 覆盖。
+- PR #21 已将配对码过期判断与 terminalId 冲突判断统一改为取得写锁后的时间点。
+- PR #21 已由 `CoreChatPanel` 将 `deviceIdentity.ts` 生成的稳定 `guifen-web-<uuid>` 交给 `CoreApiClient.pair()`，并发送协议 v1 声明。
+- PR #21 已在 service 层消除客户端 `deviceName` 覆盖；旧字段只做 schema 兼容接收，始终使用管理员配对码中的名称。
 
 本阶段不改变以下既有边界：不动 Caddy/Nginx/Nestor 语音链路；不增加服务、数据库或消息总线；不扩大默认 scopes；不把终端 capabilities 映射为授权；不自动激活人格。
 
@@ -40,7 +40,7 @@ D1.5 将 D1 的原则转成可执行的自动化验收清单。此阶段只确�
 
 D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，列顺序为 `principal_id, terminal_id, revoked_at, expires_at`，并断言 `unique=0`。
 
-现有 `migrations.test.ts` 已覆盖 migration runner 的重复执行、名称一致性、失败回滚和版本缺口；本轮不重复实现一套迁移测试框架。后续 runtime 实施时仍需增加更精细的锁等待跨过 expires_at 边界和并发双配对测试。
+现有 `migrations.test.ts` 已覆盖 migration runner 的重复执行、名称一致性、失败回滚和版本缺口；PR #21 进一步增加真实文件数据库、多进程并发和锁等待过期边界测试。
 
 
 ## 2.2 D2.1 runtime 实施进度（独立 Draft PR）
@@ -58,10 +58,10 @@ D1 migration 索引名称固定为 `device_tokens_principal_terminal_active`，�
 - Satellite 发送稳定的浏览器 terminalId 与协议 v1 声明；不再向 Core 提交 deviceName。
 - Satellite CI 增加针对 PR base `core/main` 的验证触发。
 
-尚待完成：
+D2.2 已完成：
 - 已补齐真实多进程 terminalId 冲突、同一配对码重复消费、锁等待跨过设备过期时间、配对码等待期间过期四类测试。
 - Core 225/225 tests、依赖审计、Docker build、容器启动/持久化 Smoke Test 全部通过；Satellite CI 检查、测试、类型检查和生产构建通过。
-- 最终源码交叉审查仍在进行；PR 保持 Draft，不合并、不发布、不部署。
+- D2.3 最终源码交叉审查进行中；PR 保持 Draft，不合并、不发布、不部署。
 
 以上仅是代码分支工作；没有在 Unraid 生产数据库执行 migration，没有升级或重启生产容器，没有发布 GHCR 镜像。
 
@@ -274,22 +274,18 @@ Core 配对 metadata 改动不影响既有 NestorAdapter、语音输入输出、
 5. Runtime PR 完成后执行 Core TypeScript build、全部 Core tests、Satellite build/tests、Docker build、容器启动与持久化 smoke、npm audit。
 6. 只有所有测试通过并审阅 migration diff 后，才讨论是否生成新镜像。生产数据库迁移、Unraid 部署和 Caddy/Nginx 变更均需单独确认。
 
-## 9. 进入 runtime implementation 前必须解决的阻塞项
+## 9. D2.3 最终源码审查清单
 
-以下协议字段已在 [D2 Web 配对契约](./core-device-identity-d2-web-pairing-contract.md) 明确：
-- Web terminalId 沿用 `guifen-web-<UUIDv4>`；Core 通用 validator 预留受限平台前缀。
-- terminalType 当前 Web 只允许 `web`；platform 为 `browser`；capabilities 白名单、数量/长度上限和未知值拒绝策略已确定。
-- v1 必填字段与 legacy 缺省路径已区分；v1 不完整请求不得降级为 legacy。
-- 设备名称始终由管理员配对码决定；旧客户端字段只兼容接收、不采纳。
+进入合并讨论前，必须完成以下只读审查并记录结果：
 
-实施阶段仍需完成：
-- 将 terminalId 冲突错误映射为稳定 service error 与 HTTP 409，并确认不泄露已绑定设备信息。
-- 明确 v10 migration name 与普通非唯一索引列序；D1 已规定不得创建 partial unique index。
-- 修复 `consumePairingCode` 的锁内时间获取，确保配对码与终端过期判断在锁内使用同一个时间点。
-- 更新 admin schema guard/usage 从 v9 至 v10，但管理 CLI 不应自动迁移数据库。
-- 补齐 service、route、migration 与 Satellite 的自动化测试。
-- 在 runtime PR 开始前再次核对 Core/Satellite package scripts、CI job 和测试框架，避免引入重复工具链。
+- 核对 v10 migration 对 v7/v9 数据的兼容性，确认历史设备、配对码、Scopes、审计记录与外键保持不变。
+- 核对 BEGIN IMMEDIATE 事务顺序、锁内统一时间、冲突检查先于配对码消费、异常回滚和审计事件。
+- 核对 HTTP schema、legacy/v1 分流、Origin、Cookie、错误映射、限流与敏感信息脱敏。
+- 核对 Satellite 稳定 terminalId 的来源、持久化和请求 payload，确认不影响 Nestor 语音主链路。
+- 核对 capabilities 与服务端 scopes/权限严格分离，撤销仍保持当前强撤销语义。
+- 核对 D0/D1/D1.5/D2 文档与实际实现状态一致，清除已过期的“尚未实施”描述。
+- 复查最新 head SHA 对应的 Core 与 Satellite CI；若源码或文档有修改，必须以修改后的 head 重新验收。
 
-D2 契约仍是设计文件，不代表用户已授权 runtime implementation、生产数据库迁移或部署。
+审查通过后只形成合并建议，不自动合并。合并、GHCR 发布、生产数据库迁移和 Unraid 部署仍是彼此独立的授权步骤。
 
-本文件只定义实施前测试计划，不代表用户已批准运行时代码、生产数据库迁移或部署。
+本文件记录设计、测试计划和分支验收状态；不代表用户已批准合并、生产数据库迁移或部署。
