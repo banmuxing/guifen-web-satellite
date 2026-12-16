@@ -401,7 +401,7 @@ export class MemoryDeletionLedger {
       const firstEntry = entries[0]!;
       if (firstEntry.eventType === "recovery" && state.initialized === 1 &&
           state.ledger_id === firstEntry.previousLedgerId && state.last_sequence === firstEntry.previousSequence &&
-          state.last_hash === firstEntry.previousHash) {
+          state.last_hash === firstEntry.priorCheckpointHash) {
         this.applyEntry(firstEntry);
         state = this.readState();
       }
