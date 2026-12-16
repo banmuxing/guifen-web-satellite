@@ -71,6 +71,7 @@ describe("BackendSessionController", () => {
       coreOrigin: "https://guifen.example.test",
       coreClient: makeClient(),
       nestorRoom: "study",
+      createNestorAdapter: () => { throw new Error("Nestor adapter should not be created in Core mode"); },
       scheduler: scheduler(),
       callbacks: {
         onMessage: text => replies.push(text),
