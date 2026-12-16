@@ -25,6 +25,16 @@ const bootstrapStage = ref("等待组件挂载");
 const pageOrigin = window.location.origin;
 const meUrl = `${pageOrigin}/core/v1/me`;
 const connectivityUrl = `${pageOrigin}/core/v1/connectivity`;
+const minimalProbeResult = ref("尚未执行");
+
+async function runMinimalProbe(url: string): Promise<string> {
+  try {
+    const response = await fetch(url);
+    return `收到 HTTP ${response.status}`;
+  } catch (error) {
+    return error instanceof TypeError ? "浏览器在取得 HTTP 响应前拒绝请求" : "请求未能完成";
+  }
+}
 
 function describeError(error: unknown): string {
   if (error instanceof CoreApiError) {
@@ -54,8 +64,14 @@ async function describeFailure(error: unknown): Promise<string> {
       const probePath = probeError instanceof CoreApiError && probeError.path
         ? probeError.path
         : "/core/v1/connectivity";
-      bootstrapStage.value = `主请求 ${failedPath} 与独立探测 ${probePath} 均未获得 HTTP 响应`;
-      return `主请求 ${failedPath} 失败（${error.code}）；独立探测 ${probePath} 也失败（${probeCode}）。浏览器 fetch 未获得有效 HTTP 响应；请勿据此修改 Core 网络配置。`;
+      bootstrapStage.value = `主请求 ${failedPath} 与独立探测 ${probePath} 均未获得 HTTP 响应；正在进行最小请求对照测试`;
+      const [healthResult, coreResult] = await Promise.all([
+        runMinimalProbe(`${pageOrigin}/health`),
+        runMinimalProbe(connectivityUrl),
+      ]);
+      minimalProbeResult.value = `同源 /health：${healthResult}；最小配置 connectivity：${coreResult}`;
+      bootstrapStage.value = "已完成最小 fetch 对照测试";
+      return `主请求 ${failedPath} 失败（${error.code}）；独立探测 ${probePath} 也失败（${probeCode}）。${minimalProbeResult.value}。本测试不发送配对信息或认证秘密。`;
     }
   }
   if (error instanceof CoreApiError) {
@@ -160,6 +176,7 @@ onMounted(() => {
         <dt>组件挂载</dt><dd>{{ panelMounted ? "已挂载" : "尚未挂载" }}</dd>
         <dt>检查启动</dt><dd>{{ bootstrapStarted ? "已启动" : "尚未启动" }}</dd>
         <dt>当前阶段</dt><dd>{{ bootstrapStage }}</dd>
+        <dt>最小请求对照</dt><dd>{{ minimalProbeResult }}</dd>
       </dl>
     </details>
 
