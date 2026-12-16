@@ -160,9 +160,11 @@ export class CorrelatedMessageDeliveryManager {
   skipFailed(messageId: string): boolean {
     if (this.disposed || this.failedMessageId !== messageId) return false;
     this.failedMessageId = null;
+    this.blockedMessageId = this.messages.find((item) => item.state === "uncertain")?.messageId ?? null;
     this.pruneTerminalHistory();
     this.emit();
-    this.pump();
+    if (this.blockedMessageId && this.connected) void this.recoverUncertain();
+    else this.pump();
     return true;
   }
 
@@ -385,6 +387,7 @@ export class CorrelatedMessageDeliveryManager {
       this.replace(messageId, { ...message, state: "failed",
         failure: { code: failure.code, message: failure.message } } as DeliveryMessage);
       this.activeMessageId = null;
+      if (this.blockedMessageId === messageId) this.blockedMessageId = null;
       this.requestToMessage.delete(request.requestId);
       this.observedRequestIds.delete(request.requestId);
       this.tracker.releaseRequest(request.requestId);
