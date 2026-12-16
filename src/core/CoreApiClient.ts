@@ -61,8 +61,8 @@ export interface CorePendingTurn {
 export interface CorePendingTurns {
   readonly turns: readonly CorePendingTurn[];
   /** Stable snapshot boundary and continuation cursor are server-owned row sequences. */
-  readonly snapshot?: number | null;
-  readonly nextCursor?: number | null;
+  readonly snapshot: number | null;
+  readonly nextCursor: number | null;
 }
 
 export interface CoreConnectivity {
