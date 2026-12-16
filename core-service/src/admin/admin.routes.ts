@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { CoreDatabase } from "../database.js";
 import { DeviceService, type DeviceScope } from "../device/device.service.js";
 import { CORE_ADMIN_HTML } from "./admin-ui.js";
+import type { MemoryDeletionLedger } from "../memory/memory.deletion-ledger.js";
 
 const COOKIE = "guifen_core_admin";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -114,9 +115,9 @@ function publicDevice(device: ReturnType<DeviceService["listDevices"]>[number]) 
 
 export function registerAdminRoutes(
   app: FastifyInstance,
-  options: { database: CoreDatabase; devices: DeviceService }
+  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger }
 ): void {
-  const { database, devices } = options;
+  const { database, devices, deletionLedger } = options;
 
   app.addHook("preHandler", async (request, reply) => {
     if (!request.url.startsWith("/admin/api/")) return;
@@ -202,6 +203,7 @@ export function registerAdminRoutes(
       health.status = "unavailable";
       health.database = "unavailable";
     }
+    try { deletionLedger.assertReady(); } catch { health.status = "not_ready"; health.memoryLedger = "unavailable"; }
     const schema = database.prepare("SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations").get() as { version: number };
     const principalCount = (database.prepare("SELECT COUNT(*) AS count FROM principals").get() as { count: number }).count;
     const deviceCount = (database.prepare("SELECT COUNT(*) AS count FROM device_tokens").get() as { count: number }).count;
