@@ -8,6 +8,7 @@ function installWindow(initialValue = null) {
   const values = new Map();
   if (initialValue !== null) values.set("guifen-web-satellite-device-id", initialValue);
   const writes = [];
+  let generation = 0;
   globalThis.window = {
     localStorage: {
       getItem(key) {
@@ -25,7 +26,7 @@ function installWindow(initialValue = null) {
           0x12, 0x34,
           0x40, 0x00,
           0x80, 0x00,
-          0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc
+          0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc + generation++
         ]);
         return bytes;
       }
