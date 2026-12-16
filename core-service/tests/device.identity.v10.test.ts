@@ -136,22 +136,36 @@ describe("Core device identity v10 migration", () => {
     const legacy = createLegacyDatabase(path, 9);
     const now = "2026-12-15T00:00:00.000Z";
     legacy.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run("legacy-principal", now);
-    legacy.prepare(`
+    const insertLegacyDevice = legacy.prepare(`
       INSERT INTO device_tokens (
         id, principal_id, device_name, token_hash, scopes_json,
         created_at, last_used_at, expires_at, revoked_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+    `);
+    insertLegacyDevice.run(
       "legacy-device", "legacy-principal", "旧版浏览器", "a".repeat(64),
       '["dialogue:read","dialogue:write"]', now, now,
       "2099-01-01T00:00:00.000Z", null
     );
-    legacy.prepare(`
+    insertLegacyDevice.run(
+      "legacy-revoked-device", "legacy-principal", "已撤销浏览器", "c".repeat(64),
+      '["dialogue:read","dialogue:write"]', now, null,
+      "2099-01-01T00:00:00.000Z", "2026-12-15T00:10:00.000Z"
+    );
+    insertLegacyDevice.run(
+      "legacy-expired-device", "legacy-principal", "已过期浏览器", "d".repeat(64),
+      '["dialogue:read","dialogue:write"]', now, now,
+      "2000-01-01T00:00:00.000Z", null
+    );
+    const insertLegacyEvent = legacy.prepare(`
       INSERT INTO device_events (
         id, principal_id, device_id, event_type, actor_type, actor_id,
         reason_code, metadata_json, recorded_at
       ) VALUES (?, ?, ?, 'paired', 'system', ?, 'LEGACY_FIXTURE', '{}', ?)
-    `).run("legacy-event", "legacy-principal", "legacy-device", "legacy-device", now);
+    `);
+    insertLegacyEvent.run("legacy-event", "legacy-principal", "legacy-device", "legacy-device", now);
+    insertLegacyEvent.run("legacy-revoked-event", "legacy-principal", "legacy-revoked-device", "legacy-revoked-device", now);
+    insertLegacyEvent.run("legacy-expired-event", "legacy-principal", "legacy-expired-device", "legacy-expired-device", now);
     legacy.prepare(`
       INSERT INTO device_pairing_codes (
         id, principal_id, code_hash, device_name, created_at, expires_at,
@@ -172,20 +186,30 @@ describe("Core device identity v10 migration", () => {
     assert.equal(migration.version, 10);
     assert.equal(migration.name, "device_terminal_identity_metadata");
 
-    const device = upgraded.prepare("SELECT * FROM device_tokens WHERE id = ?")
-      .get("legacy-device") as Record<string, unknown>;
-    assert.equal(device.principal_id, "legacy-principal");
-    assert.equal(device.device_name, "旧版浏览器");
-    assert.equal(device.token_hash, "a".repeat(64));
-    assert.equal(device.scopes_json, '["dialogue:read","dialogue:write"]');
-    assert.equal(device.created_at, now);
-    assert.equal(device.last_used_at, now);
-    assert.equal(device.expires_at, "2099-01-01T00:00:00.000Z");
-    assert.equal(device.revoked_at, null);
-    for (const column of [
-      "terminal_id", "protocol_version", "terminal_type",
-      "platform", "client_version", "capabilities_json"
-    ]) assert.equal(device[column], null, column + " must remain NULL for legacy devices");
+    const legacyDevices = upgraded.prepare("SELECT * FROM device_tokens ORDER BY id")
+      .all() as Array<Record<string, unknown>>;
+    assert.equal(legacyDevices.length, 3);
+    const expectedLegacyDevices = [
+      { id: "legacy-device", name: "旧版浏览器", hash: "a".repeat(64), lastUsed: now, expires: "2099-01-01T00:00:00.000Z", revoked: null },
+      { id: "legacy-revoked-device", name: "已撤销浏览器", hash: "c".repeat(64), lastUsed: null, expires: "2099-01-01T00:00:00.000Z", revoked: "2026-12-15T00:10:00.000Z" },
+      { id: "legacy-expired-device", name: "已过期浏览器", hash: "d".repeat(64), lastUsed: now, expires: "2000-01-01T00:00:00.000Z", revoked: null }
+    ];
+    for (const expected of expectedLegacyDevices) {
+      const device = legacyDevices.find(row => row.id === expected.id);
+      assert.ok(device, "legacy device must survive migration: " + expected.id);
+      assert.equal(device.principal_id, "legacy-principal");
+      assert.equal(device.device_name, expected.name);
+      assert.equal(device.token_hash, expected.hash);
+      assert.equal(device.scopes_json, '["dialogue:read","dialogue:write"]');
+      assert.equal(device.created_at, now);
+      assert.equal(device.last_used_at, expected.lastUsed);
+      assert.equal(device.expires_at, expected.expires);
+      assert.equal(device.revoked_at, expected.revoked);
+      for (const column of [
+        "terminal_id", "protocol_version", "terminal_type",
+        "platform", "client_version", "capabilities_json"
+      ]) assert.equal(device[column], null, column + " must remain NULL for legacy devices");
+    }
 
     const pairing = upgraded.prepare("SELECT code_hash, used_at, scopes_json FROM device_pairing_codes WHERE id = ?")
       .get("legacy-code") as { code_hash: string; used_at: string | null; scopes_json: string };
@@ -194,7 +218,7 @@ describe("Core device identity v10 migration", () => {
       used_at: null,
       scopes_json: '["dialogue:read","dialogue:write"]'
     });
-    assert.equal((upgraded.prepare("SELECT COUNT(*) AS count FROM device_events").get() as { count: number }).count, 1);
+    assert.equal((upgraded.prepare("SELECT COUNT(*) AS count FROM device_events").get() as { count: number }).count, 3);
     assert.deepEqual(upgraded.pragma("foreign_key_check"), []);
 
     const index = (upgraded.pragma("index_list('device_tokens')") as Array<{ name: string; unique: number }>)
