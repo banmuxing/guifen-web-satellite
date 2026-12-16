@@ -21,7 +21,7 @@ const errorText = ref("");
 
 function describeError(error: unknown): string {
   if (error instanceof CoreApiError) {
-    if (error.status === 0) return "网络连接失败，请检查 Core 服务和同源代理。";
+    if (error.status === 0) return "浏览器无法建立 Core API 连接，正在进行独立连通性检查……";
     if (error.code === "DEVICE_AUTH_REQUIRED") return "此浏览器尚未与 Core 配对，或设备凭证已经失效。";
     if (error.code === "DEVICE_SCOPE_REQUIRED") return "当前设备缺少对话权限，请由 Core 管理员重新授权。";
     if (error.code === "DEVICE_TERMINAL_ALREADY_PAIRED") {
@@ -52,7 +52,15 @@ async function refreshSession(): Promise<void> {
     }
     phase.value = "error";
     errorText.value = describeError(error);
-    statusText.value = "Core 服务暂时不可用或版本尚未更新。";
+    statusText.value = "Core 连接检查未完成；请查看下方自动诊断结果。";
+    if (error instanceof CoreApiError && error.status === 0) {
+      try {
+        await api.getConnectivity();
+        errorText.value = "Core 服务和同源代理可达，但设备认证请求未能正常完成。请稍后重试；这不是未配对状态。";
+      } catch {
+        errorText.value = "自动诊断：当前 Satellite 页面无法通过 /core/ 同源代理连接 Core。请检查 Core 服务是否运行，以及 Satellite Nginx 到 192.168.0.2:8788 的内网链路。";
+      }
+    }
   }
 }
 
@@ -116,7 +124,7 @@ onMounted(() => {
     <div v-if="phase === 'checking'" class="core-muted">正在检查浏览器中的 HttpOnly 设备凭证……</div>
 
     <form v-else-if="phase === 'unpaired'" class="core-pair-form" @submit.prevent="pairDevice">
-      <p>先在 Unraid 的 Core 管理终端为此设备生成一次性配对码，再在这里输入。设备名称和权限由 Core 管理员预先指定；浏览器只提交稳定终端 ID，不会提交认证秘密。</p>
+      <p>先在局域网中的 Core 管理中心创建设备并生成一次性配对码，再在这里输入。设备名称和权限由 Core 管理员预先指定；浏览器只提交稳定终端 ID，不会提交认证秘密。</p>
       <label>
         一次性配对码
         <input v-model="pairingCode" type="password" inputmode="text" autocomplete="off" maxlength="32" placeholder="输入 32 位配对码" required />
