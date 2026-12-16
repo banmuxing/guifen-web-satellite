@@ -61,7 +61,7 @@ function scheduler() {
 
 describe("BackendSessionController", () => {
   it("routes host text through the selected Core adapter and correlated delivery manager", async () => {
-    const state = { paired: false, connected: false };
+    const state = { paired: false, connected: false, sending: false };
     const replies = [];
     const errors = [];
     const session = new BackendSessionController({
@@ -102,7 +102,7 @@ describe("BackendSessionController", () => {
   it("does not accept speech turns that are not finalized", () => {
     const session = new BackendSessionController({
       mode: "core",
-      state: { paired: false, connected: false },
+      state: { paired: false, connected: false, sending: false },
       deviceId: "guifen-web-test",
       coreOrigin: "https://guifen.example.test",
       coreClient: makeClient(),
