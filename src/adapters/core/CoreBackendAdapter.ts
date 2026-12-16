@@ -268,9 +268,14 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       for (let pageIndex = 0; pageIndex < 10; pageIndex += 1) {
         const page = await this.api.listPendingTurns(100, pageCursor);
         if (!this.isCurrent(generation)) return;
-        if (!page || !Array.isArray(page.turns)) throw new Error("CORE_PENDING_RECOVERY_INVALID_PAGE");
-        if (pageIndex === 0) snapshot = page.snapshot ?? null;
-        else if (page.snapshot !== undefined && page.snapshot !== snapshot) {
+        if (!page || !Array.isArray(page.turns)
+          || !("snapshot" in page) || !("nextCursor" in page)
+          || (page.snapshot !== null && (!Number.isSafeInteger(page.snapshot) || page.snapshot <= 0))
+          || (page.nextCursor !== null && (!Number.isSafeInteger(page.nextCursor) || page.nextCursor <= 0))) {
+          throw new Error("CORE_PENDING_RECOVERY_INVALID_PAGE");
+        }
+        if (pageIndex === 0) snapshot = page.snapshot;
+        else if (page.snapshot !== snapshot) {
           throw new Error("CORE_PENDING_RECOVERY_SNAPSHOT_CHANGED");
         }
         for (const { turn, userMessage } of page.turns) {
@@ -291,13 +296,13 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
         if (pendingByRequestId.size > 1_000) {
           throw new Error("CORE_PENDING_RECOVERY_LIMIT_EXCEEDED");
         }
-        const nextCursor = page.nextCursor ?? null;
+        const nextCursor = page.nextCursor;
         if (nextCursor === null) {
           recoveryComplete = true;
           break;
         }
         if (!Number.isSafeInteger(nextCursor) || nextCursor <= (pageCursor?.after ?? 0)
-          || !Number.isSafeInteger(snapshot) || snapshot === null) {
+          || !Number.isSafeInteger(snapshot) || snapshot === null || nextCursor > snapshot) {
           throw new Error("CORE_PENDING_RECOVERY_CURSOR_INVALID");
         }
         if (pageIndex === 9) throw new Error("CORE_PENDING_RECOVERY_LIMIT_EXCEEDED");
