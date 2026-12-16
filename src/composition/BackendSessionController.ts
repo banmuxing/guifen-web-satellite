@@ -1,7 +1,6 @@
 import { CoreApiError, type CoreApiClient } from "../core/CoreApiClient.ts";
 import { CoreBackendAdapter } from "../adapters/core/CoreBackendAdapter.ts";
-import { createNestorBackendAdapter } from "../adapters/nestor/createNestorBackendAdapter.ts";
-import type { BackendAdapter } from "../core/BackendAdapter.ts";
+import type { BackendAdapter, BackendAdapterCallbacks } from "../core/BackendAdapter.ts";
 import type { MessageDeliverySnapshot, UserTurn, UserTurnTimerScheduler } from "../interaction/SpeechTurnContracts.ts";
 import { ConversationController } from "../interaction/ConversationController.ts";
 import { ConversationDeliveryCoordinator } from "../interaction/ConversationDeliveryCoordinator.ts";
@@ -30,6 +29,10 @@ export interface BackendSessionOptions {
   readonly coreOrigin: string;
   readonly coreClient?: CoreApiClient;
   readonly nestorRoom: string;
+  readonly createNestorAdapter: (options: {
+    deviceId: string;
+    callbacks: BackendAdapterCallbacks;
+  }) => BackendAdapter;
   readonly scheduler: UserTurnTimerScheduler;
   readonly callbacks: BackendSessionCallbacks;
 }
@@ -121,11 +124,10 @@ export class BackendSessionController {
   private createNestorSession(): void {
     const createAdapter = (options: {
       deviceId: string;
-      callbacks: import("../core/BackendAdapter.ts").BackendAdapterCallbacks;
-    }): BackendAdapter => createNestorBackendAdapter({
-      core: this.options.coreOrigin,
-      room: this.options.nestorRoom,
-      ...options,
+      callbacks: BackendAdapterCallbacks;
+    }): BackendAdapter => this.options.createNestorAdapter({
+      deviceId: options.deviceId,
+      callbacks: options.callbacks,
     });
 
     this.legacyController = new ConversationController(this.options.state, createAdapter, {
