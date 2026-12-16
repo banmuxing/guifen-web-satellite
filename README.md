@@ -34,7 +34,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 7. **开源优先。** 先调研成熟音频库、协议、浏览器能力和终端框架，优先复用或通过薄 Adapter 集成。
 8. **不做过度抽象。** 只在真实替换需求、边界或测试收益明确时拆分模块；不为行数或概念新增总管家。
 
-## 3. 当前开发状态（2026-12-15）
+## 3. 当前开发状态（2026-12-16）
 
 ### 已完成并有用户设备验收的能力
 
@@ -42,6 +42,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 - 阶段 7.1–7.6：按当前开发记录已完成。
 - 阶段 8.1–8.5：已完成；用户确认 8.5 设备验收与长语音 ASR 上传失败修复通过。
 - 阶段 9.1：播报期间有效插话判定已完成代码、自动化与当前设备验收。语气词、咳嗽/清嗓只触发平滑降音量并恢复播报；有效短指令可以打断；KWS 在旧 ASR pending 时可快速接管；旧识别结果不会污染新交互；ASR 失败后恢复监听链路正常。
+- 阶段 9.2：Core 设备配对与刷新恢复已在 Unraid 真实设备验收。Core 管理中心显示设备“书房”有效，权限为 `dialogue:read`、`dialogue:write`；用户确认测试容器运行 `ghcr.io/banmuxing/guifen-web-satellite:sha-b17fa40`，配对后刷新仍显示“已连接 Core”。首次消息“在么”未被 Core 接受；结合 Core Identity 门槛与 Satellite 适配器代码，最可能是 `IDENTITY_NOT_ACTIVE`，但没有保存该次原始 HTTP 响应/requestId，因此不把它写成已捕获的运行时错误码。
 
 以上真实验收仅代表用户实际参与的设备、浏览器和测试条件，不自动代表跨设备兼容。
 
@@ -58,7 +59,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 - 明确区分 failed、uncertain、retry/skip；结果不确定时不自动重发。
 - Backend Protocol v1 定义 requestId、eventId、streamCursor、事件顺序和恢复语义，并有 CP-001 至 CP-024 一致性规格。
 
-**关键限制：** Nestor 0.7.0 仍为 `legacy-uncorrelated`；Core Adapter 已实现并进入主链路，但当前只有 REST status-query，不支持 event resume 或完整流式输出。页面刷新后的 pending turn 重建与 accepted 安全续接已合并并通过 CI；对应 SHA 镜像已发布，真实设备验收待用户执行。indeterminate 仍必须人工核对，不会自动重发。
+**关键限制：** Nestor 0.7.0 仍为 `legacy-uncorrelated`；Core Adapter 已进入主链路，但当前只有 REST status-query，不支持 event resume 或完整流式输出。页面刷新后的 pending turn 重建与 accepted 安全续接已合并并通过 CI。真实设备已通过配对、设备权限显示和刷新恢复验收；尚未通过真实消息成功/多轮/语音、Core 重启及不确定请求恢复验收。当前 Identity 未激活，Core 按设计拒绝正式消息；`indeterminate` 仍必须人工核对，不会自动重发。
 
 ### 当前初始候选参数（待持续设备校准）
 
@@ -82,12 +83,14 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 
 ## 5. 下一步工作顺序
 
-1. 完成 Core/Satellite pending request 恢复、accepted 安全续接和页面重载恢复的自动化测试。
-2. 补充 Core 重启、网络超时、重复 requestId、状态查询失败和终态恢复故障注入。
-3. 明确 Core failed 与 indeterminate 的 UI 处置语义，绝不对不确定结果自动重发。
-4. 发布 SHA 镜像并完成真实设备配对、文字、语音、刷新、断网和 Core 重启验收。
-5. 再校准连续语音指令与 FIFO 的用户体验；不因停顿擅自拆分自然语言指令。
-6. 之后再评估摄像头、视觉、多端原生终端和机器人设备；不越过 Core 身份/权限和声纹优先级。
+1. 调整 Core Adapter：设备认证/权限检查只建立连接，不应在用户主动开始对话前自动创建空 conversation。
+2. 补齐页面刷新后的历史恢复：Core API 已提供 `getMessages()`，但当前 Adapter 未读取历史，`App.vue` 消息列表刷新后为空；需按当前会话分页加载历史，并与 pending request 恢复正确合并，避免重复或乱序。
+3. 补齐 Core 确定性 HTTP 拒绝分类：`401/403/409/422` 以及提交阶段明确的资源错误应生成 `request.failed`（`not-executed`、不可重试）；不能把已明确拒绝的请求误标为 `uncertain`。保留状态查询阶段 404 的 unknown 语义，并为各状态补充 Adapter 回归测试。
+4. 改进 Core 失败提示：把 `IDENTITY_NOT_ACTIVE` 等明确错误码与说明展示给用户，避免只显示“未被后台接受”。
+5. 修正 pending request 恢复顺序与容量：Core 当前按 `updated_at DESC` 返回待处理轮次，Satellite 只请求 8 条并原序恢复，可能新请求先于旧请求、且较旧请求被遗漏；应按原始消息序号/创建顺序恢复，并显式处理超出本地容量的服务端待恢复请求。随后验证 accepted 安全续接、重复 requestId、Core 重启和状态查询失败；不确定结果绝不自动重发。
+6. 在用户单独明确决定 Identity 激活后，再进行真实文字多轮、历史、模型失败和恢复验收；在此之前不激活 Identity、不启动正式对话。
+7. 文字链路通过后，再验收 finalized ASR 语音轮次、FIFO、连续指令、断网恢复和 TTS 播报；ASR/KWS/VAD/TTS 继续留在 Satellite。
+8. 之后再评估摄像头、视觉、多端原生终端和机器人设备；不越过声纹身份与权限优先级。
 
 ## 6. 架构与能力边界
 
@@ -118,12 +121,13 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 - [总体架构](docs/architecture.md)
 - [Backend Protocol v1 一致性规格](docs/backend-protocol-v1-conformance.md)
 - [用户语音轮次与消息交付](docs/user-turn-and-message-delivery.md)
+- [Core 浏览器连接与设备配对故障复盘（2026-12-16）](docs/incidents/core-browser-fetch-and-device-pairing-2026-12-16.md)
 
 ## 8. 当前分支与发布纪律
 
 - Satellite 长期开发主线：`satellite/main`。
 - 历史 PR #9 已关闭、未合并；旧 head/base 分支已清理，不得把其内容描述为当前主线代码。
-- 9.2 语音轮次与消息交付仍需在当前主线重新盘点、实现/移植审查和真实设备验收；不得直接假设历史 PR 的实现已经进入 `satellite/main`。
+- 9.2 代码已进入 `satellite/main` 并通过 CI；当前设备已验收 Core 配对和刷新恢复，但尚未验收成功消息、多轮对话、语音、Core 重启与不确定请求恢复。不要把“已连接”写成“正式对话已通过”。
 - 每个开发提交应运行架构边界检查、单元测试、TypeScript 和生产构建；适用时执行 Docker 构建/Smoke Test。
 - 镜像 Tag/Digest、CI run、真实设备测试范围必须记录；SHA 镜像与正式 Release 分开。
 - 不修改 Core 分支代码，不改变用户 Caddy 网络与现有反向代理配置。
@@ -138,3 +142,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 设备创建和授权由 Core 局域网管理中心统一完成：`http://<Unraid-LAN-IP>:8788/admin`。管理员在 Core 中选择 Principal、设备名称与 scopes，生成五分钟有效的一次性配对码；Satellite 只负责输入配对码、兑换设备凭证、展示本终端授权状态和退出撤销本设备凭证。浏览器不再要求用户通过 Unraid CLI 生成配对码。
 
 Satellite 在 Core 认证网络请求失败时，会额外调用不含敏感信息的 `GET /core/v1/connectivity` 进行诊断：若探测也失败，界面提示 Core/同源代理链路不可达；若探测成功，则提示 Core 可达但认证请求异常。诊断不读取或暴露设备 Cookie。
+
+**2026-12-16 设备验收补充：** “书房”设备已由 Core 管理中心确认为有效，具备 `dialogue:read`、`dialogue:write`；Satellite 当前终端 ID 为 `guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`。刷新后连接保持。Core 模式首次消息被拒绝，当前代码显示 Identity 未激活时应返回 `409 IDENTITY_NOT_ACTIVE`；具体那次请求的原始响应未留存，正式对话尚未验收。
+
+**只读代码审查发现：** `CoreBackendAdapter.initialize()` 在设备认证后若没有 active conversation 会自动创建空 conversation。它不发送消息或调用模型，但与“设备配对阶段不创建正式对话记录”的目标不够一致，列为下一项代码修正；本次没有修改运行代码。
