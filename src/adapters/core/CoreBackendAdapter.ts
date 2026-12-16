@@ -255,19 +255,57 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
 
       const listed = await this.api.listConversations();
       if (!this.isCurrent(generation)) return;
-      const pending = await this.api.listPendingTurns(8);
-      if (!this.isCurrent(generation)) return;
-      const pendingRequests = pending.turns.flatMap(({ turn, userMessage }) => {
-        switch (turn.status) {
-          case "accepted":
-          case "processing":
-          case "indeterminate":
-            return [{ requestId: turn.requestId, text: userMessage.content, status: turn.status }];
-          default:
-            return [];
+      // Read a fixed server snapshot in bounded pages. Core orders these by
+      // immutable insertion sequence; updated_at is deliberately not a FIFO key.
+      const pendingByRequestId = new Map<string, {
+        requestId: string;
+        text: string;
+        status: "accepted" | "processing" | "indeterminate";
+      }>();
+      let pageCursor: { after?: number; snapshot?: number } | undefined;
+      let snapshot: number | null | undefined;
+      let recoveryComplete = false;
+      for (let pageIndex = 0; pageIndex < 10; pageIndex += 1) {
+        const page = await this.api.listPendingTurns(100, pageCursor);
+        if (!this.isCurrent(generation)) return;
+        if (!page || !Array.isArray(page.turns)) throw new Error("CORE_PENDING_RECOVERY_INVALID_PAGE");
+        if (pageIndex === 0) snapshot = page.snapshot ?? null;
+        else if (page.snapshot !== undefined && page.snapshot !== snapshot) {
+          throw new Error("CORE_PENDING_RECOVERY_SNAPSHOT_CHANGED");
         }
-      });
-      this.callbacks?.onPendingRequests?.(pendingRequests);
+        for (const { turn, userMessage } of page.turns) {
+          if (!turn?.requestId || !userMessage || userMessage.role !== "user"
+            || typeof userMessage.content !== "string" || !userMessage.content.trim()) {
+            throw new Error("CORE_PENDING_RECOVERY_RECORD_INVALID");
+          }
+          if (turn.status === "accepted" || turn.status === "processing" || turn.status === "indeterminate") {
+            if (!pendingByRequestId.has(turn.requestId)) {
+              pendingByRequestId.set(turn.requestId, {
+                requestId: turn.requestId,
+                text: userMessage.content,
+                status: turn.status,
+              });
+            }
+          }
+        }
+        if (pendingByRequestId.size > 1_000) {
+          throw new Error("CORE_PENDING_RECOVERY_LIMIT_EXCEEDED");
+        }
+        const nextCursor = page.nextCursor ?? null;
+        if (nextCursor === null) {
+          recoveryComplete = true;
+          break;
+        }
+        if (!Number.isSafeInteger(nextCursor) || nextCursor <= (pageCursor?.after ?? 0)
+          || !Number.isSafeInteger(snapshot) || snapshot === null) {
+          throw new Error("CORE_PENDING_RECOVERY_CURSOR_INVALID");
+        }
+        if (pageIndex === 9) throw new Error("CORE_PENDING_RECOVERY_LIMIT_EXCEEDED");
+        pageCursor = { after: nextCursor, snapshot };
+      }
+      if (!recoveryComplete) throw new Error("CORE_PENDING_RECOVERY_INCOMPLETE");
+      // Map insertion order preserves Core's immutable FIFO page order.
+      this.callbacks?.onPendingRequests?.([...pendingByRequestId.values()]);
       let conversation = listed.conversations.find((item) => item.status === "active");
       if (!conversation) {
         const created = await this.api.createConversation("桂芬儿");
