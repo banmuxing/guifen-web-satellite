@@ -189,6 +189,26 @@ export class MemoryDeletionLedger {
     return entries;
   }
 
+  private appendRecoveryEntryExclusive(entry: Omit<RecoveryEntry, "entryHash">): RecoveryEntry {
+    if (this.ledgerPath === ":memory:") throw new Error("MEMORY_LEDGER_RECOVERY_PERSISTENT_PATH_REQUIRED");
+    const complete = { ...entry, entryHash: hashEntry(entry) } as RecoveryEntry;
+    const directory = dirname(this.ledgerPath);
+    mkdirSync(directory, { recursive: true });
+    // Exclusive creation closes the existsSync/openSync race: never append to a
+    // ledger another process may have created after the recovery safety check.
+    const descriptor = openSync(this.ledgerPath, "wx", 0o600);
+    try {
+      const bytes = Buffer.from(JSON.stringify(complete) + "\n", "utf8");
+      let offset = 0;
+      while (offset < bytes.length) offset += writeSync(descriptor, bytes, offset, bytes.length - offset);
+      fsyncSync(descriptor);
+    } finally { closeSync(descriptor); }
+    const directoryDescriptor = openSync(directory, "r");
+    try { fsyncSync(directoryDescriptor); } finally { closeSync(directoryDescriptor); }
+    this.captureFileSignature();
+    return complete;
+  }
+
   private appendEntry<T extends Omit<LedgerEntry, "entryHash">>(entry: T): LedgerEntry {
     const complete = { ...entry, entryHash: hashEntry(entry) } as LedgerEntry;
     if (this.ledgerPath === ":memory:") { this.inMemoryEntries.push(complete); return complete; }
@@ -482,7 +502,7 @@ export class MemoryDeletionLedger {
       if (existsSync(this.ledgerPath) || tombstoneCount !== 0 || deletedEventCount !== 0) {
         throw new Error("MEMORY_LEDGER_RECOVERY_SAFETY_GATE_CHANGED");
       }
-      const recovery = this.appendEntry({
+      const recovery = this.appendRecoveryEntryExclusive({
         sequence: 1,
         ledgerId: randomUUID(),
         eventType: "recovery",
