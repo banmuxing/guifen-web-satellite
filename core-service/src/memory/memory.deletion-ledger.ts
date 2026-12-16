@@ -37,7 +37,7 @@ interface RecoveryEntry extends LedgerEntryBase {
   recoveryType: "missing_initial_ledger";
   previousLedgerId: string;
   previousSequence: number;
-  previousHash: string;
+  priorCheckpointHash: string;
   tombstoneCount: 0;
   deletedEventCount: 0;
   reasonCode: "MISSING_INITIAL_LEDGER_NO_DELETE_HISTORY";
@@ -104,7 +104,7 @@ function validEntry(value: unknown): value is LedgerEntry {
   if (value.eventType === "recovery") return value.sequence === 1 && value.previousHash === ZERO_HASH &&
     value.recoveryType === "missing_initial_ledger" && typeof value.previousLedgerId === "string" && value.previousLedgerId.length > 0 &&
     Number.isSafeInteger(value.previousSequence) && Number(value.previousSequence) === 1 &&
-    typeof value.previousHash === "string" && /^[a-f0-9]{64}$/.test(value.previousHash) &&
+    typeof value.priorCheckpointHash === "string" && /^[a-f0-9]{64}$/.test(value.priorCheckpointHash) &&
     value.tombstoneCount === 0 && value.deletedEventCount === 0 &&
     value.reasonCode === "MISSING_INITIAL_LEDGER_NO_DELETE_HISTORY";
   if (value.eventType === "bootstrap") return value.sequence === 2 && Array.isArray(value.tombstones) && value.tombstones.every(validTombstone);
@@ -467,7 +467,7 @@ export class MemoryDeletionLedger {
       recoveryType: "missing_initial_ledger",
       previousLedgerId: assessment.previousLedgerId,
       previousSequence: 1,
-      previousHash: assessment.previousHash,
+      priorCheckpointHash: assessment.previousHash,
       tombstoneCount: 0,
       deletedEventCount: 0,
       reasonCode: "MISSING_INITIAL_LEDGER_NO_DELETE_HISTORY",
