@@ -18,7 +18,7 @@
 - Core 模式由 `CoreBackendAdapter` + `CoreApiClient` 访问同源 `/core/v1` API；Nestor 仍走独立 legacy adapter。
 - 文字输入和 finalized ASR 语音轮次进入同一所选后台会话，不双发、不静默回退。
 - Core Adapter 已接入 App 主链路；当前 requestId + REST status-query，不支持 event resume。
-- 开发分支正在加入 Core pending-turn 启动发现、原 requestId 恢复和 accepted 安全续接；processing/indeterminate 仅查询不重发。
+- Core pending-turn 启动发现、原 requestId 恢复和 accepted 安全续接已合并并通过 CI；processing/indeterminate 仅查询不重发。真实设备验收尚未完成。
 - Nestor 的配对码和连接生命周期属于 Nestor adapter，不可直接复用为 Core 设备认证。
 
 ### Core
@@ -69,7 +69,7 @@
 - Core/Nestor 由用户显式选择；默认仍为 Nestor，禁止双发和静默回退。
 - 会话、历史、幂等提交和状态查询由 Core API 管理。
 - UI 区分 queued、sending、waiting-reply、completed、failed、uncertain；Core failed 与 uncertain 均阻塞后续队列，需用户明确处理。
-- 页面重载后的服务端 pending turn 重建与 accepted 安全续接正在本开发分支实现，尚未 CI/设备验收。
+- 页面重载后的服务端 pending turn 重建与 accepted 安全续接已合并并通过 CI；待真实设备验收。
 
 ### 第四阶段：语音接入
 
