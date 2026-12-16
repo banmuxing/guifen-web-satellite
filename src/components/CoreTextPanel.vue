@@ -33,6 +33,18 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : "未知错误";
 }
 
+async function describeFailure(error: unknown): Promise<string> {
+  if (error instanceof CoreApiError && error.status === 0) {
+    try {
+      await api.getConnectivity();
+      return "Core 服务和同源代理可达，但设备认证请求未能正常完成。请稍后重试；这不是未配对状态。";
+    } catch {
+      return "自动诊断：当前 Satellite 页面无法通过 /core/ 同源代理连接 Core。请检查 Core 服务是否运行，以及 Satellite Nginx 到 192.168.0.2:8788 的内网链路。";
+    }
+  }
+  return describeError(error);
+}
+
 async function refreshSession(): Promise<void> {
   phase.value = "checking";
   errorText.value = "";
@@ -51,16 +63,8 @@ async function refreshSession(): Promise<void> {
       return;
     }
     phase.value = "error";
-    errorText.value = describeError(error);
+    errorText.value = await describeFailure(error);
     statusText.value = "Core 连接检查未完成；请查看下方自动诊断结果。";
-    if (error instanceof CoreApiError && error.status === 0) {
-      try {
-        await api.getConnectivity();
-        errorText.value = "Core 服务和同源代理可达，但设备认证请求未能正常完成。请稍后重试；这不是未配对状态。";
-      } catch {
-        errorText.value = "自动诊断：当前 Satellite 页面无法通过 /core/ 同源代理连接 Core。请检查 Core 服务是否运行，以及 Satellite Nginx 到 192.168.0.2:8788 的内网链路。";
-      }
-    }
   }
 }
 
@@ -79,7 +83,7 @@ async function pairDevice(): Promise<void> {
     // stale pre-pair 401 session.
     emit("paired");
   } catch (error) {
-    errorText.value = describeError(error);
+    errorText.value = await describeFailure(error);
   } finally {
     busy.value = false;
   }
