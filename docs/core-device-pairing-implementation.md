@@ -3,6 +3,8 @@
 > 状态：M7.1–M7.4 Core API、设备配对和 Satellite Core 文本测试通道已实现；M8.1 Memory API/Scopes 已部署到 Unraid，生产 Core healthy；M8.2 Satellite 记忆管理界面代码已实现，生产浏览器验收仍需单独确认。
 > 当前维护分支：`core/main`（下文早期阶段记录中的旧分支名和旧部署状态仅作历史追溯）
 
+> **2026-12-16 当前状态校正：** 用户已在 Unraid 实际完成 Core 管理中心图形配对。设备“书房”在 Core 管理中心显示“有效”，权限为 `dialogue:read`、`dialogue:write`；对应 Satellite 终端 ID 为 `guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`。用户确认运行 `sha-b17fa40` 的 Satellite 刷新后仍显示已连接。本文后续早期段落中“最近尚无配对设备”“真实配对尚未验收”等均为历史状态，已由本补充取代。正式消息尚未验收；Identity 未激活时 Core 代码会拒绝消息，具体首次请求的原始 HTTP 响应/requestId 未留存。当前 Core 生产镜像 Tag/Digest 与 schema 本轮未重新核实，不得把代码分支 head 当作生产镜像证据。
+
 ## 1. 已实现
 
 > **生产状态校正（2026-12-15）：** 本文后续早期阶段记录中“生产仍为 M7.4/schema v8”“M8.1 尚未部署”等描述已过时。当前生产 Core 已部署 `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`，用户已验收容器 `running / healthy`；生产数据库为 schema v9，M8.1 Memory API 与设备 Memory Scopes 已部署。Identity v1 仍为 `review`、未激活；最近已知尚无配对设备。M8.2 Satellite Memory UI 已有代码和镜像，但不得据此推断生产浏览器已验收。

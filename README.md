@@ -74,23 +74,24 @@ SQLite + WAL / 外部模型 API
 
 | 项目 | 当前证据 |
 |---|---|
-| 容器 | `guifen-core`，运行状态 `running / healthy` |
-| 已部署镜像 | `ghcr.io/banmuxing/guifen-core:sha-85fad7964e9782c39048b767ee9879bdcf6634e2` |
-| Core 主线基准 | 以 GitHub `core/main` 当前分支引用为准；部署镜像 SHA 单独记录 |
-| Identity | v1 草稿状态为 `review`，**尚未激活** |
-| Memory deletion ledger | `verified`；sequence=1，checkpointSequence=1，pendingReleaseIntents=0 |
-| 配对设备 | 当前验收时尚无设备记录 |
-| Memory 条目 | 当前验收时列表为空，sources 为空 |
-| 模型连接 | 用户已明确执行真实 DeepSeek 短请求验收，成功；该请求记录为 35 Tokens |
+| 容器 | `guifen-core` 管理中心与设备 API 已由用户实际访问；当前容器 health、schema 和挂载状态本轮未重新读取 |
+| 已部署镜像 | 当前 Unraid Core 镜像 SHA / Digest **待只读核实**；`sha-85fad7964e9782c39048b767ee9879bdcf6634e2` 是 2026-12-15 旧基线，不应直接视为当前版本 |
+| Core 主线基准 | `core/main` 当前审查提交 `0a0e6a5d0bd791f380176fbbd2fffc897aa401ef`；Core CI 与镜像发布均成功 |
+| Identity | **没有激活版本**；项目记录为 v1 `review`、v2/v3 `draft`，生产实际版本仍需只读核对 |
+| Memory deletion ledger | 最近已知历史核验为 `verified`；当前 sequence/checkpoint/pending intents 本轮未重新读取 |
+| 配对设备 | 用户确认 Core 管理中心显示 1 台设备“书房”，状态“有效”，权限 `dialogue:read`、`dialogue:write` |
+| Satellite 终端 | `guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`；用户确认 `sha-b17fa40` 配对后刷新仍保持连接 |
+| Memory 条目 | 尚未进行真实 Memory API/UI 验收；当前条目数与来源数本轮未重新读取 |
+| 模型连接 | 用户此前已完成真实 DeepSeek 短请求验收，成功；该请求记录为 35 Tokens；本轮未发起新模型请求 |
 
 镜像 Tag 的 digest：`sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`。镜像 Tag 与分支 head 分开记录；如两者不一致，不得假设生产容器已运行分支最新提交。部署前必须核对镜像 SHA、容器健康状态和数据卷。
 
 ### 当前尚未完成
 
-- Core/Satellite 请求可靠性代码已合并并通过 CI，SHA 镜像已发布；真实设备验收尚未完成。`accepted` 未认领请求可安全续接，页面刷新可重建 pending turns；`processing/indeterminate` 不自动重发，Core failed 需用户明确跳过。
-
-- Identity 草稿审查、用户确认和激活生命周期；未得到用户明确确认前不得激活。
-- 真实设备配对与 Scope 验收；不得为了方便默认授予 Memory 权限。
+- Core/Satellite 请求可靠性代码已合并并通过 CI；真实设备已通过设备配对、权限显示和刷新后连接恢复验收。真实消息成功、多轮对话、历史恢复、Core 重启恢复仍未验收。
+- 首次尝试发送“在么”时 Satellite 显示消息未被后台接受。Core 代码在 Identity 未激活时会返回 `409 IDENTITY_NOT_ACTIVE`，且在保存用户消息、调用模型前拒绝；Satellite Adapter 已针对该错误生成 `not-executed`、不可重试的失败事件。两端代码与自动化测试吻合，但该次原始 HTTP 响应/requestId 未留存，故精确运行时错误码仍待证实。
+- Identity 草稿审查、用户确认和激活生命周期；未得到用户明确确认前不得激活。当前不得为测试而激活。
+- Memory API/UI 真实设备验收尚未开始；“书房”设备目前仅有 dialogue scopes，不具备 Memory 权限。不得为了方便扩大权限。
 - Memory API 的端到端设备验收：读、写、确认、纠正、撤回、删除及删除账本验证。
 - Cognition 上下文策略的持续完善：相关性、Token 预算、缓存命中、模型切换和失败处理。
 - Agency 的兴趣、目标、日程、主动交流、学习与复盘尚未作为完整能力实现。
@@ -107,7 +108,7 @@ SQLite + WAL / 外部模型 API
 4. 通过真实设备完成 Core 多轮文字对话、历史/请求恢复和模型失败验收。
 5. 完成 Memory API/UI 的真实设备读写管理与删除账本验收。
 6. Satellite 主文字/最终 ASR 语音轮次已接入显式选择的 Core/Nestor 统一会话；Core request-id status-query 适配器已进入主链路。
-7. 当前收尾重点为 Core pending-turn 恢复、页面重载后请求重建、超时/重启/重复请求故障测试；真实设备验收尚未完成。
+7. 当前收尾重点为真实消息状态/错误呈现、pending-turn 恢复、页面重载后请求重建、超时/重启/重复请求故障测试；设备配对和刷新恢复已通过，但正式对话尚未验收。
 8. 每个切片分别记录 CI、镜像、生产部署与设备验收；未完成闭环前不启动大规模自主能力。
 
 ## 6. 记忆、上下文与 Token 规则
@@ -138,6 +139,16 @@ SQLite + WAL / 外部模型 API
 - [Core Dialogue 设计](docs/core-dialogue-design.md)
 - [Core 设备配对实现](docs/core-device-pairing-implementation.md)
 - [Backend Protocol v1 一致性规格](docs/backend-protocol-v1-conformance.md)
+
+### 2026-12-16 真实设备配对验收补充
+
+- Core 管理中心显示设备“书房”有效，Scope 为 `dialogue:read`、`dialogue:write`。
+- 对应 Satellite 终端 ID：`guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`；用户确认测试镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-b17fa40` 刷新后仍显示已连接。
+- 本次只验收了设备身份、Scope 展示和凭证刷新恢复；没有完成成功对话，也没有激活 Identity/Memory。
+- Core 管理员 IP 默认白名单包含 `192.168.0.0/24`、`10.100.0.0/24`（WireGuard）和 loopback；Fastify `trustProxy=false`。项目治理文档应明确这一 VPN 边界。
+- Core 管理中心当前使用 `http://192.168.0.2:8788/admin` 局域网 HTTP 入口；管理员 Cookie 只有在 HTTPS 请求时才带 `Secure`，因此当前 HTTP 管理密码与会话 Cookie 在普通 LAN 链路上不加密。IP 白名单限制访问范围但不提供传输加密；应保持可信 LAN/VPN 使用，不经公网或不可信 Wi‑Fi 暴露，后续可单独规划内网 HTTPS。
+- 只读代码审查发现 Satellite `CoreBackendAdapter.initialize()` 在没有 active conversation 时会自动创建一个空 conversation。它不会调用模型或写入用户消息，但与配对阶段不创建正式会话记录的目标不完全一致，列为后续修正。
+- Core 启动时 `buildApp()` 调用 `openDatabase()`，而 `openDatabase()` 会自动执行尚未应用的数据库迁移；这与项目操作规范“生产数据库迁移需先核对/批准”的表述冲突。Core 启动还会初始化并回放 Memory deletion ledger。需要明确迁移审批/备份策略；本轮没有重启或触发迁移。
 
 ## 9. 进度记录模板
 

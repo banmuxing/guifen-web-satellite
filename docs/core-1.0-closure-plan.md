@@ -10,12 +10,12 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 
 通过条件：
 
-- [ ] 生产镜像、schema、健康状态、允许的 HTTPS Origin 和持久化数据卷已核对。
-- [ ] Identity v1 完整审阅；只有用户明确发起并完成 CLI 哈希核验和二次确认后才激活。
-- [ ] 至少一个真实 Web Satellite 测试设备完成配对；Scope 最小化，设备可列出、撤销。
-- [ ] 真实设备通过 Core API 完成多轮文字对话；身份、会话、消息和请求状态可追溯。
-- [ ] 同一 requestId 重放不会重复调用模型；不确定结果不会自动重试。
-- [ ] 页面刷新、终端重连和 Core 容器重启后，可读取历史和恢复已持久化请求状态。
+- [ ] 生产镜像、schema、健康状态、允许的 HTTPS Origin 和持久化数据卷已完整复核；本轮只确认管理中心可访问，精确运行镜像/schema 尚未核实。
+- [ ] 当前人格草稿（项目记录为 v3）完整审阅；只有用户明确发起并完成哈希核验和二次确认后才可激活。
+- [x] 至少一个真实 Web Satellite 测试设备完成配对；Core 管理中心显示设备有效且只授予 `dialogue:read`、`dialogue:write`，刷新后连接恢复。设备撤销尚未做真实设备验收。
+- [ ] 真实设备通过 Core API 完成多轮文字对话；目前首次消息未被接受，正式对话尚未验收。
+- [x] 代码与自动化测试覆盖 requestId 幂等、不确定结果不自动重发；真实设备端到端行为仍待验证。
+- [ ] 页面刷新后 pending turn 恢复、终端重连及 Core 容器重启后的请求恢复尚未完成真实设备验收。
 - [ ] Memory API/UI 真实验收：列表、搜索、显式记住、确认、纠正、撤回、删除；来源归属、principal 隔离和 deletion ledger 均验证。
 - [ ] Token/模型调用/缓存用量/延迟/失败状态有记录；模型失败有明确反馈。
 - [ ] Satellite 主链路切换采用可替换 BackendAdapter；保留 Nestor 回退，不双发、不静默切换。
@@ -24,36 +24,38 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 
 ## 2. 当前生产基线（以实际复核为准）
 
-截至 2026-12-16，最近一次已知用户在 Unraid 验收：
+截至 2026-12-16，本节区分历史生产基线、当前用户设备证据与尚未复核的运行数据：
 
-- 容器 `guifen-core` 为 `running / healthy`。
-- 已部署镜像：`ghcr.io/banmuxing/guifen-core:sha-85fad7964e9782c39048b767ee9879bdcf6634e2`。
-- schema v9 / M8.1 Memory API 与 Memory Scopes 已部署。
-- Identity v3 已由用户通过受保护 CLI 从 v2 创建，状态为 `draft`；SHA-256：`07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。v2 为 `draft`，v1 为 `review`；当前仍无生效人格，v3 尚未提交审核或激活。
-- deletion ledger 为 `verified`，sequence=1，checkpointSequence=1，pendingReleaseIntents=0。
-- 已有一个 principal；最近已知尚无配对设备。
-- 最近已知尚无真实 Memory 条目和来源。
-- 用户已进行真实 DeepSeek 短请求验收并成功（35 Tokens）；这不等于完整设备对话验收。
+- 用户已实际访问 Core 局域网管理中心，并确认设备“书房”状态为有效，授权为 `dialogue:read`、`dialogue:write`。
+- 对应 Satellite 终端 ID：`guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`；用户确认测试容器运行 `ghcr.io/banmuxing/guifen-web-satellite:sha-b17fa40`，配对后刷新仍显示已连接。
+- Core 当前运行镜像 Tag/Digest、schema、容器 health、数据卷和 `CORE_ALLOWED_ORIGIN` 本轮未重新读取；`sha-85fad...` 与 schema v9 是旧的 2026-12-15 基线，不可直接当作当前状态。
+- Core 当前 `core/main` 审查提交为 `0a0e6a5d0bd791f380176fbbd2fffc897aa401ef`；Core CI run `49728351335` 和镜像发布 run `49728351380` 均成功。这是开发/发布证据，不等于已确认生产容器运行该镜像。
+- 项目记录 Identity v3 为 `draft`、v2 为 `draft`、v1 为 `review`；没有激活版本。生产数据库当前人格版本仍应在未来只读核验，不为验收而激活。
+- deletion ledger 最近已知历史核验为 `verified`，sequence=1、checkpointSequence=1、pendingReleaseIntents=0；当前值本轮未重新读取。
+- Memory 尚未进行真实设备/API/UI 验收；“书房”没有 Memory scopes。当前真实条目数和来源数本轮未重新读取。
+- 用户此前完成真实 DeepSeek 短请求验收并成功（35 Tokens）；本轮未发起新模型请求。
+
+每次实际部署或设备验收后更新本节。开发分支 SHA 不代表生产镜像 SHA；不得仅因分支领先就盲目升级。
 
 每次实际部署或设备验收后更新本节。开发分支 SHA 不代表生产镜像 SHA；不得仅因分支领先就盲目升级。
 
 ## 3. 执行顺序
 
-### 0. 生产基线复核（当前第一步）
+### 0. 生产基线复核（部分完成，仍需精确核对）
 
-只读核实容器镜像、health、schema、principal、Identity、deletion ledger、`CORE_ALLOWED_ORIGIN` 和 Satellite 同源代理。不得自动迁移数据库、激活人格或扩大权限。发现配置缺失时先修正配置，不生成配对码。
+已确认 Core 管理中心可以使用，设备列表显示“书房”有效；但当前运行镜像 Tag/Digest、health、schema、principal、Identity、deletion ledger、`CORE_ALLOWED_ORIGIN` 和数据卷仍需在未来只读核实。不得自动迁移数据库、激活人格或扩大权限。配对已完成，不重复生成配对码。
 
 ### 1. Identity v3 用户审阅
 
 使用只读 CLI 展示 v3 版本列表、完整人格文档、内容哈希和变更摘要。用户已逐项确认自然兴趣、主动交流、观点演化、稳定核心价值、情绪表达、关系边界和独立判断等设计原则；v3 草稿已按这些原则创建并完成内容核对。下一步仍需用户明确授权提交审核；审核通过后还需用户另行明确授权激活。不得把“继续开发”解释为提交或激活授权。
 
-### 2. 首台测试终端配对
+### 2. 首台测试终端配对（已通过设备配对与刷新恢复）
 
-先确认准确的 principal。配对码只在 Unraid 交互式终端生成，5 分钟有效且只显示一次，不写入聊天、日志或 README。默认只授予 dialogue scopes。需要 Memory UI 验收时，必须由用户明确同意后，才使用 `--memory` 授予 memory:read/write。验收后验证设备列表和撤销。
+Core 管理中心显示设备“书房”有效，权限为 `dialogue:read`、`dialogue:write`；Satellite 终端 ID 为 `guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`。用户确认配对后刷新页面仍保持连接。设备撤销、凭证失效和重启后恢复尚未做真实设备验收。不要重复配对，不要给该设备增加 Memory scopes。
 
-### 3. Core 文字对话闭环
+### 3. Core 文字对话闭环（尚未通过真实对话验收）
 
-Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式后端选择已经进入 Satellite 主线。文字输入与 finalized ASR 语音轮次均进入当前选择的后台。当前采用 Core REST + requestId 状态查询，不支持 event resume；代码接入不等于真实设备验收。pending turns 启动恢复、accepted 请求安全续接和页面重载恢复代码已合并并通过 CI；Core 重启/SQLite 重开测试通过。下一步通过真实 Satellite 终端验收配对、多轮、历史、刷新、requestId 重放、模型失败及 Core 重启恢复。
+Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式后端选择已进入 Satellite 主线。文字输入与 finalized ASR 语音轮次均进入当前选择的后台。当前采用 Core REST + requestId 状态查询，不支持 event resume；代码接入不等于真实设备验收。用户首次发送“在么”时，页面显示未被后台接受。Core 源码在 Identity 未激活时会于用户消息持久化和模型调用之前拒绝，并映射为 `409 IDENTITY_NOT_ACTIVE`；Satellite Adapter 会将其标记为 `not-executed`、不可重试。该解释与代码高度吻合，但本次未保存原始 HTTP 响应/requestId，故不宣称已捕获该次运行时错误码。当前不激活 Identity、不重发消息、不启动正式对话。待用户未来单独决定是否激活后，再验收多轮、历史、requestId 重放、模型失败及 Core 重启恢复。
 
 ### 4. Memory 真实闭环
 
@@ -61,7 +63,7 @@ Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式�
 
 ### 5. Satellite 主链路迁移
 
-当前代码审计（2026-12-16）确认：`CoreBackendAdapter`、`CoreApiClient`、`BackendSessionController` 和 `App.vue` 已完成 Core/Nestor 显式选择；文字和 finalized ASR 语音轮次走同一所选会话。Core 声明 requestId 幂等与 statusQuery=true、eventResume=false；当前不是完整事件流协议。开发分支正在增加 pending turns 恢复：启动时由 Core 以设备 Scope 返回原始请求内容，Satellite 重建原 requestId；仅对 `accepted` 且无模型调用记录的请求使用原 requestId + 原内容安全续接。`processing/indeterminate` 只查询、不重发。此改动仍需 CI 和真实故障/设备验收。
+当前代码审计确认：`CoreBackendAdapter`、`CoreApiClient`、`BackendSessionController` 和 `App.vue` 已完成 Core/Nestor 显式选择；文字和 finalized ASR 语音轮次走同一所选会话。Core 声明 requestId 幂等与 statusQuery=true、eventResume=false；当前不是完整事件流协议。pending turns 启动发现、页面重载后原 requestId 重建、`accepted` 安全续接以及 `processing/indeterminate` 只查询不重发，均已进入主线并通过 CI；Core 重启/SQLite 重开已有自动化测试，但真实设备故障恢复仍待验收。
 
 ### 6. 语音与严格消息交付
 
@@ -70,6 +72,17 @@ Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式�
 ### 7. 发布与验收封存
 
 每个切片记录代码 SHA、CI、Docker Smoke Test、镜像 Tag/Digest、生产健康状态、真实设备范围、已知限制和回滚方式。CI 通过、镜像发布、生产部署和设备验收分别记录，不相互替代。
+
+### 2026-12-16 只读审查补充
+
+- `CoreBackendAdapter.initialize()` 在设备认证、权限检查后，如果没有 active conversation，会自动创建一个空 conversation。它不发送用户消息、不调用模型，但设备连接阶段仍产生会话记录；应在后续修正为首次用户主动发送时再创建。
+- Core API 有 `getMessages()` 历史读取接口，但当前 Satellite Adapter 启动时只读取会话列表和 pending turns，没有读取历史；`App.vue` 消息数组刷新后为空。因此“刷新后仍连接”不能等同“历史恢复已完成”，需要补上历史加载、分页、去重和与 pending requests 的合并验收。
+- Pending turns 恢复存在顺序/容量风险：Core `listPendingTurns()` 按 `updated_at DESC, id DESC`（新请求优先）返回；Satellite 只请求 8 条并按返回顺序恢复 FIFO，可能新请求先于旧请求且遗漏更早请求。应按原始消息序号/创建顺序恢复，并明确分页和超过本地容量时的处理，增加 2+ 条与超过 8 条的回归测试。
+- Satellite 当前对 `IDENTITY_NOT_ACTIVE` 的代码处理正确，但主页面失败提示只展示通用“未被后台接受”，没有把 `failure.code/message` 清晰展示给用户；需要补充 UI 和 Adapter 回归测试。
+- 进一步审查 `CoreBackendAdapter.submit()` 发现：当前仅对 `409 IDENTITY_NOT_ACTIVE` 发出确定的 `request.failed`；其他提交阶段 `401/403` 会断开连接但未先终结当前 requestId，`422` 等非瞬态 4xx 只报告错误，可能使已明确拒绝的消息被误标为 `uncertain` 并持续阻塞 FIFO。提交阶段 404 与状态恢复阶段 404 也必须区分：前者可能是明确拒绝，后者仍为 unknown。下一切片需按操作阶段/错误码分类并补齐回归测试。
+- Core 管理员 IP 默认白名单为 `192.168.0.0/24`、`10.100.0.0/24`（WireGuard）和 loopback；`trustProxy=false`。项目宪章应同步记录该范围。
+- Core 管理中心当前使用 `http://192.168.0.2:8788/admin` 局域网 HTTP 入口；管理员 Cookie 只有在 HTTPS 请求时才带 `Secure`，因此当前 HTTP 管理密码与会话 Cookie 在普通 LAN 链路上不加密。IP 白名单限制访问范围但不提供传输加密；应保持可信 LAN/VPN 使用，不经公网或不可信 Wi‑Fi 暴露，后续可单独规划内网 HTTPS。
+- Core 启动路径 `buildApp() → openDatabase() → runMigrations()` 会自动应用未执行的 schema migration；这与本计划“不得自动迁移生产数据库”的操作约束冲突。迁移有顺序/名称校验且逐条事务执行，但并不等同于备份与人工批准。Core 启动还会执行 `MemoryDeletionLedger.initializeAndReplay()`，可能初始化账本或回放既有删除记录。需要单独制定迁移闸门与账本启动变更策略；本次只读审查未触发任何生产操作。
 
 ## 4. 不在本阶段抢跑的能力
 
@@ -91,7 +104,9 @@ Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式�
 - 不为了版本号或代码量提前拆分微服务、引入新的 Agent Runtime 或数据库。
 
 
-## 6.1 2026-12-16 Core ↔ Satellite 合拢审计补充
+## 6.1 历史合拢审计记录（已被后续主线进度取代）
+
+> 本节保留早期集成阶段的历史判断。其“Satellite adapter 尚未进入主链路”“真实配对仍待验收”等内容已被 2026-12-16 后续 PR #38–#44、当前 `satellite/main` 和用户真实设备验收取代。当前状态以本文件前面的“2026-12-16 只读审查补充”和 Satellite README 为准：Core Adapter 已进入主链路，设备“书房”配对与刷新恢复已通过，正式消息/多轮对话尚未验收。
 
 ### 已确认事实
 
