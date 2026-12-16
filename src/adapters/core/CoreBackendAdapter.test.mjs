@@ -158,6 +158,25 @@ describe("CoreBackendAdapter", () => {
     adapter.dispose();
   });
 
+  it("does not classify a transport failure as a definite request rejection", async () => {
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        sendMessage: async () => { throw new CoreApiError(0, "CORE_NETWORK_UNAVAILABLE"); },
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(adapter.submit({
+      type: "request.submit", protocolVersion: 1,
+      requestId: "request-network-1", kind: "user-message", text: "你好",
+    }), true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(state.connected, true);
+    assert.equal(state.error, null);
+    assert.equal(state.events.some(event => event.type === "request.failed"), false);
+    adapter.dispose();
+  });
+
   it("does not invent a wake-notification endpoint", async () => {
     const adapter = new CoreBackendAdapter({
       baseUrl: "https://guifen.example.test",
