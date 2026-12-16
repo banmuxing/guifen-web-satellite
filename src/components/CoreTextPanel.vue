@@ -19,6 +19,12 @@ const pairingCode = ref("");
 const busy = ref(false);
 const statusText = ref("正在检查 Core 设备认证……");
 const errorText = ref("");
+const panelMounted = ref(false);
+const bootstrapStarted = ref(false);
+const bootstrapStage = ref("等待组件挂载");
+const pageOrigin = window.location.origin;
+const meUrl = `${pageOrigin}/core/v1/me`;
+const connectivityUrl = `${pageOrigin}/core/v1/connectivity`;
 
 function describeError(error: unknown): string {
   if (error instanceof CoreApiError) {
@@ -38,25 +44,34 @@ function describeError(error: unknown): string {
 async function describeFailure(error: unknown): Promise<string> {
   if (error instanceof CoreApiError && error.status === 0) {
     const failedPath = error.path || "未知接口";
+    bootstrapStage.value = `浏览器 fetch 已调用 ${failedPath}，但未获得 HTTP 响应；正在独立探测连接`;
     try {
       await api.getConnectivity();
-      return `主请求 ${failedPath} 失败（${error.code}）；独立探测 /core/v1/connectivity 成功。Core 与同源代理可达，问题集中在主请求链路；不是未配对状态。`;
+      bootstrapStage.value = "主请求未获得 HTTP 响应；独立 connectivity 探测已收到 HTTP 响应";
+      return `主请求 ${failedPath} 失败（${error.code}）；独立探测 /core/v1/connectivity 成功。请比较两个请求的浏览器策略与网络路径；这不是未配对状态。`;
     } catch (probeError) {
       const probeCode = probeError instanceof CoreApiError ? probeError.code : "UNKNOWN_ERROR";
       const probePath = probeError instanceof CoreApiError && probeError.path
         ? probeError.path
         : "/core/v1/connectivity";
-      return `主请求 ${failedPath} 失败（${error.code}）；独立探测 ${probePath} 也失败（${probeCode}）。浏览器请求尚未得到有效 HTTP 响应；请勿据此修改 Core 网络配置。`;
+      bootstrapStage.value = `主请求 ${failedPath} 与独立探测 ${probePath} 均未获得 HTTP 响应`;
+      return `主请求 ${failedPath} 失败（${error.code}）；独立探测 ${probePath} 也失败（${probeCode}）。浏览器 fetch 未获得有效 HTTP 响应；请勿据此修改 Core 网络配置。`;
     }
+  }
+  if (error instanceof CoreApiError) {
+    bootstrapStage.value = `${error.path || "Core API"} 已收到 HTTP ${error.status} 响应`;
   }
   return describeError(error);
 }
 
 async function refreshSession(): Promise<void> {
+  bootstrapStarted.value = true;
+  bootstrapStage.value = "正在请求 /core/v1/me";
   phase.value = "checking";
   errorText.value = "";
   try {
     const session = await loadCoreSession(api);
+    bootstrapStage.value = "已完成 /me 与 /capabilities 两步检查";
     device.value = session.device;
     capabilities.value = session.capabilities;
     phase.value = "paired";
@@ -64,6 +79,7 @@ async function refreshSession(): Promise<void> {
     emit("authenticated");
   } catch (error) {
     if (isCoreUnauthorized(error)) {
+      bootstrapStage.value = "收到 HTTP 401：此浏览器尚未配对，或设备凭证已失效";
       device.value = null;
       capabilities.value = null;
       phase.value = "unpaired";
@@ -115,6 +131,8 @@ async function logoutDevice(): Promise<void> {
 }
 
 onMounted(() => {
+  panelMounted.value = true;
+  bootstrapStage.value = "组件已挂载，准备执行 Core 检查";
   terminalId.value = getOrCreateDeviceId();
   void refreshSession();
 });
@@ -132,6 +150,18 @@ onMounted(() => {
 
     <p class="core-status" aria-live="polite">{{ statusText }}</p>
     <p v-if="errorText" class="core-error" role="alert">{{ errorText }}</p>
+
+    <details class="core-diagnostics" open>
+      <summary>浏览器连接诊断</summary>
+      <dl>
+        <dt>页面 Origin</dt><dd>{{ pageOrigin }}</dd>
+        <dt>Core 主请求目标</dt><dd>{{ meUrl }}</dd>
+        <dt>独立探测目标</dt><dd>{{ connectivityUrl }}</dd>
+        <dt>组件挂载</dt><dd>{{ panelMounted ? "已挂载" : "尚未挂载" }}</dd>
+        <dt>检查启动</dt><dd>{{ bootstrapStarted ? "已启动" : "尚未启动" }}</dd>
+        <dt>当前阶段</dt><dd>{{ bootstrapStage }}</dd>
+      </dl>
+    </details>
 
     <div v-if="phase === 'checking'" class="core-muted">正在检查浏览器中的 HttpOnly 设备凭证……</div>
 
@@ -174,6 +204,11 @@ onMounted(() => {
 
 <style scoped>
 .core-text-panel { margin: 1rem 0; padding: 1rem; border: 1px solid #64748b55; border-radius: 12px; display: grid; gap: .85rem; }
+.core-diagnostics { border-top: 1px solid #64748b33; padding-top: .65rem; font-size: .85rem; }
+.core-diagnostics summary { cursor: pointer; color: #64748b; }
+.core-diagnostics dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: .35rem .75rem; margin: .65rem 0 0; }
+.core-diagnostics dt { color: #64748b; }
+.core-diagnostics dd { margin: 0; overflow-wrap: anywhere; }
 .core-panel-header, .core-device-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .core-panel-header h2 { margin: 0 0 .25rem; font-size: 1.1rem; }
 .core-panel-header p, .core-status, .core-muted { margin: 0; color: #64748b; font-size: .88rem; overflow-wrap: anywhere; }
