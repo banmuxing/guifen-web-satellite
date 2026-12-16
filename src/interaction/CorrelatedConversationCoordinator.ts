@@ -103,6 +103,10 @@ export class CorrelatedConversationCoordinator {
     return this.manager.recoverUncertain();
   }
 
+  skipFailed(messageId: string): boolean {
+    return this.manager.skipFailed(messageId);
+  }
+
   getSnapshot(): MessageDeliverySnapshot {
     return this.manager.getSnapshot();
   }
