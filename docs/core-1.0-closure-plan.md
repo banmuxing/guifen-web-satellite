@@ -27,7 +27,7 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 截至 2026-12-16，最近一次已知用户在 Unraid 验收：
 
 - 容器 `guifen-core` 为 `running / healthy`。
-- 已部署镜像：`ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`。
+- 已部署镜像：`ghcr.io/banmuxing/guifen-core:sha-85fad7964e9782c39048b767ee9879bdcf6634e2`。
 - schema v9 / M8.1 Memory API 与 Memory Scopes 已部署。
 - Identity v3 已由用户通过受保护 CLI 从 v2 创建，状态为 `draft`；SHA-256：`07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。v2 为 `draft`，v1 为 `review`；当前仍无生效人格，v3 尚未提交审核或激活。
 - deletion ledger 为 `verified`，sequence=1，checkpointSequence=1，pendingReleaseIntents=0。
@@ -53,7 +53,7 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 
 ### 3. Core 文字对话闭环
 
-先完成真实 Core 设备配对入口和 Satellite Core 后端适配器，再通过真实 Satellite 终端完成：配对、创建会话、连续多轮、历史读取、刷新恢复、requestId 重放、模型失败、Core 重启恢复。当前 `satellite/main` 的 `src/App.vue` 仍只创建 Nestor adapter；Core 文本主链路尚未接入。不得把历史开发摘要或已关闭 PR 的内容当作当前主线代码。
+Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式后端选择已经进入 Satellite 主线。文字输入与 finalized ASR 语音轮次均进入当前选择的后台。当前采用 Core REST + requestId 状态查询，不支持 event resume；代码接入不等于真实设备验收。当前收尾工作为 pending turns 启动恢复、accepted 请求安全续接、页面重载恢复和 Core 重启故障注入。随后通过真实 Satellite 终端验收配对、多轮、历史、刷新、requestId 重放、模型失败及 Core 重启恢复。
 
 ### 4. Memory 真实闭环
 
@@ -61,7 +61,7 @@ Core 1.0 不是“API 已经存在”，而是用户能通过一个真实终端�
 
 ### 5. Satellite 主链路迁移
 
-当前代码审计（2026-12-16）确认：`src/App.vue` 仍通过 `createNestorBackendAdapter` 创建唯一后端；`ConversationController` 仅暴露旧版 `BackendAdapter` 的纯文本 `sendText/onMessage` 契约。Satellite 主线虽已有 `BackendProtocol`、`CorrelatedBackendAdapter`、`BackendRequestTracker` 和 `CorrelatedMessageDeliveryManager`，但尚无真实 Core HTTP adapter，也未将严格关联管理器接入 App。Core 端已有基于 requestId 的幂等 POST、按 requestId 查询状态、会话历史和 pending turns REST API；但没有协议 v1 能力握手、持久化事件流、delta/terminal event 端点。因此当前可先评估 status-query-only adapter，不能宣称完整协议 v1 conformance。以 BackendAdapter 选择 Core/Nestor，禁止双发；Core 未就绪时明确提示，不得静默将消息发给另一后台。先切换文字主链路并验收，再接现有语音链路。
+当前代码审计（2026-12-16）确认：`CoreBackendAdapter`、`CoreApiClient`、`BackendSessionController` 和 `App.vue` 已完成 Core/Nestor 显式选择；文字和 finalized ASR 语音轮次走同一所选会话。Core 声明 requestId 幂等与 statusQuery=true、eventResume=false；当前不是完整事件流协议。开发分支正在增加 pending turns 恢复：启动时由 Core 以设备 Scope 返回原始请求内容，Satellite 重建原 requestId；仅对 `accepted` 且无模型调用记录的请求使用原 requestId + 原内容安全续接。`processing/indeterminate` 只查询、不重发。此改动仍需 CI 和真实故障/设备验收。
 
 ### 6. 语音与严格消息交付
 
