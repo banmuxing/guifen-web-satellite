@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { CoreDatabase } from "../database.js";
-import type { DeviceService } from "../device/device.service.js";
 import type { IdentityService } from "../identity/identity.service.js";
 import type { MemoryRepository } from "../memory/memory.repository.js";
 import type { MemoryDeletionLedger } from "../memory/memory.deletion-ledger.js";
@@ -26,10 +25,6 @@ function validDate(value: string): boolean {
   return typeof value === "string" && !Number.isNaN(Date.parse(value));
 }
 
-function parseJson(value: string): unknown {
-  try { return JSON.parse(value); } catch { return {}; }
-}
-
 function assertIdentityHash(identity: IdentityService, version: number, expectedHash: string): void {
   const record = identity.getVersion(version);
   if (!record) throw new Error("IDENTITY_VERSION_NOT_FOUND");
@@ -42,13 +37,12 @@ export function registerAdminGrowthRoutes(
   app: FastifyInstance,
   options: {
     database: CoreDatabase;
-    devices: DeviceService;
     identity: IdentityService;
     memories: MemoryRepository;
     deletionLedger: MemoryDeletionLedger;
   }
 ): void {
-  const { database, devices, identity, memories, deletionLedger } = options;
+  const { database, identity, memories, deletionLedger } = options;
 
   // Identity is versioned and immutable. Every UI edit creates a new draft;
   // review and activation require the exact persisted SHA-256 and a typed phrase.
