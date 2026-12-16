@@ -133,7 +133,7 @@ function usage(): string {
     "  node dist/src/admin.js model probe --confirm-live-request",
     "  固定发送一条短文本；最多 64 输出 Token；关闭 thinking；不自动重试。",
     "",
-    "本地主体与设备管理（要求 schema v9；不自动迁移）：",
+    "本地主体与设备管理（要求 schema v10；不自动迁移）：",
     "  node dist/src/admin.js principal list",
     "  node dist/src/admin.js principal create",
     "  node dist/src/admin.js device list <principalId>",
