@@ -206,7 +206,7 @@ describe("DialogueRepository", () => {
 
     repository.acceptUserTurn("principal-a", conversation.id, "fifo-late", "分页期间新增");
     const restored = [...first.turns];
-    let cursor = first.nextCursor;
+    let cursor: number | null = first.nextCursor;
     while (cursor !== null) {
       const page = repository.listPendingTurnsPage(
         "principal-a", 5, cursor, first.snapshotRowId!
