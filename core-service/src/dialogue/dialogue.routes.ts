@@ -365,8 +365,15 @@ export function registerDialogueRoutes(
     if (turn.status === "completed" && !assistantMessage) {
       return reply.code(503).send({ error: "DIALOGUE_RECOVERY_RECORD_UNAVAILABLE" });
     }
+    const userMessage = turn.userMessageId
+      ? options.dialogue.getMessage(device.principalId, turn.userMessageId)
+      : null;
+    if (!userMessage) {
+      return reply.code(503).send({ error: "DIALOGUE_RECOVERY_RECORD_UNAVAILABLE" });
+    }
     return {
       turn: publicTurn(turn),
+      userMessage: publicMessage(userMessage),
       assistantMessage: assistantMessage ? publicMessage(assistantMessage) : null
     };
   });
@@ -378,7 +385,14 @@ export function registerDialogueRoutes(
     const limit = parseLimit(request.query.limit, 100, 100);
     if (limit === null) return reply.code(422).send({ error: "DIALOGUE_INVALID_LIMIT" });
     const turns = options.dialogue.listPendingTurns(device.principalId, limit);
-    return { turns: turns.map(publicTurn) };
+    const pending = turns.map((turn) => {
+      const userMessage = turn.userMessageId
+        ? options.dialogue.getMessage(device.principalId, turn.userMessageId)
+        : null;
+      if (!userMessage) throw new Error("DIALOGUE_RECOVERY_RECORD_UNAVAILABLE");
+      return { turn: publicTurn(turn), userMessage: publicMessage(userMessage) };
+    });
+    return { turns: pending };
   });
 
   app.get<{ Params: TurnParams }>("/core/v1/turns/:turnId", {
