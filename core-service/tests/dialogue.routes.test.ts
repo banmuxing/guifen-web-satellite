@@ -376,9 +376,11 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     });
     assert.equal(own.statusCode, 200);
     assert.equal(own.json().turns.length, 1);
-    assert.equal(own.json().turns[0].requestId, state.pendingRequestId);
-    assert.equal(own.json().turns[0].status, "indeterminate");
-    assert.equal("principalId" in own.json().turns[0], false);
+    assert.equal(own.json().turns[0].turn.requestId, state.pendingRequestId);
+    assert.equal(own.json().turns[0].turn.status, "indeterminate");
+    assert.equal(own.json().turns[0].userMessage.role, "user");
+    assert.equal(typeof own.json().turns[0].userMessage.content, "string");
+    assert.equal("principalId" in own.json().turns[0].turn, false);
 
     const foreign = await state.app.inject({
       method: "GET",

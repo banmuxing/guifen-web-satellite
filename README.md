@@ -59,7 +59,7 @@ SQLite + WAL / 外部模型 API
 
 第一版采用 TypeScript/Node.js、SQLite + WAL、独立 Docker 容器、HTTPS API。模型服务在云端为主；API Key 只存在 Core 服务端配置中，不进入前端、日志或聊天记录。
 
-## 4. 当前实现与生产状态（2026-12-15）
+## 4. 当前实现与生产状态（2026-12-16）
 
 ### 已实现并进入当前 Core 主线的能力
 
@@ -75,7 +75,7 @@ SQLite + WAL / 外部模型 API
 | 项目 | 当前证据 |
 |---|---|
 | 容器 | `guifen-core`，运行状态 `running / healthy` |
-| 已部署镜像 | `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786` |
+| 已部署镜像 | `ghcr.io/banmuxing/guifen-core:sha-85fad7964e9782c39048b767ee9879bdcf6634e2` |
 | Core 主线基准 | 以 GitHub `core/main` 当前分支引用为准；部署镜像 SHA 单独记录 |
 | Identity | v1 草稿状态为 `review`，**尚未激活** |
 | Memory deletion ledger | `verified`；sequence=1，checkpointSequence=1，pendingReleaseIntents=0 |
@@ -86,6 +86,8 @@ SQLite + WAL / 外部模型 API
 镜像 Tag 的 digest：`sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`。镜像 Tag 与分支 head 分开记录；如两者不一致，不得假设生产容器已运行分支最新提交。部署前必须核对镜像 SHA、容器健康状态和数据卷。
 
 ### 当前尚未完成
+
+- Core/Satellite 请求可靠性收尾：accepted 未认领请求的安全续接、页面刷新后 pending turns 重建、failed/indeterminate 的用户处理与真实故障注入；代码开发分支正在推进，尚未发布或设备验收。
 
 - Identity 草稿审查、用户确认和激活生命周期；未得到用户明确确认前不得激活。
 - 真实设备配对与 Scope 验收；不得为了方便默认授予 Memory 权限。
@@ -104,8 +106,8 @@ SQLite + WAL / 外部模型 API
 3. 配对首台受控 Satellite 测试设备，先最小授权；需要 Memory 权限时单独明确同意。
 4. 通过真实设备完成 Core 多轮文字对话、历史/请求恢复和模型失败验收。
 5. 完成 Memory API/UI 的真实设备读写管理与删除账本验收。
-6. 再将 Satellite 主文字链路迁移到 Core，保留 Nestor Adapter 回退且禁止双发。
-7. 文字链路稳定后复用现有语音能力，完成语音轮次和严格消息关联验收。
+6. Satellite 主文字/最终 ASR 语音轮次已接入显式选择的 Core/Nestor 统一会话；Core request-id status-query 适配器已进入主链路。
+7. 当前收尾重点为 Core pending-turn 恢复、页面重载后请求重建、超时/重启/重复请求故障测试；真实设备验收尚未完成。
 8. 每个切片分别记录 CI、镜像、生产部署与设备验收；未完成闭环前不启动大规模自主能力。
 
 ## 6. 记忆、上下文与 Token 规则
