@@ -9,6 +9,7 @@ The Web Satellite host uses one application-facing session contract for both Nes
 - `nestor` remains the default compatibility backend.
 - `core` is an explicit opt-in selection.
 - The selected mode is a non-secret browser preference stored as `guifen-satellite-backend-mode`.
+- The Core pairing/device-management panel is mounted only in Core mode; Nestor mode does not make background Core identity requests.
 - Switching modes reloads the page so the previous transport, delivery queue and callbacks are disposed before another backend starts.
 - Switching is refused while a message is active/queued/uncertain/failed, while speech is playing or recording, or while autonomous listening is enabled.
 - There is no automatic fallback between Core and Nestor. A Core failure never silently sends the same message to Nestor.
