@@ -720,6 +720,44 @@ export class MemoryDeletionLedger {
     }
   }
 
+  listRecentAudit(limit = 100): Array<{
+    sequence: number;
+    principalId: string;
+    memoryId: string;
+    eventType: "delete" | "release_commit";
+    recordedAt: string;
+    reasonCode: string;
+    actorType: "user" | "system";
+    actorId: string | null;
+    tombstoneCount: number;
+    entryHash: string;
+  }> {
+    this.assertReady();
+    const state = this.readState();
+    const entries = this.readEntries();
+    if (state.initialized !== 1 || entries.length !== state.last_sequence ||
+        entries.at(-1)?.entryHash !== state.last_hash) {
+      this.blocked = true;
+      throw new Error("MEMORY_LEDGER_CHECKPOINT_MISMATCH");
+    }
+    const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 500));
+    return entries.flatMap(entry => {
+      if (entry.eventType === "delete") return [{
+        sequence: entry.sequence, principalId: entry.principalId, memoryId: entry.memoryId,
+        eventType: "delete" as const, recordedAt: entry.recordedAt, reasonCode: entry.reasonCode,
+        actorType: entry.actorType, actorId: entry.actorId,
+        tombstoneCount: entry.tombstones.length, entryHash: entry.entryHash
+      }];
+      if (entry.eventType === "release_commit") return [{
+        sequence: entry.sequence, principalId: entry.principalId, memoryId: entry.memoryId,
+        eventType: "release_commit" as const, recordedAt: entry.recordedAt,
+        reasonCode: "USER_EXPLICIT_REMEMBER", actorType: entry.actorType, actorId: entry.actorId,
+        tombstoneCount: entry.tombstoneIds.length, entryHash: entry.entryHash
+      }];
+      return [];
+    }).slice(-safeLimit).reverse();
+  }
+
   listMemoryAudit(principalId: string, memoryId: string): Array<{
     sequence: number;
     eventType: "delete" | "release_commit";
