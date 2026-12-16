@@ -57,6 +57,27 @@ function makeClient(overrides = {}) {
   };
 }
 
+function makeRetryScheduler() {
+  const tasks = [];
+  return {
+    tasks,
+    schedule(task, delayMs) {
+      const handle = { task, delayMs, cancelled: false };
+      tasks.push(handle);
+      return handle;
+    },
+    cancel(handle) { handle.cancelled = true; },
+    async runNext() {
+      const handle = tasks.find(item => !item.cancelled && !item.ran);
+      assert.ok(handle, "expected a scheduled reconnect");
+      handle.ran = true;
+      handle.task();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return handle;
+    },
+  };
+}
+
 async function connect(adapter) {
   const events = [];
   let connected = false;
@@ -158,11 +179,62 @@ describe("CoreBackendAdapter", () => {
     adapter.dispose();
   });
 
-  it("does not classify a transport failure as a definite request rejection", async () => {
+  it("reconnects after a transient initialization failure without requiring a page reload", async () => {
+    const retryScheduler = makeRetryScheduler();
+    let attempts = 0;
     const adapter = new CoreBackendAdapter({
       baseUrl: "https://guifen.example.test",
+      retryScheduler,
+      retryDelaysMs: [10, 20],
       client: makeClient({
-        sendMessage: async () => { throw new CoreApiError(0, "CORE_NETWORK_UNAVAILABLE"); },
+        getMe: async () => {
+          attempts += 1;
+          if (attempts === 1) throw new CoreApiError(0, "CORE_NETWORK_UNAVAILABLE");
+          return { device };
+        },
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, false);
+    assert.equal(retryScheduler.tasks[0].delayMs, 10);
+
+    await retryScheduler.runNext();
+    assert.equal(attempts, 2);
+    assert.equal(state.connected, true);
+    assert.equal(state.error.code, "CORE_NETWORK_UNAVAILABLE");
+    adapter.dispose();
+    assert.equal(retryScheduler.tasks[0].cancelled, false);
+  });
+
+  it("does not retry authentication or permission failures", async () => {
+    const retryScheduler = makeRetryScheduler();
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      retryScheduler,
+      client: makeClient({
+        getMe: async () => { throw new CoreApiError(401, "DEVICE_AUTH_REQUIRED"); },
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, false);
+    assert.equal(state.error.code, "DEVICE_AUTH_REQUIRED");
+    assert.equal(retryScheduler.tasks.length, 0);
+    adapter.dispose();
+  });
+
+  it("reconnects after a transient send failure so the host can query the original requestId", async () => {
+    const retryScheduler = makeRetryScheduler();
+    let sends = 0;
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      retryScheduler,
+      retryDelaysMs: [10],
+      client: makeClient({
+        sendMessage: async (_conversationId, requestId) => {
+          sends += 1;
+          if (sends === 1) throw new CoreApiError(0, "CORE_NETWORK_UNAVAILABLE");
+          return completed(requestId);
+        },
       }),
     });
     const state = await connect(adapter);
@@ -171,8 +243,12 @@ describe("CoreBackendAdapter", () => {
       requestId: "request-network-1", kind: "user-message", text: "你好",
     }), true);
     await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(state.connected, false);
+    assert.equal(state.events.some(event => event.type === "request.failed"), false);
+
+    await retryScheduler.runNext();
     assert.equal(state.connected, true);
-    assert.equal(state.error, null);
+    assert.equal(sends, 1, "reconnect must not resubmit the original user request");
     assert.equal(state.events.some(event => event.type === "request.failed"), false);
     adapter.dispose();
   });
