@@ -104,7 +104,9 @@ export class BackendSessionController {
   }
 
   skipFailed(messageId: string): boolean {
-    return this.legacyDelivery?.skipFailed(messageId) ?? false;
+    return this.legacyDelivery?.skipFailed(messageId)
+      ?? this.correlatedDelivery?.skipFailed(messageId)
+      ?? false;
   }
 
   recoverUncertain(): Promise<void> {
