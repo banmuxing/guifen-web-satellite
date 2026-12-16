@@ -1,4 +1,4 @@
-import { NestorAdapter, type NestorAdapterOptions } from "./NestorAdapter.ts";
+import { NestorAdapter, type NestorAdapterOptions } from "./NestorAdapter";
 import type { BackendAdapter } from "../../core/BackendAdapter";
 
 /** The only composition point that knows the concrete Nestor adapter. */
