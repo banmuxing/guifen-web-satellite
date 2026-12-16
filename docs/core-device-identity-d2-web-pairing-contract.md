@@ -130,13 +130,15 @@ v1 对未知 capability 的策略：拒绝请求并返回稳定的 validation er
 - 不在 D2 顺手实现普通 logout；当前 logout 仍是撤销设备凭据的强操作。
 - 不执行生产数据库迁移或部署。
 
-## 10. 实施前待核实事项
+## 10. 实施核对结果与后续约束
 
-- 当前 Fastify 配对路由的 JSON schema 与错误处理器要逐项对照本契约，确保 legacy 字段兼容不会放宽其他未知字段。
-- 需确定 clientVersion 的构建注入来源；若项目暂时没有可靠发布版本变量，字段可以省略，不能编造版本号。
-- migration 应保存的 terminal metadata 字段与 D1 schema 命名保持一致；避免 platform JSON 复杂化，首阶段 platform 只保存枚举字符串。
-- service error、HTTP error 与测试断言统一使用一个常量，不要在 route 和 service 重复维护不同拼写。
-- 开始 runtime PR 前，先确认用户授权进入代码实施；本契约本身不构成生产迁移或部署授权。
+D2.1/D2.2 在 PR #21 中已核实并实现：
+- Fastify 配对路由保留 additionalProperties=false；旧 deviceName 只为兼容接收，服务端忽略；legacy 与 v1 不完整请求明确分流。
+- clientVersion 为可选字段；当前 Satellite 不发送该字段，不伪造构建版本。
+- v10 migration 字段与 D1 数据模型一致；platform 以枚举字符串保存，索引为普通非唯一索引。
+- service 与 HTTP route 使用一致的稳定错误码语义，并由自动化测试验证；后续可考虑集中常量，当前不构成权限或协议阻塞项。
+
+D2.3 仍需完成最终源码交叉审查。即使审查通过，也只代表可提交合并讨论；本契约不授权合并、GHCR 发布、生产数据库迁移或部署。
 
 ## 11. D2.1 / D2.2 实现状态（PR #21）
 
