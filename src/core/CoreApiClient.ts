@@ -120,7 +120,9 @@ export class CoreApiClient {
       throw new Error("CORE_API_BASE_MUST_BE_ORIGIN");
     }
     this.baseUrl = parsed.origin;
-    this.fetcher = fetcher;
+    // Native browser fetch requires the global Window as its receiver.
+    // Calling it as this.fetcher(...) would otherwise bind `this` to this client.
+    this.fetcher = fetcher.bind(globalThis);
   }
 
   async pair(pairingCode: string, terminalId: string): Promise<{ device: CoreDevice }> {
