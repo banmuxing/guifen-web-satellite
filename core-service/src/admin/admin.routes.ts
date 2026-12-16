@@ -118,6 +118,14 @@ export function registerAdminRoutes(
 ): void {
   const { database, devices } = options;
 
+  app.addHook("preHandler", async (request, reply) => {
+    if (!request.url.startsWith("/admin/api/")) return;
+    if (!requireLocal(request, reply)) return reply;
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method) && !requireOrigin(request, reply)) return reply;
+    if (["/admin/api/session", "/admin/api/setup", "/admin/api/login", "/admin/api/logout"].includes(request.url.split("?")[0]!)) return;
+    if (!authenticated(request, database)) return reply.code(401).send({ error: "CORE_ADMIN_AUTH_REQUIRED" });
+  });
+
   app.get("/admin", async (request, reply) => {
     if (!requireLocal(request, reply)) return;
     reply.header("cache-control", "no-store");
@@ -180,14 +188,6 @@ export function registerAdminRoutes(
     if (token) sessions.delete(hashToken(token));
     cookie(reply, request, "", true);
     return reply.code(204).send();
-  });
-
-  app.addHook("preHandler", async (request, reply) => {
-    if (!request.url.startsWith("/admin/api/")) return;
-    if (!requireLocal(request, reply)) return reply;
-    if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method) && !requireOrigin(request, reply)) return reply;
-    if (["/admin/api/session", "/admin/api/setup", "/admin/api/login", "/admin/api/logout"].includes(request.url.split("?")[0]!)) return;
-    if (!authenticated(request, database)) return reply.code(401).send({ error: "CORE_ADMIN_AUTH_REQUIRED" });
   });
 
   app.get("/admin/api/overview", async () => {
