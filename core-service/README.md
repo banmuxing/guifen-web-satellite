@@ -1,8 +1,8 @@
 # 桂芬儿 Core Service
 
-独立于 Web Satellite 的 Core 1.0 服务。当前代码已包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、Satellite Core 文本测试通道，以及 M8.1 设备授权的 Memory HTTP API。Satellite M8.2 记忆管理界面已完成代码和自动化验收，但尚未部署到生产；自动记忆候选提取、正式语音主链路切换和 Agency 仍未完成。
+独立于 Web Satellite 的 Core 1.0 服务。当前代码包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、设备授权的 Memory HTTP API，以及第一阶段 LAN 管理中心（Principal、设备、配对码、权限与审计）。Satellite 负责终端配对和交互，Core 是身份与授权的唯一权威。自动记忆候选提取、正式语音主链路切换和 Agency 仍未完成。
 
-**代码与生产状态必须区分：** 2026-12-15 Unraid 生产环境已运行 M7.4 Core 镜像并 healthy；生产数据库已达到 schema v8，已有一个 principal，尚无配对设备，Identity v1 仍为 review，Memory 尚无真实对话记录。当前分支的 M8.1 schema v9 与 Memory API、M8.2 Satellite 记忆管理界面均已通过 CI 并发布镜像，但尚未部署到 Unraid。 固定镜像为 `ghcr.io/banmuxing/guifen-core:sha-98f6eac7f969e54d7c778ec007c05e3682d1e786`，Digest `sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`。
+**代码与生产状态必须区分：** 截至 2026-12-16，Unraid 生产环境已运行 `ghcr.io/banmuxing/guifen-core:sha-85094cb3d6f8c6afbccd21d8002998096daaa1c0`（Digest `sha256:c233ec6b1273e679751d7801c6222712af94290448418b356857718e60ffddbd`），容器 healthy，数据库迁移达到 schema v10，删除账本核验通过。Identity v1 仍为 review、尚未激活；尚未开始正式记忆。当前分支新增 schema v11 和 LAN 管理中心，尚未部署；真实设备配对验收仍待新镜像。
 
 ## 当前边界
 
@@ -13,7 +13,7 @@
 - ASR、TTS、麦克风和扬声器仍属于 Satellite 及其外接服务。
 - 不依赖 Nestor；当前也不连接 Nestor。
 - 已有受设备 Cookie 认证保护的 Core Dialogue API 与 Memory API；没有公开匿名聊天接口，也没有 HTTP Identity/Model 配置管理接口。
-- 设备配对默认仅授予 dialogue read/write；只有本地管理员显式使用 `device pair-code ... --memory`，才授予 memory read/write。
+- Core LAN 管理中心默认仅授予 dialogue:read/dialogue:write；Memory scopes 必须由管理员单独选择，memory:write 必须同时包含 memory:read。宿主机 TTY CLI 保留为维护和恢复手段。
 - 不要将此端口直接发布到公网；Satellite 通过现有 Nginx `/core/` 同源代理访问，外层 Caddy 网络保持不变。
 
 ## 健康检查
@@ -40,11 +40,11 @@ docker compose ps
 docker compose logs --tail=100 guifen-core
 ```
 
-默认健康检查地址为 `http://<Unraid-IP>:8788/health/ready`。当前端口只用于局域网内的骨架验收；在加入认证和访问控制前，不应配置公网反向代理或路由器端口转发。
+默认健康检查地址为 `http://<Unraid-IP>:8788/health/ready`。LAN 管理中心地址为 `http://<Unraid-LAN-IP>:8788/admin`（当前为 `http://192.168.0.2:8788/admin`）。8788 端口不得配置公网反向代理或路由器端口转发。
 
 ## 数据库注意事项
 
-数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9。Migration v7 新增 `memory_deletion_ledger_state`；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
+数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
 
 
 ## Memory 当前实现状态
@@ -60,7 +60,7 @@ docker compose logs --tail=100 guifen-core
 - 记忆写入权限必须由管理员在创建一次性配对码时显式授予；旧设备和默认配对仍只有 dialogue scopes。
 - Satellite M8.2 已提供记忆列表、搜索、显式记住、确认、纠正、撤回和删除界面；代码已完成，仍待生产浏览器验收。
 - 当前只支持用户显式记住与管理；自动候选提取、自动合并/去重、向量检索和 MCP 工具调用仍未实现。
-- M8.1 schema v9 只为配对码增加 scopes_json，已有 device token 权限不会被自动扩大。生产 Unraid 当前仍为 v8；M8.1 镜像尚未部署。
+- schema v9 只为配对码增加 scopes_json，已有 device token 权限不会被自动扩大；schema v10 增加可选终端身份元数据，旧设备记录保持 NULL；schema v11 增加单一 LAN 管理员密码哈希表，不改动已有设备权限、Identity 或 Memory 内容。生产 Unraid 当前为 v10，v11 尚未部署。
 
 ### Memory 管理 CLI
 
@@ -235,3 +235,19 @@ D1 自动化覆盖：主体/会话隔离、requestId 幂等与冲突、消息顺
 - D1/D2/D3 迁移尚未由用户在 Unraid 完成真实数据库升级验收；当前不要求更新生产容器。人格 v1 仍为 review，未激活。
 
 下一步：最终复审 D3 代码和镜像后，等待用户安排 D1–D3 的一次性数据库备份与 Unraid 升级验收；之后再继续 Memory / Context Manager 设计。
+
+
+## LAN 管理中心（设备管理第一阶段）
+
+Core 提供独立管理入口：`http://<Unraid-LAN-IP>:8788/admin`。在当前家庭网络中对应 `http://192.168.0.2:8788/admin`；从允许的局域网打开 Core 根地址 `http://192.168.0.2:8788/` 也会自动跳转到管理中心。
+
+- 管理页面与管理 API 默认只接受 `192.168.0.0/24`（当前 Unraid LAN）和 loopback；Docker bridge 网段默认不在允许列表。可通过 `CORE_ADMIN_ALLOWED_CIDRS` 配置逗号分隔的 IPv4 CIDR。不信任 `X-Forwarded-For`，Core 的 `trustProxy` 保持关闭。
+- 首次从局域网打开时设置管理员密码（至少 12 位）；密码使用 Node scrypt 哈希保存于 Core SQLite，不保存明文。
+- 登录会话使用随机 HttpOnly、SameSite=Strict Cookie；会话只保存在 Core 进程内，Core 重启后失效。
+- 管理写请求要求同源 Origin；登录失败按来源 IP 限速。
+- 管理中心支持健康状态、Principal 创建/列表、设备列表、一次性配对码、权限选择、设备撤销和最近 100 条设备审计事件。
+- 配对码仅生成时返回一次，数据库只保存 SHA-256 哈希；默认只有 dialogue:read/dialogue:write。Memory scopes 必须单独勾选，memory:write 必须同时勾选 memory:read。
+- `GET /core/v1/connectivity` 提供不含敏感信息的同源连通性探测，供 Satellite 在认证请求网络失败时自动区分 Core/代理不可达与认证接口异常。
+- 此管理界面不提供人格激活、记忆写入、模型调用或工具执行入口，不改变 Identity/Memory 当前状态。
+
+内网范围限制是第一阶段的网络边界，不代表可以将 8788 端口转发到公网。公网管理、远程管理员身份与恢复流程暂不纳入本阶段。详细设计与验收清单见 `docs/core-lan-admin-center.md`。

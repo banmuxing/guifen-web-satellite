@@ -18,6 +18,7 @@ import { registerDeviceRoutes } from "./device/device.routes.js";
 import { DialogueService } from "./dialogue/dialogue.service.js";
 import { registerDialogueRoutes } from "./dialogue/dialogue.routes.js";
 import { registerMemoryRoutes } from "./memory/memory.routes.js";
+import { registerAdminRoutes } from "./admin/admin.routes.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -47,7 +48,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const app = Fastify({
     logger: options.logger === false ? false : {
       redact: {
-        paths: ["req.headers.cookie", "res.headers.set-cookie", "req.body.pairingCode"],
+        paths: ["req.headers.cookie", "res.headers.set-cookie", "req.body.pairingCode", "req.body.password"],
         censor: "[REDACTED]"
       }
     },
@@ -81,6 +82,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     repository: memoryRepository,
     allowedOrigin
   });
+  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger });
 
   app.get("/health/live", async () => ({
     status: "alive",

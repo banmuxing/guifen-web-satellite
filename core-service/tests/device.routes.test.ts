@@ -35,6 +35,17 @@ afterEach(() => {
 });
 
 describe("Core device HTTP pairing routes", () => {
+  it("exposes a non-sensitive connectivity probe for browser-side diagnostics", async () => {
+    const state = setup();
+    const response = await state.app.inject({ method: "GET", url: "/core/v1/connectivity" });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["cache-control"], "no-store");
+    assert.deepEqual(response.json(), {
+      service: "guifen-core", status: "reachable", apiVersion: 1
+    });
+    await state.app.close();
+  });
+
   it("pairs a device with a secure HttpOnly cookie and never returns its token or principal ID", async () => {
     const state = setup();
     const response = await state.app.inject({
