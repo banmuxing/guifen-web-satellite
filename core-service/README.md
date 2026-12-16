@@ -251,3 +251,5 @@ Core 提供独立管理入口：`http://<Unraid-LAN-IP>:8788/admin`。在当前�
 - 此管理界面不提供人格激活、记忆写入、模型调用或工具执行入口，不改变 Identity/Memory 当前状态。
 
 内网范围限制是第一阶段的网络边界，不代表可以将 8788 端口转发到公网。公网管理、远程管理员身份与恢复流程暂不纳入本阶段。详细设计与验收清单见 `docs/core-lan-admin-center.md`。
+
+Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the pending-turn pagination contract](../docs/pending-turn-fifo-pagination-2026-12-16.md).
