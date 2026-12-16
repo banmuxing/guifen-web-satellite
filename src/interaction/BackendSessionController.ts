@@ -128,7 +128,10 @@ export class BackendSessionController {
     });
 
     this.legacyController = new ConversationController(this.options.state, createAdapter, {
-      onMessage: (text) => this.options.callbacks.onMessage(text),
+      onMessage: (text) => {
+        this.legacyDelivery?.handleBackendMessage(text);
+        this.options.callbacks.onMessage(text);
+      },
       onPairingCode: (code, message) => this.options.callbacks.onPairingCode(code, message),
       onPaired: (paired) => {
         this.options.state.paired = paired;
