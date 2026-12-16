@@ -36,6 +36,46 @@ interface DeviceTokenRow {
   revoked_at: string | null;
 }
 
+export interface DeviceTerminalMetadata {
+  protocolVersion: 1;
+  terminalId: string;
+  terminalType: "web";
+  platform: "browser";
+  clientVersion?: string;
+  capabilities?: string[];
+}
+
+const WEB_TERMINAL_ID_PATTERN =
+  /^guifen-web-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const ALLOWED_TERMINAL_CAPABILITIES = new Set([
+  "dialogue", "audio.input", "audio.output", "camera.capture",
+  "location.read", "motion.control"
+]);
+
+function validateTerminalMetadata(input: DeviceTerminalMetadata): DeviceTerminalMetadata {
+  if (!input || input.protocolVersion !== 1 ||
+      typeof input.terminalId !== "string" || input.terminalId.length > 96 ||
+      !WEB_TERMINAL_ID_PATTERN.test(input.terminalId) ||
+      input.terminalType !== "web" || input.platform !== "browser") {
+    throw new Error("DEVICE_PAIRING_REQUEST_INVALID");
+  }
+  if (input.clientVersion !== undefined &&
+      (typeof input.clientVersion !== "string" ||
+       input.clientVersion.length < 1 || input.clientVersion.length > 64 ||
+       !/^[A-Za-z0-9._+-]+$/.test(input.clientVersion))) {
+    throw new Error("DEVICE_PAIRING_REQUEST_INVALID");
+  }
+  const capabilities = input.capabilities ?? [];
+  if (!Array.isArray(capabilities) || capabilities.length > 16 ||
+      capabilities.some(value => typeof value !== "string" ||
+        value.length < 1 || value.length > 40 ||
+        !ALLOWED_TERMINAL_CAPABILITIES.has(value)) ||
+      new Set(capabilities).size !== capabilities.length) {
+    throw new Error("DEVICE_PAIRING_REQUEST_INVALID");
+  }
+  return { ...input, capabilities: [...capabilities] };
+}
+
 function withImmediateTransaction<T>(database: CoreDatabase, operation: () => T): T {
   database.exec("BEGIN IMMEDIATE");
   try {
@@ -143,32 +183,72 @@ export class DeviceService {
     return { pairingCode, pairingCodeId, expiresAt };
   }
 
-  consumePairingCode(pairingCodeInput: string, deviceNameInput?: string): {
+  consumePairingCode(
+    pairingCodeInput: string,
+    terminalMetadata?: DeviceTerminalMetadata
+  ): {
     token: string;
     device: DeviceRecord;
   } {
     const pairingCode = pairingCodeInput.trim();
-    if (!/^[A-Za-z0-9_-]{32}$/.test(pairingCode)) throw new Error("DEVICE_PAIRING_CODE_INVALID_OR_EXPIRED");
+    if (!/^[A-Za-z0-9_-]{32}$/.test(pairingCode)) {
+      throw new Error("DEVICE_PAIRING_CODE_INVALID_OR_EXPIRED");
+    }
     const codeHash = hashSecret(pairingCode);
-    const now = new Date().toISOString();
+    const terminal = terminalMetadata === undefined
+      ? undefined
+      : validateTerminalMetadata(terminalMetadata);
+
     return withImmediateTransaction(this.database, () => {
-      const row = this.database.prepare("SELECT id, principal_id, device_name, expires_at, scopes_json FROM device_pairing_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?")
-        .get(codeHash, now) as PairingCodeRow | undefined;
+      // Obtain time only after BEGIN IMMEDIATE has acquired the write lock.
+      const nowDate = new Date();
+      const now = nowDate.toISOString();
+      const row = this.database.prepare(
+        "SELECT id, principal_id, device_name, expires_at, scopes_json FROM device_pairing_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?"
+      ).get(codeHash, now) as PairingCodeRow | undefined;
       if (!row) throw new Error("DEVICE_PAIRING_CODE_INVALID_OR_EXPIRED");
-      const deviceName = deviceNameInput === undefined
-        ? row.device_name
-        : validateDeviceName(deviceNameInput);
-      const used = this.database.prepare("UPDATE device_pairing_codes SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?")
-        .run(now, row.id, now);
+
+      if (terminal) {
+        const existing = this.database.prepare(
+          "SELECT 1 AS found FROM device_tokens WHERE principal_id = ? AND terminal_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1"
+        ).get(row.principal_id, terminal.terminalId, now);
+        if (existing) throw new Error("DEVICE_TERMINAL_ALREADY_PAIRED");
+      }
+
+      const scopes = parseScopes(row.scopes_json);
+      const used = this.database.prepare(
+        "UPDATE device_pairing_codes SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?"
+      ).run(now, row.id, now);
       if (used.changes !== 1) throw new Error("DEVICE_PAIRING_CODE_ALREADY_USED");
 
       const token = randomBytes(32).toString("base64url");
       const deviceId = randomUUID();
-      const expiresAt = new Date(Date.now() + DEVICE_TOKEN_TTL_MS).toISOString();
-      this.database.prepare("INSERT INTO device_tokens (id, principal_id, device_name, token_hash, scopes_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(deviceId, row.principal_id, deviceName, hashSecret(token), JSON.stringify(parseScopes(row.scopes_json)), now, expiresAt);
+      const expiresAt = new Date(nowDate.getTime() + DEVICE_TOKEN_TTL_MS).toISOString();
+      this.database.prepare(`
+        INSERT INTO device_tokens (
+          id, principal_id, device_name, token_hash, scopes_json, created_at, expires_at,
+          terminal_id, protocol_version, terminal_type, platform, client_version, capabilities_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        deviceId, row.principal_id, row.device_name, hashSecret(token),
+        JSON.stringify(scopes), now, expiresAt,
+        terminal?.terminalId ?? null,
+        terminal?.protocolVersion ?? null,
+        terminal?.terminalType ?? null,
+        terminal?.platform ?? null,
+        terminal?.clientVersion ?? null,
+        terminal ? JSON.stringify(terminal.capabilities ?? []) : null
+      );
+      const auditMetadata: Record<string, unknown> = { scopes };
+      if (terminal) {
+        auditMetadata.terminalId = terminal.terminalId;
+        auditMetadata.protocolVersion = terminal.protocolVersion;
+        auditMetadata.terminalType = terminal.terminalType;
+        auditMetadata.platform = terminal.platform;
+        auditMetadata.capabilities = terminal.capabilities ?? [];
+      }
       this.database.prepare("INSERT INTO device_events (id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'paired', 'system', ?, 'ONE_TIME_PAIRING_CODE_CONSUMED', ?, ?)")
-        .run(randomUUID(), row.principal_id, deviceId, deviceId, JSON.stringify({ scopes: parseScopes(row.scopes_json) }), now);
+        .run(randomUUID(), row.principal_id, deviceId, deviceId, JSON.stringify(auditMetadata), now);
       const device = this.database.prepare("SELECT id, principal_id, device_name, scopes_json, created_at, last_used_at, expires_at, revoked_at FROM device_tokens WHERE id = ?")
         .get(deviceId) as DeviceTokenRow;
       return { token, device: toDeviceRecord(device) };

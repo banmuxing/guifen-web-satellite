@@ -52,6 +52,7 @@ D1 建议通过一个新的 v10 migration 扩展 `device_tokens`，不重命名�
 
 改为以下方案：
 - 为 `(principal_id, terminal_id, revoked_at, expires_at)` 建立**普通非唯一查询索引**，仅用于快速定位候选记录。
+- 索引名称固定为 `device_tokens_principal_terminal_active`，便于迁移测试、运维检查和后续一致维护。
 - 在现有 `BEGIN IMMEDIATE` 配对事务中，检查同一 principal 下是否存在 `terminal_id = ? AND revoked_at IS NULL AND expires_at > now` 的记录；存在则拒绝。
 - 当前时间戳必须在成功取得 `BEGIN IMMEDIATE` 写锁之后、执行冲突查询之前生成，不能沿用等待锁之前生成的时间值，否则长时间等待可能把刚过期的记录误判为仍有效。
 - SQLite 的 `BEGIN IMMEDIATE` 在执行检查前取得写事务锁，两个并发配对不能同时通过检查并插入，因此该事务内检查是并发安全的；必须保留自动化并发测试。

@@ -10,6 +10,7 @@ on:
       - feature/v0.5.4-speech-gate
       - feature/v0.8.2-tts-interruption-race
       - feature/core-1.0
+      - core/main
   pull_request:
     branches:
       - main
@@ -18,6 +19,7 @@ on:
       - feature/v0.5.2-wake-word
       - feature/v0.5.3-vad-sensitivity
       - feature/v0.5.4-speech-gate
+      - core/main
 
 permissions:
   contents: read

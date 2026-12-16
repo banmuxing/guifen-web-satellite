@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { parseCookie, stringifySetCookie } from "cookie";
-import { DeviceService, type AuthenticatedDevice, type DeviceScope } from "./device.service.js";
+import { DeviceService, type AuthenticatedDevice, type DeviceScope, type DeviceTerminalMetadata } from "./device.service.js";
 
 const DEVICE_COOKIE_NAME = "__Secure-guifen_core";
 const DEVICE_COOKIE_PATH = "/core/";
@@ -12,6 +12,12 @@ const PAIRING_MAX_TRACKED_CLIENTS = 1024;
 interface PairingBody {
   pairingCode: string;
   deviceName?: string;
+  protocolVersion?: number;
+  terminalId?: string;
+  terminalType?: string;
+  platform?: string;
+  clientVersion?: string;
+  capabilities?: string[];
 }
 
 interface PairingRateEntry {
@@ -151,7 +157,17 @@ export function registerDeviceRoutes(
         required: ["pairingCode"],
         properties: {
           pairingCode: { type: "string", pattern: "^[A-Za-z0-9_-]{32}$" },
-          deviceName: { type: "string", minLength: 1, maxLength: 80 }
+          // Accepted only for old clients; the service always uses the
+          // administrator-owned name stored in the pairing code.
+          deviceName: { type: "string", minLength: 1, maxLength: 80 },
+          protocolVersion: { type: "integer" },
+          terminalId: { type: "string", minLength: 1, maxLength: 96 },
+          terminalType: { type: "string", minLength: 1, maxLength: 32 },
+          platform: { type: "string", minLength: 1, maxLength: 32 },
+          clientVersion: { type: "string", minLength: 1, maxLength: 64, pattern: "^[A-Za-z0-9._+-]+$" },
+          // Keep semantic capability validation in DeviceService so unknown,
+          // duplicate, and over-limit declarations share one stable API error.
+          capabilities: { type: "array" }
         }
       }
     }
@@ -166,16 +182,42 @@ export function registerDeviceRoutes(
     if (!limiter.consume(request.ip)) {
       return reply.header("retry-after", "300").code(429).send({ error: "DEVICE_PAIRING_RATE_LIMITED" });
     }
+    const body = request.body;
+    const hasTerminalMetadata = body.terminalId !== undefined ||
+      body.terminalType !== undefined || body.platform !== undefined ||
+      body.clientVersion !== undefined || body.capabilities !== undefined;
+    let terminal: DeviceTerminalMetadata | undefined;
+    if (body.protocolVersion === undefined) {
+      if (hasTerminalMetadata) {
+        return reply.code(400).send({ error: "DEVICE_PAIRING_REQUEST_INVALID" });
+      }
+    } else if (body.protocolVersion !== 1) {
+      return reply.code(400).send({ error: "DEVICE_PROTOCOL_VERSION_UNSUPPORTED" });
+    } else {
+      if (typeof body.terminalId !== "string" ||
+          typeof body.terminalType !== "string" ||
+          typeof body.platform !== "string") {
+        return reply.code(400).send({ error: "DEVICE_PAIRING_REQUEST_INVALID" });
+      }
+      terminal = {
+        protocolVersion: 1,
+        terminalId: body.terminalId,
+        terminalType: body.terminalType as "web",
+        platform: body.platform as "browser",
+        ...(body.clientVersion === undefined ? {} : { clientVersion: body.clientVersion }),
+        ...(body.capabilities === undefined ? {} : { capabilities: body.capabilities })
+      };
+    }
     try {
-      const paired = options.deviceService.consumePairingCode(
-        request.body.pairingCode,
-        request.body.deviceName
-      );
+      const paired = options.deviceService.consumePairingCode(body.pairingCode, terminal);
       setDeviceCookie(reply, paired.token);
       return reply.code(201).send({ device: publicDevice(paired.device) });
     } catch (error) {
-      if (error instanceof Error && error.message === "DEVICE_NAME_INVALID") {
-        return reply.code(422).send({ error: "DEVICE_NAME_INVALID" });
+      if (error instanceof Error && error.message === "DEVICE_PAIRING_REQUEST_INVALID") {
+        return reply.code(400).send({ error: "DEVICE_PAIRING_REQUEST_INVALID" });
+      }
+      if (error instanceof Error && error.message === "DEVICE_TERMINAL_ALREADY_PAIRED") {
+        return reply.code(409).send({ error: "DEVICE_TERMINAL_ALREADY_PAIRED" });
       }
       if (error instanceof Error &&
           (error.message === "DEVICE_PAIRING_CODE_INVALID_OR_EXPIRED" ||

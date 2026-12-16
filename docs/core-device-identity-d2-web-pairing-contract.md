@@ -1,6 +1,6 @@
 # D2 Web Satellite 配对契约与字段决策
 
-状态：实施前契约决策；尚未修改运行时代码、数据库或生产环境。
+状态：契约已在独立 Draft PR #21 的代码分支实现并通过自动化验收；尚未合并到 core/main，未迁移生产数据库或部署。
 所属分支：`core/main`
 关联：[D1 数据模型](./core-device-identity-d1-data-model.md)、[D1.5 测试计划](./core-device-identity-d1-implementation-test-plan.md)、[统一配对协议 v1](./device-registration-pairing-protocol-v1.md)
 
@@ -8,7 +8,7 @@
 
 把 Web Satellite 首阶段所需的配对字段收敛为确定契约，避免服务端与前端各自猜测字段含义。首阶段仍使用管理员在 Core 本机 TTY 创建的一次性配对码，不实现通用 registration/polling/admin HTTP 流程。
 
-本文是实施依据，不表示 runtime 已实现或生产已验收。
+本文是 Web v1 实现与验收依据。当前实现仅存在于 test/core-device-identity-v10 分支；生产环境仍未升级。
 
 ## 2. Web v1 请求契约
 
@@ -113,11 +113,11 @@ v1 对未知 capability 的策略：拒绝请求并返回稳定的 validation er
 |---|---:|---|
 | 缺少 v1 字段 / 格式错误 / 未知 capability | 400 | `DEVICE_PAIRING_REQUEST_INVALID` |
 | 未知协议版本 | 400 | `DEVICE_PROTOCOL_VERSION_UNSUPPORTED` |
-| pairing code 无效、过期或已消费 | 400 | 保留现有稳定配对码错误语义 |
+| pairing code 无效、过期或已消费 | 401 | `PAIRING_CODE_INVALID_OR_EXPIRED` |
 | 同 principal 下 terminalId 已有活动绑定 | 409 | `DEVICE_TERMINAL_ALREADY_PAIRED` |
 | 请求频率超限 | 429 | 保留现有限流错误语义 |
 
-错误响应不得泄露已绑定设备的名称、deviceId、principalId 或 scopes。具体 HTTP 映射须与当前 Fastify error handler 一并实现并测试，不能仅在文档中假设。
+错误响应不得泄露已绑定设备的名称、deviceId、principalId 或 scopes。实际 Fastify 路由已按上述映射实现并由 device.identity.v10.routes.test.ts 验证。注意：配对码字段格式本身不符合 JSON schema（例如长度/字符集错误）时由 Fastify schema 层返回 400；只有格式正确但不存在、过期或已消费的配对码才返回 401。未知 capability 等语义校验由 DeviceService 统一返回 DEVICE_PAIRING_REQUEST_INVALID。
 
 ## 9. 明确不做
 
@@ -130,10 +130,26 @@ v1 对未知 capability 的策略：拒绝请求并返回稳定的 validation er
 - 不在 D2 顺手实现普通 logout；当前 logout 仍是撤销设备凭据的强操作。
 - 不执行生产数据库迁移或部署。
 
-## 10. 实施前待核实事项
+## 10. 实施核对结果与后续约束
 
-- 当前 Fastify 配对路由的 JSON schema 与错误处理器要逐项对照本契约，确保 legacy 字段兼容不会放宽其他未知字段。
-- 需确定 clientVersion 的构建注入来源；若项目暂时没有可靠发布版本变量，字段可以省略，不能编造版本号。
-- migration 应保存的 terminal metadata 字段与 D1 schema 命名保持一致；避免 platform JSON 复杂化，首阶段 platform 只保存枚举字符串。
-- service error、HTTP error 与测试断言统一使用一个常量，不要在 route 和 service 重复维护不同拼写。
-- 开始 runtime PR 前，先确认用户授权进入代码实施；本契约本身不构成生产迁移或部署授权。
+D2.1/D2.2 在 PR #21 中已核实并实现：
+- Fastify 配对路由保留 additionalProperties=false；旧 deviceName 只为兼容接收，服务端忽略；legacy 与 v1 不完整请求明确分流。
+- clientVersion 为可选字段；当前 Satellite 不发送该字段，不伪造构建版本。
+- v10 migration 字段与 D1 数据模型一致；platform 以枚举字符串保存，索引为普通非唯一索引。
+- service 与 HTTP route 使用一致的稳定错误码语义，并由自动化测试验证；后续可考虑集中常量，当前不构成权限或协议阻塞项。
+
+D2.3 最终源码交叉审查已通过，详见 [审查记录](./core-device-identity-d2.3-final-source-review.md)。审查通过只代表可提交合并讨论；本契约不授权合并、GHCR 发布、生产数据库迁移或部署。
+
+## 11. D2.1 / D2.2 实现状态（PR #21）
+
+当前分支已实现：
+- v10 migration 增加 nullable terminal metadata，历史设备不回填伪造 ID。
+- Core 使用管理员配对码绑定的 principal、设备名称和 scopes；客户端 deviceName 仅为旧客户端兼容字段，服务端忽略。
+- v1 Web 终端声明在 Core 写事务内验证、冲突检查、消费配对码、创建设备记录和审计事件。
+- 终端冲突返回 409；不消费第二张配对码，也不泄露已有设备资料。
+- Satellite 复用 getOrCreateDeviceId() 的稳定浏览器 terminalId，发送协议 v1，不发送 deviceName。
+- 两个独立 Node 进程并发提交不同配对码/同一 terminalId、并发消费同一配对码，以及 SQLite 写锁等待跨过设备/配对码过期边界，均有真实文件数据库自动化测试。
+
+CI 验收见 [PR #21](https://github.com/banmuxing/guifen-web-satellite/pull/21)。代码分支最新验收包含 Core 225/225 tests、依赖审计、Docker build、容器启动与持久化 Smoke Test，以及 Satellite 检查/测试/构建。
+
+当前仍未合并、未发布 GHCR、未执行 Unraid 生产数据库迁移或容器升级。

@@ -15,12 +15,12 @@ import type { MemoryAggregate, MemoryAction, MemoryActor, MemoryAuthorizationPor
 import type { IdentityVersionRecord } from "./identity/identity.types.js";
 import { DeviceService, type DeviceScope } from "./device/device.service.js";
 
-function assertDeviceSchemaV9(database: ReturnType<typeof openExistingDatabaseForAdminWrite>): void {
+function assertDeviceSchemaV10(database: ReturnType<typeof openExistingDatabaseForAdminWrite>): void {
   const row = database.prepare("SELECT MAX(version) AS version FROM schema_migrations")
     .get() as { version: number | null } | undefined;
   const version = row?.version ?? 0;
-  if (version < 9) {
-    throw new Error("当前数据库 schema 版本为 " + version + "，设备管理要求 v9。此命令不会自动迁移数据库。");
+  if (version < 10) {
+    throw new Error("当前数据库 schema 版本为 " + version + "，设备管理要求 v10。此命令不会自动迁移数据库。");
   }
 }
 
@@ -47,7 +47,7 @@ async function runDeviceAdmin(args: string[]): Promise<void> {
     ? openExistingDatabaseForAdminWrite(databasePath)
     : openDatabaseReadOnly(databasePath);
   try {
-    assertDeviceSchemaV9(database);
+    assertDeviceSchemaV10(database);
     const service = new DeviceService(database);
     const actor = { actorType: "user" as const, actorId: "host-admin" };
 
@@ -133,7 +133,7 @@ function usage(): string {
     "  node dist/src/admin.js model probe --confirm-live-request",
     "  固定发送一条短文本；最多 64 输出 Token；关闭 thinking；不自动重试。",
     "",
-    "本地主体与设备管理（要求 schema v9；不自动迁移）：",
+    "本地主体与设备管理（要求 schema v10；不自动迁移）：",
     "  node dist/src/admin.js principal list",
     "  node dist/src/admin.js principal create",
     "  node dist/src/admin.js device list <principalId>",

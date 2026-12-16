@@ -25,14 +25,18 @@ describe("CoreApiClient", () => {
         }
       }, 201);
     });
-    const device = await api.pair("A".repeat(32));
+    const device = await api.pair("A".repeat(32), "guifen-web-123e4567-e89b-42d3-a456-426614174000");
     assert.equal(device.id, "device-a");
     assert.equal(observed.url, "/core/v1/pair");
     assert.equal(observed.init.credentials, "same-origin");
     assert.equal(observed.init.cache, "no-store");
     assert.deepEqual(JSON.parse(observed.init.body), {
-      pairingCode: "A".repeat(32),
-      deviceName: "Web Satellite"
+      protocolVersion: 1,
+      terminalId: "guifen-web-123e4567-e89b-42d3-a456-426614174000",
+      terminalType: "web",
+      platform: "browser",
+      capabilities: ["dialogue"],
+      pairingCode: "A".repeat(32)
     });
   });
 

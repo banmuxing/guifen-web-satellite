@@ -10,8 +10,28 @@ import { identityMigrationV1 } from "../src/identity/identity.migrations.js";
 import { dialogueMigrationV2 } from "../src/dialogue/dialogue.migrations.js";
 import { cognitionMigrationV3, cognitionMemoryContextMigrationV6 } from "../src/cognition/cognition.migrations.js";
 import { memoryMigrationV4, memorySearchMigrationV5, memoryDeletionLedgerMigrationV7 } from "../src/memory/memory.migrations.js";
+import { deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10 } from "../src/device/device.migrations.js";
 
 const directories: string[] = [];
+
+
+function openV9MigrationTestDatabase() {
+  const database = new Database(":memory:");
+  database.pragma("foreign_keys = ON");
+  database.exec(`
+    CREATE TABLE schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+  `);
+  runMigrations(database, [
+    identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3,
+    memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6,
+    memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9
+  ]);
+  return database;
+}
 
 function openTestDatabase() {
   const directory = mkdtempSync(join(tmpdir(), "guifen-migration-test-"));
@@ -63,7 +83,7 @@ describe("Core migration runner", () => {
   });
 
   it("applies each migration once and verifies stable migration names", () => {
-    const database = openTestDatabase();
+    const database = openV9MigrationTestDatabase();
     let executions = 0;
     const migrations = [
       {
@@ -146,7 +166,7 @@ describe("Core migration runner", () => {
     database.close();
   });
 
-  it("upgrades a real v7 database to v9 without changing existing principal data", () => {
+  it("upgrades a real v7 database to v10 without changing existing principal data", () => {
     const directory = mkdtempSync(join(tmpdir(), "guifen-v7-to-v9-test-"));
     directories.push(directory);
     const path = join(directory, "core.sqlite");
@@ -181,8 +201,8 @@ describe("Core migration runner", () => {
       .all() as Array<{ name: string }>;
     const foreignKeyErrors = upgraded.pragma("foreign_key_check") as unknown[];
 
-    assert.equal(migration.version, 9);
-    assert.equal(migration.name, "device_pairing_memory_scopes");
+    assert.equal(migration.version, 10);
+    assert.equal(migration.name, "device_terminal_identity_metadata");
     assert.deepEqual(principal, { id: "legacy-principal", created_at: "2026-12-15T00:00:00.000Z" });
     assert.deepEqual(deviceTables.map(row => row.name), ["device_events", "device_pairing_codes", "device_tokens"]);
     assert.deepEqual(foreignKeyErrors, []);
@@ -193,7 +213,7 @@ describe("Core migration runner", () => {
   });
 
   it("rolls back a failed migration and its schema ledger entry", () => {
-    const database = openTestDatabase();
+    const database = openV9MigrationTestDatabase();
 
     assert.throws(() => runMigrations(database, [
       { version: 1, name: "identity_versioned_storage", up: () => undefined },
