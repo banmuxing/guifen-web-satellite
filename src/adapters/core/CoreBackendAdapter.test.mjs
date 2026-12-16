@@ -92,6 +92,20 @@ async function connect(adapter) {
   return { events, get connected() { return connected; }, get error() { return error; } };
 }
 
+async function connectWithPendingCallback(adapter, onPendingRequests) {
+  const events = [];
+  let connected = false;
+  let error = null;
+  adapter.connect(new AbortController().signal, {
+    onEvent: event => events.push(event),
+    onPendingRequests,
+    onConnectionChange: value => { connected = value; },
+    onError: value => { error = value; },
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  return { events, get connected() { return connected; }, get error() { return error; } };
+}
+
 describe("CoreBackendAdapter", () => {
   it("validates Core's declared protocol before reporting connected", async () => {
     const adapter = new CoreBackendAdapter({
@@ -394,6 +408,40 @@ describe("CoreBackendAdapter", () => {
     const state = await connect(adapter);
     assert.equal(state.connected, false);
     assert.equal(state.error.message.includes("CORE_PENDING_RECOVERY_CURSOR_INVALID"), true);
+    adapter.dispose();
+  });
+
+  it("does not publish a partial pending snapshot when a later page fails", async () => {
+    const pending = {
+      turn: {
+        id: "turn-first", conversationId: "conversation-1", requestId: "request-first",
+        status: "processing", errorCode: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z", completedAt: null,
+      },
+      userMessage: {
+        id: "message-first", conversationId: "conversation-1", turnId: "turn-first",
+        sequenceNo: 1, role: "user", content: "原始请求", status: "accepted",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    };
+    let pageCalls = 0;
+    let published = null;
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listPendingTurns: async () => {
+          pageCalls += 1;
+          if (pageCalls === 1) return { turns: [pending], snapshot: 2, nextCursor: 1 };
+          throw new Error("later page unavailable");
+        },
+      }),
+    });
+    const state = await connectWithPendingCallback(adapter, items => { published = items; });
+    assert.equal(pageCalls, 2);
+    assert.equal(state.connected, false);
+    assert.equal(published, null);
+    assert.match(state.error.message, /later page unavailable/);
     adapter.dispose();
   });
 
