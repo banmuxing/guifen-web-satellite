@@ -156,7 +156,7 @@ export function registerAdminRoutes(
 
   app.get("/", async (request, reply) => {
     if (!requireLocal(request, reply)) return;
-    return reply.redirect(302, "/admin");
+    return reply.redirect("/admin", 302);
   });
 
   app.get("/admin", async (request, reply) => {
