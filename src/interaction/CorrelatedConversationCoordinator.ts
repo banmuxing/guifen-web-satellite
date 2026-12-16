@@ -114,5 +114,6 @@ export class CorrelatedConversationCoordinator {
     this.abortController?.abort();
     this.abortController = null;
     this.manager.dispose();
+    this.adapter.dispose?.();
   }
 }
