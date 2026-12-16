@@ -399,11 +399,18 @@ export class MemoryDeletionLedger {
         if (legacyCount.count > 0) throw new Error("MEMORY_LEDGER_LEGACY_TOMBSTONES_UNACCOUNTED");
       }
       const firstEntry = entries[0]!;
-      if (firstEntry.eventType === "recovery" && state.initialized === 1 &&
+      if (firstEntry.eventType === "recovery") {
+        const recoveryAlreadyCommitted = state.initialized === 1 && state.ledger_id === firstEntry.ledgerId &&
+          state.last_sequence === 1 && state.last_hash === firstEntry.entryHash;
+        const recoveryNeedsCheckpointReplay = state.initialized === 1 &&
           state.ledger_id === firstEntry.previousLedgerId && state.last_sequence === firstEntry.previousSequence &&
-          state.last_hash === firstEntry.priorCheckpointHash) {
-        this.applyEntry(firstEntry);
-        state = this.readState();
+          state.last_hash === firstEntry.priorCheckpointHash;
+        if (recoveryNeedsCheckpointReplay) {
+          this.applyEntry(firstEntry);
+          state = this.readState();
+        } else if (!recoveryAlreadyCommitted) {
+          throw new Error("MEMORY_LEDGER_RECOVERY_CHECKPOINT_MISMATCH");
+        }
       }
       const ledgerId = entries[0]!.ledgerId;
       if (state.initialized === 1 && state.ledger_id !== ledgerId) throw new Error("MEMORY_LEDGER_ID_MISMATCH");
