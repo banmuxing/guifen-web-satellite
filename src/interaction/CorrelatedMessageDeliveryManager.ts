@@ -394,7 +394,11 @@ export class CorrelatedMessageDeliveryManager {
     this.observedRequestIds.delete(requestId);
     this.tracker.releaseRequest(requestId);
     this.pruneTerminalHistory();
-    if (!this.blockedMessageId && !this.dispatching) this.pump();
+    if (this.blockedMessageId && this.connected && !this.recoveryPromise) {
+      void this.recoverUncertain();
+    } else if (!this.blockedMessageId && !this.dispatching) {
+      this.pump();
+    }
   }
 
   private pruneTerminalHistory(): void {
