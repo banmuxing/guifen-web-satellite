@@ -143,6 +143,7 @@ export class CorrelatedMessageDeliveryManager {
       return;
     }
 
+    const previousBlockedMessageId = this.blockedMessageId;
     const restoredRequestIds: string[] = [];
     for (const request of unique.values()) {
       if (!this.tracker.registerRequest(request.requestId)) {
@@ -158,7 +159,7 @@ export class CorrelatedMessageDeliveryManager {
           this.tracker.discardUnsubmittedRequest(restoredRequestId);
         }
         this.recoveryIncomplete = true;
-        this.blockedMessageId = null;
+        this.blockedMessageId = previousBlockedMessageId;
         this.reportFault({
           code: "delivery.pending-recovery-capacity",
           message: "请求关联器无法完整登记待恢复请求；已回滚整批恢复并暂停后续发送",
