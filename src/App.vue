@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, toRefs } from "vue";
-import { ConversationController, type BackendAdapterFactory } from "./interaction/ConversationController";
-import { ConversationDeliveryCoordinator } from "./interaction/ConversationDeliveryCoordinator";
+import { BackendSessionController, type BackendMode } from "./interaction/BackendSessionController";
 import type { MessageDeliverySnapshot } from "./interaction/SpeechTurnContracts";
-import { createNestorBackendAdapter } from "./adapters/nestor/createNestorBackendAdapter";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
 import type { SpeechInteractionState } from "./interaction/SpeechInteraction";
 import type { ContinuousListeningState } from "./services/vad/ContinuousListeningService";
@@ -17,6 +15,20 @@ import { createBrowserTimerScheduler } from "./terminal/browser/createBrowserTim
 import CoreTextPanel from "./components/CoreTextPanel.vue";
 
 const ROOM = "study";
+const BACKEND_MODE_KEY = "guifen-satellite-backend-mode";
+
+function loadBackendMode(): BackendMode {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(BACKEND_MODE_KEY) === "core"
+      ? "core"
+      : "nestor";
+  } catch {
+    return "nestor";
+  }
+}
+
+const backendMode = ref<BackendMode>(loadBackendMode());
+const backendModeLabel = computed(() => backendMode.value === "core" ? "Core" : "Nestor");
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
 const inputText = ref("");
 const pairingCode = ref<string | null>(null);
@@ -40,7 +52,7 @@ const failedDelivery = computed(() => deliverySnapshot.value.messages.find(
 ));
 
 let audioController!: BrowserSatelliteAudioController;
-let deliveryCoordinator!: ConversationDeliveryCoordinator;
+let backendSession!: BackendSessionController;
 let unsubscribeDelivery = () => {};
 let manualSpeechTurnSequence = 0;
 const audioState = reactive(createBrowserSatelliteAudioState());
@@ -117,8 +129,6 @@ function formatDbfs(value: number | null): string {
   return value === null ? "等待采集" : value.toFixed(1) + " dBFS";
 }
 
-let conversationController!: ConversationController;
-
 audioController = new BrowserSatelliteAudioController(audioState, {
   isBackendConnected: () => connected.value,
   isMessageSending: () => sending.value
@@ -141,80 +151,78 @@ audioController = new BrowserSatelliteAudioController(audioState, {
   },
 }, createBrowserSatelliteAudioDependencies(browserSpeechTurnPolicy));
 
-const createBackendAdapter: BackendAdapterFactory = (options) => createNestorBackendAdapter({
-  core: window.location.origin,
-  room: ROOM,
-  ...options,
-});
+function initializeBackendSession(currentDeviceId: string): void {
+  backendSession = new BackendSessionController({
+    mode: backendMode.value,
+    state: connectionState,
+    deviceId: currentDeviceId,
+    coreOrigin: window.location.origin,
+    nestorRoom: ROOM,
+    scheduler: createBrowserTimerScheduler(),
+    callbacks: {
+      onMessage: (text) => {
+        addMessage("桂芬儿", text);
+        audioController.markAssistantActivity();
+        audioController.setSpeechState("idle");
+        statusText.value = connected.value
+          ? `已收到 ${backendModeLabel.value} 的回复`
+          : "回复已收到，连接正在恢复";
+        audioController.speak(text);
+      },
+      onPairingCode: (code, message) => {
+        pairingCode.value = code;
+        statusText.value = message;
+      },
+      onPaired: (value) => {
+        connectionState.paired = value;
+      },
+      onConnectionChange: (value) => {
+        if (value) {
+          statusText.value = `已连接 ${backendModeLabel.value}，可以开始交流`;
+        } else if (paired.value) {
+          audioController.setSpeechState("idle");
+          statusText.value = `${backendModeLabel.value} 连接中断，正在等待恢复……`;
+        }
+      },
+      onError: (error) => {
+        console.error("后台适配器运行异常：", error);
+        statusText.value = error instanceof Error
+          ? `${backendModeLabel.value} 连接异常：${error.message}`
+          : "卫星运行异常，请查看浏览器控制台";
+      },
+      onRequestFailed: (failure) => {
+        statusText.value = failure.message || failure.code;
+      },
+    },
+  });
 
-conversationController = new ConversationController(connectionState, createBackendAdapter, {
-  onMessage: (text) => {
-    addMessage("桂芬儿", text);
-    audioController.markAssistantActivity();
-    audioController.setSpeechState("idle");
-    statusText.value = connected.value ? "已收到桂芬儿的回复" : "回复已收到，连接正在恢复";
-    audioController.speak(text);
-    deliveryCoordinator.handleBackendMessage(text);
-  },
-  onPairingCode: (code, message) => {
-    pairingCode.value = code;
-    statusText.value = message;
-  },
-  onPaired: () => {},
-  onConnectionChange: (value) => {
-    deliveryCoordinator.setConnectionState(value);
-    if (value) {
-      statusText.value = "已连接 Nestor，可以开始交流";
-    } else if (paired.value) {
-      audioController.setSpeechState("idle");
-      statusText.value = "连接中断，Nestor 正在自动重连……";
+  deliverySnapshot.value = backendSession.getSnapshot();
+  unsubscribeDelivery = backendSession.subscribe((snapshot) => {
+    deliverySnapshot.value = snapshot;
+    sending.value = snapshot.activeMessageId !== null;
+
+    if (snapshot.blockedByUncertainMessageId) {
+      const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByUncertainMessageId);
+      statusText.value = message && "text" in message
+        ? `“${message.text}”的后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续`
+        : "后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续";
+      audioController.setSpeechState("error");
+    } else if (snapshot.blockedByFailedMessageId) {
+      const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByFailedMessageId);
+      statusText.value = message && "text" in message
+        ? `“${message.text}”未被后台接受；为保持指令顺序，后续消息已暂停`
+        : "消息未被后台接受；后续消息已暂停";
+      audioController.setSpeechState("error");
+    } else if (snapshot.activeMessageId) {
+      audioController.setSpeechState("waiting-reply");
+      if (snapshot.queuedCount > 0) {
+        statusText.value = `正在等待当前回复，另有 ${snapshot.queuedCount} 条消息按顺序排队`;
+      }
     }
-  },
-  onError: (error) => {
-    deliveryCoordinator.setConnectionState(false);
-    console.error("后台适配器运行异常：", error);
-    statusText.value = error instanceof Error
-      ? `卫星运行异常：${error.message}`
-      : "卫星运行异常，请查看浏览器控制台";
-  },
-});
+  });
 
-deliveryCoordinator = new ConversationDeliveryCoordinator({
-  transport: {
-    sendText: (text) => conversationController.sendText(text),
-  },
-  maxPendingMessages: 8,
-  now: () => Date.now(),
-  replyTimeoutMs: 90_000,
-  scheduler: createBrowserTimerScheduler(),
-  onFault: (fault) => {
-    statusText.value = fault.message;
-  },
-});
-deliverySnapshot.value = deliveryCoordinator.getSnapshot();
-unsubscribeDelivery = deliveryCoordinator.subscribe((snapshot) => {
-  deliverySnapshot.value = snapshot;
-  sending.value = snapshot.activeMessageId !== null;
-
-  if (snapshot.blockedByUncertainMessageId) {
-    const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByUncertainMessageId);
-    statusText.value = message && "text" in message
-      ? `“${message.text}”的后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续`
-      : "后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续";
-    audioController.setSpeechState("error");
-  } else if (snapshot.blockedByFailedMessageId) {
-    const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByFailedMessageId);
-    statusText.value = message && "text" in message
-      ? `“${message.text}”未被后台接受；为保持指令顺序，后续消息已暂停`
-      : "消息未被后台接受；后续消息已暂停";
-    audioController.setSpeechState("error");
-  } else if (snapshot.activeMessageId) {
-    audioController.setSpeechState("waiting-reply");
-    if (snapshot.queuedCount > 0) {
-      statusText.value = `正在等待当前回复，另有 ${snapshot.queuedCount} 条消息按顺序排队`;
-    }
-  }
-});
+  backendSession.connect();
+}
 
 function addMessage(role: "桂芬儿" | "我", text: string) {
   messages.value.push({ role, text });
@@ -237,7 +245,7 @@ async function sendRecognizedText(recognizedText: string, turnId?: string): Prom
     return;
   }
 
-  const accepted = deliveryCoordinator.enqueueUserSpeech({
+  const accepted = backendSession.enqueueUserSpeech({
     turnId: turnId ?? `manual-speech-${++manualSpeechTurnSequence}`,
     text: recognizedText,
     state: "finalized",
@@ -298,7 +306,7 @@ function sendMessage() {
   const text = inputText.value.trim();
   if (!text || !paired.value || !connected.value) return;
 
-  const accepted = deliveryCoordinator.enqueueUserText(text);
+  const accepted = backendSession.enqueueUserText(text);
   if (!accepted) {
     statusText.value = "消息队列已满或当前无法接收；请稍后重试";
     return;
@@ -316,10 +324,14 @@ function sendMessage() {
     : "消息已发送，等待桂芬儿回复……";
 }
 
+function recoverCoreUncertain(): void {
+  void backendSession.recoverUncertain();
+}
+
 function resolveUncertainAsCompleted() {
   const messageId = deliverySnapshot.value.blockedByUncertainMessageId;
   if (!messageId) return;
-  deliveryCoordinator.resolveUncertain(messageId, "confirmed-completed");
+  backendSession.resolveUncertain(messageId, "confirmed-completed");
 }
 
 function resolveUncertainAsNotSent() {
@@ -328,18 +340,37 @@ function resolveUncertainAsNotSent() {
   const confirmed = window.confirm(
     "只有在你能确认后台完全没有执行这条消息时才继续。若后台实际已执行，重新发送可能造成重复操作。确定要重新排队吗？",
   );
-  if (confirmed) deliveryCoordinator.resolveUncertain(messageId, "confirmed-not-sent");
+  if (confirmed) backendSession.resolveUncertain(messageId, "confirmed-not-sent");
 }
 function retryFailedDelivery() {
   const messageId = deliverySnapshot.value.blockedByFailedMessageId;
-  if (messageId) deliveryCoordinator.retryFailed(messageId);
+  if (messageId) backendSession.retryFailed(messageId);
+}
+
+function handleBackendModeChange(value: string): void {
+  const nextMode: BackendMode = value === "core" ? "core" : "nestor";
+  if (nextMode === backendMode.value) return;
+  const snapshot = deliverySnapshot.value;
+  if (snapshot.activeMessageId || snapshot.queuedCount > 0
+    || snapshot.blockedByUncertainMessageId || snapshot.blockedByFailedMessageId
+    || speaking.value || microphoneRecording.value || asrProcessing.value
+    || continuousListeningEnabled.value) {
+    statusText.value = "切换后台前，请先完成当前消息、停止播报/录音并关闭自主监听。";
+    return;
+  }
+  try {
+    window.localStorage.setItem(BACKEND_MODE_KEY, nextMode);
+    window.location.reload();
+  } catch {
+    statusText.value = "无法保存后台选择，请检查浏览器本地存储权限。";
+  }
 }
 
 function skipFailedDelivery() {
   const messageId = deliverySnapshot.value.blockedByFailedMessageId;
   if (!messageId) return;
   const confirmed = window.confirm("跳过这条未发送的消息后，后续指令将继续执行。确定跳过吗？");
-  if (confirmed) deliveryCoordinator.skipFailed(messageId);
+  if (confirmed) backendSession.skipFailed(messageId);
 }
 
 onMounted(() => {
@@ -350,7 +381,7 @@ onMounted(() => {
     deviceId.value = currentDeviceId;
     console.log("桂芬儿终端 ID：", currentDeviceId);
 
-    conversationController.connect(currentDeviceId);
+    initializeBackendSession(currentDeviceId);
   } catch (error) {
     console.error("卫星初始化失败：", error);
     statusText.value = error instanceof Error
@@ -361,9 +392,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   unsubscribeDelivery();
-  deliveryCoordinator.dispose();
+  backendSession?.dispose();
   void audioController.dispose();
-  conversationController.dispose();
 });
 </script>
 
@@ -382,15 +412,23 @@ onUnmounted(() => {
       </span>
     </header>
 
-    <details class="core-test-drawer">
-      <summary>Core 文字闭环（独立测试，不影响 Nestor 语音主链路）</summary>
+    <details class="core-test-drawer" :open="backendMode === 'core' && !paired">
+      <summary>Core 配对与独立管理面板</summary>
       <CoreTextPanel />
     </details>
 
     <section class="connection">
-      <div class="connection-title">卫星连接状态</div>
+      <div class="connection-title">卫星连接状态 · 当前后端：{{ backendModeLabel }}</div>
+      <label class="backend-selector">
+        选择后台
+        <select :value="backendMode" @change="handleBackendModeChange(($event.target as HTMLSelectElement).value)">
+          <option value="nestor">Nestor（默认兼容）</option>
+          <option value="core">桂芬儿 Core（统一中枢）</option>
+        </select>
+      </label>
       <p>{{ statusText }}</p>
-      <small class="legacy-delivery-note">当前 Nestor 兼容模式采用单飞 FIFO；Nestor 0.7.0 不提供 requestId，尚不能严格验证每条回复的请求归属。</small>
+      <small v-if="backendMode === 'nestor'" class="legacy-delivery-note">Nestor 兼容模式采用单飞 FIFO；Nestor 0.7.0 不提供 requestId，尚不能严格验证每条回复的请求归属。</small>
+      <small v-else class="legacy-delivery-note">Core 模式使用 requestId 关联、幂等提交和原请求状态查询；未知结果不会自动重发。</small>
 
       <div v-if="deviceId" class="device-id">
         <span>当前终端 ID：</span>
@@ -517,9 +555,12 @@ onUnmounted(() => {
       <strong>消息交付暂停</strong>
       <p>后台可能已处理上一条消息，但终端没有收到可确认的回复。为避免重复执行，后续消息已暂停。</p>
       <p v-if="uncertainDelivery && 'text' in uncertainDelivery">待确认内容：{{ uncertainDelivery.text }}</p>
-      <div class="delivery-actions">
+      <div v-if="backendMode === 'nestor'" class="delivery-actions">
         <button type="button" @click="resolveUncertainAsCompleted">我已收到回复，继续队列</button>
         <button type="button" @click="resolveUncertainAsNotSent">确认后台未执行，重新发送</button>
+      </div>
+      <div v-else class="delivery-actions">
+        <button type="button" @click="recoverCoreUncertain">查询 Core 原请求状态</button>
       </div>
     </section>
     <section v-else-if="deliverySnapshot.blockedByFailedMessageId" class="delivery-warning">
