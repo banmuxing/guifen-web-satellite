@@ -31,3 +31,23 @@ Automated coverage includes:
 ## Explicitly out of scope
 
 This change does not alter deterministic 4xx classification, chat history hydration, lazy conversation creation, user-facing error wording, Core Identity/Memory activation, voice flow, or production deployment.
+
+## Release and device-acceptance checklist
+
+This PR is code/CI complete only. It is not merged or deployed.
+
+### Before any production rollout
+- Obtain explicit approval to merge and deploy.
+- Record the currently running Satellite image reference and digest; current previously accepted baseline was `ghcr.io/banmuxing/guifen-web-satellite:sha-b17fa40`.
+- After merge to `satellite/main`, capture the exact `sha-...` image tag and digest from the successful Docker publish run. Do not guess the resulting merge-commit tag.
+- Keep the existing Unraid container, port mapping, volumes, environment, and Caddy host-network arrangement unchanged.
+
+### Device acceptance (after separate approval)
+- Deploy Core's compatible API first, then Satellite; do not deploy Satellite against an older Core API.
+- Confirm the existing paired device remains authenticated and still shows Core connected after a browser refresh.
+- Confirm an empty pending backlog initializes successfully.
+- Use CI fixtures for 12+ pending requests, FIFO ordering, cursor progression, duplicate IDs, and overflow. Do not create real production pending dialogue turns for this acceptance.
+- Confirm a deliberately over-capacity fixture remains blocked and reports an explicit recovery fault; no later request may pass it.
+- Switch to Nestor mode and confirm its legacy connection/text path remains unchanged.
+- Keep Identity/Memory inactive and do not send real dialogue or voice turns.
+- If the device or backend regresses, restore the previously recorded image digest without changing Core data or Caddy/Nginx.
