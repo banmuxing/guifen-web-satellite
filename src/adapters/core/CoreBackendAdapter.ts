@@ -100,7 +100,9 @@ function resultToEvents(result: CoreMessageResult): BackendEvent[] {
       requestId: turn.requestId,
       code: turn.errorCode ?? "CORE_TURN_FAILED",
       message: "Core 已将本轮请求标记为失败。",
-      outcome: "execution-failed",
+      // Core failed turns are only emitted when Cognition knows execution did not occur.
+      // Retrying is deliberately disabled until Core exposes a same-request retry contract.
+      outcome: "not-executed",
       retryable: false,
     }];
   }
