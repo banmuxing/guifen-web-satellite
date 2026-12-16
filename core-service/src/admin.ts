@@ -167,6 +167,8 @@ function usage(): string {
     "  node dist/src/admin.js memory correct <principalId> <memoryId> --content \"<text>\" --source-message <messageId> --confirm-hash <sha256>",
     "  node dist/src/admin.js memory retract <principalId> <memoryId> --confirm-hash <sha256>",
     "  node dist/src/admin.js memory delete <principalId> <memoryId> --confirm-hash <sha256>",
+    "  node dist/src/admin.js memory ledger recovery-check",
+    "  node dist/src/admin.js memory ledger-recover",
     "所有记忆写操作必须在交互式终端中输入二次确认短语。"
   ].join("\n");
 }
@@ -320,7 +322,7 @@ function assertMemorySchemaV7(database: ReturnType<typeof openExistingDatabaseFo
 
 async function runMemoryAdmin(args: string[]): Promise<void> {
   const action = args[0];
-  const writeActions = new Set(["remember", "confirm", "correct", "retract", "delete"]);
+  const writeActions = new Set(["remember", "confirm", "correct", "retract", "delete", "ledger-recover"]);
   const readActions = new Set(["principals", "hash", "sources", "list", "show", "search", "ledger"]);
   if (!writeActions.has(action ?? "") && !readActions.has(action ?? "")) {
     process.stdout.write(usage() + "\n");
@@ -333,23 +335,28 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
     return;
   }
   if (action === "ledger") {
-    if (args.length !== 2 || !["status", "verify"].includes(args[1]!)) {
-      throw new Error("用法：memory ledger status|verify");
+    if (args.length !== 2 || !["status", "verify", "recovery-check"].includes(args[1]!)) {
+      throw new Error("用法：memory ledger status|verify|recovery-check");
     }
     const databasePath = process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
     const database = openDatabaseReadOnly(databasePath);
     try {
       assertMemorySchemaV7(database);
       const ledgerPath = process.env.CORE_MEMORY_DELETION_LEDGER_PATH ?? join(dirname(databasePath), "memory-deletion-ledger.jsonl");
-      const result = new MemoryDeletionLedger(database, ledgerPath).verify();
-      process.stdout.write(JSON.stringify({
-        status: result.replayRequired ? "replay_required" : "verified",
-        ledgerId: result.ledgerId,
-        sequence: result.sequence,
-        checkpointSequence: result.checkpointSequence,
-        lastHash: result.lastHash,
-        pendingReleaseIntents: result.pendingReleaseIntents
-      }, null, 2) + "\n");
+      const ledger = new MemoryDeletionLedger(database, ledgerPath);
+      if (args[1] === "recovery-check") {
+        process.stdout.write(JSON.stringify(ledger.assessMissingInitialLedgerRecovery(), null, 2) + "\n");
+      } else {
+        const result = ledger.verify();
+        process.stdout.write(JSON.stringify({
+          status: result.replayRequired ? "replay_required" : "verified",
+          ledgerId: result.ledgerId,
+          sequence: result.sequence,
+          checkpointSequence: result.checkpointSequence,
+          lastHash: result.lastHash,
+          pendingReleaseIntents: result.pendingReleaseIntents
+        }, null, 2) + "\n");
+      }
     } finally {
       database.close();
     }
@@ -385,6 +392,16 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
     assertMemorySchemaV7(database);
     const ledgerPath = process.env.CORE_MEMORY_DELETION_LEDGER_PATH ?? join(dirname(databasePath), "memory-deletion-ledger.jsonl");
     const deletionLedger = new MemoryDeletionLedger(database, ledgerPath);
+    if (action === "ledger-recover") {
+      if (args.length !== 1) throw new Error("用法：memory ledger-recover");
+      const assessment = deletionLedger.assessMissingInitialLedgerRecovery();
+      process.stdout.write("缺失账本恢复预检：\\n" + JSON.stringify(assessment, null, 2) + "\\n");
+      if (!assessment.eligible) throw new Error("当前数据库不满足安全恢复条件；未修改任何数据。");
+      await requireInteractiveConfirmation("RECOVER MISSING INITIAL MEMORY LEDGER");
+      const result = deletionLedger.recoverMissingInitialLedger();
+      process.stdout.write("已创建新的可审计账本代次：\\n" + JSON.stringify(result, null, 2) + "\\n");
+      return;
+    }
     const service = new MemoryService(new MemoryRepository(database, deletionLedger), new HostAdminMemoryAuthorization());
 
     if (action === "list" && args.length === 2) {
