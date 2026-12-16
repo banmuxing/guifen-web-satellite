@@ -372,6 +372,12 @@ function handleBackendModeChange(value: string): void {
   }
 }
 
+function handleCorePairingChanged(): void {
+  // Recreate the selected session only after Core has confirmed the new cookie.
+  // A full reload disposes the stale 401 session before the authenticated one starts.
+  window.location.reload();
+}
+
 function skipFailedDelivery() {
   const messageId = deliverySnapshot.value.blockedByFailedMessageId;
   if (!messageId) return;
@@ -420,7 +426,7 @@ onUnmounted(() => {
 
     <details class="core-test-drawer" :open="backendMode === 'core' && !paired">
       <summary>Core 配对与独立管理面板</summary>
-      <CoreTextPanel />
+      <CoreTextPanel @paired="handleCorePairingChanged" @revoked="handleCorePairingChanged" />
     </details>
 
     <section class="connection">
