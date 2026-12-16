@@ -187,4 +187,39 @@ describe("DialogueRepository", () => {
     db.close();
   });
 
+  it("pages pending turns in immutable insertion FIFO and excludes requests created after the snapshot", () => {
+    const { databasePath } = openTestDatabase();
+    const db = openDatabase(databasePath);
+    const repository = new DialogueRepository(db);
+    repository.createPrincipal("principal-a");
+    const conversation = repository.createConversation("principal-a");
+    for (let index = 1; index <= 12; index += 1) {
+      repository.acceptUserTurn("principal-a", conversation.id, `fifo-${index}`, `请求${index}`);
+    }
+
+    const first = repository.listPendingTurnsPage("principal-a", 5);
+    assert.equal(first.turns.length, 5);
+    assert.deepEqual(first.turns.map(turn => turn.requestId), [
+      "fifo-1", "fifo-2", "fifo-3", "fifo-4", "fifo-5"
+    ]);
+    assert.ok(first.snapshotRowId);
+    assert.ok(first.nextCursor);
+
+    repository.acceptUserTurn("principal-a", conversation.id, "fifo-late", "分页期间新增");
+    const second = repository.listPendingTurnsPage(
+      "principal-a", 5, first.nextCursor!, first.snapshotRowId!
+    );
+    assert.deepEqual(second.turns.map(turn => turn.requestId), [
+      "fifo-6", "fifo-7", "fifo-8", "fifo-9", "fifo-10"
+    ]);
+    assert.ok(second.nextCursor);
+
+    const third = repository.listPendingTurnsPage(
+      "principal-a", 5, second.nextCursor!, first.snapshotRowId!
+    );
+    assert.deepEqual(third.turns.map(turn => turn.requestId), ["fifo-11", "fifo-12"]);
+    assert.equal(third.nextCursor, null);
+    db.close();
+  });
+
 });
