@@ -381,6 +381,15 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     assert.equal(own.json().turns[0].userMessage.role, "user");
     assert.equal(typeof own.json().turns[0].userMessage.content, "string");
     assert.equal("principalId" in own.json().turns[0].turn, false);
+    assert.equal(Number.isSafeInteger(own.json().snapshot), true);
+    assert.equal(own.json().nextCursor, null);
+
+    const invalidCursor = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/turns?after=not-a-number&snapshot=1",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(invalidCursor.statusCode, 422);
 
     const foreign = await state.app.inject({
       method: "GET",

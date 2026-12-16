@@ -378,21 +378,45 @@ export function registerDialogueRoutes(
     };
   });
 
-  app.get<{ Querystring: { limit?: string } }>("/core/v1/turns", async (request, reply) => {
+  app.get<{ Querystring: {
+    limit?: string;
+    after?: string;
+    snapshot?: string;
+  } }>("/core/v1/turns", async (request, reply) => {
     reply.header("cache-control", "no-store");
     const device = requireDevice(request, reply, options.devices, "dialogue:read");
     if (!device) return;
     const limit = parseLimit(request.query.limit, 100, 100);
     if (limit === null) return reply.code(422).send({ error: "DIALOGUE_INVALID_LIMIT" });
-    const turns = options.dialogue.listPendingTurns(device.principalId, limit);
-    const pending = turns.map((turn) => {
+
+    const parseRowId = (value: string | undefined): number | undefined => {
+      if (value === undefined) return undefined;
+      if (!/^[1-9]\d{0,15}$/.test(value)) return Number.NaN;
+      const parsed = Number(value);
+      return Number.isSafeInteger(parsed) ? parsed : Number.NaN;
+    };
+    const afterRowId = parseRowId(request.query.after);
+    const snapshotRowId = parseRowId(request.query.snapshot);
+    if (Number.isNaN(afterRowId) || Number.isNaN(snapshotRowId) ||
+        (afterRowId !== undefined && snapshotRowId === undefined)) {
+      return reply.code(422).send({ error: "DIALOGUE_INVALID_CURSOR" });
+    }
+
+    const page = options.dialogue.listPendingTurnsPage(
+      device.principalId, limit, afterRowId, snapshotRowId
+    );
+    const pending = page.turns.map((turn) => {
       const userMessage = turn.userMessageId
         ? options.dialogue.getMessage(device.principalId, turn.userMessageId)
         : null;
       if (!userMessage) throw new Error("DIALOGUE_RECOVERY_RECORD_UNAVAILABLE");
       return { turn: publicTurn(turn), userMessage: publicMessage(userMessage) };
     });
-    return { turns: pending };
+    return {
+      turns: pending,
+      snapshot: page.snapshotRowId,
+      nextCursor: page.nextCursor
+    };
   });
 
   app.get<{ Params: TurnParams }>("/core/v1/turns/:turnId", {

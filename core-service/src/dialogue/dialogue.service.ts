@@ -97,8 +97,15 @@ export class DialogueService {
     return this.repository.markIndeterminate(validatePrincipalId(principalId), turnId, errorCode);
   }
 
-  listPendingTurns(principalId: string, limit = 100): DialogueTurnRecord[] {
-    return this.repository.listPendingTurns(validatePrincipalId(principalId), limit);
+  listPendingTurnsPage(
+    principalId: string,
+    limit = 100,
+    afterRowId?: number,
+    snapshotRowId?: number
+  ) {
+    return this.repository.listPendingTurnsPage(
+      validatePrincipalId(principalId), limit, afterRowId, snapshotRowId
+    );
   }
 
   getTurnByRequestId(principalId: string, requestId: string): DialogueTurnRecord | null {

@@ -207,12 +207,44 @@ export class DialogueRepository {
     return this.transitionTurn(principalId, turnId, ["accepted", "processing"], "indeterminate", errorCode);
   }
 
-  listPendingTurns(principalId: string, limit = 100): DialogueTurnRecord[] {
+  listPendingTurnsPage(
+    principalId: string,
+    limit = 100,
+    afterRowId?: number,
+    snapshotRowId?: number
+  ): {
+    turns: DialogueTurnRecord[];
+    snapshotRowId: number | null;
+    nextCursor: number | null;
+  } {
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 100));
-    const rows = this.database.prepare(
-      "SELECT * FROM dialogue_turns WHERE principal_id = ? AND status IN ('accepted', 'processing', 'indeterminate') ORDER BY updated_at DESC, id DESC LIMIT ?"
-    ).all(principalId, safeLimit) as TurnRow[];
-    return rows.map(row => mapTurn(row)!);
+    // SQLite rowid is the immutable insertion sequence for this table. Unlike
+    // updated_at or random UUIDs, it preserves FIFO even for same-millisecond inserts.
+    const highWater = snapshotRowId ?? (() => {
+      const row = this.database.prepare(
+        "SELECT MAX(rowid) AS row_id FROM dialogue_turns WHERE principal_id = ? AND status IN ('accepted', 'processing', 'indeterminate')"
+      ).get(principalId) as { row_id: number | null };
+      return row.row_id;
+    })();
+    if (highWater === null) return { turns: [], snapshotRowId: null, nextCursor: null };
+
+    const rows = this.database.prepare(`
+      SELECT rowid AS recovery_row_id, * FROM dialogue_turns
+      WHERE principal_id = ?
+        AND status IN ('accepted', 'processing', 'indeterminate')
+        AND rowid <= ?
+        AND (? IS NULL OR rowid > ?)
+      ORDER BY rowid ASC
+      LIMIT ?
+    `).all(principalId, highWater, afterRowId ?? null, afterRowId ?? null, safeLimit + 1) as (TurnRow & { recovery_row_id: number })[];
+    const hasMore = rows.length > safeLimit;
+    const pageRows = hasMore ? rows.slice(0, safeLimit) : rows;
+    const last = pageRows.at(-1);
+    return {
+      turns: pageRows.map(row => mapTurn(row)!),
+      snapshotRowId: highWater,
+      nextCursor: hasMore && last ? last.recovery_row_id : null
+    };
   }
 
   getTurnByRequestId(principalId: string, requestId: string): DialogueTurnRecord | null {
