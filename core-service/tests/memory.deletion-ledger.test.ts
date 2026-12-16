@@ -42,6 +42,85 @@ afterEach(() => {
 });
 
 describe("Memory independent deletion ledger", () => {
+  it("recovers a missing initial-only ledger as a new auditable generation and replays an interrupted checkpoint update", () => {
+    const state = setup();
+    const previous = state.database.prepare("SELECT ledger_id, last_sequence, last_hash FROM memory_deletion_ledger_state WHERE singleton_id = 1")
+      .get() as { ledger_id: string; last_sequence: number; last_hash: string };
+    rmSync(state.ledgerPath, { force: true });
+
+    const recoveryLedger = new MemoryDeletionLedger(state.database, state.ledgerPath);
+    const assessment = recoveryLedger.assessMissingInitialLedgerRecovery();
+    assert.equal(assessment.eligible, true);
+    assert.equal(assessment.reason, "eligible");
+    assert.equal(assessment.tombstoneCount, 0);
+    assert.equal(assessment.deletedEventCount, 0);
+
+    const recovered = recoveryLedger.recoverMissingInitialLedger();
+    const entry = JSON.parse(readFileSync(state.ledgerPath, "utf8").trim()) as {
+      eventType: string; previousLedgerId: string; previousSequence: number;
+      priorCheckpointHash: string; reasonCode: string;
+    };
+    assert.equal(entry.eventType, "recovery");
+    assert.equal(entry.previousLedgerId, previous.ledger_id);
+    assert.equal(entry.previousSequence, previous.last_sequence);
+    assert.equal(entry.priorCheckpointHash, previous.last_hash);
+    assert.equal(entry.reasonCode, "MISSING_INITIAL_LEDGER_NO_DELETE_HISTORY");
+
+    // Simulate a process crash after the recovery entry was fsynced but before SQLite checkpoint commit.
+    state.database.prepare("UPDATE memory_deletion_ledger_state SET ledger_id = ?, initialized = 1, last_sequence = ?, last_hash = ? WHERE singleton_id = 1")
+      .run(previous.ledger_id, previous.last_sequence, previous.last_hash);
+    new MemoryRepository(state.database, new MemoryDeletionLedger(state.database, state.ledgerPath));
+    const restartedLedger = new MemoryDeletionLedger(state.database, state.ledgerPath);
+    restartedLedger.initializeAndReplay();
+    restartedLedger.assertReady();
+    const verified = restartedLedger.verify();
+    assert.equal(verified.ledgerId, recovered.ledgerId);
+    assert.equal(verified.sequence, 1);
+    assert.equal(verified.checkpointSequence, 1);
+    assert.equal(verified.replayRequired, false);
+    state.database.close();
+  });
+
+  it("refuses recovery if a ledger file appears after the initial assessment", () => {
+    const state = setup();
+    rmSync(state.ledgerPath, { force: true });
+    const recoveryLedger = new MemoryDeletionLedger(state.database, state.ledgerPath);
+    assert.equal(recoveryLedger.assessMissingInitialLedgerRecovery().eligible, true);
+
+    const unexpected = JSON.stringify({ eventType: "unexpected", sentinel: true }) + "\n";
+    writeFileSync(state.ledgerPath, unexpected, { flag: "wx", mode: 0o600 });
+    assert.throws(
+      () => recoveryLedger.recoverMissingInitialLedger(),
+      /MEMORY_LEDGER_RECOVERY_NOT_SAFE:ledger_file_exists/
+    );
+    assert.equal(readFileSync(state.ledgerPath, "utf8"), unexpected);
+    state.database.close();
+  });
+
+  it("refuses missing-ledger recovery when deletion tombstones exist", () => {
+    const state = setup();
+    const now = "2026-12-15T00:04:00.000Z";
+    state.database.prepare("INSERT INTO memory_deletion_tombstones (id, principal_id, source_type, source_ref, source_locator, deleted_at) VALUES ('existing-tombstone', 'principal-a', 'dialogue_message', 'message-a', NULL, ?)")
+      .run(now);
+    rmSync(state.ledgerPath, { force: true });
+    const assessment = new MemoryDeletionLedger(state.database, state.ledgerPath).assessMissingInitialLedgerRecovery();
+    assert.equal(assessment.eligible, false);
+    assert.equal(assessment.reason, "deletion_tombstones_exist");
+    assert.throws(() => new MemoryDeletionLedger(state.database, state.ledgerPath).recoverMissingInitialLedger(), /MEMORY_LEDGER_RECOVERY_NOT_SAFE/);
+    state.database.close();
+  });
+
+  it("refuses missing-ledger recovery when deleted-memory audit events exist", () => {
+    const state = setup();
+    const now = "2026-12-15T00:04:00.000Z";
+    state.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES ('deleted-event', 'principal-a', NULL, 'deleted', 'user', 'host-admin', 'USER_REQUESTED_DELETE', '{}', ?)")
+      .run(now);
+    rmSync(state.ledgerPath, { force: true });
+    const assessment = new MemoryDeletionLedger(state.database, state.ledgerPath).assessMissingInitialLedgerRecovery();
+    assert.equal(assessment.eligible, false);
+    assert.equal(assessment.reason, "deleted_memory_events_exist");
+    state.database.close();
+  });
 
   it("verifies the ledger hash chain and SQLite checkpoint without changing them", () => {
     const state = setup();
