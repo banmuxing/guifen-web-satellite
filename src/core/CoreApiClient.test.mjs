@@ -111,6 +111,7 @@ describe("CoreApiClient", () => {
       client.getRequest("request-1"),
       error => error instanceof CoreApiError &&
         error.status === 0 && error.code === "CORE_FETCH_REJECTED" &&
+        error.path === "/core/v1/requests/request-1" &&
         !error.message.includes("Failed to fetch")
     );
   });
@@ -122,7 +123,8 @@ describe("CoreApiClient", () => {
     await assert.rejects(
       aborted.getRequest("request-1"),
       error => error instanceof CoreApiError &&
-        error.status === 0 && error.code === "CORE_REQUEST_ABORTED"
+        error.status === 0 && error.code === "CORE_REQUEST_ABORTED" &&
+        error.path === "/core/v1/requests/request-1"
     );
 
     const unexpected = new CoreApiClient("https://guifen.example.test", async () => {
@@ -132,6 +134,7 @@ describe("CoreApiClient", () => {
       unexpected.getRequest("request-1"),
       error => error instanceof CoreApiError &&
         error.status === 0 && error.code === "CORE_FETCH_FAILED" &&
+        error.path === "/core/v1/requests/request-1" &&
         !error.message.includes("private transport detail")
     );
   });
