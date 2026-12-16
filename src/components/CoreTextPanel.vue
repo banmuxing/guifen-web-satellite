@@ -7,6 +7,7 @@ import {
   type CoreBackendCapabilities,
 } from "../core/CoreApiClient";
 import { getOrCreateDeviceId } from "../utils/deviceIdentity";
+import { isCoreUnauthorized, loadCoreSession } from "../core/CoreSessionBootstrap";
 
 const emit = defineEmits<{ authenticated: []; paired: []; revoked: [] }>();
 const api = new CoreApiClient(window.location.origin);
@@ -49,14 +50,14 @@ async function refreshSession(): Promise<void> {
   phase.value = "checking";
   errorText.value = "";
   try {
-    const [me, declared] = await Promise.all([api.getMe(), api.getCapabilities()]);
-    device.value = me.device;
-    capabilities.value = declared;
+    const session = await loadCoreSession(api);
+    device.value = session.device;
+    capabilities.value = session.capabilities;
     phase.value = "paired";
     statusText.value = "Core 设备已认证。正在初始化统一会话……";
     emit("authenticated");
   } catch (error) {
-    if (error instanceof CoreApiError && error.status === 401) {
+    if (isCoreUnauthorized(error)) {
       device.value = null;
       capabilities.value = null;
       phase.value = "unpaired";
@@ -138,7 +139,6 @@ onMounted(() => {
     </form>
 
     <div v-else-if="phase === 'error'" class="core-error-state">
-      <p>可能是 Core 镜像尚未包含所需能力接口，或当前网络/代理不可用。</p>
       <button type="button" :disabled="busy" @click="refreshSession">重新检查</button>
     </div>
 
