@@ -474,6 +474,13 @@ export class MemoryDeletionLedger {
           latest.last_sequence !== assessment.previousSequence || latest.last_hash !== assessment.previousHash) {
         throw new Error("MEMORY_LEDGER_RECOVERY_CHECKPOINT_CHANGED");
       }
+      const tombstoneCount = (this.database.prepare("SELECT COUNT(*) AS count FROM memory_deletion_tombstones")
+        .get() as { count: number }).count;
+      const deletedEventCount = (this.database.prepare("SELECT COUNT(*) AS count FROM memory_events WHERE event_type = 'deleted'")
+        .get() as { count: number }).count;
+      if (existsSync(this.ledgerPath) || tombstoneCount !== 0 || deletedEventCount !== 0) {
+        throw new Error("MEMORY_LEDGER_RECOVERY_SAFETY_GATE_CHANGED");
+      }
       const recovery = this.appendEntry({
         sequence: 1,
         ledgerId: randomUUID(),
