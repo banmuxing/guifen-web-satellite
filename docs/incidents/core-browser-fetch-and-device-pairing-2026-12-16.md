@@ -87,6 +87,16 @@ Core 当前代码路径具有明确保护：
 
 这不会发送用户消息或调用模型，但会在用户尚未主动开始对话时创建一个空的 conversation 记录。它与“设备配对阶段不启动正式对话”的项目约束存在语义边界，需要在后续设计中明确是否改为首次用户主动发送时才创建 conversation。本文只记录发现，不在本次故障复盘中改变运行行为。
 
+### 5.2 确定性 HTTP 拒绝未统一转成失败事件
+
+当前 `CoreBackendAdapter.submit()` 特殊处理了 `409 IDENTITY_NOT_ACTIVE`，会发出 `request.failed`；但对其他提交阶段 HTTP 错误的处理不完整：
+
+- `401/403` 会断开连接并报告错误，但没有先给当前 requestId 发出确定的 `not-executed` 失败事件；消息管理器可能把正在发送的消息转为 `uncertain`。
+- `422` 和其他非瞬态 4xx 目前主要走 `reportError()`，没有终结对应请求；消息可能等待超时，再因状态查询 404（unknown）继续保持 FIFO 阻塞。
+- 提交阶段的 `404 DIALOGUE_RESOURCE_NOT_FOUND` 表示提交没有进入 Cognition，应该与恢复查询阶段的 404 区分；后者仍必须保持 unknown，不能推断未执行。
+
+Core 路由明确对凭证/Scope、Origin、会话状态、幂等冲突和消息验证返回 401/403/409/422 等响应。后续应按 HTTP 操作阶段和错误码建立明确分类：确定拒绝映射为 `request.failed`、`outcome: not-executed`、`retryable: false`；传输失败/5xx/恢复查询 404 仍保持不确定。需为 401、403、409、422、提交阶段 404 和恢复阶段 404 分别增加回归测试。
+
 ## 6. 安全边界与未完成验收
 
 本次故障修复和配对验收没有要求：
