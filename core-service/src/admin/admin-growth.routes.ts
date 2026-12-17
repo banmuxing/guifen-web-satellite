@@ -362,7 +362,7 @@ export function registerAdminGrowthRoutes(
     const now = new Date().toISOString();
     const details = body.details ?? {};
     database.transaction(() => {
-      database.prepare("INSERT INTO growth_events (id, principal_id, event_type, subject, summary, details_json, evidence_kind, evidence_ref, evidence_locator, verification_status, actor_type, actor_id, occurred_at, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unverified', 'user', ?, ?, ?)")
+      database.prepare("INSERT INTO growth_events (id, principal_id, event_type, subject, summary, details_json, evidence_kind, evidence_ref, evidence_locator, verification_status, actor_type, actor_id, occurred_at, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unverified', 'agent', ?, ?, ?)")
         .run(id, body.principalId!, body.eventType!, body.subject!, body.summary!, JSON.stringify(details), body.evidenceKind!, body.evidenceRef!, body.evidenceLocator ?? null, ADMIN_ACTOR, body.occurredAt!, now);
       database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'created', 'user', ?, ?, ?)")
         .run(randomUUID(), id, body.principalId!, ADMIN_ACTOR, "管理员登记成长事件；证据待核实。", now);
@@ -370,21 +370,52 @@ export function registerAdminGrowthRoutes(
     return reply.code(201).send({ event: { id, principalId: body.principalId, eventType: body.eventType, subject: body.subject, summary: body.summary, evidenceKind: body.evidenceKind, evidenceRef: body.evidenceRef, verificationStatus: "unverified", occurredAt: body.occurredAt, recordedAt: now } });
   });
 
+  app.get<{ Querystring: { principalId?: string; verificationStatus?: string; eventType?: string; limit?: string } }>("/admin/api/growth-events", async (request, reply) => {
+    const limit = request.query.limit === undefined ? 100 : Number(request.query.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) return reply.code(400).send({ error: "GROWTH_EVENT_LIMIT_INVALID" });
+    const clauses: string[] = [];
+    const args: Array<string | number> = [];
+    if (request.query.principalId) { clauses.push("principal_id = ?"); args.push(request.query.principalId); }
+    if (request.query.verificationStatus) { clauses.push("verification_status = ?"); args.push(request.query.verificationStatus); }
+    if (request.query.eventType) { clauses.push("event_type = ?"); args.push(request.query.eventType); }
+    const where = clauses.length ? " WHERE " + clauses.join(" AND ") : "";
+    const rows = database.prepare("SELECT id, principal_id AS principalId, event_type AS eventType, subject, summary, details_json AS detailsJson, evidence_kind AS evidenceKind, evidence_ref AS evidenceRef, evidence_locator AS evidenceLocator, verification_status AS verificationStatus, verified_by AS verifiedBy, verified_at AS verifiedAt, actor_type AS actorType, actor_id AS actorId, occurred_at AS occurredAt, recorded_at AS recordedAt FROM growth_events" + where + " ORDER BY occurred_at DESC, id DESC LIMIT ?").all(...args, limit);
+    return { events: rows, count: rows.length };
+  });
+
   app.post<{ Params: { eventId: string }; Body: { confirmation?: string } }>("/admin/api/growth-events/:eventId/verify", {
-    schema: { body: { type: "object", additionalProperties: false, required: ["confirmation"], properties: { confirmation: { type: "string", minLength: 1, maxLength: 120 } } } }
+    schema: { body: { type: "object", additionalProperties: false, required: ["confirmation"], properties: { confirmation: { type: "string", minLength: 1, maxLength: 160 } } } }
   }, async (request, reply) => {
-    if (request.body.confirmation !== "VERIFY GROWTH EVENT " + request.params.eventId) return reply.code(400).send({ error: "GROWTH_EVENT_VERIFICATION_CONFIRMATION_REQUIRED" });
+    const event = database.prepare("SELECT id, principal_id, evidence_kind, evidence_ref, evidence_locator FROM growth_events WHERE id = ? AND verification_status = 'unverified'").get(request.params.eventId) as { id: string; principal_id: string; evidence_kind: string; evidence_ref: string; evidence_locator: string | null } | undefined;
+    if (!event) return reply.code(404).send({ error: "GROWTH_EVENT_NOT_FOUND_OR_ALREADY_VERIFIED" });
+    let verificationStatus: "system_verified" | "user_confirmed";
+    let auditSummary: string;
+    if (event.evidence_kind === "dialogue_message") {
+      const evidence = database.prepare("SELECT m.id FROM dialogue_messages m INNER JOIN conversations c ON c.id = m.conversation_id WHERE m.id = ? AND c.principal_id = ?").get(event.evidence_ref, event.principal_id);
+      if (!evidence) return reply.code(409).send({ error: "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED" });
+      verificationStatus = "system_verified"; auditSummary = "已核验 Core 对话消息证据及 Principal 归属。";
+    } else if (event.evidence_kind === "model_invocation") {
+      const evidence = database.prepare("SELECT id FROM model_invocations WHERE id = ? AND principal_id = ?").get(event.evidence_ref, event.principal_id);
+      if (!evidence) return reply.code(409).send({ error: "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED" });
+      verificationStatus = "system_verified"; auditSummary = "已核验 Core 模型调用记录及 Principal 归属。";
+    } else if (event.evidence_kind === "device_event") {
+      const evidence = database.prepare("SELECT id FROM device_events WHERE id = ? AND principal_id = ?").get(event.evidence_ref, event.principal_id);
+      if (!evidence) return reply.code(409).send({ error: "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED" });
+      verificationStatus = "system_verified"; auditSummary = "已核验 Core 设备事件记录及 Principal 归属。";
+    } else {
+      const expected = "CONFIRM EVIDENCE FOR GROWTH EVENT " + request.params.eventId;
+      if (request.body.confirmation !== expected) return reply.code(400).send({ error: "GROWTH_EVIDENCE_USER_CONFIRMATION_REQUIRED", requiredConfirmation: expected });
+      if (event.evidence_kind === "external_record" && (!event.evidence_locator || !/^https:\/\//i.test(event.evidence_locator))) return reply.code(400).send({ error: "GROWTH_EXTERNAL_EVIDENCE_LOCATOR_REQUIRED" });
+      verificationStatus = "user_confirmed"; auditSummary = "用户明确确认外部或人工证据；Core 未声称独立验证外部内容。";
+    }
     const now = new Date().toISOString();
-    const update = database.prepare("UPDATE growth_events SET verification_status = 'user_confirmed', verified_by = ?, verified_at = ? WHERE id = ? AND verification_status = 'unverified'");
     const result = database.transaction(() => {
-      const changed = update.run(ADMIN_ACTOR, now, request.params.eventId);
+      const changed = database.prepare("UPDATE growth_events SET verification_status = ?, verified_by = ?, verified_at = ? WHERE id = ? AND verification_status = 'unverified'").run(verificationStatus, ADMIN_ACTOR, now, request.params.eventId);
       if (changed.changes !== 1) return false;
-      const row = database.prepare("SELECT principal_id FROM growth_events WHERE id = ?").get(request.params.eventId) as { principal_id: string };
-      database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'verified', 'user', ?, ?, ?)")
-        .run(randomUUID(), request.params.eventId, row.principal_id, ADMIN_ACTOR, "管理员明确核实该事件的证据来源。", now);
+      database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'verified', 'user', ?, ?, ?)").run(randomUUID(), request.params.eventId, event.principal_id, ADMIN_ACTOR, auditSummary, now);
       return true;
     })();
-    if (!result) return reply.code(409).send({ error: "GROWTH_EVENT_NOT_FOUND_OR_ALREADY_VERIFIED" });
-    return { verified: true, verifiedAt: now };
+    if (!result) return reply.code(409).send({ error: "GROWTH_EVENT_CONCURRENTLY_VERIFIED" });
+    return { verified: true, verificationStatus, verifiedAt: now, auditSummary };
   });
 }
