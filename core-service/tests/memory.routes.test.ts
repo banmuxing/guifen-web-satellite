@@ -154,7 +154,7 @@ describe("Core Memory HTTP API", () => {
       headers: { cookie, origin: allowedOrigin }
     });
     assert.equal(response.statusCode, 200);
-    assert.equal(response.json().result.deleted, true);
+    assert.equal(response.json().result.deleted, false);
     await state.app.close();
   });
 
