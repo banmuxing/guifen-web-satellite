@@ -62,6 +62,11 @@ describe("Core growth provenance and frozen Identity V3", () => {
         () => resolver.resolve("another-principal", source),
         /MEMORY_AGENT_SOURCE_NOT_FOUND_OR_NOT_OWNED/
       );
+      database.prepare("INSERT INTO growth_events (id, principal_id, event_type, subject, summary, evidence_kind, evidence_ref, verification_status, verified_by, verified_at, actor_type, occurred_at, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run("growth-event-viewpoint", "growth-principal", "viewpoint_changed", "开源协作", "依据新证据修正观点", "user_confirmation", "用户确认", "user_confirmed", "lan-admin", now, "agent", now, now);
+      assert.equal(resolver.resolve("growth-principal", {
+        ...source, sourceKind: "agent_viewpoint", sourceRef: "growth-event-viewpoint"
+      }), "verified");
     } finally {
       database.close();
     }
