@@ -647,3 +647,16 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 2. 生产 master key 的生成、权限与备份策略、环境配置、schema v14 迁移及真实凭据录入必须作为独立高风险步骤设计与授权，不与代码合并捆绑。
 3. 运行时凭据读取与 Provider 装配应先有独立设计、测试与回滚方案；在明确授权前不触发真实模型请求。
 4. 下一项优先建设只读真实 Token usage 聚合 API/UI，保留 null/unknown 语义；之后再做版本化价格目录和成本估算。
+
+
+## 2026-12-17：模型中心 UI 已合并
+
+- **PR #123 已合并**：Core 模型中心 UI 与回归测试已进入 `core/main`。
+- 合并提交：`f07b29a7074f798703309d9dc50e2ef9cdafa783`。
+- 父提交为 #122 的合并提交 `9dbdf6b3a2e22b0e8d4f3f472759c7454e4e9fd4`，因此 API 与 UI 按依赖顺序进入主分支。
+- PR #123 合并前 Core Service CI run `50044220835` 全部成功。
+- #122 与 #123 均为 GitHub 代码合并；没有生产部署、生产 v14 迁移、master key 配置、真实 API Key 录入或模型调用。
+
+### 阶段 B 代码交付状态
+
+凭据加密基础、schema v14 Repository、LAN 管理 API、Core 模型中心 UI 已合并。下一步转向真实 Token usage 的只读聚合 API/UI；生产迁移与凭据配置仍须独立设计、验收和授权。
