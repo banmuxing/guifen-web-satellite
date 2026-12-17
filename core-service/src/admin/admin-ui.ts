@@ -169,6 +169,7 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
     <div class="row"><h2>费用估算</h2><span class="model-hero-tag">● Core 估算 · 非官方账单</span></div>
     <div id="modelCostSummary" class="grid"><div class="notice">等待用量数据</div></div>
     <p id="modelCostQuality" class="notice">DeepSeek 官方余额接口不提供周期消费账单。这里按 Token 用量和官方公开单价估算，不代表供应商实际扣款。</p>
+    <p class="muted"><a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noopener noreferrer">查看 DeepSeek 官方模型价格</a></p>
     <div class="row"><h3>每日费用估算区间</h3><span class="small">CNY · 下限 / 上限</span></div>
     <div id="modelCostTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div>
     <div class="row"><h3>按供应商 / 模型估算</h3><span class="small">仅显示已支持价格目录的估算范围</span></div>
