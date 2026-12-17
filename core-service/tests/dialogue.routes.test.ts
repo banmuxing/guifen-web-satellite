@@ -7,6 +7,7 @@ import { openDatabase } from "../src/database.js";
 import { DeviceService } from "../src/device/device.service.js";
 import { IdentityService } from "../src/identity/identity.service.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
+import { CognitionRepository } from "../src/cognition/cognition.repository.js";
 import { buildApp } from "../src/app.js";
 
 const directories: string[] = [];
@@ -365,6 +366,90 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     });
     assert.equal(history.json().messages.length, 0);
     await state.app.close();
+  });
+
+  it("recovers a pending model invocation during Core startup and exposes the uncertain result over HTTP", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "guifen-dialogue-startup-recovery-"));
+    directories.push(directory);
+    const databasePath = join(directory, "core.sqlite");
+    const database = openDatabase(databasePath);
+
+    const identity = new IdentityService(database);
+    identity.submitForReview(1, "test-admin");
+    identity.activate(1, "test-admin");
+
+    const devices = new DeviceService(database);
+    const actor = { actorType: "user" as const, actorId: "host-admin" };
+    const principalId = devices.provisionPrincipal(actor);
+    const pairing = devices.createPairingCode(principalId, "Recovery Browser", actor);
+    const token = devices.consumePairingCode(pairing.pairingCode).token;
+
+    const dialogue = new DialogueService(database);
+    const conversation = dialogue.createConversation(principalId, "Startup recovery");
+    const accepted = dialogue.acceptUserMessage(
+      principalId, conversation.id, "startup-pending-001", "Core 重启前正在处理"
+    );
+    const cognition = new CognitionRepository(database);
+    cognition.claimInvocation(principalId, accepted.turn.id, {
+      identityVersion: 1,
+      identityContentHash: "test-identity-hash",
+      projectionVersion: 1,
+      projectionHash: "test-projection-hash"
+    });
+    database.close();
+
+    let modelCalls = 0;
+    const app = buildApp({
+      databasePath,
+      logger: false,
+      allowedOrigin,
+      modelConfig: {
+        deepseekApiKey: "test-only-key",
+        deepseekBaseUrl: "https://api.deepseek.com",
+        deepseekModelId: "deepseek-flash",
+        defaultTimeoutMs: 10_000,
+        defaultMaxOutputTokens: 256,
+        defaultReasoning: "disabled"
+      },
+      modelFetch: async () => {
+        modelCalls += 1;
+        throw new Error("an indeterminate request must never be automatically retried");
+      }
+    });
+
+    const headers = { cookie: cookie(token) };
+    const status = await app.inject({
+      method: "GET",
+      url: "/core/v1/requests/startup-pending-001",
+      headers
+    });
+    assert.equal(status.statusCode, 200);
+    assert.equal(status.json().turn.status, "indeterminate");
+    assert.equal(status.json().turn.errorCode, "CORE_RESTART_DURING_MODEL_CALL");
+    assert.equal(status.json().userMessage.content, "Core 重启前正在处理");
+    assert.equal(status.json().assistantMessage, null);
+
+    const pending = await app.inject({
+      method: "GET",
+      url: "/core/v1/turns",
+      headers
+    });
+    assert.equal(pending.statusCode, 200);
+    assert.equal(pending.json().turns.length, 1);
+    assert.equal(pending.json().turns[0].turn.requestId, "startup-pending-001");
+    assert.equal(pending.json().turns[0].turn.status, "indeterminate");
+
+    const replay = await app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversation.id + "/messages",
+      headers: { ...headers, origin: allowedOrigin },
+      payload: { requestId: "startup-pending-001", content: "Core 重启前正在处理" }
+    });
+    assert.equal(replay.statusCode, 202);
+    assert.equal(replay.json().turn.status, "indeterminate");
+    assert.equal(replay.json().assistantMessage, null);
+    assert.equal(modelCalls, 0);
+    await app.close();
   });
 
   it("lists only the authenticated principal's unresolved turns for refresh recovery", async () => {
