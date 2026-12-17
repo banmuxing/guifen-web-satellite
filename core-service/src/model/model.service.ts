@@ -35,6 +35,10 @@ export class ModelService {
     this.provider = provider;
   }
 
+  get providerId(): string {
+    return this.provider.providerId;
+  }
+
   get selectedModelId(): string {
     return this.activeModelId;
   }
