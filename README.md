@@ -203,7 +203,7 @@ Correlated Core request recovery now uses complete, snapshot-based FIFO paginati
 - 新增 `CoreApiClient.getMessages()` 请求契约测试，覆盖 conversation ID URL 编码、默认/指定 page size、beforeSequence 游标、GET、credentials、no-store 与无请求体。
 - 新增 `BackendSessionController` 历史回调集成测试，验证 Core 返回的历史记录能传递到主机层回调。
 - 主页面 `App.vue` 已将失败 code/message 显示到状态栏；当前自动化以 Adapter 的事件分类和 Session 的历史回调为覆盖边界，尚未建立完整浏览器组件渲染测试。
-- 自动化测试、架构检查、TypeScript 检查和生产构建须以本次 PR 的 CI 结果为准；本节不预先宣称新测试已通过。
+- PR #71 已合并（合并提交 `8ebe99b3f2ead9ece3400137c2182fa4fb31ea51`）；GitHub Actions `Validate Web Satellite` 全部成功，架构边界检查、单元测试、TypeScript 检查和生产构建均通过。工作流 run：`49985112368`。
 
 ### Unraid 生产部署（用户于 2026-12-17 实际核验）
 
