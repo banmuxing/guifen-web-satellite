@@ -9,7 +9,7 @@ export const MODEL_CATALOG = [
     displayName: "DeepSeek V4.1 Flash",
     contextWindow: 1_000_000,
     maxOutputTokens: 384_000,
-    capabilities: ["chat", "reasoning", "streaming", "vision", "tool-calling"],
+    capabilities: ["chat", "reasoning", "streaming"],
     status: "available"
   },
   {
@@ -19,7 +19,7 @@ export const MODEL_CATALOG = [
     displayName: "DeepSeek V4 Pro",
     contextWindow: 1_000_000,
     maxOutputTokens: 384_000,
-    capabilities: ["chat", "reasoning", "streaming", "tool-calling"],
+    capabilities: ["chat", "reasoning", "streaming"],
     status: "available"
   }
 ] as const;
