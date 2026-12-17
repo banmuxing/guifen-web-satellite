@@ -152,7 +152,7 @@ describe("Memory SQLite v4 schema", () => {
     }
   });
 
-  it("applies v4-v16 after v1-v3 and leaves earlier migration names unchanged", () => {
+  it("applies v4-v17 after v1-v3 and leaves earlier migration names unchanged", () => {
     const database = openTestDatabase();
     const rows = database.prepare(
       "SELECT version, name FROM schema_migrations ORDER BY version"
