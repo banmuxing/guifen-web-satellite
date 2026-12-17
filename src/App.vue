@@ -14,6 +14,7 @@ import { createBrowserSatelliteAudioDependencies } from "./terminal/browser/crea
 import { browserSpeechTurnPolicy } from "./terminal/browser/browserSpeechTurnPolicy";
 import { createBrowserTimerScheduler } from "./terminal/browser/createBrowserTimerScheduler";
 import CoreTextPanel from "./components/CoreTextPanel.vue";
+import type { CoreConversation } from "./core/CoreApiClient.ts";
 
 const ROOM = "study";
 const BACKEND_MODE_KEY = "guifen-satellite-backend-mode";
@@ -31,6 +32,12 @@ function loadBackendMode(): BackendMode {
 const backendMode = ref<BackendMode>(loadBackendMode());
 const backendModeLabel = computed(() => backendMode.value === "core" ? "Core" : "Nestor");
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
+const currentView = ref<"terminal" | "chat">("terminal");
+const conversations = ref<CoreConversation[]>([]);
+const activeConversationId = ref<string | null>(null);
+const conversationsLoading = ref(false);
+const conversationActionBusy = ref(false);
+const conversationError = ref("");
 const inputText = ref("");
 const pairingCode = ref<string | null>(null);
 const statusText = ref("正在初始化……");
@@ -195,6 +202,89 @@ const interactionStatus = computed(() => {
   return { key: "ready", label: "已就绪", detail: "可以输入文字，或开启语音与桂芬儿交流" };
 });
 
+const conversationSwitchBlocked = computed(() => {
+  const snapshot = deliverySnapshot.value;
+  return Boolean(snapshot.activeMessageId || snapshot.queuedCount > 0
+    || snapshot.blockedByUncertainMessageId || snapshot.blockedByFailedMessageId
+    || snapshot.recoveryIncomplete || speaking.value || microphoneRecording.value
+    || asrProcessing.value || wakeSessionActive.value);
+});
+
+const activeConversation = computed(() =>
+  conversations.value.find((conversation) => conversation.id === activeConversationId.value) ?? null,
+);
+
+async function refreshConversations(): Promise<void> {
+  if (backendMode.value !== "core" || !connected.value || !backendSessionInitialized) return;
+  conversationsLoading.value = true;
+  try {
+    conversations.value = (await backendSession.listConversations())
+      .filter((conversation) => conversation.status === "active");
+    const currentId = backendSession.getCurrentConversationId();
+    if (currentId) activeConversationId.value = currentId;
+  } catch (error) {
+    conversationError.value = error instanceof Error ? error.message : "读取聊天列表失败";
+  } finally {
+    conversationsLoading.value = false;
+  }
+}
+
+async function createNewConversation(): Promise<void> {
+  if (backendMode.value !== "core") {
+    conversationError.value = "多会话管理目前需要选择 Core 后端。";
+    return;
+  }
+  if (!connected.value || !backendSessionInitialized) {
+    conversationError.value = "Core 尚未连接，暂时不能创建聊天。";
+    return;
+  }
+  if (conversationSwitchBlocked.value || conversationActionBusy.value) {
+    conversationError.value = "当前消息或语音交互尚未结束，请完成后再新建聊天。";
+    return;
+  }
+  conversationActionBusy.value = true;
+  conversationError.value = "";
+  try {
+    const conversation = await backendSession.createConversation("新聊天");
+    conversations.value = [conversation, ...conversations.value.filter((item) => item.id !== conversation.id)];
+    activeConversationId.value = conversation.id;
+    messages.value = [];
+    inputText.value = "";
+    currentView.value = "chat";
+    statusText.value = "已创建新聊天，可以开始交流。";
+  } catch (error) {
+    conversationError.value = error instanceof Error ? error.message : "创建聊天失败";
+  } finally {
+    conversationActionBusy.value = false;
+  }
+}
+
+async function openConversation(conversation: CoreConversation): Promise<void> {
+  if (conversation.id === activeConversationId.value) {
+    currentView.value = "chat";
+    return;
+  }
+  if (conversationSwitchBlocked.value || conversationActionBusy.value) {
+    conversationError.value = "当前消息或语音交互尚未结束，暂不能切换聊天。";
+    return;
+  }
+  conversationActionBusy.value = true;
+  conversationError.value = "";
+  try {
+    const history = await backendSession.selectConversation(conversation.id);
+    messages.value = history.map((message) => ({
+      role: message.role === "user" ? "我" : "桂芬儿",
+      text: message.content,
+    }));
+    activeConversationId.value = conversation.id;
+    inputText.value = "";
+    currentView.value = "chat";
+  } catch (error) {
+    conversationError.value = error instanceof Error ? error.message : "打开聊天失败";
+  } finally {
+    conversationActionBusy.value = false;
+  }
+}
 function formatDbfs(value: number | null): string {
   return value === null ? "等待采集" : value.toFixed(1) + " dBFS";
 }
@@ -246,6 +336,7 @@ function initializeBackendSession(currentDeviceId: string): void {
       },
       onMessage: (text) => {
         addMessage("桂芬儿", text);
+        void refreshConversations();
         audioController.markAssistantActivity();
         audioController.setSpeechState("idle");
         statusText.value = connected.value
@@ -262,6 +353,7 @@ function initializeBackendSession(currentDeviceId: string): void {
       },
       onConnectionChange: (value) => {
         if (value) {
+          void refreshConversations();
           statusText.value = `已连接 ${backendModeLabel.value}，可以开始交流`;
         } else if (paired.value) {
           audioController.setSpeechState("idle");
