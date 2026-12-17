@@ -11,18 +11,33 @@ export interface ModelInvocation {
 }
 
 export class ModelService {
+  private activeModelId: string;
+
   constructor(
     private readonly provider: ModelProvider,
     private readonly config: Pick<
       ModelRuntimeConfig,
       "deepseekModelId" | "defaultTimeoutMs" | "defaultMaxOutputTokens" | "defaultReasoning" | "defaultTemperature"
     >
-  ) {}
+  ) {
+    this.activeModelId = config.deepseekModelId;
+  }
+
+  get selectedModelId(): string {
+    return this.activeModelId;
+  }
+
+  setSelectedModelId(modelId: string): void {
+    if (typeof modelId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(modelId)) {
+      throw new ModelProviderError("configuration_error", "Selected model ID is invalid");
+    }
+    this.activeModelId = modelId;
+  }
 
   private createRequest(input: ModelInvocation, stream: boolean) {
     return validateModelRequest({
       requestId: input.requestId,
-      model: "default",
+      model: this.activeModelId,
       messages: input.messages,
       maxOutputTokens: this.config.defaultMaxOutputTokens,
       reasoning: this.config.defaultReasoning,
