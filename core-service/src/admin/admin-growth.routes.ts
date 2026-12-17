@@ -6,6 +6,7 @@ import type { MemoryRepository } from "../memory/memory.repository.js";
 import type { MemoryDeletionLedger } from "../memory/memory.deletion-ledger.js";
 
 const ADMIN_ACTOR = "lan-admin";
+const GROWTH_AGENT_ID = "guifen";
 const GROWTH_EVENT_TYPES = [
   "experience_recorded", "preference_formed", "preference_changed",
   "viewpoint_changed", "interest_explored", "activity_completed"
@@ -289,6 +290,9 @@ export function registerAdminGrowthRoutes(
       const devices = database.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN revoked_at IS NULL AND expires_at > ? THEN 1 ELSE 0 END) AS active FROM device_tokens" + (principalId ? " WHERE principal_id = ?" : ""))
         .get(...(principalId ? [new Date().toISOString(), principalId] : [new Date().toISOString()]));
       const ledger = deletionLedger.getStatus();
+      const scopedTombstones = principalId
+        ? database.prepare("SELECT SUM(CASE WHEN released_at IS NULL THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN released_at IS NOT NULL THEN 1 ELSE 0 END) AS released FROM memory_deletion_tombstones WHERE principal_id = ?").get(principalId) as { active: number | null; released: number | null }
+        : null;
       return {
         scope: { principalId },
         identity: { byStatus: identityByStatus },
@@ -299,7 +303,8 @@ export function registerAdminGrowthRoutes(
         devices,
         deletionLedger: {
           sequence: ledger.sequence, totalEntries: ledger.totalEntries,
-          activeTombstones: ledger.activeTombstones, releasedTombstones: ledger.releasedTombstones
+          activeTombstones: scopedTombstones ? (scopedTombstones.active ?? 0) : ledger.activeTombstones,
+          releasedTombstones: scopedTombstones ? (scopedTombstones.released ?? 0) : ledger.releasedTombstones
         },
         metricPolicy: "仅统计 Core 已持久化的真实记录；不计算或生成成长评分。"
       };
@@ -391,7 +396,7 @@ export function registerAdminGrowthRoutes(
     const details = body.details ?? {};
     database.transaction(() => {
       database.prepare("INSERT INTO growth_events (id, principal_id, event_type, subject, summary, details_json, evidence_kind, evidence_ref, evidence_locator, verification_status, actor_type, actor_id, occurred_at, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unverified', 'agent', ?, ?, ?)")
-        .run(id, body.principalId!, body.eventType!, body.subject!, body.summary!, JSON.stringify(details), body.evidenceKind!, body.evidenceRef!, body.evidenceLocator ?? null, ADMIN_ACTOR, body.occurredAt!, now);
+        .run(id, body.principalId!, body.eventType!, body.subject!, body.summary!, JSON.stringify(details), body.evidenceKind!, body.evidenceRef!, body.evidenceLocator ?? null, GROWTH_AGENT_ID, body.occurredAt!, now);
       database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'created', 'user', ?, ?, ?)")
         .run(randomUUID(), id, body.principalId!, ADMIN_ACTOR, "管理员登记成长事件；证据待核实。", now);
     })();
