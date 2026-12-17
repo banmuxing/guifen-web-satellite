@@ -37,7 +37,7 @@
 - Provider-neutral 接口是唯一模型调用入口；Dialogue/Cognition 不直接依赖供应商 SDK。
 - 每个供应商 Adapter 必须实现请求/响应、流式事件、错误分类、Token usage 归一化、超时/取消和连接探测。
 - Provider 目录只显示已经实现并通过 Mock 测试的供应商；不能用一个通用 URL 输入框假装支持任意供应商。
-- 第一家完整接入供应商为 DeepSeek；其他供应商按相同契约逐一接入。
+- 已接入 DeepSeek 原生 Adapter，以及 OpenAI、Google Gemini 的固定 endpoint OpenAI-compatible Adapter；其他供应商按相同契约逐一接入。
 - 供应商启停、模型切换和凭据更换都必须有审计事件；切换失败时保留最后一个已知可用配置。
 
 ### 3.2 凭据安全
@@ -184,8 +184,10 @@ DeepSeek 官方提供只读余额接口：
 - [x] 预算修改审计和用户可控软/硬开关；通知去重与外部推送仍待实现。
 
 ### M6：供应商扩展与最终验收
-- [ ] 以同一 Provider-neutral 契约接入下一家供应商。
-- [ ] 对照能力目录验证每个模型的能力，不按名称猜测。
+- [x] 以同一 Provider-neutral 契约接入 OpenAI 与 Google Gemini；API Key 独立加密，模型选择由 Core 服务端 allowlist 管理。
+- [x] 对照 Adapter 请求/响应结构验证基础文本生成、错误映射、usage 归一化与 Mock 测试；Gemini 流式 usage 可能缺失时保留 null，不补零。
+- [ ] 增加 Anthropic 原生 Messages Adapter 与连接测试。
+- [ ] 为 OpenAI/Gemini 建立经官方价格和币种核验的成本目录；在完成前标记未定价，硬预算 fail-closed。
 - [ ] 在隔离环境完成所有 UI/API/持久化/安全验收。
 - [ ] 生产迁移、master key、真实 Key、真实余额查询、模型调用和镜像部署必须分别取得用户明确授权。
 
