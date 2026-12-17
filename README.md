@@ -170,9 +170,9 @@ SQLite + WAL / 外部模型 API
 
 旧版长篇 README 与阶段历史已保存在 [归档文档](docs/archive/README-before-core-entrypoint-2026-12-15.md)。归档内容用于追溯，不覆盖本 README 的当前状态。
 
-## Core 成长管理中心（开发分支实现中）
+## Core 成长管理中心（代码已合并，生产验收待进行）
 
-Core 管理中心正在扩展为 Identity、Memory、Analytics、Timeline 与权限审计的统一入口。当前开发分支包含管理 API 与页面实现，必须通过 Core CI、数据迁移/账本测试及端到端验收后才可合并或发布；**尚未部署到 Unraid，不会改变当前生产 Core。**
+Core 管理中心已按五步计划实现并合并至 `core/main`（PR #57）。Core CI 的 TypeScript 构建、249 项测试、依赖审计、Docker 构建和持久化卷 Smoke Test 均通过。**尚未发布新镜像或部署到 Unraid；生产 Core、数据库和删除账本均未改变。**
 
 - Identity：版本不可变、SHA-256 核验、结构化差异、审核、明确激活和回滚草稿。用户确认的 V3 正式基线保存在 `docs/identity-v3-approved.json`，内容冻结、未激活；未来修改必须创建新版本。
 - Memory：同一详情聚合来源、版本、事件和独立删除账本审计；删除正文不会从账本恢复。
