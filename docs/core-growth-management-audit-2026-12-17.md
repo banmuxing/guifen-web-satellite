@@ -188,3 +188,39 @@ Analytics 应只从现有权威记录计算，不新造分数、不将系统活�
 ## 8. 当前结论
 
 底层已经有足够可靠的领域基础，可以在不推倒重来的前提下构建成长管理中心。下一阶段不应先做漂亮页面，而应先完成受保护的管理 API、删除权限细分和跨领域只读审计投影；随后再建设 Timeline 与 Analytics UI。
+
+
+---
+
+## 9. 后续实施状态更新（2026-12-17）
+
+以下为本次审查后在独立开发分支推进的实现，不覆盖上文记录的原始审查结论。
+
+- 开发分支：`feature/core-growth-management-center`
+- PR：[#57](https://github.com/banmuxing/guifen-web-satellite/pull/57)
+- 目标分支：`core/main`
+- 当前状态：开放 PR；CI 正在执行/修复中；尚未合并、尚未发布、尚未部署到 Unraid。
+
+### 已进入代码的内容
+
+1. Identity 管理 API 与页面：版本列表/详情、创建新草稿、SHA-256 核对、提交审核、明确激活、从历史版本创建回滚草稿、结构化差异。
+2. Memory 管理 API 与页面：列表、详情、来源、版本、事件、确认、纠正、撤回、显式删除；删除后可通过独立账本查看审计，但不恢复正文。
+3. Analytics API 与图形页面：仅汇总 Identity、Memory、来源、成长事件、Dialogue、Model、Device 和删除账本实际记录；无成长评分。
+4. Timeline API 与页面：统一投影 Identity、Memory、删除账本、Device、Dialogue、Model、Growth 和 Growth Audit 事件。
+5. Growth provenance：新增 schema v12 的成长事件与核实审计表；区分 agent_experience、agent_preference、agent_viewpoint 来源。Core 内消息/模型调用/设备事件按 Principal 归属核验；外部或人工来源只能由用户明确确认，不宣称 Core 独立验证外部内容。
+6. 权限：新增独立 `memory:delete` 设备 Scope；旧设备权限不自动扩大；Memory DELETE API 要求该 Scope。
+7. Core 分支清理：移除根目录 Satellite 前端、音频、Nestor Adapter、Vite/Nginx/Docker Compose 构建与部署文件及 Satellite 专用工作流；保留 `core-service/`、Core 文档和 Core 专用 Actions 工作流。
+
+### 不变的安全边界
+
+- Identity V3 的正式 JSON 已存在于 `docs/identity-v3-approved.json`，由测试核对 Core canonical SHA-256；V3 内容冻结、仍未激活。
+- 不会因开发管理页面而激活人格、创建实际记忆、调用模型、MCP 或外部工具。
+- 不修改生产 Unraid 容器、SQLite、独立删除账本、数据卷、Nginx/Caddy 配置。
+- schema v12 尚未在生产应用；部署前需要独立备份 SQLite 与 JSONL ledger，并在副本上演练迁移和恢复。
+
+### 尚待通过的验收
+
+- Core CI：TypeScript build、全部测试、Docker 构建、持久化卷 Smoke Test。
+- 管理 UI 浏览器级交互测试和真实管理 API 端到端验收。
+- v12 迁移对既有 Memory sources 的保留、外键检查、删除账本故障关闭与删除后详情脱敏测试。
+- PR 合并后再发布不可变 Core 镜像；生产部署必须另行取得用户明确授权。
