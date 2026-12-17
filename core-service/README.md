@@ -92,8 +92,8 @@ docker exec guifen-core node dist/src/admin.js memory ledger verify
 
 - DeepSeek Adapter 当前支持服务端选择的模型 ID；Core 管理员可在模型中心从服务端 allowlist 中选择 `deepseek-flash` 或 `deepseek-v4-pro`，保存后立即作用于后续新请求，正在执行的请求不受影响。
 - 模型选择由 schema v15 持久化，启动时恢复；变更记录操作者、旧/新模型和时间。未知模型 ID 在服务端拒绝，Satellite 不能覆盖 Core 路由。
-- 当加密凭据库中存在可解密的 DeepSeek Key 时，Core 启动时优先使用该 Key；管理员保存新 Key 后立即切换后续请求，删除后回退到 Core 启动配置（如有）。保存/删除本身不会触发模型调用。余额、价格估算、预算和供应商账单仍未实现；DeepSeek 官方余额接口与价格来源见 `docs/core-model-center-roadmap.md`（该路线图合并后生效）。
-- schema v15 仅新增模型选择设置与无秘密审计表，不读取或迁移既有凭据，不发起模型调用。生产迁移必须单独授权。
+- 当加密凭据库中存在可解密的 DeepSeek Key 时，Core 启动时优先使用该 Key；管理员保存新 Key 后立即切换后续请求，删除后回退到 Core 启动配置（如有）。保存/删除本身不会触发模型调用。管理员可手动查询 DeepSeek 官方余额（总额、赠金、充值余额）；Core 根据调用账本与核验的官方价格估算费用区间，并提供每日曲线。DeepSeek 当前官方接口不提供周期账单，因此页面不会把估算冒充实际扣费。schema v16 提供 CNY 日/月预算、软提醒和显式硬预算拦截；硬预算在未知/未定价/未完成调用或统计截断时 fail-closed。
+- schema v15 新增模型选择设置与无秘密审计表；schema v16 新增 CNY 预算设置与无秘密审计表。均为增量迁移，不读取或迁移既有凭据，不发起模型调用。生产迁移必须单独授权。
 
 ## Identity 当前实现状态
 
