@@ -224,3 +224,25 @@ Correlated Core request recovery now uses complete, snapshot-based FIFO paginati
 - 验证超过本地待处理容量 8 条时整批 fail-closed 的实际界面提示；不擅自扩容。
 - 当前不激活 Identity V3、不启动正式对话、不调用模型、不写入真实 Memory，不扩大设备 Scope。
 
+
+
+
+---
+
+## 2026-12-17：A4 前置审查补充（最新）
+
+### Core 相关恢复链路审查
+
+- CoreBackendAdapter 初始化按固定快照分页读取所有 pending turns，按 requestId 去重；超过 1,000 条扫描上限、游标异常、快照变化、数据不完整时显式失败关闭。
+- 历史恢复读取 active conversation 最近 100 条消息；API 请求契约、Adapter 历史映射和 BackendSession 回调已有自动化覆盖。完整浏览器 UI 渲染尚未测试；生产数据库当前无真实历史样本。
+- CorrelatedMessageDeliveryManager 恢复原 requestId，不重新生成 requestId；先恢复最早请求，只有匹配终态才能释放 FIFO；unknown/indeterminate 保持阻塞，不自动重发。
+- pending 恢复本地容量仍为 8；超过容量整批回滚并设置 recoveryIncomplete，后续新消息暂停，不做部分恢复、不擅自扩容。
+- 自动化测试覆盖 12 条恢复顺序与 requestId 去重、容量溢出 fail-closed、恢复状态 unknown、连接中断和恢复失败阻塞。真实设备重启/断网/超过 8 条压力验收仍未完成。
+
+### Core 侧新增发现
+
+Core invocation claim guard 原先未将更早的 `indeterminate` turn 纳入 FIFO 屏障。Core PR #79 已修复并通过 Core Service CI run `49987497561`；PR #80 补充 Core 启动恢复到 HTTP 查询的集成测试，Core Service CI run `49987852542` 成功。两个 PR 尚未合并；Satellite 代码没有因此修改。
+
+### 当前验收边界
+
+Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新镜像。未激活 Identity V3、未调用模型、未进行正式对话、未写入真实 Memory、未修改 Caddy/Nginx。自动化测试通过不等于真实设备验收通过。
