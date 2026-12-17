@@ -207,6 +207,22 @@ describe("CoreBackendAdapter", () => {
       adapter.dispose();
     }
 
+    const timedOut = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        sendMessage: async () => { throw new CoreApiError(408, "CORE_UPSTREAM_TIMEOUT"); },
+      }),
+    });
+    const timedOutState = await connect(timedOut);
+    timedOut.submit({
+      type: "request.submit", protocolVersion: 1,
+      requestId: "ambiguous-timeout", kind: "user-message", text: "结果未知",
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(timedOutState.events.some(event => event.type === "request.failed"), false);
+    assert.equal(timedOutState.error.code, "CORE_UPSTREAM_TIMEOUT");
+    timedOut.dispose();
+
     const conflict = new CoreBackendAdapter({
       baseUrl: "https://guifen.example.test",
       client: makeClient({
