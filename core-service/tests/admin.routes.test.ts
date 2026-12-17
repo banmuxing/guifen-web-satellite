@@ -125,7 +125,7 @@ describe("Core LAN administration", () => {
       headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
     });
     assert.equal(overview.statusCode, 200);
-    assert.equal(overview.json().schemaVersion, 14);
+    assert.equal(overview.json().schemaVersion, 16);
     assert.equal(overview.json().health.status, "ready");
 
     const principals = await state.app.inject({

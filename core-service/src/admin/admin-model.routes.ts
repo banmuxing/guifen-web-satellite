@@ -1,18 +1,192 @@
 import type { FastifyInstance } from "fastify";
 import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
+import type { ModelService } from "../model/model.service.js";
+import { MODEL_CATALOG, ModelRuntimeSettingsRepository } from "../model/model-runtime-settings.repository.js";
+import { createConfiguredModelProvider, type ModelRuntimeConfig } from "../model/runtime-config.js";
+import type { FetchLike } from "../model/deepseek.adapter.js";
+import type { ModelBudgetRepository } from "../model/model-budget.repository.js";
+import type { ModelBudgetGuard } from "../model/model-budget.guard.js";
 
 const DELETE_CONFIRMATION = "DELETE PROVIDER KEY";
 
 export function registerAdminModelRoutes(
   app: FastifyInstance,
-  options: { credentials: ModelCredentialRepository }
+  options: {
+    credentials: ModelCredentialRepository;
+    settings: ModelRuntimeSettingsRepository;
+    modelService: ModelService;
+    modelConfig: ModelRuntimeConfig;
+    modelFetch?: FetchLike;
+    budgets: ModelBudgetRepository;
+    budgetGuard: ModelBudgetGuard;
+  }
 ): void {
-  const { credentials } = options;
+  const { credentials, settings, modelService, modelConfig, modelFetch, budgets, budgetGuard } = options;
 
   app.get("/admin/api/model/providers", async () => ({
     masterKeyAvailable: credentials.masterKeyAvailable,
     providers: credentials.listProviderStatuses()
   }));
+
+  app.get("/admin/api/model/catalog", async () => ({
+    models: MODEL_CATALOG,
+    selection: settings.getSelection()
+  }));
+
+  app.get("/admin/api/model/budget", async () => {
+    const budgetSettings = budgets.getSettings();
+    return { settings: budgetSettings, usage: budgetGuard.getUsage(budgetSettings) };
+  });
+
+  app.put<{
+    Body: {
+      dailyLimitCny: string | null;
+      monthlyLimitCny: string | null;
+      hardLimitEnabled: boolean;
+      confirmation?: string;
+    };
+  }>("/admin/api/model/budget", {
+    schema: {
+      body: {
+        type: "object",
+        additionalProperties: false,
+        required: ["dailyLimitCny", "monthlyLimitCny", "hardLimitEnabled"],
+        properties: {
+          dailyLimitCny: { anyOf: [{ type: "string", pattern: "^(?:0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,6})?$" }, { type: "null" }] },
+          monthlyLimitCny: { anyOf: [{ type: "string", pattern: "^(?:0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,6})?$" }, { type: "null" }] },
+          hardLimitEnabled: { type: "boolean" },
+          confirmation: { type: "string", maxLength: 64 }
+        }
+      }
+    }
+  }, async (request, reply) => {
+    if (request.body.hardLimitEnabled && request.body.confirmation !== "ENABLE HARD MODEL BUDGET") {
+      return reply.code(400).send({ error: "CORE_MODEL_BUDGET_HARD_LIMIT_CONFIRMATION_REQUIRED" });
+    }
+    const toMicros = (value: string | null): number | null => {
+      if (value === null) return null;
+      const [whole = "0", fraction = ""] = value.split(".");
+      const micros = BigInt(whole) * 1_000_000n + BigInt((fraction + "000000").slice(0, 6));
+      if (micros > 9_000_000_000_000n) throw new Error("CORE_MODEL_BUDGET_SETTINGS_INVALID");
+      return Number(micros);
+    };
+    try {
+      const settings = budgets.setSettings({
+        dailyLimitMicros: toMicros(request.body.dailyLimitCny),
+        monthlyLimitMicros: toMicros(request.body.monthlyLimitCny),
+        hardLimitEnabled: request.body.hardLimitEnabled
+      }, "lan-admin");
+      return reply.send({ settings, usage: budgetGuard.getUsage(settings) });
+    } catch (error) {
+      if (error instanceof Error && error.message === "CORE_MODEL_BUDGET_SETTINGS_INVALID") {
+        return reply.code(400).send({ error: error.message });
+      }
+      throw error;
+    }
+  });
+
+  app.post("/admin/api/model/providers/deepseek/balance/refresh", async (_request, reply) => {
+    const vaultKey = credentials.masterKeyAvailable
+      ? credentials.getProviderSecret("deepseek")
+      : null;
+    const apiKey = vaultKey ?? modelConfig.deepseekApiKey;
+    if (!apiKey) {
+      return reply.code(409).send({ error: "CORE_PROVIDER_CREDENTIAL_REQUIRED" });
+    }
+
+    const timeoutSignal = AbortSignal.timeout(10_000);
+    let upstream: Response;
+    try {
+      const fetcher = modelFetch ?? fetch;
+      upstream = await fetcher("https://api.deepseek.com/user/balance", {
+        method: "GET",
+        headers: { authorization: "Bearer " + apiKey, accept: "application/json" },
+        signal: timeoutSignal
+      });
+    } catch {
+      return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_REQUEST_FAILED" });
+    }
+
+    if (!upstream.ok) {
+      const reason = upstream.status === 401 || upstream.status === 403
+        ? "authentication_failed"
+        : upstream.status === 429
+          ? "rate_limited"
+          : upstream.status >= 500
+            ? "provider_unavailable"
+            : "request_rejected";
+      return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_UNAVAILABLE", reason });
+    }
+
+    let payload: unknown;
+    try {
+      payload = await upstream.json();
+    } catch {
+      return reply.code(502).send({ error: timeoutSignal.aborted ? "CORE_PROVIDER_BALANCE_REQUEST_FAILED" : "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+    }
+    const data = payload as { is_available?: unknown; balance_infos?: unknown };
+    if (typeof data.is_available !== "boolean" || !Array.isArray(data.balance_infos) ||
+        data.balance_infos.length < 1 || data.balance_infos.length > 4) {
+      return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+    }
+
+    const balances = [];
+    for (const item of data.balance_infos) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+      }
+      const entry = item as Record<string, unknown>;
+      const validAmount = (value: unknown): value is string =>
+        typeof value === "string" && /^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,8})?$/.test(value);
+      if ((entry.currency !== "CNY" && entry.currency !== "USD") ||
+          !validAmount(entry.total_balance) ||
+          !validAmount(entry.granted_balance) ||
+          !validAmount(entry.topped_up_balance)) {
+        return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+      }
+      balances.push({
+        currency: entry.currency,
+        totalBalance: entry.total_balance,
+        grantedBalance: entry.granted_balance,
+        toppedUpBalance: entry.topped_up_balance
+      });
+    }
+
+    return reply.send({
+      providerId: "deepseek",
+      isAvailable: data.is_available,
+      balances,
+      source: "DeepSeek 官方 /user/balance API",
+      checkedAt: new Date().toISOString()
+    });
+  });
+
+  app.put<{
+    Body: { modelId?: string };
+  }>("/admin/api/model/selection", {
+    schema: {
+      body: {
+        type: "object",
+        additionalProperties: false,
+        required: ["modelId"],
+        properties: { modelId: { type: "string", minLength: 1, maxLength: 128 } }
+      }
+    }
+  }, async (request, reply) => {
+    try {
+      const selection = settings.setSelection(request.body.modelId!, "lan-admin");
+      modelService.setSelectedModelId(selection.modelId);
+      return reply.send({ selection });
+    } catch (error) {
+      if (error instanceof Error && error.message === "CORE_MODEL_UNSUPPORTED") {
+        return reply.code(400).send({ error: error.message });
+      }
+      throw error;
+    }
+  });
 
   app.put<{
     Params: { providerId: string };
@@ -42,6 +216,9 @@ export function registerAdminModelRoutes(
         request.body.apiKey!,
         "lan-admin"
       );
+      const savedKey = credentials.getProviderSecret(request.params.providerId);
+      if (!savedKey) throw new Error("CORE_PROVIDER_SECRET_UNAVAILABLE");
+      modelService.setProvider(createConfiguredModelProvider({ ...modelConfig, deepseekApiKey: savedKey }, modelFetch));
       return reply.send({ provider });
     } catch (error) {
       if (error instanceof Error && error.message === "CORE_MODEL_PROVIDER_UNSUPPORTED") {
@@ -82,6 +259,7 @@ export function registerAdminModelRoutes(
     try {
       const deleted = credentials.deleteProviderSecret(request.params.providerId, "lan-admin");
       if (!deleted) return reply.code(404).send({ error: "CORE_MODEL_CREDENTIAL_NOT_FOUND" });
+      modelService.setProvider(createConfiguredModelProvider(modelConfig, modelFetch));
       return reply.code(204).send();
     } catch (error) {
       if (error instanceof Error && error.message === "CORE_MODEL_PROVIDER_UNSUPPORTED") {

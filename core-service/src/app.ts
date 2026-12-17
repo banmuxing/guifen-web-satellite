@@ -7,6 +7,8 @@ import {
   type ModelRuntimeConfig
 } from "./model/runtime-config.js";
 import { ModelService } from "./model/model.service.js";
+import type { ModelProvider } from "./model/model.provider.js";
+import type { ModelRequest } from "./model/model.types.js";
 import type { FetchLike } from "./model/deepseek.adapter.js";
 import { CognitionService } from "./cognition/cognition.service.js";
 import { MemoryRepository } from "./memory/memory.repository.js";
@@ -22,6 +24,9 @@ import { registerAdminRoutes } from "./admin/admin.routes.js";
 import { IdentityService } from "./identity/identity.service.js";
 import { loadCredentialMasterKeyFile } from "./model/provider-secret-encryption.js";
 import { ModelCredentialRepository } from "./model/model-credential.repository.js";
+import { ModelRuntimeSettingsRepository } from "./model/model-runtime-settings.repository.js";
+import { ModelBudgetRepository } from "./model/model-budget.repository.js";
+import { ModelBudgetGuard } from "./model/model-budget.guard.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -34,8 +39,6 @@ export interface BuildAppOptions {
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const modelConfig = options.modelConfig ?? loadModelRuntimeConfig();
-  const modelProvider = createConfiguredModelProvider(modelConfig, options.modelFetch);
-  const modelService = new ModelService(modelProvider, modelConfig);
   const masterKeyFile = process.env.CORE_CREDENTIAL_MASTER_KEY_FILE?.trim();
   const loadedCredentialMasterKey = options.credentialMasterKey === undefined && masterKeyFile
     ? loadCredentialMasterKeyFile(masterKeyFile)
@@ -46,6 +49,35 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const database = openDatabase(databasePath);
   const ledgerPath = process.env.CORE_MEMORY_DELETION_LEDGER_PATH ?? join(dirname(databasePath), "memory-deletion-ledger.jsonl");
   const deletionLedger = new MemoryDeletionLedger(database, ledgerPath);
+  const modelRuntimeSettings = new ModelRuntimeSettingsRepository(database);
+  const modelBudgets = new ModelBudgetRepository(database);
+  const modelBudgetGuard = new ModelBudgetGuard(database, modelBudgets);
+  const modelCredentialRepository = new ModelCredentialRepository(database, credentialMasterKey);
+  loadedCredentialMasterKey?.fill(0);
+  const storedProviderKey = modelCredentialRepository.masterKeyAvailable
+    ? modelCredentialRepository.getProviderSecret("deepseek")
+    : null;
+  const runtimeModelConfig = storedProviderKey
+    ? { ...modelConfig, deepseekApiKey: storedProviderKey }
+    : modelConfig;
+  const modelProvider = createConfiguredModelProvider(runtimeModelConfig, options.modelFetch);
+  const modelService = new ModelService(modelProvider, runtimeModelConfig);
+  const modelRuntimeSelection = modelRuntimeSettings.getSelection();
+  modelService.setSelectedModelId(modelRuntimeSelection.modelId);
+  modelService.setPreflightGuard((modelId, requestId) => modelBudgetGuard.assertAllowed(modelId, requestId));
+  const modelProviderFacade: ModelProvider = {
+    get providerId() { return "deepseek"; },
+    generate: (request: ModelRequest) => modelService.generate({
+      requestId: request.requestId,
+      messages: request.messages,
+      ...(request.signal === undefined ? {} : { signal: request.signal })
+    }),
+    stream: (request: ModelRequest) => modelService.stream({
+      requestId: request.requestId,
+      messages: request.messages,
+      ...(request.signal === undefined ? {} : { signal: request.signal })
+    })
+  };
   const memoryRepository = new MemoryRepository(database, deletionLedger);
   const memoryService = new MemoryService(
     memoryRepository,
@@ -55,8 +87,6 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deviceService = new DeviceService(database);
   const dialogueService = new DialogueService(database);
   const identityService = new IdentityService(database);
-  const modelCredentialRepository = new ModelCredentialRepository(database, credentialMasterKey);
-  loadedCredentialMasterKey?.fill(0);
   const app = Fastify({
     logger: options.logger === false ? false : {
       redact: {
@@ -68,7 +98,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     bodyLimit: 64 * 1024
   });
 
-  app.decorate("modelProvider", modelProvider);
+  app.decorate("modelProvider", modelProviderFacade);
   app.decorate("modelService", modelService);
   app.decorate("memoryService", memoryService);
   app.decorate("memoryRepository", memoryRepository);
@@ -78,6 +108,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("cognitionService", cognitionService);
   app.decorate("identityService", identityService);
   app.decorate("modelCredentialRepository", modelCredentialRepository);
+  app.decorate("modelRuntimeSettings", modelRuntimeSettings);
+  app.decorate("modelBudgets", modelBudgets);
+  app.decorate("modelBudgetGuard", modelBudgetGuard);
 
   app.addHook("onClose", async () => {
     modelCredentialRepository?.dispose();
@@ -97,7 +130,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     repository: memoryRepository,
     allowedOrigin
   });
-  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository });
+  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository, modelRuntimeSettings, modelService, modelConfig, modelFetch: options.modelFetch, modelBudgets, modelBudgetGuard });
 
   app.get("/health/live", async () => ({
     status: "alive",

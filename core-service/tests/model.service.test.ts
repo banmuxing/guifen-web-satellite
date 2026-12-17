@@ -52,7 +52,7 @@ test("applies server-owned defaults and delegates a non-streaming request", asyn
   });
 
   assert.equal(result.text, "你好");
-  assert.equal(captured?.model, "default");
+  assert.equal(captured?.model, "deepseek-flash");
   assert.equal(captured?.maxOutputTokens, 512);
   assert.equal(captured?.timeoutMs, 12_000);
   assert.equal(captured?.reasoning, "disabled");
@@ -136,4 +136,38 @@ test("returns a safe failed event for invalid streaming input", async () => {
     assert.equal(events[0].kind, "request_rejected");
     assert.equal(events[0].message, "Model invocation was invalid");
   }
+});
+
+
+test("enforces preflight policy before a non-streaming provider request", async () => {
+  let called = false;
+  const service = new ModelService(fakeProvider(async () => {
+    called = true;
+    return response;
+  }, async function* () {}), config);
+  service.setPreflightGuard(() => {
+    throw new ModelProviderError("request_rejected", "Daily model budget limit reached");
+  });
+  await assert.rejects(
+    service.generate({ requestId: "req-budget-block", messages: [{ role: "user", content: "test" }] }),
+    (error: unknown) => error instanceof ModelProviderError && error.kind === "request_rejected"
+  );
+  assert.equal(called, false);
+});
+
+test("returns a failed stream event when preflight policy blocks the request", async () => {
+  let called = false;
+  const service = new ModelService(fakeProvider(async () => response, async function* () {
+    called = true;
+  }), config);
+  service.setPreflightGuard(() => {
+    throw new ModelProviderError("request_rejected", "Daily model budget limit reached");
+  });
+  const events: ModelStreamEvent[] = [];
+  for await (const event of service.stream({
+    requestId: "req-budget-stream-block",
+    messages: [{ role: "user", content: "test" }]
+  })) events.push(event);
+  assert.deepEqual(events.map(event => event.type), ["failed"]);
+  assert.equal(called, false);
 });

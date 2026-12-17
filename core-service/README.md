@@ -57,7 +57,7 @@ docker compose logs --tail=100 guifen-core
 
 ## 数据库注意事项
 
-数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Migration v12 新增成长事件、证据核实审计，并扩展 Memory 来源类别；Migration v14 新增模型供应商元数据、加密凭据和无秘密审计表（agent experience/preference/viewpoint）；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
+数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Migration v12 新增成长事件、证据核实审计，并扩展 Memory 来源类别；Migration v14 新增模型供应商元数据、加密凭据和无秘密审计表（agent experience/preference/viewpoint）；Migration v15 新增 Core 服务端 allowlist 模型目录、持久化运行时模型选择和无秘密配置变更审计；Migration v16 新增 CNY 日/月预算、显式硬预算开关和无秘密预算变更审计；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
 
 
 ## Memory 当前实现状态
@@ -88,6 +88,16 @@ docker exec guifen-core node dist/src/admin.js memory ledger verify
 ```
 
 `remember/confirm/correct/retract/delete` 为写操作，必须使用交互式终端、完整 SHA-256 和精确二次确认。CLI 不自动执行数据库迁移。敏感记忆正文和哈希默认隐藏。
+## Model Center 当前实现状态
+
+- DeepSeek Adapter 当前支持服务端选择的模型 ID；Core 管理员可在模型中心从服务端 allowlist 中选择 `deepseek-flash` 或 `deepseek-v4-pro`，保存后立即作用于后续新请求，正在执行的请求不受影响。
+- 模型选择由 schema v15 持久化，启动时恢复；变更记录操作者、旧/新模型和时间。未知模型 ID 在服务端拒绝，Satellite 不能覆盖 Core 路由。
+- 当加密凭据库中存在可解密的 DeepSeek Key 时，Core 启动时优先使用该 Key；管理员保存新 Key 后立即切换后续请求，删除后回退到 Core 启动配置（如有）。保存/删除本身不会触发模型调用。
+- DeepSeek 余额通过管理员主动刷新官方 `/user/balance` 查询，展示总额、赠金与充值余额；此接口不提供周期消费账单。
+- 费用中心按调用账本和当前核验价格估算 CNY 区间，缓存/高峰时段不确定时扩大区间；估算不是供应商账单。
+- CNY 日/月预算支持 50%/80%/100% 页面预警和显式启用的硬预算。硬预算在模型请求发出前检查已记录费用上限；不能预知单次请求 Token 数，单次请求仍可能跨过限额。管理员可手动查询 DeepSeek 官方余额（总额、赠金、充值余额）；Core 根据调用账本与核验的官方价格估算费用区间，并提供每日曲线。DeepSeek 当前官方接口不提供周期账单，因此页面不会把估算冒充实际扣费。schema v16 提供 CNY 日/月预算、软提醒和显式硬预算拦截；硬预算在未知/未定价/未完成调用或统计截断时 fail-closed。
+- schema v15 新增模型选择设置与无秘密审计表；schema v16 新增 CNY 预算设置与无秘密审计表。均为增量迁移，不读取或迁移既有凭据，不发起模型调用。生产迁移必须单独授权。
+
 ## Identity 当前实现状态
 
 - 已实现结构化身份文档与运行时校验。

@@ -19,6 +19,9 @@ main{max-width:1120px;margin:auto;padding:28px 18px 64px}.top{display:flex;justi
 .barrow{display:grid;grid-template-columns:minmax(110px,180px) 1fr 54px;gap:10px;align-items:center;margin:8px 0}.bartrack{height:12px;border-radius:8px;background:#101a29;overflow:hidden}.barfill{height:100%;background:linear-gradient(90deg,#7ea8e8,#9bc4ff)}.timeline-item{border-left:2px solid #526c91;padding:3px 0 16px 16px;margin:10px 0 10px 8px}.timeline-item time{font-size:12px;color:var(--muted)}.timeline-item h3{margin:4px 0;font-size:15px}.detail-block{padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0;overflow-wrap:anywhere}.detail-block pre{white-space:pre-wrap;overflow-wrap:anywhere}.small{font-size:12px;color:var(--muted)}.page textarea{max-width:100%}.nav{max-height:calc(100vh - 32px);overflow:auto}@media(max-width:760px){.layout{grid-template-columns:1fr}.nav{position:static;display:flex;flex-wrap:wrap;overflow:visible}.nav button{white-space:nowrap;width:auto}.nav-group{flex:0 0 auto}.grid{grid-template-columns:1fr}.form{grid-template-columns:1fr}.top{align-items:flex-start}.title{font-size:21px}}
 
 /* 2026 visual refresh */
+.model-selection{border-color:#514078;background:linear-gradient(145deg,#19172d,#111827)}
+.model-selection .panel h2:before{background:linear-gradient(#c29bff,#8f83ff)}
+.model-selection .model-selection-accent{color:#c9b4ff}
 :root{color-scheme:dark;--bg:#080d18;--panel:#111a2b;--panel2:#17243a;--line:#273852;--text:#edf4ff;--muted:#91a4bf;--accent:#83c9ff;--danger:#ff8f9b;--ok:#6ee7b7;--glow:#6c8cff}
 html{scroll-behavior:smooth}body{min-height:100vh;background:radial-gradient(900px 520px at 12% -8%,#203d68 0%,transparent 65%),radial-gradient(700px 420px at 92% 5%,#30275c 0%,transparent 62%),#080d18;letter-spacing:.01em}
 main{max-width:1500px;padding:34px clamp(16px,3vw,44px) 72px}
@@ -94,8 +97,19 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
 <div id="page-model" class="page hidden">
   <div class="panel">
     <div class="row"><h2>模型供应商</h2><button id="reloadModelProviders" type="button">刷新状态</button></div>
-    <p class="muted">管理 Core 服务端保存的供应商凭据。当前仅接入 DeepSeek；本阶段只建立安全保管能力，尚未接入模型运行时。保存密钥不会触发模型调用，也不会改变正在使用的模型。</p>
+    <p class="muted">管理 Core 服务端保存的供应商凭据。当前仅接入 DeepSeek；模型选择已接入运行时，保存密钥不会触发模型调用，也不会改变当前模型。</p>
     <div id="modelMasterKeyNotice" class="notice">正在检查凭据加密状态……</div>
+  </div>
+  <div class="panel model-selection">
+    <div class="row"><h2>当前模型选择</h2><span id="modelSelectionState" class="pill">读取中</span></div>
+    <p class="muted">这里选择的是 Core 实际运行时使用的模型，不只是界面偏好。选择保存后立即作用于后续新请求；正在执行中的请求不会被切换。</p>
+    <div class="form">
+      <label class="wide">默认模型<select id="modelSelection"><option value="">正在读取模型目录……</option></select></label>
+      <div id="modelSelectionDetails" class="notice wide">模型能力与上下文信息将在目录加载后显示。</div>
+      <div class="actions wide"><button id="saveModelSelection" class="primary" type="button" disabled>保存并立即切换</button><button id="resetModelSelection" type="button" disabled>恢复当前生效模型</button></div>
+      <p id="modelSelectionMessage" class="wide muted" aria-live="polite"></p>
+    </div>
+    <p class="notice">当前只开放经过 Core Adapter 验证的 DeepSeek 模型。此功能不允许 Satellite 任意指定模型，也不会自动跨供应商切换。现阶段运行时 API Key 仍沿用 Core 启动配置；已保存到凭据库的 Key 尚未接入推理链路。</p>
   </div>
   <div class="panel">
     <div class="row"><h2>DeepSeek</h2><span id="deepseekCredentialState" class="pill">检查中</span></div>
@@ -108,6 +122,13 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
       <div class="actions wide"><button id="saveModelCredential" class="primary" type="submit">加密保存 Key</button><button id="deleteModelCredential" class="danger" type="button" disabled>删除已保存 Key</button></div>
       <p id="modelCredentialMessage" class="wide muted" aria-live="polite"></p>
     </form>
+  </div>
+  <div class="panel model-selection">
+    <div class="row"><h2>DeepSeek 账户余额</h2><button id="refreshDeepseekBalance" type="button">刷新余额</button></div>
+    <p class="muted"><a href="https://platform.deepseek.com/top_up" target="_blank" rel="noopener noreferrer">前往 DeepSeek 官方充值页面</a>（充值需在供应商网站完成，桂芬儿不会代扣款）</p>
+    <p class="muted">通过 DeepSeek 官方只读余额接口查询。不会发起模型生成请求，不会因查询余额产生 Token 消费。</p>
+    <div id="deepseekBalanceSummary" class="grid"><div class="notice">尚未查询余额。点击右上角按钮手动刷新。</div></div>
+    <p id="deepseekBalanceMessage" class="muted" aria-live="polite">余额查询不会自动轮询。</p>
   </div>
   <div class="panel">
     <div class="row"><h2>真实 Token 用量</h2><button id="reloadModelUsage" type="button">刷新统计</button></div>
@@ -124,6 +145,35 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
     <div class="row"><h2>用量概览</h2><span class="model-hero-tag">● 真实账本 · 只读统计</span></div>
     <div id="modelUsageSummary" class="grid"></div>
     <p id="modelUsageQuality" class="notice">未知值会单独统计，不会补零。</p>
+  </div>
+  <div class="panel">
+    <div class="row"><h2>最近模型调用</h2><button id="reloadModelInvocations" type="button">刷新记录</button></div>
+    <div id="modelInvocationHistory" class="table-wrap"><div class="chart-empty">等待调用记录</div></div>
+    <div class="actions"><button id="previousModelInvocations" type="button" disabled>上一页</button><button id="nextModelInvocations" type="button" disabled>下一页</button><span id="modelInvocationPage" class="muted">第 1 页</span></div>
+    <p class="muted">只显示调用元数据、Token、耗时、标准化错误码和估算费用；不展示对话内容、请求 ID、供应商响应 ID 或密钥。</p>
+  </div>
+  <div class="panel model-selection">
+    <div class="row"><h2>预算与消费保护</h2><span id="modelBudgetMode" class="pill">读取中</span></div>
+    <p class="muted">预算以 CNY 估算费用为准，按 UTC 自然日 / 月统计。默认是提醒模式；硬预算会在达到上限、存在未完成调用或费用数据不完整时阻止新的模型请求。</p>
+    <div id="modelBudgetSummary" class="grid"><div class="notice">正在读取预算状态……</div></div>
+    <div class="form">
+      <label>每日预算（CNY）<input id="dailyModelBudget" type="number" min="0" step="0.01" placeholder="留空表示不限制"></label>
+      <label>每月预算（CNY）<input id="monthlyModelBudget" type="number" min="0" step="0.01" placeholder="留空表示不限制"></label>
+      <label class="wide"><input id="hardModelBudget" type="checkbox"> 启用硬预算拦截（达到上限后阻止新请求）</label>
+      <div class="actions wide"><button id="saveModelBudget" class="primary" type="button">保存预算设置</button></div>
+      <p id="modelBudgetMessage" class="wide muted" aria-live="polite"></p>
+    </div>
+    <p class="notice">硬预算使用估算上限判断。若有未定价模型、缺失 Token 或其他请求仍在执行，为避免超支，系统会暂时拒绝新请求。预算只阻止 Core 发起新的模型请求，无法预知下一次生成的 Token 数，因此单次请求仍可能跨过预算上限；也不能撤销已发送给供应商的请求或保证取消后不计费。</p>
+  </div>
+  <div class="panel chart-panel model-selection">
+    <div class="row"><h2>费用估算</h2><span class="model-hero-tag">● Core 估算 · 非官方账单</span></div>
+    <div id="modelCostSummary" class="grid"><div class="notice">等待用量数据</div></div>
+    <p id="modelCostQuality" class="notice">DeepSeek 官方余额接口不提供周期消费账单。这里按 Token 用量和官方公开单价估算，不代表供应商实际扣款。</p>
+    <p class="muted"><a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noopener noreferrer">查看 DeepSeek 官方模型价格</a></p>
+    <div class="row"><h3>每日费用估算区间</h3><span class="small">CNY · 下限 / 上限</span></div>
+    <div id="modelCostTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div>
+    <div class="row"><h3>按供应商 / 模型估算</h3><span class="small">仅显示已支持价格目录的估算范围</span></div>
+    <div id="modelCostBreakdown" class="table-wrap"><div class="chart-empty">等待真实调用记录</div></div>
   </div>
   <div class="panel chart-panel"><div class="row"><h2>Token 使用趋势</h2><span class="small">UTC · 按天聚合</span></div><div id="modelTokenTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div><div id="modelTokenLegend" class="chart-legend"></div></div>
   <div class="panel chart-panel"><div class="row"><h2>每日调用趋势</h2><span class="small">包含所有调用状态</span></div><div id="modelCallTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div></div>
@@ -143,7 +193,7 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
   </div>
   <div class="panel">
     <h2>当前阶段说明</h2>
-    <div class="notice">目前完成的是凭据安全保管，不是完整模型切换，也不会自动把已保存 Key 用于推理。下一步再接入运行时凭据读取、Provider 注册与模型选择；连通性测试、价格目录、成本与预算分阶段实现。真实 Token 用量已在下方提供只读统计。在对应账本和接口完成前，不显示推测数据。</div>
+    <div class="notice">目前已完成 DeepSeek allowlist 模型选择与运行时切换；但加密凭据库中的 Key 尚未接入推理链路，运行时仍沿用 Core 启动配置。下一步接入运行时凭据读取、连接测试、官方余额、价格目录、成本估算与预算。真实 Token 用量已在下方提供只读统计；没有可靠来源的数据不会伪装成真实账单。</div>
   </div>
 </div>
 </section></div><p class="foot">桂芬儿 Core · 管理操作会写入审计记录 · 管理员会话仅保存在当前 Core 进程中</p></main>
@@ -190,10 +240,54 @@ $('reloadGrowth').onclick=loadGrowth;
 const originalLoadPrincipals=loadPrincipals;
 loadPrincipals=async function(){await originalLoadPrincipals();for(const id of ['memoryPrincipal','analyticsPrincipal','timelinePrincipal','growthPrincipal']){const el=$(id),old=el.value;el.innerHTML='';if(id==='analyticsPrincipal'||id==='timelinePrincipal'){const all=document.createElement('option');all.value='';all.textContent='全部主体';el.append(all)}for(const p of principals){const o=document.createElement('option');o.value=p.id;o.textContent=p.id;el.append(o)}if([...el.options].some(x=>x.value===old))el.value=old}if(principals.length){await loadMemories();await loadGrowth()}};
 const originalShowPage=showPage;
-showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage()}};
+showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage();loadModelCatalog();loadModelBudget();loadModelInvocations()}};
 
 
 resetUsageDates();
+let modelCatalogState=null;
+async function loadModelCatalog(){
+  const state=$('modelSelectionState'),select=$('modelSelection'),save=$('saveModelSelection'),reset=$('resetModelSelection');
+  state.textContent='读取中';state.className='pill';
+  save.disabled=true;reset.disabled=true;
+  try{
+    const data=await api('/model/catalog');
+    modelCatalogState=data;
+    select.innerHTML='';
+    for(const model of data.models){
+      const option=document.createElement('option');
+      option.value=model.modelId;
+      option.textContent=model.displayName+' · '+model.modelId;
+      select.append(option);
+    }
+    select.value=data.selection.modelId;
+    const active=data.models.find(model=>model.modelId===data.selection.modelId);
+    state.textContent='运行中 · '+data.selection.modelId;state.className='pill ok';
+    $('modelSelectionDetails').textContent=active
+      ? '供应商：'+active.providerName+' · 上下文：'+formatCount(active.contextWindow)+' Tokens · Provider 最大输出：'+formatCount(active.maxOutputTokens)+' Tokens · 能力：'+active.capabilities.join('、')
+      : '当前模型不在受支持目录中，请联系维护者。';
+    $('modelSelectionMessage').textContent=data.selection.updatedAt
+      ? '最近修改：'+new Date(data.selection.updatedAt).toLocaleString()+'。保存新模型后会立即作用于后续请求。'
+      : '当前使用 Core 默认模型。尚未保存过自定义选择。';
+    save.disabled=false;reset.disabled=false;
+  }catch(error){
+    state.textContent='读取失败';state.className='pill bad';
+    $('modelSelectionDetails').textContent=error.message;
+    $('modelSelectionMessage').textContent='无法读取模型目录。';
+  }
+}
+$('saveModelSelection').onclick=async()=>{
+  const modelId=$('modelSelection').value;
+  if(!modelId)return;
+  if(!confirm('确认将 Core 后续新请求切换到 '+modelId+'？当前正在执行的请求不会改变。'))return;
+  const button=$('saveModelSelection');button.disabled=true;
+  try{
+    const result=await api('/model/selection',{method:'PUT',body:JSON.stringify({modelId})});
+    message($('modelSelectionMessage'),'已保存并立即生效：'+result.selection.modelId+'。后续新请求将使用该模型。','success');
+    await loadModelCatalog();
+  }catch(error){message($('modelSelectionMessage'),error.message)}
+  finally{button.disabled=false}
+};
+$('resetModelSelection').onclick=()=>{if(modelCatalogState)$('modelSelection').value=modelCatalogState.selection.modelId};
 async function loadModelProviders(){
   const state=$('deepseekCredentialState'),meta=$('deepseekCredentialMeta'),notice=$('modelMasterKeyNotice'),save=$('saveModelCredential'),remove=$('deleteModelCredential');
   state.textContent='读取中';state.className='pill';
@@ -232,7 +326,7 @@ $('modelCredentialForm').onsubmit=async e=>{
   try{
     await api('/model/providers/deepseek/credential',{method:'PUT',body:JSON.stringify({apiKey})});
     $('modelApiKey').value='';
-    message($('modelCredentialMessage'),'Key 已加密保存。没有发起模型调用。','success');
+    message($('modelCredentialMessage'),'Key 已加密保存，并已设为 Core 后续推理凭据。保存操作本身没有发起模型调用。','success');
     await loadModelProviders();
   }catch(error){$('modelApiKey').value='';message($('modelCredentialMessage'),error.message)}
   finally{button.disabled=!$('modelMasterKeyNotice').classList.contains('success')}
@@ -244,11 +338,43 @@ $('deleteModelCredential').onclick=async()=>{
   const button=$('deleteModelCredential');button.disabled=true;
   try{
     await api('/model/providers/deepseek/credential',{method:'DELETE',body:JSON.stringify({confirmation})});
-    message($('modelCredentialMessage'),'已删除本地加密凭据。','success');
+    message($('modelCredentialMessage'),'已删除本地加密凭据；后续请求恢复使用 Core 启动配置的 Key（如已配置）。','success');
     await loadModelProviders();
   }catch(error){message($('modelCredentialMessage'),error.message);await loadModelProviders()}
 };
-$('reloadModelProviders').onclick=loadModelProviders;
+$('reloadModelProviders').onclick=()=>{loadModelProviders();loadModelCatalog()};
+function renderDeepSeekBalance(data){
+  const root=$('deepseekBalanceSummary');root.innerHTML='';
+  const status=document.createElement('div');status.className='notice wide';
+  status.textContent=(data.isAvailable?'账户当前可用于 API 调用':'账户当前不可用')+' · 查询时间：'+new Date(data.checkedAt).toLocaleString();
+  root.append(status);
+  for(const item of data.balances){
+    const group=document.createElement('div');group.className='stat';
+    addText(group,'b',item.totalBalance+' '+item.currency);
+    addText(group,'span','可用余额 · 总额');
+    root.append(group);
+    const granted=document.createElement('div');granted.className='stat';
+    addText(granted,'b',item.grantedBalance+' '+item.currency);
+    addText(granted,'span','赠金余额');
+    root.append(granted);
+    const topped=document.createElement('div');topped.className='stat';
+    addText(topped,'b',item.toppedUpBalance+' '+item.currency);
+    addText(topped,'span','充值余额');
+    root.append(topped);
+  }
+}
+$('refreshDeepseekBalance').onclick=async()=>{
+  const button=$('refreshDeepseekBalance');
+  if(!confirm('将使用当前可用的 DeepSeek API Key 查询官方账户余额。此操作不会发起模型生成请求，也不会产生 Token 消费。继续吗？'))return;
+  button.disabled=true;$('deepseekBalanceMessage').textContent='正在向 DeepSeek 官方余额接口查询……';
+  try{
+    const data=await api('/model/providers/deepseek/balance/refresh',{method:'POST',body:'{}'});
+    renderDeepSeekBalance(data);
+    $('deepseekBalanceMessage').textContent='数据来源：'+data.source+'。这是余额快照，不是消费账单。';
+  }catch(error){
+    $('deepseekBalanceMessage').textContent='余额查询失败：'+error.message+'。如果密钥刚刚保存，请确认 master key 可用。';
+  }finally{button.disabled=false}
+};
 function formatCount(value){return value===null||value===undefined?'未知':new Intl.NumberFormat('zh-CN').format(value)}
 function usageCard(label,field){const box=document.createElement('div');box.className='stat';addText(box,'b',formatCount(field.knownTotal));addText(box,'span',label+' · 已知 '+field.knownRecords+' 条 / 未知 '+field.unknownRecords+' 条');return box}
 function renderUsageRows(targetId,rows,columns,emptyText){const root=$(targetId);root.innerHTML='';if(!rows.length){const tr=document.createElement('tr');addText(tr,'td',emptyText,'muted');tr.firstChild.colSpan=columns.length;root.append(tr);return}for(const row of rows){const tr=document.createElement('tr');for(const col of columns)addText(tr,'td',col.format?col.format(row):formatCount(row[col.key]));root.append(tr)}}
@@ -260,8 +386,142 @@ const W=900,H=250,L=66,R=22,T=18,B=42,innerW=W-L-R,innerH=H-T-B;const vals=serie
 const xAt=i=>L+(rows.length===1?innerW/2:i*innerW/(rows.length-1));for(const [i,row] of rows.entries()){if(i===0||i===rows.length-1||i===Math.floor(rows.length/2)){svg.append(svgNode('text',{x:xAt(i),y:H-12,'text-anchor':i===0?'start':i===rows.length-1?'end':'middle',fill:'#8197b5','font-size':11},String(row.day).slice(5)))}}
 for(const item of series){let path='',active=false;rows.forEach((row,i)=>{const raw=row[item.key];if(raw===null||raw===undefined){active=false;return}const x=xAt(i),y=T+innerH-(Number(raw)/max)*innerH;path+=(active?' L':' M')+x.toFixed(1)+' '+y.toFixed(1);active=true});if(path){svg.append(svgNode('path',{d:path,fill:'none',stroke:item.color,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'}));rows.forEach((row,i)=>{const raw=row[item.key];if(raw===null||raw===undefined)return;const x=xAt(i),y=T+innerH-(Number(raw)/max)*innerH;const c=svgNode('circle',{cx:x,cy:y,r:3.5,fill:item.color,stroke:'#101a2a','stroke-width':2});c.append(svgNode('title',{},row.day+' · '+item.label+'：'+formatCount(raw)));svg.append(c)})}}
 root.append(svg)}
+function renderCostLineChart(targetId,rows){
+  const root=$(targetId);root.innerHTML='';
+  if(!rows.length){const empty=document.createElement('div');empty.className='chart-empty';empty.textContent='当前时间范围没有可估价的调用记录。';root.append(empty);return}
+  const W=900,H=250,L=76,R=22,T=18,B=42,innerW=W-L-R,innerH=H-T-B;
+  const vals=rows.flatMap(row=>[Number(row.minCost),Number(row.maxCost)]).filter(Number.isFinite);
+  const max=Math.max(0.01,...vals);
+  const svg=svgNode('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'每日模型费用估算区间（人民币）'});
+  for(let i=0;i<=4;i++){const y=T+innerH*i/4;const value=max*(4-i)/4;svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#263a55','stroke-width':1}));svg.append(svgNode('text',{x:L-12,y:y+4,'text-anchor':'end',fill:'#8197b5','font-size':11},value.toFixed(2)))}
+  const xAt=i=>L+(rows.length===1?innerW/2:i*innerW/(rows.length-1));
+  for(const [i,row] of rows.entries()){if(i===0||i===rows.length-1||i===Math.floor(rows.length/2)){svg.append(svgNode('text',{x:xAt(i),y:H-12,'text-anchor':i===0?'start':i===rows.length-1?'end':'middle',fill:'#8197b5','font-size':11},String(row.day).slice(5)))}}
+  for(const item of [{key:'minCost',label:'估算下限',color:'#9d8cff'},{key:'maxCost',label:'估算上限',color:'#e6b5ff'}]){
+    let path='',active=false;
+    rows.forEach((row,i)=>{const raw=Number(row[item.key]);if(!Number.isFinite(raw)){active=false;return}const x=xAt(i),y=T+innerH-(raw/max)*innerH;path+=(active?' L':' M')+x.toFixed(1)+' '+y.toFixed(1);active=true});
+    if(path){svg.append(svgNode('path',{d:path,fill:'none',stroke:item.color,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'}));rows.forEach((row,i)=>{const raw=Number(row[item.key]);if(!Number.isFinite(raw))return;const x=xAt(i),y=T+innerH-(raw/max)*innerH;const circle=svgNode('circle',{cx:x,cy:y,r:3.5,fill:item.color,stroke:'#101a2a','stroke-width':2});circle.append(svgNode('title',{},row.day+' · '+item.label+'：'+raw.toFixed(6)+' CNY'));svg.append(circle)})}
+  }
+  root.append(svg);
+}
 function renderProviderChart(rows){const root=$('modelProviderChart');root.innerHTML='';if(!rows.length){addText(root,'p','当前时间范围没有 Provider / 模型记录。','chart-empty');return}const max=Math.max(1,...rows.map(x=>Number(x.invocationCount)||0));for(const row of rows){const item=document.createElement('div');item.className='breakdown-item';addText(item,'span',(row.provider||'unknown')+' / '+(row.model||'unknown'));const track=document.createElement('div');track.className='breakdown-track';const fill=document.createElement('div');fill.className='breakdown-fill';fill.style.width=Math.max(2,Number(row.invocationCount)/max*100)+'%';track.append(fill);item.append(track);addText(item,'b',formatCount(row.invocationCount)+' 次');root.append(item)}}
-async function loadModelUsage(){const messageEl=$('modelUsageMessage');messageEl.textContent='正在读取真实用量……';try{const q=new URLSearchParams();if($('usageFrom').value)q.set('from',$('usageFrom').value);if($('usageTo').value)q.set('to',$('usageTo').value);if($('usageStatus').value)q.set('status',$('usageStatus').value);const d=await api('/model/usage?'+q.toString());const s=d.summary;$('modelUsageSummary').innerHTML='';for(const [label,field] of [['输入 Token',s.inputTokens],['输出 Token',s.outputTokens],['供应商总 Token',s.totalTokens]])$('modelUsageSummary').append(usageCard(label,field));const quality=['调用 '+formatCount(s.invocationCount),'成功 '+formatCount(s.status.completed),'失败 '+formatCount(s.status.failed),'结果不确定 '+formatCount(s.status.indeterminate),'处理中 '+formatCount(s.status.pending)];$('modelUsageQuality').textContent=quality.join(' · ')+'。未知用量不会计为 0；显示的已知合计可能不覆盖所有调用。';$('modelUsageDetails').innerHTML='';for(const [label,field] of [['缓存命中输入 Token',s.cacheHitInputTokens],['缓存未命中输入 Token',s.cacheMissInputTokens],['推理 Token',s.reasoningTokens],['调用耗时合计（毫秒）',s.durationMs]])$('modelUsageDetails').append(usageCard(label,field));const tokenCell=(row,key,knownKey)=>row[key]===null?'未知':formatCount(row[key])+'（已知 '+row[knownKey]+' / 调用 '+row.invocationCount+'）';renderUsageRows('modelUsageDaily',d.daily,[{key:'day'},{key:'invocationCount'},{format:r=>tokenCell(r,'inputTokens','inputKnown')},{format:r=>tokenCell(r,'outputTokens','outputKnown')},{format:r=>tokenCell(r,'totalTokens','totalKnown')}],'所选时间范围没有调用记录。');renderUsageRows('modelUsageBreakdown',d.byProviderModel,[{key:'provider'},{key:'model'},{key:'invocationCount'},{format:r=>tokenCell(r,'inputTokens','inputKnown')},{format:r=>tokenCell(r,'outputTokens','outputKnown')},{format:r=>tokenCell(r,'totalTokens','totalKnown')}],'暂无 Provider / 模型记录。');renderLineChart('modelTokenTrend',d.daily,[{key:'inputTokens',label:'输入 Token',color:'#71d7ff'},{key:'outputTokens',label:'输出 Token',color:'#b39bff'}]);$('modelTokenLegend').innerHTML='';for(const item of [{label:'输入 Token',color:'#71d7ff'},{label:'输出 Token',color:'#b39bff'}]){const span=document.createElement('span');const dot=document.createElement('i');dot.className='legend-dot';dot.style.background=item.color;span.append(dot,document.createTextNode(item.label));$('modelTokenLegend').append(span)}renderLineChart('modelCallTrend',d.daily,[{key:'invocationCount',label:'调用次数',color:'#72e2bd'}]);renderProviderChart(d.byProviderModel);messageEl.textContent=d.filters.from||d.filters.to?'已按 UTC 日期筛选。':'当前显示全部历史记录。';if(d.dailyTruncated)messageEl.textContent+=' 日期趋势仅显示最近 90 天。';if(d.breakdownTruncated)messageEl.textContent+=' Provider / 模型分布仅显示前 50 组。'}catch(error){messageEl.textContent='用量读取失败：'+error.message;$('modelUsageSummary').innerHTML='';$('modelUsageDetails').innerHTML='';renderUsageRows('modelUsageDaily',[],[],'读取失败');renderUsageRows('modelUsageBreakdown',[],[],'读取失败')}}
+let modelInvocationOffset=0;
+async function loadModelInvocations(){
+  const root=$('modelInvocationHistory');root.innerHTML='';
+  try{
+    const data=await api('/model/invocations?limit=20&offset='+modelInvocationOffset);
+    const table=document.createElement('table'),head=document.createElement('thead'),headRow=document.createElement('tr');
+    for(const label of ['时间','状态','模型','输入 / 输出 Token','缓存命中 / 未命中','耗时','费用估算','错误码']){const th=document.createElement('th');th.textContent=label;headRow.append(th)}
+    head.append(headRow);table.append(head);
+    const body=document.createElement('tbody');
+    for(const row of data.invocations){
+      const tr=document.createElement('tr');
+      const statusMap={pending:'处理中',completed:'成功',failed:'失败',indeterminate:'结果未确定'};
+      const values=[
+        new Date(row.createdAt).toLocaleString(),
+        statusMap[row.status]||row.status,
+        row.provider+' / '+row.model,
+        (row.inputTokens===null?'未知':formatCount(row.inputTokens))+' / '+(row.outputTokens===null?'未知':formatCount(row.outputTokens)),
+        (row.cacheHitInputTokens===null?'未知':formatCount(row.cacheHitInputTokens))+' / '+(row.cacheMissInputTokens===null?'未知':formatCount(row.cacheMissInputTokens)),
+        row.durationMs===null?'未知':formatCount(row.durationMs)+' ms',
+        row.estimatedCost?row.estimatedCost.minCny+' – '+row.estimatedCost.maxCny+' CNY':'未知',
+        row.errorCode||'—'
+      ];
+      for(const value of values){const td=document.createElement('td');td.textContent=String(value);tr.append(td)}
+      body.append(tr);
+    }
+    if(!data.invocations.length){const empty=document.createElement('div');empty.className='chart-empty';empty.textContent='当前没有调用记录。';root.append(empty)}
+    else{table.append(body);root.append(table)}
+    $('previousModelInvocations').disabled=!data.hasPrevious;
+    $('nextModelInvocations').disabled=!data.hasNext;
+    $('modelInvocationPage').textContent='第 '+(Math.floor(modelInvocationOffset/20)+1)+' 页 · 共 '+formatCount(data.total)+' 条';
+  }catch(error){const empty=document.createElement('div');empty.className='notice';empty.textContent='读取调用记录失败：'+error.message;root.append(empty)}
+}
+$('reloadModelInvocations').onclick=loadModelInvocations;
+$('previousModelInvocations').onclick=()=>{modelInvocationOffset=Math.max(0,modelInvocationOffset-20);loadModelInvocations()};
+$('nextModelInvocations').onclick=()=>{modelInvocationOffset+=20;loadModelInvocations()};
+function microsToCny(value){
+  if(value===null||value===undefined)return '';
+  return (Number(value)/1000000).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');
+}
+function renderModelBudget(data){
+  const settings=data.settings,usage=data.usage,root=$('modelBudgetSummary');root.innerHTML='';
+  $('dailyModelBudget').value=microsToCny(settings.dailyLimitMicros);
+  $('monthlyModelBudget').value=microsToCny(settings.monthlyLimitMicros);
+  $('hardModelBudget').checked=settings.hardLimitEnabled;
+  $('modelBudgetMode').textContent=settings.hardLimitEnabled?'硬预算保护已启用':'提醒模式';
+  $('modelBudgetMode').className='pill '+(settings.hardLimitEnabled?'ok':'');
+  const cards=[
+    ['今日估算上限',usage.dailyMaxCny+' CNY'],
+    ['本月估算上限',usage.monthlyMaxCny+' CNY'],
+    ['今日预算进度',usage.dailyPercent===null?'未设置':usage.dailyPercent.toFixed(1)+'%'],
+    ['本月预算进度',usage.monthlyPercent===null?'未设置':usage.monthlyPercent.toFixed(1)+'%']
+  ];
+  for(const [label,value] of cards){const box=document.createElement('div');box.className='stat';addText(box,'b',value);addText(box,'span',label);root.append(box)}
+  const warnings=[];
+  if(usage.dailyWarning==='half')warnings.push('今日费用已达到预算的 50%');
+  if(usage.dailyWarning==='high')warnings.push('今日费用已达到预算的 80%');
+  if(usage.dailyWarning==='limit')warnings.push('今日费用估算已达到或超过预算');
+  if(usage.monthlyWarning==='half')warnings.push('本月费用已达到预算的 50%');
+  if(usage.monthlyWarning==='high')warnings.push('本月费用已达到预算的 80%');
+  if(usage.monthlyWarning==='limit')warnings.push('本月费用估算已达到或超过预算');
+  if(usage.pendingInvocations>0)warnings.push('当前有 '+usage.pendingInvocations+' 条模型调用正在执行');
+  if(usage.dailyUnpricedCalls>0||usage.monthlyUnpricedCalls>0)warnings.push('存在未定价调用，硬预算将阻止新请求');
+  if(usage.dailyUnknownTokenCalls>0||usage.monthlyUnknownTokenCalls>0)warnings.push('存在 Token 用量未知的调用，硬预算将阻止新请求');
+  if(usage.dailyTruncated||usage.monthlyTruncated)warnings.push('预算统计记录超过处理上限，硬预算将阻止新请求');
+  $('modelBudgetMessage').textContent=warnings.length?warnings.join('；'):'当前没有预算预警。预算统计为 Core 估算，不是供应商账单。';
+}
+async function loadModelBudget(){
+  try{renderModelBudget(await api('/model/budget'))}
+  catch(error){$('modelBudgetMode').textContent='读取失败';$('modelBudgetMessage').textContent=error.message}
+}
+$('saveModelBudget').onclick=async()=>{
+  const daily=$('dailyModelBudget').value.trim(),monthly=$('monthlyModelBudget').value.trim(),hard=$('hardModelBudget').checked;
+  let confirmation;
+  if(hard){
+    confirmation=prompt('硬预算会阻止后续新模型请求。请输入 ENABLE HARD MODEL BUDGET 以明确启用：');
+    if(confirmation!=='ENABLE HARD MODEL BUDGET')return;
+  }
+  const button=$('saveModelBudget');button.disabled=true;
+  try{
+    const data=await api('/model/budget',{method:'PUT',body:JSON.stringify({
+      dailyLimitCny:daily===''?null:daily,
+      monthlyLimitCny:monthly===''?null:monthly,
+      hardLimitEnabled:hard,
+      ...(confirmation?{confirmation}:{})
+    })});
+    renderModelBudget(data);
+    $('modelBudgetMessage').textContent='预算设置已保存。';
+  }catch(error){$('modelBudgetMessage').textContent='保存失败：'+error.message}
+  finally{button.disabled=false}
+};
+function renderCostSummary(estimate,truncated){
+  const root=$('modelCostSummary');root.innerHTML='';
+  const total=estimate.total;
+  const cards=[
+    ['估算费用区间',total.minCny+' – '+total.maxCny+' CNY'],
+    ['可估价调用',formatCount(total.pricedCalls)+' 次'],
+    ['信息不完整',formatCount(total.incompleteCalls)+' 次'],
+    ['无价格目录',formatCount(total.unpricedCalls)+' 次']
+  ];
+  for(const [label,value] of cards){const box=document.createElement('div');box.className='stat';addText(box,'b',value);addText(box,'span',label);root.append(box)}
+  const note='价格核验：'+estimate.priceVerifiedAt+' · 价格来源：DeepSeek 官方公开价格表。'+
+    ' 工作日北京时间高峰时段按区间估算，未接入法定节假日日历；缓存细分未知时扩大区间。'+
+    (truncated?' 本次估算只处理最近 100,000 条调用记录。':'');
+  $('modelCostQuality').textContent=note+' 官方周期消费账单：当前接口未提供。';
+  const chartRows=estimate.daily.map(row=>({day:row.day,minCost:Number(row.minCny),maxCost:Number(row.maxCny)}));
+  renderCostLineChart('modelCostTrend',chartRows);
+  const breakdown=$('modelCostBreakdown');breakdown.innerHTML='';
+  if(!estimate.byProviderModel.length){const empty=document.createElement('div');empty.className='chart-empty';empty.textContent='当前没有可估价的模型调用。';breakdown.append(empty)}
+  else{
+    const table=document.createElement('table'),head=document.createElement('thead'),headRow=document.createElement('tr');
+    for(const label of ['供应商','模型','估算下限','估算上限','可估价调用','未定价调用']){const th=document.createElement('th');th.textContent=label;headRow.append(th)}
+    head.append(headRow);table.append(head);
+    const body=document.createElement('tbody');
+    for(const row of estimate.byProviderModel){const tr=document.createElement('tr');for(const value of [row.provider,row.model,row.minCny+' CNY',row.maxCny+' CNY',formatCount(row.pricedCalls),formatCount(row.unpricedCalls)]){const td=document.createElement('td');td.textContent=value;tr.append(td)}body.append(tr)}
+    table.append(body);breakdown.append(table);
+  }
+}
+async function loadModelUsage(){const messageEl=$('modelUsageMessage');messageEl.textContent='正在读取真实用量……';try{const q=new URLSearchParams();if($('usageFrom').value)q.set('from',$('usageFrom').value);if($('usageTo').value)q.set('to',$('usageTo').value);if($('usageStatus').value)q.set('status',$('usageStatus').value);const d=await api('/model/usage?'+q.toString());const s=d.summary;renderCostSummary(d.costEstimate,d.costEstimateTruncated);$('modelUsageSummary').innerHTML='';for(const [label,field] of [['输入 Token',s.inputTokens],['输出 Token',s.outputTokens],['供应商总 Token',s.totalTokens]])$('modelUsageSummary').append(usageCard(label,field));const quality=['调用 '+formatCount(s.invocationCount),'成功 '+formatCount(s.status.completed),'失败 '+formatCount(s.status.failed),'结果不确定 '+formatCount(s.status.indeterminate),'处理中 '+formatCount(s.status.pending)];$('modelUsageQuality').textContent=quality.join(' · ')+'。未知用量不会计为 0；显示的已知合计可能不覆盖所有调用。';$('modelUsageDetails').innerHTML='';for(const [label,field] of [['缓存命中输入 Token',s.cacheHitInputTokens],['缓存未命中输入 Token',s.cacheMissInputTokens],['推理 Token',s.reasoningTokens],['调用耗时合计（毫秒）',s.durationMs]])$('modelUsageDetails').append(usageCard(label,field));const tokenCell=(row,key,knownKey)=>row[key]===null?'未知':formatCount(row[key])+'（已知 '+row[knownKey]+' / 调用 '+row.invocationCount+'）';renderUsageRows('modelUsageDaily',d.daily,[{key:'day'},{key:'invocationCount'},{format:r=>tokenCell(r,'inputTokens','inputKnown')},{format:r=>tokenCell(r,'outputTokens','outputKnown')},{format:r=>tokenCell(r,'totalTokens','totalKnown')}],'所选时间范围没有调用记录。');renderUsageRows('modelUsageBreakdown',d.byProviderModel,[{key:'provider'},{key:'model'},{key:'invocationCount'},{format:r=>tokenCell(r,'inputTokens','inputKnown')},{format:r=>tokenCell(r,'outputTokens','outputKnown')},{format:r=>tokenCell(r,'totalTokens','totalKnown')}],'暂无 Provider / 模型记录。');renderLineChart('modelTokenTrend',d.daily,[{key:'inputTokens',label:'输入 Token',color:'#71d7ff'},{key:'outputTokens',label:'输出 Token',color:'#b39bff'}]);$('modelTokenLegend').innerHTML='';for(const item of [{label:'输入 Token',color:'#71d7ff'},{label:'输出 Token',color:'#b39bff'}]){const span=document.createElement('span');const dot=document.createElement('i');dot.className='legend-dot';dot.style.background=item.color;span.append(dot,document.createTextNode(item.label));$('modelTokenLegend').append(span)}renderLineChart('modelCallTrend',d.daily,[{key:'invocationCount',label:'调用次数',color:'#72e2bd'}]);renderProviderChart(d.byProviderModel);messageEl.textContent=d.filters.from||d.filters.to?'已按 UTC 日期筛选。':'当前显示全部历史记录。';if(d.dailyTruncated)messageEl.textContent+=' 日期趋势仅显示最近 90 天。';if(d.breakdownTruncated)messageEl.textContent+=' Provider / 模型分布仅显示前 50 组。'}catch(error){messageEl.textContent='用量读取失败：'+error.message;$('modelUsageSummary').innerHTML='';$('modelUsageDetails').innerHTML='';renderUsageRows('modelUsageDaily',[],[],'读取失败');renderUsageRows('modelUsageBreakdown',[],[],'读取失败')}}
 $('reloadModelUsage').onclick=loadModelUsage;$('applyModelUsage').onclick=loadModelUsage;$('resetModelUsage').onclick=()=>{resetUsageDates();loadModelUsage()};document.querySelectorAll('[data-usage-range]').forEach(b=>b.onclick=()=>{setUsageRange(Number(b.dataset.usageRange));loadModelUsage()});
 
 $('refresh').onclick=()=>loadAll();$('reloadDevices').onclick=()=>loadDevices();$('reloadEvents').onclick=()=>loadEvents();init();

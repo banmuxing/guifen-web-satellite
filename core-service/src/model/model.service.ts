@@ -11,18 +11,45 @@ export interface ModelInvocation {
 }
 
 export class ModelService {
+  private activeModelId: string;
+  private preflightGuard: ((modelId: string, requestId: string) => void | Promise<void>) | null = null;
+
   constructor(
-    private readonly provider: ModelProvider,
+    private provider: ModelProvider,
     private readonly config: Pick<
       ModelRuntimeConfig,
       "deepseekModelId" | "defaultTimeoutMs" | "defaultMaxOutputTokens" | "defaultReasoning" | "defaultTemperature"
     >
-  ) {}
+  ) {
+    this.activeModelId = config.deepseekModelId;
+  }
+
+  setPreflightGuard(guard: ((modelId: string, requestId: string) => void | Promise<void>) | null): void {
+    this.preflightGuard = guard;
+  }
+
+  setProvider(provider: ModelProvider): void {
+    if (!provider || typeof provider.generate !== "function" || typeof provider.stream !== "function") {
+      throw new ModelProviderError("configuration_error", "Model provider is invalid");
+    }
+    this.provider = provider;
+  }
+
+  get selectedModelId(): string {
+    return this.activeModelId;
+  }
+
+  setSelectedModelId(modelId: string): void {
+    if (typeof modelId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(modelId)) {
+      throw new ModelProviderError("configuration_error", "Selected model ID is invalid");
+    }
+    this.activeModelId = modelId;
+  }
 
   private createRequest(input: ModelInvocation, stream: boolean) {
     return validateModelRequest({
       requestId: input.requestId,
-      model: "default",
+      model: this.activeModelId,
       messages: input.messages,
       maxOutputTokens: this.config.defaultMaxOutputTokens,
       reasoning: this.config.defaultReasoning,
@@ -43,6 +70,7 @@ export class ModelService {
       }
       throw error;
     }
+    if (this.preflightGuard) await this.preflightGuard(request.model, request.requestId);
     return this.provider.generate(request);
   }
 
@@ -67,6 +95,19 @@ export class ModelService {
         message: "Model invocation failed unexpectedly"
       };
       return;
+    }
+    if (this.preflightGuard) {
+      try {
+        await this.preflightGuard(request.model, request.requestId);
+      } catch (error) {
+        yield {
+          type: "failed",
+          requestId: request.requestId,
+          kind: error instanceof ModelProviderError ? error.kind : "request_rejected",
+          message: "Model invocation blocked by Core policy"
+        };
+        return;
+      }
     }
     yield* this.provider.stream(request);
   }

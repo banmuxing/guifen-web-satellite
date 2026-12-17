@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { CoreDatabase } from "../database.js";
+import { estimateModelCosts, type ModelCostInput } from "../model/model-pricing.js";
 
 const STATUSES = ["pending", "completed", "failed", "indeterminate"] as const;
 
@@ -80,6 +81,14 @@ export function registerAdminModelUsageRoutes(
       const statusRows = database.prepare(
         "SELECT status, COUNT(*) AS count FROM model_invocations" + where + " GROUP BY status ORDER BY status"
       ).all(...values) as Array<{ status: string; count: number }>;
+      const costRows = database.prepare(`
+        SELECT created_at, provider, model, input_tokens, output_tokens,
+          cache_hit_input_tokens, cache_miss_input_tokens
+        FROM model_invocations${where}
+        ORDER BY created_at DESC, id DESC LIMIT 100001
+      `).all(...values) as ModelCostInput[];
+      const costEstimateTruncated = costRows.length > 100000;
+      const costEstimate = estimateModelCosts(costRows.slice(0, 100000));
       const dailyRows = database.prepare(`
         SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS invocationCount,
           SUM(input_tokens) AS inputTokens, COUNT(input_tokens) AS inputKnown,
@@ -126,6 +135,10 @@ export function registerAdminModelUsageRoutes(
         dailyTruncated: dailyRows.length > 90,
         byProviderModel: breakdownRows.slice(0, 50),
         breakdownTruncated: breakdownRows.length > 50,
+        costEstimate,
+        costEstimateTruncated,
+        providerReportedSpendAvailable: false,
+        spendDataPolicy: "DeepSeek 官方余额接口不提供周期消费/逐笔账单；此处仅按调用账本与当前公开价格估算，不能冒充供应商实际账单。",
         dataPolicy: "仅汇总 model_invocations 中已持久化的字段。NULL 表示未知，不按 0 处理；输入 Token 与缓存命中/未命中细分不重复相加。不返回提示词、回复正文、请求 ID、凭据或供应商响应内容。"
       };
     } catch {
