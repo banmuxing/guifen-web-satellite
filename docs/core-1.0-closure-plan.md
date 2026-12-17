@@ -148,9 +148,9 @@ Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式�
 
 ### 当前代码与生产基线
 
-- `main` HEAD：`b6254927fb694cbab8f73a8cde40b9470f9c977b`。
-- `core/main` HEAD：`f54531f81d550baaf82fbfc179f9d8480cc15e5c`。PR #57 已完成成长管理中心；PR #58 只增加 Identity 激活 API 路由测试，CI 通过。
-- `satellite/main` HEAD：`d4e4a134e0c6ad05ade1c8733f1737c5a0621cfd`。
+- `main` HEAD：`1c1301e11e533fc66ba53c61a706163e54e618ad`。
+- `core/main` HEAD：`974cb2be27920b44bdc230b8123a9d71ba7fd5b9`。PR #57 已完成成长管理中心；PR #58 只增加 Identity 激活 API 路由测试，CI 通过。
+- `satellite/main` HEAD：`f1e545eb9f88be8f5fa47b3e97568750cce6250f`。
 - Core Unraid 生产镜像：`ghcr.io/banmuxing/guifen-core:sha-2bd9654668d7d82f8bccc6279d1a0156825b0b72`，Digest `sha256:694e63229785f2000550ae1d8b735ea405f612eb57118288ec18ba4020b2704e`；容器 running/healthy，`/health/ready` 为 ready。
 - Core 生产 schema v1–v12 已应用；成长管理中心已部署，管理 UI 与主要管理 API 已通过 HTTP 200 验收。
 - Satellite 发布镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-2615242`，Digest `sha256:9a8e520beb6f5d5d0f1843d295f41b92c02acaad2828f7b81b775f481a2342`；**Unraid 当前 Satellite 容器 Tag/Digest 尚未只读核实**。
