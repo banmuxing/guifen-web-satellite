@@ -90,7 +90,7 @@ docker exec guifen-core node dist/src/admin.js memory ledger verify
 `remember/confirm/correct/retract/delete` 为写操作，必须使用交互式终端、完整 SHA-256 和精确二次确认。CLI 不自动执行数据库迁移。敏感记忆正文和哈希默认隐藏。
 ## Model Center 当前实现状态
 
-- 模型中心现有 DeepSeek、OpenAI、Google Gemini 三家 Provider；DeepSeek 使用原生 Adapter，OpenAI 与 Gemini 使用固定官方 HTTPS endpoint 的 OpenAI-compatible Adapter。服务端 allowlist 当前包含 `deepseek-flash`、`deepseek-v4-pro`、`gpt-5.4-mini`、`gemini-2.5-flash`。模型选择保存后立即作用于后续新请求，正在执行的请求不受影响。
+- 模型中心现有 DeepSeek、OpenAI、Google Gemini 三家 Provider；DeepSeek 使用原生 Adapter，OpenAI 与 Gemini 使用固定官方 HTTPS endpoint 的 OpenAI-compatible Adapter。服务端 allowlist 当前包含 `deepseek-flash`、`deepseek-v4-pro`、`gpt-5.4-mini`、`gemini-3.8-flash`。模型选择保存后立即作用于后续新请求，正在执行的请求不受影响。
 - 模型选择由 schema v15 持久化，启动时恢复；变更记录操作者、旧/新模型和时间。未知模型 ID 在服务端拒绝，Satellite 不能覆盖 Core 路由。
 - 当加密凭据库中存在可解密的当前 Provider Key 时，Core 启动时恢复该凭据；管理员保存当前 Provider 的新 Key 后立即切换后续请求。凭据按 Provider 独立加密保存；保存/删除本身不会触发模型调用。
 - DeepSeek 余额通过管理员主动刷新官方 `/user/balance` 查询，展示总额、赠金与充值余额；此接口不提供周期消费账单。
