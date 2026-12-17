@@ -130,6 +130,7 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
   private readonly options: CoreBackendAdapterOptions;
   private callbacks: CorrelatedBackendAdapterCallbacks | null = null;
   private conversationId: string | null = null;
+  private historyLoaded = false;
   private connected = false;
   private disposed = false;
   private generation = 0;
@@ -215,6 +216,20 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       if (error instanceof CoreApiError && error.status === 409
         && error.code === "IDENTITY_NOT_ACTIVE") {
         this.emitFailure(request.requestId, error.code, "Core 当前人格未激活，拒绝执行本轮请求。", "not-executed");
+        return;
+      }
+      if (error instanceof CoreApiError && this.isDefiniteSubmissionRejection(error)) {
+        this.emitFailure(
+          request.requestId,
+          error.code,
+          this.submissionRejectionMessage(error),
+          "not-executed",
+        );
+        if (error.status === 401 || error.status === 403) {
+          this.connected = false;
+          this.callbacks?.onConnectionChange(false);
+          this.reportError(error);
+        }
         return;
       }
       // Transport/5xx failures do not prove that Core rejected the request.
@@ -348,8 +363,27 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       }
       if (!recoveryComplete) throw new Error("CORE_PENDING_RECOVERY_INCOMPLETE");
       // Map insertion order preserves Core's immutable FIFO page order.
-      this.callbacks?.onPendingRequests?.([...pendingByRequestId.values()]);
       const conversation = listed.conversations.find((item) => item.status === "active") ?? null;
+      if (!this.historyLoaded) {
+        const history = conversation
+          ? await this.api.getMessages(conversation.id, 100)
+          : { messages: [] };
+        if (!this.isCurrent(generation)) return;
+        const safeHistory = history.messages
+          .filter((message) => (message.role === "user" || message.role === "assistant")
+            && typeof message.content === "string"
+            && Number.isSafeInteger(message.sequenceNo))
+          .map((message) => ({
+            sequenceNo: message.sequenceNo,
+            role: message.role,
+            content: message.content,
+            createdAt: message.createdAt,
+          }));
+        try { this.callbacks?.onHistory?.(safeHistory); }
+        catch { /* A history observer cannot break the transport session. */ }
+        this.historyLoaded = true;
+      }
+      this.callbacks?.onPendingRequests?.([...pendingByRequestId.values()]);
       // A paired device may be connected before the user starts a conversation.
       // Keep conversationId null until submit() receives an explicit user message.
       this.conversationId = conversation?.id ?? null;
@@ -399,6 +433,28 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       outcome,
       retryable: false,
     });
+  }
+
+  private isDefiniteSubmissionRejection(error: CoreApiError): boolean {
+    if (error.status === 409) return error.code === "DIALOGUE_CONVERSATION_ARCHIVED";
+    return [400, 401, 403, 404, 405, 413, 415, 422, 429].includes(error.status);
+  }
+
+  private submissionRejectionMessage(error: CoreApiError): string {
+    const reason = error.code === "DEVICE_AUTH_REQUIRED"
+      ? "Core 设备凭据无效或已失效"
+      : error.code === "DEVICE_SCOPE_REQUIRED"
+        ? "当前设备缺少提交消息所需的权限"
+        : error.code === "ORIGIN_NOT_ALLOWED"
+          ? "请求来源不在 Core 允许的 Origin 范围内"
+          : error.code === "DIALOGUE_RESOURCE_NOT_FOUND"
+            ? "Core 找不到当前会话，本条消息没有提交"
+            : error.code === "DEVICE_WRITE_RATE_LIMITED"
+              ? "Core 写入频率限制已触发"
+              : error.code === "DIALOGUE_CONVERSATION_ARCHIVED"
+                ? "当前会话已归档，不能继续写入"
+                : "Core 在执行前明确拒绝了本条请求";
+    return `${reason}（${error.code}）；本条消息未执行。`;
   }
 
   private isTransient(error: unknown): boolean {

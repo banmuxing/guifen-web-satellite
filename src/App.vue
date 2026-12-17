@@ -168,6 +168,12 @@ function initializeBackendSession(currentDeviceId: string): void {
     }),
     scheduler: createBrowserTimerScheduler(),
     callbacks: {
+      onHistory: (history) => {
+        messages.value = history.map((message) => ({
+          role: message.role === "user" ? "我" : "桂芬儿",
+          text: message.content,
+        }));
+      },
       onMessage: (text) => {
         addMessage("桂芬儿", text);
         audioController.markAssistantActivity();
@@ -218,9 +224,12 @@ function initializeBackendSession(currentDeviceId: string): void {
       audioController.setSpeechState("error");
     } else if (snapshot.blockedByFailedMessageId) {
       const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByFailedMessageId);
-      statusText.value = message && "text" in message
-        ? `“${message.text}”未被后台接受；为保持指令顺序，后续消息已暂停`
-        : "消息未被后台接受；后续消息已暂停";
+      const failure = message?.failure;
+      statusText.value = failure
+        ? `本条消息未执行（${failure.code}）：${failure.message}`
+        : message && "text" in message
+          ? `“${message.text}”未被后台接受；为保持指令顺序，后续消息已暂停`
+          : "消息未被后台接受；后续消息已暂停";
       audioController.setSpeechState("error");
     } else if (snapshot.activeMessageId) {
       audioController.setSpeechState("waiting-reply");
@@ -598,6 +607,9 @@ onUnmounted(() => {
       <strong>消息未被后台接受，队列已暂停</strong>
       <p>这条消息没有被后台接受。为保证指令顺序，后续消息不会越过它自动发送。</p>
       <p v-if="failedDelivery && 'text' in failedDelivery">未发送内容：{{ failedDelivery.text }}</p>
+      <p v-if="failedDelivery?.failure">
+        错误代码：<code>{{ failedDelivery.failure.code }}</code>；{{ failedDelivery.failure.message }}
+      </p>
       <div class="delivery-actions">
         <button v-if="backendMode === 'nestor'" type="button" @click="retryFailedDelivery">重新发送此条</button>
         <p v-else>Core 已明确标记本条未执行。当前不提供同一 requestId 的安全重试；可跳过后继续，或保留现场等待后续处理。</p>

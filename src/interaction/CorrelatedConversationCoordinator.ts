@@ -6,6 +6,7 @@ import type { MessageDeliverySnapshot, UserTurn } from "./SpeechTurnContracts.ts
 export interface CorrelatedConversationCoordinatorOptions
   extends Omit<CorrelatedMessageDeliveryOptions, "capability" | "submit" | "recoverRequest"> {
   readonly adapter: CorrelatedBackendAdapter;
+  readonly onHistory?: (messages: readonly import("../core/CorrelatedBackendAdapter.ts").CorrelatedConversationHistoryMessage[]) => void;
   readonly onConnectionChange?: (connected: boolean) => void;
   readonly onError?: (error: unknown) => void;
 }
@@ -55,6 +56,11 @@ export class CorrelatedConversationCoordinator {
 
     try {
       this.adapter.connect(this.abortController.signal, {
+        onHistory: (messages) => {
+          if (!this.disposed) {
+            try { this.options.onHistory?.(messages); } catch { /* Observer isolation. */ }
+          }
+        },
         onEvent: (event) => {
           if (!this.disposed) this.manager.handleBackendEvent(event);
         },

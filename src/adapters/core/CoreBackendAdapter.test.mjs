@@ -50,6 +50,7 @@ function makeClient(overrides = {}) {
     getMe: async () => ({ device }),
     getCapabilities: async () => capabilities,
     listConversations: async () => ({ conversations: [conversation] }),
+    getMessages: async () => ({ messages: [] }),
     listPendingTurns: async () => ({ turns: [], snapshot: null, nextCursor: null }),
     createConversation: async () => ({ conversation }),
     sendMessage: async (_conversationId, requestId) => completed(requestId),
@@ -81,15 +82,17 @@ function makeRetryScheduler() {
 
 async function connect(adapter) {
   const events = [];
+  const history = [];
   let connected = false;
   let error = null;
   adapter.connect(new AbortController().signal, {
+    onHistory: items => history.push(...items),
     onEvent: event => events.push(event),
     onConnectionChange: value => { connected = value; },
     onError: value => { error = value; },
   });
   await new Promise(resolve => setTimeout(resolve, 0));
-  return { events, get connected() { return connected; }, get error() { return error; } };
+  return { events, history, get connected() { return connected; }, get error() { return error; } };
 }
 
 async function connectWithPendingCallback(adapter, onPendingRequests) {
@@ -145,6 +148,96 @@ describe("CoreBackendAdapter", () => {
       "assistant.output.delta", "request.completed",
     ]);
     adapter.dispose();
+  });
+
+  it("restores the latest persisted Core conversation history on a fresh page session", async () => {
+    const history = [
+      { id: "m1", conversationId: conversation.id, turnId: "t1", sequenceNo: 1,
+        role: "user", content: "之前问过的问题", status: "accepted", createdAt: "2026-12-17T00:00:00.000Z" },
+      { id: "m2", conversationId: conversation.id, turnId: "t1", sequenceNo: 2,
+        role: "assistant", content: "之前的回答", status: "completed", createdAt: "2026-12-17T00:00:01.000Z" },
+    ];
+    let historyCalls = 0;
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        getMessages: async (conversationId, limit) => {
+          historyCalls += 1;
+          assert.equal(conversationId, conversation.id);
+          assert.equal(limit, 100);
+          return { messages: history };
+        },
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, true);
+    assert.equal(historyCalls, 1);
+    assert.deepEqual(state.history, history.map(({ sequenceNo, role, content, createdAt }) => ({
+      sequenceNo, role, content, createdAt,
+    })));
+    adapter.dispose();
+  });
+
+  it("classifies explicit submit-stage 4xx rejections as not-executed but preserves idempotency conflicts as unknown", async () => {
+    for (const [status, code] of [
+      [401, "DEVICE_AUTH_REQUIRED"],
+      [403, "DEVICE_SCOPE_REQUIRED"],
+      [404, "DIALOGUE_RESOURCE_NOT_FOUND"],
+      [422, "DIALOGUE_INVALID_MESSAGE_CONTENT"],
+      [429, "DEVICE_WRITE_RATE_LIMITED"],
+    ]) {
+      const adapter = new CoreBackendAdapter({
+        baseUrl: "https://guifen.example.test",
+        client: makeClient({
+          sendMessage: async () => { throw new CoreApiError(status, code); },
+        }),
+      });
+      const state = await connect(adapter);
+      assert.equal(adapter.submit({
+        type: "request.submit", protocolVersion: 1,
+        requestId: `rejected-${status}`, kind: "user-message", text: "这条请求应被明确拒绝",
+      }), true);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const failure = state.events.find(event => event.type === "request.failed");
+      assert.ok(failure, `expected terminal rejection for HTTP ${status}`);
+      assert.equal(failure.code, code);
+      assert.equal(failure.outcome, "not-executed");
+      assert.equal(failure.retryable, false);
+      assert.equal(state.connected, status !== 401 && status !== 403);
+      adapter.dispose();
+    }
+
+    const timedOut = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        sendMessage: async () => { throw new CoreApiError(408, "CORE_UPSTREAM_TIMEOUT"); },
+      }),
+    });
+    const timedOutState = await connect(timedOut);
+    timedOut.submit({
+      type: "request.submit", protocolVersion: 1,
+      requestId: "ambiguous-timeout", kind: "user-message", text: "结果未知",
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(timedOutState.events.some(event => event.type === "request.failed"), false);
+    assert.equal(timedOutState.error.code, "CORE_UPSTREAM_TIMEOUT");
+    timedOut.dispose();
+
+    const conflict = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        sendMessage: async () => { throw new CoreApiError(409, "DIALOGUE_IDEMPOTENCY_CONFLICT"); },
+      }),
+    });
+    const conflictState = await connect(conflict);
+    conflict.submit({
+      type: "request.submit", protocolVersion: 1,
+      requestId: "conflicting-request", kind: "user-message", text: "不能判断执行结果",
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(conflictState.events.some(event => event.type === "request.failed"), false);
+    assert.equal(conflictState.error.code, "DIALOGUE_IDEMPOTENCY_CONFLICT");
+    conflict.dispose();
   });
 
   it("validates Core's declared protocol before reporting connected", async () => {

@@ -19,6 +19,13 @@ export interface CorrelatedBackendTransport {
   recoverRequest(requestId: string, afterStreamCursor: string | null): Promise<readonly BackendEvent[]>;
 }
 
+export interface CorrelatedConversationHistoryMessage {
+  readonly sequenceNo: number;
+  readonly role: "user" | "assistant";
+  readonly content: string;
+  readonly createdAt: string;
+}
+
 export interface CorrelatedPendingRequest {
   readonly requestId: string;
   readonly text: string;
@@ -26,6 +33,8 @@ export interface CorrelatedPendingRequest {
 }
 
 export interface CorrelatedBackendAdapterCallbacks {
+  /** Bounded persisted conversation history loaded once for a new page session. */
+  onHistory?(messages: readonly CorrelatedConversationHistoryMessage[]): void;
   /** Pending server-owned requests discovered during session initialization. */
   onPendingRequests?(requests: readonly CorrelatedPendingRequest[]): void;
   /**

@@ -5,6 +5,7 @@ import type { MessageDeliverySnapshot, UserTurn, UserTurnTimerScheduler } from "
 import { ConversationController } from "../interaction/ConversationController.ts";
 import { ConversationDeliveryCoordinator } from "../interaction/ConversationDeliveryCoordinator.ts";
 import { CorrelatedConversationCoordinator } from "../interaction/CorrelatedConversationCoordinator.ts";
+import type { CorrelatedConversationHistoryMessage } from "../core/CorrelatedBackendAdapter.ts";
 
 export type BackendMode = "nestor" | "core";
 
@@ -16,6 +17,7 @@ export interface BackendSessionState {
 
 export interface BackendSessionCallbacks {
   readonly onMessage: (text: string) => void;
+  readonly onHistory?: (messages: readonly CorrelatedConversationHistoryMessage[]) => void;
   readonly onPairingCode: (code: string | null, message: string) => void;
   readonly onPaired: (paired: boolean) => void;
   readonly onConnectionChange: (connected: boolean) => void;
@@ -182,6 +184,7 @@ export class BackendSessionController {
         if (!globalThis.crypto?.randomUUID) throw new Error("SECURE_REQUEST_ID_UNAVAILABLE");
         return globalThis.crypto.randomUUID();
       },
+      onHistory: (messages) => this.options.callbacks.onHistory?.(messages),
       onRequestUpdate: (request) => {
         if (request.status === "completed") {
           const text = request.outputs.map((output) => output.text).join("");
