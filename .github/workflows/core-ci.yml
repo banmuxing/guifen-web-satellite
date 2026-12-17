@@ -3,7 +3,6 @@ name: Core Service CI
 on:
   push:
     branches:
-      - feature/core-1.0
       - core/main
     paths:
       - "core-service/**"
@@ -11,7 +10,6 @@ on:
       - ".github/workflows/core-publish.yml"
   pull_request:
     branches:
-      - feature/core-1.0
       - core/main
     paths:
       - "core-service/**"
