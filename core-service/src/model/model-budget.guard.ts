@@ -24,6 +24,8 @@ export interface ModelBudgetUsage {
   readonly dailyUnknownTokenCalls: number;
   readonly monthlyUnknownTokenCalls: number;
   readonly pendingInvocations: number;
+  readonly dailyTruncated: boolean;
+  readonly monthlyTruncated: boolean;
   readonly dailyPercent: number | null;
   readonly monthlyPercent: number | null;
   readonly dailyWarning: "none" | "half" | "high" | "limit";
@@ -62,10 +64,11 @@ export class ModelBudgetGuard {
     ).get(utcDayStart(now), excludeRequestId ?? null, excludeRequestId ?? null) as { count: number };
     const dailyMaxCny = day.estimate.total.maxCny;
     const monthlyMaxCny = month.estimate.total.maxCny;
-    const dailyPercent = settings.dailyLimitMicros === null ? null
-      : Number(cnyToMicros(dailyMaxCny) * 100n / BigInt(settings.dailyLimitMicros));
-    const monthlyPercent = settings.monthlyLimitMicros === null ? null
-      : Number(cnyToMicros(monthlyMaxCny) * 100n / BigInt(settings.monthlyLimitMicros));
+    const percent = (cost: string, limit: number | null) => limit === null ? null
+      : limit === 0 ? (cnyToMicros(cost) > 0n ? 100 : 0)
+      : Number(cnyToMicros(cost) * 100n / BigInt(limit));
+    const dailyPercent = percent(dailyMaxCny, settings.dailyLimitMicros);
+    const monthlyPercent = percent(monthlyMaxCny, settings.monthlyLimitMicros);
     const warning = (percent: number | null): ModelBudgetUsage["dailyWarning"] => {
       if (percent === null || percent < 50) return "none";
       if (percent >= 100) return "limit";
@@ -80,6 +83,8 @@ export class ModelBudgetGuard {
       dailyUnknownTokenCalls: day.estimate.total.unknownTokenCalls,
       monthlyUnknownTokenCalls: month.estimate.total.unknownTokenCalls,
       pendingInvocations: pending.count,
+      dailyTruncated: day.truncated,
+      monthlyTruncated: month.truncated,
       dailyPercent: dailyPercent === null ? null : Math.round(dailyPercent * 10) / 10,
       monthlyPercent: monthlyPercent === null ? null : Math.round(monthlyPercent * 10) / 10,
       dailyWarning: warning(dailyPercent),
@@ -94,7 +99,7 @@ export class ModelBudgetGuard {
       throw new ModelProviderError("request_rejected", "Model budget protection cannot price the selected model");
     }
     const usage = this.getUsage(settings, requestId);
-    if (usage.pendingInvocations > 0 ||
+    if (usage.pendingInvocations > 0 || usage.dailyTruncated || usage.monthlyTruncated ||
         usage.dailyUnpricedCalls > 0 || usage.monthlyUnpricedCalls > 0 ||
         usage.dailyUnknownTokenCalls > 0 || usage.monthlyUnknownTokenCalls > 0) {
       throw new ModelProviderError("request_rejected", "Model budget protection blocked the request because current usage is not fully known");
