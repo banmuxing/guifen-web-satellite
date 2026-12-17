@@ -154,7 +154,7 @@ Correlated Core request recovery now uses complete, snapshot-based FIFO paginati
 
 ### 已完成并进入 Satellite 主线的 FIFO 恢复修复
 
-- Core 与 Satellite 配套修复 PR #48 / #49 / #50 已合并；当前 `satellite/main` HEAD 为 `d4e4a134e0c6ad05ade1c8733f1737c5a0621cfd`。
+- Core 与 Satellite 配套修复 PR #48 / #49 / #50 已合并；当前 `satellite/main` HEAD 为 `f1e545eb9f88be8f5fa47b3e97568750cce6250f`。
 - Satellite 已改为完整读取 Core pending-turn 固定快照分页，按原始 `requestId` 去重；游标异常、扫描上限、分页中断或本地恢复容量不足时整批 fail-closed，不静默截断、不部分恢复。
 - 对应发布镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-2615242`；Digest：`sha256:9a8e520beb6f5d5d0f1843d295f41b92c02acaad2828f7b81b775f481a2342`。
 - Core 当前本地待处理容量仍为 8。超过容量时会整批暂停并报告恢复不完整；这不是已支持任意数量恢复，不能为通过测试而静默丢弃请求。
