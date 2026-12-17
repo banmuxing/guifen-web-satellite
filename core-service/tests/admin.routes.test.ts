@@ -646,3 +646,33 @@ describe("Core LAN administration", () => {
   });
 
 });
+
+
+describe("Core management navigation", () => {
+  it("groups growth pages under one expandable navigation entry", async () => {
+    const state = setup();
+    const response = await state.app.inject({
+      method: "GET", url: "/admin", remoteAddress: "192.168.0.42"
+    });
+    assert.equal(response.statusCode, 200);
+    assert.match(response.body, /aria-label="Core 管理导航"/);
+    assert.match(response.body, /<details class="nav-group" id="growthNavGroup">/);
+    assert.match(response.body, /data-page="analytics">成长数据/);
+    assert.match(response.body, /data-page="timeline">成长时间线/);
+    assert.match(response.body, /data-page="growth">成长事件/);
+    assert.match(response.body, /function showPage\(name\)/);
+    assert.match(response.body, /growthNavGroup/);
+    await state.app.close();
+  });
+
+  it("does not claim that the current management center only supports device management", async () => {
+    const state = setup();
+    const response = await state.app.inject({
+      method: "GET", url: "/admin", remoteAddress: "192.168.0.42"
+    });
+    assert.equal(response.statusCode, 200);
+    assert.match(response.body, /统一管理身份、记忆、成长、设备与审计/);
+    assert.doesNotMatch(response.body, /当前版本仅提供设备管理/);
+    await state.app.close();
+  });
+});
