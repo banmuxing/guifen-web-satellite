@@ -56,9 +56,9 @@ The implementation PR #49 is merged into `satellite/main` at `2615242a3839e7778b
 
 ## Current Core-mode capacity limit
 
-The current Core session composition still configures `maxPendingMessages: 8` (and `maxTrackedRequests: 128`). This PR deliberately does not raise that operational limit. Therefore, if Core returns more than eight unresolved requests, the adapter will fetch the complete backlog, but the delivery manager will reject the entire restore batch, expose `recoveryIncomplete`, and pause all new submissions. It will not restore only the first eight.
+The Core session composition now configures a bounded `maxPendingMessages: 32` (with `maxTrackedRequests: 128`). This allows the observed nine-request backlog to restore in full while preserving the all-or-nothing guard. If the complete server backlog exceeds 32, the delivery manager still rejects the entire batch, exposes `recoveryIncomplete`, and pauses all new submissions; it never restores only the first 32.
 
-This is a safe, visible stop rather than successful processing of a larger backlog. Raising the limit is a separate capacity-policy decision and should be based on memory/UI behavior and device acceptance; it must not be done by silently weakening the overflow guard.
+The limit is deliberately finite to bound browser memory and UI state. The restored requests retain their original requestIds and are reconciled in FIFO order; restore itself does not submit replacement requests. The regression test verifies all nine requests are restored, in order, with no submit triggered by the restore operation.
 
 
 ---
@@ -70,3 +70,11 @@ This is a safe, visible stop rather than successful processing of a larger backl
 - 有效重复 requestId（内容与状态一致）仍正常去重；不更改原 requestId，不自动重发 indeterminate 请求。
 - Core PR #90 增加 HTTP 级联动测试：启动恢复将 pending invocation 转为 indeterminate；重复 replay 保持同一 turn 且 modelCalls=0；后续 accepted turn 被 FIFO 屏障挡住并保持可查询。Core Service CI run 49999584487 成功。
 - 这些均为代码/自动化验收；没有在生产制造 pending backlog、断网或模型调用中断，也没有部署新镜像。
+
+
+## 2026-12-17：Core 恢复容量修正
+
+- 真实隔离验收发现 Core 返回 9 条待恢复请求，而 Satellite Core 会话本地容量仍为 8，导致完整快照被安全拒绝。
+- 将 Core 会话 `maxPendingMessages` 从 8 调整为 32；Nestor legacy 队列仍保持原有 8，不改变其行为。
+- 新增回归：9 条原始 requestId 全部按 FIFO 恢复，不创建替代 requestId、不在恢复阶段发送新请求；超过 32 条仍整批 fail-closed。
+- 该修正仅改变 Satellite 的有界本地恢复容量，不改变 Core 队列、数据库、权限、幂等语义或自动重发策略。
