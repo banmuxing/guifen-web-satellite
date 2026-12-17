@@ -64,3 +64,17 @@ test("marks unknown cache composition and unsupported models instead of inventin
   assert.equal(result.total.incompleteCalls, 1);
   assert.equal(result.total.unpricedCalls, 1);
 });
+
+test("rounds upper cost bounds upward so hard budgets never understate fractional micro-CNY", () => {
+  const result = estimateModelCosts([{
+    created_at: "2026-12-20T01:00:00.000Z",
+    provider: "deepseek",
+    model: "deepseek-flash",
+    input_tokens: 1,
+    output_tokens: 1,
+    cache_hit_input_tokens: 1,
+    cache_miss_input_tokens: 0
+  }]);
+  assert.equal(result.total.minCny, "0.000004");
+  assert.equal(result.total.maxCny, "0.000005");
+});
