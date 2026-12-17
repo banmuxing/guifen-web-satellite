@@ -95,33 +95,28 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
 </div>
 <div id="page-events" class="page hidden"><div class="panel"><div class="row"><h2>最近管理事件</h2><button id="reloadEvents">刷新</button></div><div class="table-wrap"><table><thead><tr><th>时间</th><th>事件</th><th>主体</th><th>设备</th><th>操作者</th><th>原因</th></tr></thead><tbody id="eventRows"><tr><td colspan="6" class="muted">加载中……</td></tr></tbody></table></div></div></div>
 <div id="page-model" class="page hidden">
-  <div class="panel">
-    <div class="row"><h2>模型供应商</h2><button id="reloadModelProviders" type="button">刷新状态</button></div>
-    <p class="muted">管理 Core 服务端保存的供应商凭据。当前仅接入 DeepSeek；模型选择已接入运行时，保存密钥不会触发模型调用，也不会改变当前模型。</p>
-    <div id="modelMasterKeyNotice" class="notice">正在检查凭据加密状态……</div>
-  </div>
   <div class="panel model-selection">
-    <div class="row"><h2>当前模型选择</h2><span id="modelSelectionState" class="pill">读取中</span></div>
-    <p class="muted">这里选择的是 Core 实际运行时使用的模型，不只是界面偏好。选择保存后立即作用于后续新请求；正在执行中的请求不会被切换。</p>
+    <div class="row"><h2>供应商与模型</h2><span id="modelSelectionState" class="pill">读取中</span></div>
+    <p class="muted">在这里选择 Core 实际使用的供应商和模型。切换只影响后续新请求，不会改变正在执行的请求；Satellite 不能自行覆盖选择。</p>
     <div class="form">
-      <label class="wide">默认模型<select id="modelSelection"><option value="">正在读取模型目录……</option></select></label>
+      <label>供应商<select id="modelProvider"><option value="deepseek">DeepSeek</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option></select></label>
+      <label>默认模型<select id="modelSelection"><option value="">正在读取模型目录……</option></select></label>
       <div id="modelSelectionDetails" class="notice wide">模型能力与上下文信息将在目录加载后显示。</div>
-      <div class="actions wide"><button id="saveModelSelection" class="primary" type="button" disabled>保存并立即切换</button><button id="resetModelSelection" type="button" disabled>恢复当前生效模型</button></div>
+      <div class="actions wide"><button id="saveModelSelection" class="primary" type="button" disabled>保存并立即切换</button><button id="resetModelSelection" type="button" disabled>恢复当前生效模型</button><button id="reloadModelProviders" type="button">刷新状态</button></div>
       <p id="modelSelectionMessage" class="wide muted" aria-live="polite"></p>
     </div>
-    <p class="notice">当前只开放经过 Core Adapter 验证的 DeepSeek 模型。此功能不允许 Satellite 任意指定模型，也不会自动跨供应商切换。现阶段运行时 API Key 仍沿用 Core 启动配置；已保存到凭据库的 Key 尚未接入推理链路。</p>
-  </div>
-  <div class="panel">
-    <div class="row"><h2>DeepSeek</h2><span id="deepseekCredentialState" class="pill">检查中</span></div>
+    <div id="modelMasterKeyNotice" class="notice">正在检查凭据加密状态……</div>
+    <div class="row"><h3 id="modelCredentialTitle">DeepSeek API Key</h3><span id="deepseekCredentialState" class="pill">检查中</span></div>
     <p id="deepseekCredentialMeta" class="muted">正在读取凭据状态……</p>
     <form id="modelCredentialForm" class="form">
       <label class="wide">API Key（仅在此处提交，保存后不会再次显示）
-        <input id="modelApiKey" type="password" minlength="1" maxlength="4096" autocomplete="new-password" placeholder="粘贴 DeepSeek API Key" required>
+        <input id="modelApiKey" type="password" minlength="1" maxlength="4096" autocomplete="new-password" placeholder="粘贴供应商 API Key" required>
       </label>
-      <p class="notice wide">密钥由 Core 服务端使用 AES-256-GCM 加密后写入本地数据库。浏览器不会保存或回显密钥；请求日志会对密钥字段脱敏。</p>
+      <p class="notice wide">密钥由 Core 服务端使用 AES-256-GCM 加密保存。浏览器不会保存或回显密钥；请求日志会对密钥字段脱敏。保存凭据不会自动发起模型调用。</p>
       <div class="actions wide"><button id="saveModelCredential" class="primary" type="submit">加密保存 Key</button><button id="deleteModelCredential" class="danger" type="button" disabled>删除已保存 Key</button></div>
       <p id="modelCredentialMessage" class="wide muted" aria-live="polite"></p>
     </form>
+    <p class="notice">当前可选：DeepSeek、OpenAI、Google Gemini。OpenAI 与 Gemini 价格暂不纳入人民币硬预算估算；若启用硬预算，未定价模型会被保护策略拒绝，避免错误估算。</p>
   </div>
   <div class="panel model-selection">
     <div class="row"><h2>DeepSeek 账户余额</h2><button id="refreshDeepseekBalance" type="button">刷新余额</button></div>
