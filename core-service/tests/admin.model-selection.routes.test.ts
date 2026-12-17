@@ -74,8 +74,6 @@ test("model catalog is protected and selection updates the actual runtime servic
 
     await state.app.close();
   } finally {
-    if (!state.app.server.listening) {
-      // app.close() is idempotent only after a successful close; the test body closes on success.
-    }
+    await state.app.close();
   }
 });
