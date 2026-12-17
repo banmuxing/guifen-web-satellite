@@ -310,3 +310,27 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - PR #62 / #63 的 Satellite 架构检查、单元测试、TypeScript 类型检查与构建均通过。
 - 当前 Satellite 代码基线提交：`0705c6928718b3231c6f32e1937a4e5796a4aa17`。对应镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69` 已由 GitHub Actions 发布，Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0`；尚未确认部署到 Unraid。
 - A2 还需真实设备验收：空会话不创建、历史刷新恢复、错误分类呈现、pending 容量 8 的整批 fail-closed、Core 重启与网络中断恢复。
+
+---
+
+## 2026-12-17：A2 Satellite 最终审查与生产部署状态（最新）
+
+本节更新并取代上方 2026-12-17 A1/A2 快照中关于 Satellite 镜像“尚未确认部署”的旧状态。
+
+- Satellite 运行时代码基线：`0705c6928718b3231c6f32e1937a4e5796a4aa17`，PR #62/#63 已合并。
+- 用户于 2026-12-17 将 `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69` 部署到 Caddy 实际入口容器 `guifen-web-satellite-test`。
+- 用户提供的容器 Image ID：`sha256:32cfd30b784665a3aee33869227deec1cfa7b7bda819bf8c456f83c594829a1d`。
+- 用户提供的实际 RepoDigest：`sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0`，与发布记录一致。
+- 容器为 running；本机首页 HTTP 200；经 Satellite 代理访问 Core connectivity 返回 HTTP 200、`reachable`；用户确认浏览器刷新后仍保持 Core 连接。
+- 因此，Satellite 新镜像部署、首页、Satellite→Core 代理连通性及刷新后连接保持均已通过设备验收。不要把这些结果扩大解释为真实消息、多轮对话、历史恢复、pending request 恢复或 Core 重启恢复通过。
+- 最终 A2 专项补充 PR 增加了 HTTP 400/405/413/415/409 archived 明确拒绝分类回归、Core 历史 API 请求契约测试，以及 BackendSession 历史回调集成测试。其测试状态以该 PR 的 CI 为准；本次补充仅修改测试和文档，不改变已部署运行时代码，因此现有镜像无需因测试/文档改动单独重新部署。
+
+### A2 当前结论
+
+- 代码实现：完成（PR #62/#63）。
+- 生产部署：完成（`sha-0705c69`，Digest 已核对）。
+- 部署基础设备验收：首页、Core 代理连通性、刷新后连接保持：通过。
+- 正式对话及真实历史恢复：未验收；生产数据库当前没有正式对话历史。
+- pending 容量 8、Core 重启、网络中断及不确定请求恢复：自动化覆盖部分语义，真实设备验收仍未完成。
+- Identity V3 仍为 draft，未激活；本阶段没有调用模型、创建正式对话或写入 Memory。
+
