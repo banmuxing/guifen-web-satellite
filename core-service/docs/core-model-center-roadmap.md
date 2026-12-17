@@ -153,9 +153,9 @@ DeepSeek 官方提供只读余额接口：
 - [ ] 初期只允许在隔离 harness 中验证；不写入生产 DB。
 
 ### M2：运行时接入与调用可追踪
-- [ ] Cognition 从 Core 受控路由读取模型配置；不得信任 Satellite 任意覆盖。
-- [ ] 使用已加密的 Provider Key；环境变量/Key 文件兼容策略明确。
-- [ ] 每次 invocation 保存期望路由和实际 Provider/Model。
+- [x] Cognition 从 Core 受控路由读取全局模型选择；不得信任 Satellite 任意覆盖。
+- [x] 使用已加密的 Provider Key；Core 启动时恢复，管理员保存/删除后更新运行时 Provider，环境变量/Key 文件作为回退兼容来源。
+- [x] 当前调用账本记录实际 Provider/Model；期望路由字段仍待增强。
 - [ ] 超时、限流、故障回退与不确定结果遵守不重复扣费原则。
 - [ ] Mock/故障注入测试覆盖，不能依赖真实 API Key 才能通过 CI。
 
