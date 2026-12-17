@@ -92,7 +92,7 @@ docker exec guifen-core node dist/src/admin.js memory ledger verify
 
 - DeepSeek Adapter 当前支持服务端选择的模型 ID；Core 管理员可在模型中心从服务端 allowlist 中选择 `deepseek-flash` 或 `deepseek-v4-pro`，保存后立即作用于后续新请求，正在执行的请求不受影响。
 - 模型选择由 schema v15 持久化，启动时恢复；变更记录操作者、旧/新模型和时间。未知模型 ID 在服务端拒绝，Satellite 不能覆盖 Core 路由。
-- 当前运行时仍使用 Core 启动配置中的 API Key；加密凭据库已保存的 Key 尚未接入推理运行时。余额、价格估算、预算和供应商账单仍未实现；DeepSeek 官方余额接口与价格来源见 `docs/core-model-center-roadmap.md`（该路线图合并后生效）。
+- 当加密凭据库中存在可解密的 DeepSeek Key 时，Core 启动时优先使用该 Key；管理员保存新 Key 后立即切换后续请求，删除后回退到 Core 启动配置（如有）。保存/删除本身不会触发模型调用。余额、价格估算、预算和供应商账单仍未实现；DeepSeek 官方余额接口与价格来源见 `docs/core-model-center-roadmap.md`（该路线图合并后生效）。
 - schema v15 仅新增模型选择设置与无秘密审计表，不读取或迁移既有凭据，不发起模型调用。生产迁移必须单独授权。
 
 ## Identity 当前实现状态
