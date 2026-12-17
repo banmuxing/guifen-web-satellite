@@ -396,7 +396,7 @@ function renderCostLineChart(targetId,rows){
 function renderProviderChart(rows){const root=$('modelProviderChart');root.innerHTML='';if(!rows.length){addText(root,'p','当前时间范围没有 Provider / 模型记录。','chart-empty');return}const max=Math.max(1,...rows.map(x=>Number(x.invocationCount)||0));for(const row of rows){const item=document.createElement('div');item.className='breakdown-item';addText(item,'span',(row.provider||'unknown')+' / '+(row.model||'unknown'));const track=document.createElement('div');track.className='breakdown-track';const fill=document.createElement('div');fill.className='breakdown-fill';fill.style.width=Math.max(2,Number(row.invocationCount)/max*100)+'%';track.append(fill);item.append(track);addText(item,'b',formatCount(row.invocationCount)+' 次');root.append(item)}}
 function microsToCny(value){
   if(value===null||value===undefined)return '';
-  return (Number(value)/1000000).toFixed(6).replace(/0+$/,'').replace(/\\.$/,'');
+  return (Number(value)/1000000).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');
 }
 function renderModelBudget(data){
   const settings=data.settings,usage=data.usage,root=$('modelBudgetSummary');root.innerHTML='';
