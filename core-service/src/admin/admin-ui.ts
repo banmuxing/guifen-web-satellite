@@ -155,6 +155,43 @@ tbody tr:hover td{background:#eee8f8!important}
 .chart-toolbar button.active{color:#fff!important;background:linear-gradient(120deg,#bba2e4,#9c80d0)!important;border-color:#9678c9!important}
 @media(prefers-color-scheme:dark){:root{color-scheme:light}}
 
+
+/* Final model dashboard chart readability pass: give all three right-column charts real plotting space. */
+#page-model .model-chart-grid{
+  grid-template-rows:repeat(3,minmax(330px,auto));
+  gap:16px;
+}
+#page-model .model-chart-grid>.chart-panel:not(:first-child){
+  min-height:330px;
+  padding:22px;
+}
+#page-model .model-chart-grid>.chart-panel:not(:first-child) .chart-wrap{
+  min-height:250px;
+  padding:18px 14px 12px;
+}
+#page-model .model-chart-grid>.chart-panel:not(:first-child) .chart-wrap svg{
+  width:100%;
+  height:auto;
+  min-height:0;
+}
+#page-model .model-chart-grid>.chart-panel:not(:first-child) .chart-legend{
+  margin-top:16px;
+  gap:24px;
+  font-size:13px;
+}
+#page-model .model-chart-grid .breakdown-list{gap:18px;margin-top:22px}
+#page-model .model-chart-grid .breakdown-item{gap:14px;font-size:14px}
+#page-model .model-chart-grid .breakdown-track{height:12px}
+@media(max-width:900px){
+  #page-model .model-chart-grid{grid-template-rows:none;gap:14px}
+  #page-model .model-chart-grid>.chart-panel:not(:first-child){min-height:290px}
+  #page-model .model-chart-grid>.chart-panel:not(:first-child) .chart-wrap{min-height:220px}
+}
+@media(max-width:600px){
+  #page-model .model-chart-grid>.chart-panel:not(:first-child){min-height:260px;padding:16px}
+  #page-model .model-chart-grid>.chart-panel:not(:first-child) .chart-wrap{min-height:190px;padding:12px 8px 8px}
+}
+
 </style></head>
 <body><div id="auth" class="auth"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1></div></div><p id="authHint" class="muted">正在检查管理入口……</p><form id="authForm" class="hidden"><label id="passwordLabel">管理员密码<input id="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><label id="confirmLabel" class="hidden">再次输入密码<input id="confirm" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label><button class="primary" id="authSubmit">登录</button></form><p id="authError" class="error"></p><p class="foot">仅限局域网访问。管理员会话在 Core 重启后自动失效。</p></div>
 <main id="app" class="hidden"><header class="top"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1><p class="sub">身份、记忆、设备权限与成长管理</p></div></div><button id="logout">退出管理</button></header>
@@ -470,7 +507,7 @@ function svgNode(name,attrs={},textValue){const node=document.createElementNS('h
 function renderLineChart(targetId,rows,series){
   const root=$(targetId);root.innerHTML='';
   if(!rows.length){const empty=document.createElement('div');empty.className='chart-empty';empty.textContent='当前时间范围没有真实调用记录，产生调用后趋势会显示在这里。';root.append(empty);return}
-  const W=960,H=270,L=72,R=24,T=20,B=44,innerW=W-L-R,innerH=H-T-B;
+  const W=960,H=360,L=72,R=24,T=24,B=54,innerW=W-L-R,innerH=H-T-B;
   const vals=[];
   for(const item of series){for(const row of rows){const value=row[item.key];if(value!==null&&value!==undefined&&Number.isFinite(Number(value)))vals.push(Number(value))}}
   const max=Math.max(1,...vals);
