@@ -720,8 +720,7 @@ describe("Core model provider credential administration", () => {
     const stored = db.prepare("SELECT ciphertext, nonce, auth_tag FROM model_credentials WHERE provider_id = 'deepseek'")
       .get() as { ciphertext: string; nonce: string; auth_tag: string };
     assert.equal(JSON.stringify(stored).includes(secret), false);
-    const audit = db.prepare("SELECT action, actor_id FROM model_credential_audits").get()
-      as { action: string; actor_id: string };
+    const audit = db.prepare("SELECT action, actor_id FROM model_credential_audits").get() as { action: string; actor_id: string };
     assert.deepEqual(audit, { action: "created", actor_id: "lan-admin" });
     db.close();
 
