@@ -125,6 +125,7 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
   </div>
   <div class="panel model-selection">
     <div class="row"><h2>DeepSeek 账户余额</h2><button id="refreshDeepseekBalance" type="button">刷新余额</button></div>
+    <p class="muted"><a href="https://platform.deepseek.com/top_up" target="_blank" rel="noopener noreferrer">前往 DeepSeek 官方充值页面</a>（充值需在供应商网站完成，桂芬儿不会代扣款）</p>
     <p class="muted">通过 DeepSeek 官方只读余额接口查询。不会发起模型生成请求，不会因查询余额产生 Token 消费。</p>
     <div id="deepseekBalanceSummary" class="grid"><div class="notice">尚未查询余额。点击右上角按钮手动刷新。</div></div>
     <p id="deepseekBalanceMessage" class="muted" aria-live="polite">余额查询不会自动轮询。</p>
