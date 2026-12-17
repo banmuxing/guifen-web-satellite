@@ -127,6 +127,74 @@ const continuousListeningStateLabel = computed(() => {
   return labels[continuousListeningState.value];
 });
 
+const interactionStatus = computed(() => {
+  const snapshot = deliverySnapshot.value;
+
+  if (snapshot.recoveryIncomplete
+    || snapshot.blockedByUncertainMessageId
+    || snapshot.blockedByFailedMessageId
+    || speechState.value === "error") {
+    return {
+      key: "attention",
+      label: "需要处理",
+      detail: snapshot.recoveryIncomplete
+        ? "待恢复请求尚未核实，新指令已暂停"
+        : "当前交互遇到问题，请查看消息提示",
+    };
+  }
+
+  if (backendMode.value === "core" && !paired.value) {
+    return { key: "pairing", label: "等待配对", detail: "请先在 Core 管理中心授权此终端" };
+  }
+
+  if (!connected.value) {
+    return {
+      key: "connecting",
+      label: "正在连接",
+      detail: statusText.value || `正在连接 ${backendModeLabel.value}`,
+    };
+  }
+
+  if (speaking.value || playbackActive.value) {
+    return { key: "speaking", label: "正在说话", detail: "桂芬儿正在播报，可以随时打断" };
+  }
+
+  if (asrProcessing.value || speechState.value === "transcribing") {
+    return { key: "recognizing", label: "正在识别", detail: "正在把语音转换为文字" };
+  }
+
+  if (snapshot.activeMessageId || sending.value || speechState.value === "waiting-reply") {
+    return {
+      key: "thinking",
+      label: "正在思考",
+      detail: snapshot.queuedCount > 0
+        ? `正在等待回复，另有 ${snapshot.queuedCount} 条消息排队`
+        : "消息已交付，正在等待桂芬儿回复",
+    };
+  }
+
+  if (speechState.value === "recognized") {
+    return { key: "recognized", label: "识别完成", detail: "识别文字已保留，确认后即可发送" };
+  }
+
+  if (microphoneRecording.value
+    || continuousListeningState.value === "requesting-permission"
+    || continuousListeningState.value === "calibrating"
+    || continuousListeningState.value === "listening"
+    || continuousListeningState.value === "speech"
+    || wakeSessionActive.value) {
+    return {
+      key: "listening",
+      label: "正在聆听",
+      detail: continuousListeningState.value === "speech"
+        ? "检测到人声，正在判断是否为有效指令"
+        : "麦克风在本地监听，唤醒前不会上传环境音",
+    };
+  }
+
+  return { key: "ready", label: "已就绪", detail: "可以输入文字，或开启语音与桂芬儿交流" };
+});
+
 function formatDbfs(value: number | null): string {
   return value === null ? "等待采集" : value.toFixed(1) + " dBFS";
 }
@@ -593,8 +661,17 @@ onUnmounted(() => {
 
     <section class="chat-panel">
       <header class="chat-panel-header">
-        <strong>与桂芬儿聊天</strong>
-        <span>文字与语音消息</span>
+        <div class="chat-panel-heading">
+          <strong>与桂芬儿聊天</strong>
+          <span>文字与语音消息</span>
+        </div>
+        <div class="interaction-status" :class="interactionStatus.key" role="status" aria-live="polite">
+          <span class="interaction-status-dot" aria-hidden="true"></span>
+          <span class="interaction-status-copy">
+            <strong>{{ interactionStatus.label }}</strong>
+            <small>{{ interactionStatus.detail }}</small>
+          </span>
+        </div>
       </header>
       <div class="chat-scroll">
     <section class="chat">
