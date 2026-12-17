@@ -94,20 +94,16 @@ export function registerAdminModelRoutes(
       return reply.code(409).send({ error: "CORE_PROVIDER_CREDENTIAL_REQUIRED" });
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10_000);
     let upstream: Response;
     try {
       const fetcher = modelFetch ?? fetch;
       upstream = await fetcher("https://api.deepseek.com/user/balance", {
         method: "GET",
         headers: { authorization: "Bearer " + apiKey, accept: "application/json" },
-        signal: controller.signal
+        signal: AbortSignal.timeout(10_000)
       });
     } catch {
       return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_REQUEST_FAILED" });
-    } finally {
-      clearTimeout(timeout);
     }
 
     if (!upstream.ok) {
