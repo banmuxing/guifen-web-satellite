@@ -401,3 +401,27 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - FIFO 异常恢复专项：代码与 CI 已有基础（Core PR #79/#80；Satellite 已有恢复与 fail-closed 测试），但真实故障注入尚未验收。下一步优先在隔离测试环境验证 indeterminate FIFO 屏障、requestId 幂等、Core 启动恢复及本地容量 8 的 fail-closed；不在当前稳定生产会话上制造故障。
 
 生产基线、设备验收和授权范围必须分开记录。正常重启通过不等于授权后续故障注入；本节不授权生产变更、Memory 写入、模型调用、MCP 或权限扩大。
+
+
+---
+
+## 2026-12-17：FIFO 与异常恢复专项自动化验收补强（最新）
+
+本节记录 Core 与 Satellite 已合并的专项回归测试；它们不改变生产部署基线。
+
+### 新增测试与结果
+
+- **Core PR #90 已合并**，提交 2473c81cf00a706acc9f1e117b551a78d6fd1f2f。在临时 SQLite 数据库和 fake model transport 中，模拟 Core 启动时将 pending invocation 转为 indeterminate；同一 requestId 多次重放返回同一不确定结果，不重复调用模型；后续 accepted 请求不能越过更早 indeterminate 请求，且仍可查询，不被静默丢弃。
+- Core Service CI run 49999584487 成功：依赖审计、测试、构建、Core Docker 镜像构建、容器启动与持久化卷 Smoke Test 全部通过。
+- **Satellite PR #91 已合并**，提交 f8d69aceb5f3bea859dae251372ae512d54fa4c3。明确固定当前 Core 会话本地容量 8：恢复 9 条时整批拒绝，不部分恢复、不派发任何请求，并拒绝新请求。
+- Satellite Validate CI run 49999451272 成功。
+- **Satellite PR #92 已合并**，提交 29ab1994d6492d69ba63e298aa9f3f6d316fa839。待恢复记录增加运行时校验：只接受 accepted/processing/indeterminate；校验 requestId、turn/message 关联、正整数 sequenceNo、原始文本；相同 requestId 若内容或状态冲突则 fail-closed，不发布不完整/冲突快照。
+- Satellite Validate CI run 49999737636 成功。
+
+### 当前结论与边界
+
+- Core FIFO 屏障、启动恢复、requestId 重放幂等已有 Repository + HTTP 集成回归覆盖。
+- Satellite 固定快照分页、requestId 去重、分页失败不发布部分结果、本地 8 条容量整批 fail-closed、非法/冲突恢复记录 fail-closed 均有自动化覆盖。
+- Core/Satellite 两端相关代码均已合并至各自开发主线；本轮未发布新镜像、未升级 Unraid 容器。
+- **真实异常崩溃、断网期间请求、生产 indeterminate 故障注入、超过 8 条 backlog 的真实浏览器 UI 表现仍未验收。** 不在稳定生产会话上主动制造这些故障；如需真实设备故障演练，必须另行明确授权并使用隔离测试环境优先。
+- Core 生产镜像仍为 sha-932b579...；Satellite 生产镜像仍为 sha-0705c69。测试合并不等于发布或部署。
