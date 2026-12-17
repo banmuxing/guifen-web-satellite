@@ -331,19 +331,30 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
         else if (page.snapshot !== snapshot) {
           throw new Error("CORE_PENDING_RECOVERY_SNAPSHOT_CHANGED");
         }
-        for (const { turn, userMessage } of page.turns) {
-          if (!turn?.requestId || !userMessage || userMessage.role !== "user"
+        for (const entry of page.turns) {
+          const turn = entry?.turn;
+          const userMessage = entry?.userMessage;
+          if (!turn || typeof turn.id !== "string" || !turn.id.trim()
+            || typeof turn.conversationId !== "string" || !turn.conversationId.trim()
+            || typeof turn.requestId !== "string" || !turn.requestId.trim()
+            || !["accepted", "processing", "indeterminate"].includes(turn.status)
+            || !userMessage || userMessage.role !== "user"
+            || userMessage.turnId !== turn.id
+            || userMessage.conversationId !== turn.conversationId
+            || !Number.isSafeInteger(userMessage.sequenceNo) || userMessage.sequenceNo <= 0
             || typeof userMessage.content !== "string" || !userMessage.content.trim()) {
             throw new Error("CORE_PENDING_RECOVERY_RECORD_INVALID");
           }
-          if (turn.status === "accepted" || turn.status === "processing" || turn.status === "indeterminate") {
-            if (!pendingByRequestId.has(turn.requestId)) {
-              pendingByRequestId.set(turn.requestId, {
-                requestId: turn.requestId,
-                text: userMessage.content,
-                status: turn.status,
-              });
-            }
+          const existing = pendingByRequestId.get(turn.requestId);
+          if (existing && (existing.text !== userMessage.content || existing.status !== turn.status)) {
+            throw new Error("CORE_PENDING_RECOVERY_DUPLICATE_CONFLICT");
+          }
+          if (!existing) {
+            pendingByRequestId.set(turn.requestId, {
+              requestId: turn.requestId,
+              text: userMessage.content,
+              status: turn.status,
+            });
           }
         }
         if (pendingByRequestId.size > 1_000) {
