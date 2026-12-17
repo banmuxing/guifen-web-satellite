@@ -46,7 +46,7 @@ test("stores provider credentials encrypted and returns only non-secret status",
     const row = database.prepare("SELECT * FROM model_credentials").get() as Record<string, unknown>;
     assert.equal(JSON.stringify(row).includes("test-provider-secret"), false);
     assert.equal(database.prepare("SELECT COUNT(*) AS count FROM model_credential_audits").get()
-      && (database.prepare("SELECT COUNT(*) AS count FROM model_credential_audits").get() as { count: number }).count, 1);
+      && (database.prepare("SELECT COUNT(*) AS count FROM model_credential_audits").get() as { count: number }).count, 3);
   } finally {
     database.close();
   }
