@@ -95,33 +95,28 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
 </div>
 <div id="page-events" class="page hidden"><div class="panel"><div class="row"><h2>最近管理事件</h2><button id="reloadEvents">刷新</button></div><div class="table-wrap"><table><thead><tr><th>时间</th><th>事件</th><th>主体</th><th>设备</th><th>操作者</th><th>原因</th></tr></thead><tbody id="eventRows"><tr><td colspan="6" class="muted">加载中……</td></tr></tbody></table></div></div></div>
 <div id="page-model" class="page hidden">
-  <div class="panel">
-    <div class="row"><h2>模型供应商</h2><button id="reloadModelProviders" type="button">刷新状态</button></div>
-    <p class="muted">管理 Core 服务端保存的供应商凭据。当前仅接入 DeepSeek；模型选择已接入运行时，保存密钥不会触发模型调用，也不会改变当前模型。</p>
-    <div id="modelMasterKeyNotice" class="notice">正在检查凭据加密状态……</div>
-  </div>
   <div class="panel model-selection">
-    <div class="row"><h2>当前模型选择</h2><span id="modelSelectionState" class="pill">读取中</span></div>
-    <p class="muted">这里选择的是 Core 实际运行时使用的模型，不只是界面偏好。选择保存后立即作用于后续新请求；正在执行中的请求不会被切换。</p>
+    <div class="row"><h2>供应商与模型</h2><span id="modelSelectionState" class="pill">读取中</span></div>
+    <p class="muted">在这里选择 Core 实际使用的供应商和模型。切换只影响后续新请求，不会改变正在执行的请求；Satellite 不能自行覆盖选择。</p>
     <div class="form">
-      <label class="wide">默认模型<select id="modelSelection"><option value="">正在读取模型目录……</option></select></label>
+      <label>供应商<select id="modelProvider"><option value="deepseek">DeepSeek</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option></select></label>
+      <label>默认模型<select id="modelSelection"><option value="">正在读取模型目录……</option></select></label>
       <div id="modelSelectionDetails" class="notice wide">模型能力与上下文信息将在目录加载后显示。</div>
-      <div class="actions wide"><button id="saveModelSelection" class="primary" type="button" disabled>保存并立即切换</button><button id="resetModelSelection" type="button" disabled>恢复当前生效模型</button></div>
+      <div class="actions wide"><button id="saveModelSelection" class="primary" type="button" disabled>保存并立即切换</button><button id="resetModelSelection" type="button" disabled>恢复当前生效模型</button><button id="reloadModelProviders" type="button">刷新状态</button></div>
       <p id="modelSelectionMessage" class="wide muted" aria-live="polite"></p>
     </div>
-    <p class="notice">当前只开放经过 Core Adapter 验证的 DeepSeek 模型。此功能不允许 Satellite 任意指定模型，也不会自动跨供应商切换。现阶段运行时 API Key 仍沿用 Core 启动配置；已保存到凭据库的 Key 尚未接入推理链路。</p>
-  </div>
-  <div class="panel">
-    <div class="row"><h2>DeepSeek</h2><span id="deepseekCredentialState" class="pill">检查中</span></div>
+    <div id="modelMasterKeyNotice" class="notice">正在检查凭据加密状态……</div>
+    <div class="row"><h3 id="modelCredentialTitle">DeepSeek API Key</h3><span id="deepseekCredentialState" class="pill">检查中</span></div>
     <p id="deepseekCredentialMeta" class="muted">正在读取凭据状态……</p>
     <form id="modelCredentialForm" class="form">
       <label class="wide">API Key（仅在此处提交，保存后不会再次显示）
-        <input id="modelApiKey" type="password" minlength="1" maxlength="4096" autocomplete="new-password" placeholder="粘贴 DeepSeek API Key" required>
+        <input id="modelApiKey" type="password" minlength="1" maxlength="4096" autocomplete="new-password" placeholder="粘贴供应商 API Key" required>
       </label>
-      <p class="notice wide">密钥由 Core 服务端使用 AES-256-GCM 加密后写入本地数据库。浏览器不会保存或回显密钥；请求日志会对密钥字段脱敏。</p>
+      <p class="notice wide">密钥由 Core 服务端使用 AES-256-GCM 加密保存。浏览器不会保存或回显密钥；请求日志会对密钥字段脱敏。保存、替换或删除密钥都不会触发模型调用。</p>
       <div class="actions wide"><button id="saveModelCredential" class="primary" type="submit">加密保存 Key</button><button id="deleteModelCredential" class="danger" type="button" disabled>删除已保存 Key</button></div>
       <p id="modelCredentialMessage" class="wide muted" aria-live="polite"></p>
     </form>
+    <p class="notice">当前可选：DeepSeek、OpenAI、Google Gemini。OpenAI 与 Gemini 价格暂不纳入人民币硬预算估算；若启用硬预算，未定价模型会被保护策略拒绝，避免错误估算。</p>
   </div>
   <div class="panel model-selection">
     <div class="row"><h2>DeepSeek 账户余额</h2><button id="refreshDeepseekBalance" type="button">刷新余额</button></div>
@@ -204,7 +199,7 @@ function message(el,text,kind='error'){el.textContent=text;el.className=kind}
 async function init(){try{const s=await api('/session');setupRequired=s.setupRequired;authenticated=s.authenticated;if(authenticated){$('auth').classList.add('hidden');$('app').classList.remove('hidden');await loadAll();return}$('authHint').textContent=setupRequired?'首次使用：请设置一个至少 12 位的管理员密码。':'请输入管理员密码登录。';$('authForm').classList.remove('hidden');$('confirmLabel').classList.toggle('hidden',!setupRequired);$('password').autocomplete=setupRequired?'new-password':'current-password';$('authSubmit').textContent=setupRequired?'创建管理员并进入':'登录';}catch(e){message($('authError'),e.message)}}
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();$('authSubmit').disabled=true;try{const password=$('password').value;if(setupRequired&&password!==$('confirm').value)throw new Error('两次输入的密码不一致');await api(setupRequired?'/setup':'/login',{method:'POST',body:JSON.stringify({password})});$('password').value='';$('confirm').value='';await init()}catch(e){message($('authError'),e.message)}finally{$('authSubmit').disabled=false}});
 $('logout').onclick=async()=>{await api('/logout',{method:'POST'});location.reload()};
-function showPage(name){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$('page-'+name).classList.remove('hidden');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===name));const growthPages=['analytics','timeline','growth'];const inGrowth=growthPages.includes(name);$('growthNavGroup').classList.toggle('active',inGrowth);if(inGrowth)$('growthNavGroup').open=true;if(name==='devices')loadDevices();if(name==='events')loadEvents()}
+function showPage(name){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$('page-'+name).classList.remove('hidden');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===name));const growthPages=['analytics','timeline','growth'];const inGrowth=growthPages.includes(name);$('growthNavGroup').classList.toggle('active',inGrowth);if(inGrowth)$('growthNavGroup').open=true;if(name==='devices')loadDevices();if(name==='events')loadEvents();if(name==='model'){loadModelCatalog();loadModelUsage();loadModelBudget();loadModelInvocations()}}
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 async function loadAll(){await loadOverview();await loadPrincipals();await loadEvents()}
 async function loadOverview(){const d=await api('/overview');$('health').textContent=d.health.status;$('health').style.color=d.health.status==='ready'?'var(--ok)':'var(--danger)';$('principalCount').textContent=d.principalCount;$('deviceCount').textContent=d.deviceCount;$('healthDetail').textContent='数据库：'+d.health.database+' · 记忆账本：'+d.health.memoryLedger+' · Schema v'+d.schemaVersion+' · 人格不会因打开管理中心而激活。'}
@@ -244,103 +239,95 @@ showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity
 
 
 resetUsageDates();
-let modelCatalogState=null;
-async function loadModelCatalog(){
-  const state=$('modelSelectionState'),select=$('modelSelection'),save=$('saveModelSelection'),reset=$('resetModelSelection');
-  state.textContent='读取中';state.className='pill';
-  save.disabled=true;reset.disabled=true;
-  try{
-    const data=await api('/model/catalog');
-    modelCatalogState=data;
-    select.innerHTML='';
-    for(const model of data.models){
-      const option=document.createElement('option');
-      option.value=model.modelId;
-      option.textContent=model.displayName+' · '+model.modelId;
-      select.append(option);
-    }
-    select.value=data.selection.modelId;
-    const active=data.models.find(model=>model.modelId===data.selection.modelId);
-    state.textContent='运行中 · '+data.selection.modelId;state.className='pill ok';
-    $('modelSelectionDetails').textContent=active
-      ? '供应商：'+active.providerName+' · 上下文：'+formatCount(active.contextWindow)+' Tokens · Provider 最大输出：'+formatCount(active.maxOutputTokens)+' Tokens · 能力：'+active.capabilities.join('、')
-      : '当前模型不在受支持目录中，请联系维护者。';
-    $('modelSelectionMessage').textContent=data.selection.updatedAt
-      ? '最近修改：'+new Date(data.selection.updatedAt).toLocaleString()+'。保存新模型后会立即作用于后续请求。'
-      : '当前使用 Core 默认模型。尚未保存过自定义选择。';
-    save.disabled=false;reset.disabled=false;
-  }catch(error){
-    state.textContent='读取失败';state.className='pill bad';
-    $('modelSelectionDetails').textContent=error.message;
-    $('modelSelectionMessage').textContent='无法读取模型目录。';
-  }
+let modelCatalogState=null,modelProviderStatuses=[];
+function fillModelOptions(providerId,preferredModelId){
+  const select=$('modelSelection');select.innerHTML='';
+  const models=(modelCatalogState?.models||[]).filter(model=>model.providerId===providerId);
+  for(const model of models){const option=document.createElement('option');option.value=model.modelId;option.textContent=model.displayName+' · '+model.modelId;select.append(option)}
+  if(models.some(model=>model.modelId===preferredModelId))select.value=preferredModelId;
+  else if(models.length)select.value=models[0].modelId;
+  renderSelectedModelDetails();
 }
-$('saveModelSelection').onclick=async()=>{
-  const modelId=$('modelSelection').value;
-  if(!modelId)return;
-  if(!confirm('确认将 Core 后续新请求切换到 '+modelId+'？当前正在执行的请求不会改变。'))return;
-  const button=$('saveModelSelection');button.disabled=true;
+function renderSelectedModelDetails(){
+  if(!modelCatalogState)return;
+  const providerId=$('modelProvider').value,modelId=$('modelSelection').value;
+  const active=modelCatalogState.models.find(model=>model.modelId===modelId&&model.providerId===providerId);
+  $('modelSelectionDetails').textContent=active
+    ? '供应商：'+active.providerName+' · 上下文：'+formatCount(active.contextWindow)+' Tokens · 最大输出：'+formatCount(active.maxOutputTokens)+' Tokens · 能力：'+active.capabilities.join('、')+' · 价格目录：'+(active.pricingStatus==='verified'?'已核验':'尚未纳入费用估算')
+    : '该供应商暂无可选模型。';
+}
+async function loadModelCatalog(){
+  const state=$('modelSelectionState'),save=$('saveModelSelection'),reset=$('resetModelSelection');
+  state.textContent='读取中';state.className='pill';save.disabled=true;reset.disabled=true;
   try{
-    const result=await api('/model/selection',{method:'PUT',body:JSON.stringify({modelId})});
-    message($('modelSelectionMessage'),'已保存并立即生效：'+result.selection.modelId+'。后续新请求将使用该模型。','success');
-    await loadModelCatalog();
-  }catch(error){message($('modelSelectionMessage'),error.message)}
+    modelCatalogState=await api('/model/catalog');
+    const selection=modelCatalogState.selection;
+    $('modelProvider').value=selection.providerId;
+    fillModelOptions(selection.providerId,selection.modelId);
+    state.textContent='运行中 · '+selection.providerId+' / '+selection.modelId;state.className='pill ok';
+    $('modelSelectionMessage').textContent=selection.updatedAt?'最近修改：'+new Date(selection.updatedAt).toLocaleString()+'。新选择立即作用于后续请求。':'当前使用 Core 默认模型。';
+    save.disabled=false;reset.disabled=false;
+    await loadModelProviders();
+  }catch(error){state.textContent='读取失败';state.className='pill bad';$('modelSelectionDetails').textContent=error.message;$('modelSelectionMessage').textContent='无法读取模型目录。'}
+}
+$('modelProvider').onchange=()=>{fillModelOptions($('modelProvider').value);renderCredentialStatus()};
+$('modelSelection').onchange=renderSelectedModelDetails;
+$('saveModelSelection').onclick=async()=>{
+  const modelId=$('modelSelection').value,providerId=$('modelProvider').value;
+  if(!modelId)return;
+  const providerStatus=modelProviderStatuses.find(item=>item.providerId===providerId);
+  if(providerId!=='deepseek'&&(!providerStatus?.configured||!providerStatus.credentialAccessible)){
+    message($('modelSelectionMessage'),providerStatus?.configured?'凭据主密钥不可用，请先恢复 Core 凭据主密钥。':'请先在下方保存该供应商的 API Key，再切换模型。');
+    return;
+  }
+  if(!confirm('确认将 Core 后续新请求切换到 '+providerId+' / '+modelId+'？当前正在执行的请求不会改变。'))return;
+  const button=$('saveModelSelection');button.disabled=true;
+  try{const result=await api('/model/selection',{method:'PUT',body:JSON.stringify({modelId})});message($('modelSelectionMessage'),'已保存并立即生效：'+result.selection.providerId+' / '+result.selection.modelId+'。','success');await loadModelCatalog()}
+  catch(error){message($('modelSelectionMessage'),error.message)}
   finally{button.disabled=false}
 };
-$('resetModelSelection').onclick=()=>{if(modelCatalogState)$('modelSelection').value=modelCatalogState.selection.modelId};
+$('resetModelSelection').onclick=()=>{if(modelCatalogState){$('modelProvider').value=modelCatalogState.selection.providerId;fillModelOptions(modelCatalogState.selection.providerId,modelCatalogState.selection.modelId)}};
+function renderCredentialStatus(){
+  const providerId=$('modelProvider').value,provider=modelProviderStatuses.find(item=>item.providerId===providerId);
+  const state=$('deepseekCredentialState'),meta=$('deepseekCredentialMeta');
+  $('modelCredentialTitle').textContent=provider?.displayName+' API Key';
+  $('modelApiKey').placeholder='粘贴 '+(provider?.displayName||'供应商')+' API Key';
+  $('modelApiKey').value='';
+  if(!provider){state.textContent='未注册';state.className='pill bad';meta.textContent='当前供应商未注册。';$('deleteModelCredential').disabled=true;return}
+  if(provider.configured){state.textContent=provider.credentialAccessible?'已保存 · 可解密':'已保存 · 主密钥未加载';state.className='pill '+(provider.credentialAccessible?'ok':'bad');meta.textContent='创建：'+(provider.credentialCreatedAt?new Date(provider.credentialCreatedAt).toLocaleString():'未知')+' · 更新：'+(provider.credentialUpdatedAt?new Date(provider.credentialUpdatedAt).toLocaleString():'未知')}
+  else{state.textContent='尚未配置';state.className='pill';meta.textContent='尚未保存 '+provider.displayName+' 凭据。'}
+  $('deleteModelCredential').disabled=!provider.configured;
+}
 async function loadModelProviders(){
-  const state=$('deepseekCredentialState'),meta=$('deepseekCredentialMeta'),notice=$('modelMasterKeyNotice'),save=$('saveModelCredential'),remove=$('deleteModelCredential');
-  state.textContent='读取中';state.className='pill';
+  const notice=$('modelMasterKeyNotice');
   try{
-    const data=await api('/model/providers');
-    const provider=data.providers.find(x=>x.providerId==='deepseek');
-    if(!provider)throw new Error('Core 尚未注册 DeepSeek Provider');
-    if(!data.masterKeyAvailable){
-      notice.textContent='凭据主密钥尚未配置：当前不能保存或解密 API Key。请先完成 Core 的密钥文件配置；不会以明文方式降级。';
-      notice.className='notice error';
-    }else{
-      notice.textContent='凭据加密主密钥已加载。API Key 只在 Core 服务端解密使用，管理页面不会读取或展示明文。';
-      notice.className='notice success';
-    }
-    if(provider.configured){
-      state.textContent=provider.credentialAccessible?'已保存 · 主密钥已加载':'已保存 · 当前锁定';
-      state.className='pill '+(provider.credentialAccessible?'ok':'bad');
-      meta.textContent='创建时间：'+(provider.credentialCreatedAt?new Date(provider.credentialCreatedAt).toLocaleString():'未知')+' · 最近更新：'+(provider.credentialUpdatedAt?new Date(provider.credentialUpdatedAt).toLocaleString():'未知');
-    }else{
-      state.textContent='尚未配置';state.className='pill';
-      meta.textContent='尚未保存供应商凭据。';
-    }
-    save.disabled=!data.masterKeyAvailable;
-    remove.disabled=!provider.configured;
-  }catch(error){
-    state.textContent='读取失败';state.className='pill bad';meta.textContent=error.message;
-    notice.textContent='无法读取模型供应商状态。请确认管理员会话有效，并检查 Core 服务。';notice.className='notice error';
-    save.disabled=true;remove.disabled=true;
-  }
+    const data=await api('/model/providers');modelProviderStatuses=data.providers;
+    const select=$('modelProvider'),previous=select.value;
+    select.innerHTML='';
+    for(const provider of data.providers){const option=document.createElement('option');option.value=provider.providerId;option.textContent=provider.displayName+(provider.configured?' · 已配置':' · 未配置');select.append(option)}
+    const desired=modelCatalogState?.selection.providerId||previous||'deepseek';
+    select.value=data.providers.some(provider=>provider.providerId===desired)?desired:'deepseek';
+    if(!data.masterKeyAvailable){notice.textContent='凭据主密钥尚未配置：当前不能保存或解密 API Key。不会以明文方式降级。';notice.className='notice error'}
+    else{notice.textContent='凭据加密主密钥已加载。所有供应商 Key 均由 Core 使用 AES-256-GCM 加密保存，浏览器不会读取或回显明文。';notice.className='notice success'}
+    $('saveModelCredential').disabled=!data.masterKeyAvailable;
+    renderCredentialStatus();
+  }catch(error){notice.textContent='无法读取供应商状态：'+error.message;notice.className='notice error';$('saveModelCredential').disabled=true;$('deleteModelCredential').disabled=true}
 }
 $('modelCredentialForm').onsubmit=async e=>{
-  e.preventDefault();
-  const apiKey=$('modelApiKey').value;
+  e.preventDefault();const apiKey=$('modelApiKey').value,providerId=$('modelProvider').value;
   if(!apiKey.trim()){message($('modelCredentialMessage'),'请输入有效的 API Key。');return}
   const button=$('saveModelCredential');button.disabled=true;
-  try{
-    await api('/model/providers/deepseek/credential',{method:'PUT',body:JSON.stringify({apiKey})});
-    $('modelApiKey').value='';
-    message($('modelCredentialMessage'),'Key 已加密保存，并已设为 Core 后续推理凭据。保存操作本身没有发起模型调用。','success');
-    await loadModelProviders();
-  }catch(error){$('modelApiKey').value='';message($('modelCredentialMessage'),error.message)}
+  try{await api('/model/providers/'+encodeURIComponent(providerId)+'/credential',{method:'PUT',body:JSON.stringify({apiKey})});$('modelApiKey').value='';message($('modelCredentialMessage'),'Key 已加密保存。若该供应商当前正在使用，后续新请求会立即使用新 Key；保存本身不会发起模型调用。','success');await loadModelProviders()}
+  catch(error){$('modelApiKey').value='';message($('modelCredentialMessage'),error.message)}
   finally{button.disabled=!$('modelMasterKeyNotice').classList.contains('success')}
 };
 $('deleteModelCredential').onclick=async()=>{
-  if(!confirm('确定删除 Core 中保存的 DeepSeek API Key？此操作不会影响供应商账户本身。'))return;
-  const confirmation=prompt('为确认删除，请原样输入：DELETE PROVIDER KEY');
-  if(confirmation!=='DELETE PROVIDER KEY')return;
+  const providerId=$('modelProvider').value,provider=modelProviderStatuses.find(item=>item.providerId===providerId);
+  if(!confirm('确定删除 Core 中保存的 '+(provider?.displayName||providerId)+' API Key？此操作不会影响供应商账户本身。'))return;
+  const confirmation=prompt('为确认删除，请原样输入：DELETE PROVIDER KEY');if(confirmation!=='DELETE PROVIDER KEY')return;
   const button=$('deleteModelCredential');button.disabled=true;
-  try{
-    await api('/model/providers/deepseek/credential',{method:'DELETE',body:JSON.stringify({confirmation})});
-    message($('modelCredentialMessage'),'已删除本地加密凭据；后续请求恢复使用 Core 启动配置的 Key（如已配置）。','success');
-    await loadModelProviders();
-  }catch(error){message($('modelCredentialMessage'),error.message);await loadModelProviders()}
+  try{await api('/model/providers/'+encodeURIComponent(providerId)+'/credential',{method:'DELETE',body:JSON.stringify({confirmation})});message($('modelCredentialMessage'),'已删除本地加密凭据。若该供应商正在使用，Core 会按安全规则回退或拒绝删除。','success');await loadModelCatalog()}
+  catch(error){message($('modelCredentialMessage'),error.message);await loadModelProviders()}
 };
 $('reloadModelProviders').onclick=()=>{loadModelProviders();loadModelCatalog()};
 function renderDeepSeekBalance(data){

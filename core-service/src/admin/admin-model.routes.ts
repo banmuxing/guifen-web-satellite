@@ -177,7 +177,17 @@ export function registerAdminModelRoutes(
     }
   }, async (request, reply) => {
     try {
-      const selection = settings.setSelection(request.body.modelId!, "lan-admin");
+      const candidate = MODEL_CATALOG.find(model => model.modelId === request.body.modelId);
+      if (!candidate) return reply.code(400).send({ error: "CORE_MODEL_UNSUPPORTED" });
+      const savedKey = credentials.masterKeyAvailable ? credentials.getProviderSecret(candidate.providerId) : null;
+      const fallbackKey = candidate.providerId === "deepseek" ? modelConfig.deepseekApiKey : undefined;
+      if (candidate.providerId !== "deepseek" && !savedKey) {
+        return reply.code(409).send({ error: "CORE_PROVIDER_CREDENTIAL_REQUIRED" });
+      }
+      const selection = settings.setSelection(candidate.modelId, "lan-admin");
+      modelService.setProvider(createConfiguredModelProvider(
+        modelConfig, modelFetch, selection.providerId, selection.modelId, savedKey ?? fallbackKey
+      ));
       modelService.setSelectedModelId(selection.modelId);
       return reply.send({ selection });
     } catch (error) {
@@ -218,7 +228,12 @@ export function registerAdminModelRoutes(
       );
       const savedKey = credentials.getProviderSecret(request.params.providerId);
       if (!savedKey) throw new Error("CORE_PROVIDER_SECRET_UNAVAILABLE");
-      modelService.setProvider(createConfiguredModelProvider({ ...modelConfig, deepseekApiKey: savedKey }, modelFetch));
+      const active = settings.getSelection();
+      if (active.providerId === request.params.providerId) {
+        modelService.setProvider(createConfiguredModelProvider(
+          modelConfig, modelFetch, active.providerId, active.modelId, savedKey
+        ));
+      }
       return reply.send({ provider });
     } catch (error) {
       if (error instanceof Error && error.message === "CORE_MODEL_PROVIDER_UNSUPPORTED") {
@@ -257,9 +272,21 @@ export function registerAdminModelRoutes(
       return reply.code(400).send({ error: "CORE_MODEL_CREDENTIAL_DELETE_CONFIRMATION_REQUIRED" });
     }
     try {
+      const active = settings.getSelection();
+      const isActiveProvider = active.providerId === request.params.providerId;
+      const fallbackKey = isActiveProvider && active.providerId === "deepseek"
+        ? modelConfig.deepseekApiKey
+        : undefined;
+      if (isActiveProvider && !fallbackKey) {
+        return reply.code(409).send({ error: "CORE_ACTIVE_PROVIDER_CREDENTIAL_REQUIRED" });
+      }
       const deleted = credentials.deleteProviderSecret(request.params.providerId, "lan-admin");
       if (!deleted) return reply.code(404).send({ error: "CORE_MODEL_CREDENTIAL_NOT_FOUND" });
-      modelService.setProvider(createConfiguredModelProvider(modelConfig, modelFetch));
+      if (isActiveProvider) {
+        modelService.setProvider(createConfiguredModelProvider(
+          modelConfig, modelFetch, active.providerId, active.modelId, fallbackKey
+        ));
+      }
       return reply.code(204).send();
     } catch (error) {
       if (error instanceof Error && error.message === "CORE_MODEL_PROVIDER_UNSUPPORTED") {

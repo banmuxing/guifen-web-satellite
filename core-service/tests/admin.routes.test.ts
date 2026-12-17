@@ -125,7 +125,7 @@ describe("Core LAN administration", () => {
       headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
     });
     assert.equal(overview.statusCode, 200);
-    assert.equal(overview.json().schemaVersion, 16);
+    assert.equal(overview.json().schemaVersion, 17);
     assert.equal(overview.json().health.status, "ready");
 
     const principals = await state.app.inject({
@@ -689,7 +689,7 @@ describe("Core model center UI", () => {
     assert.match(response.body, /id="modelCredentialForm"/);
     assert.match(response.body, /id="modelApiKey" type="password"/);
     assert.match(response.body, /id="deleteModelCredential"/);
-    assert.match(response.body, /保存密钥不会触发模型调用/);
+    assert.match(response.body, /保存、替换或删除密钥都不会触发模型调用/);
     assert.doesNotMatch(response.body, /sk-[A-Za-z0-9]{20,}/);
     await state.app.close();
   });
@@ -756,7 +756,12 @@ describe("Core model provider credential administration", () => {
       headers, remoteAddress: "127.0.0.1",
       payload: { confirmation: "DELETE PROVIDER KEY" }
     });
-    assert.equal(deleted.statusCode, 204);
+    assert.equal(deleted.statusCode, 409);
+    assert.equal(deleted.json().error, "CORE_ACTIVE_PROVIDER_CREDENTIAL_REQUIRED");
+    const stillConfigured = await state.app.inject({
+      method: "GET", url: "/admin/api/model/providers", headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(stillConfigured.json().providers[0].configured, true);
     await state.app.close();
   });
 

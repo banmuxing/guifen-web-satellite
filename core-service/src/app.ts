@@ -54,19 +54,22 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const modelBudgetGuard = new ModelBudgetGuard(database, modelBudgets);
   const modelCredentialRepository = new ModelCredentialRepository(database, credentialMasterKey);
   loadedCredentialMasterKey?.fill(0);
-  const storedProviderKey = modelCredentialRepository.masterKeyAvailable
-    ? modelCredentialRepository.getProviderSecret("deepseek")
-    : null;
-  const runtimeModelConfig = storedProviderKey
-    ? { ...modelConfig, deepseekApiKey: storedProviderKey }
-    : modelConfig;
-  const modelProvider = createConfiguredModelProvider(runtimeModelConfig, options.modelFetch);
-  const modelService = new ModelService(modelProvider, runtimeModelConfig);
   const modelRuntimeSelection = modelRuntimeSettings.getSelection();
+  const storedProviderKey = modelCredentialRepository.masterKeyAvailable
+    ? modelCredentialRepository.getProviderSecret(modelRuntimeSelection.providerId)
+    : null;
+  const runtimeModelConfig = modelRuntimeSelection.providerId === "deepseek" && storedProviderKey
+    ? { ...modelConfig, deepseekApiKey: storedProviderKey, deepseekModelId: modelRuntimeSelection.modelId }
+    : { ...modelConfig, deepseekModelId: modelRuntimeSelection.modelId };
+  const modelProvider = createConfiguredModelProvider(
+    runtimeModelConfig, options.modelFetch, modelRuntimeSelection.providerId,
+    modelRuntimeSelection.modelId, storedProviderKey ?? (modelRuntimeSelection.providerId === "deepseek" ? modelConfig.deepseekApiKey : undefined)
+  );
+  const modelService = new ModelService(modelProvider, runtimeModelConfig);
   modelService.setSelectedModelId(modelRuntimeSelection.modelId);
   modelService.setPreflightGuard((modelId, requestId) => modelBudgetGuard.assertAllowed(modelId, requestId));
   const modelProviderFacade: ModelProvider = {
-    get providerId() { return "deepseek"; },
+    get providerId() { return modelService.providerId; },
     generate: (request: ModelRequest) => modelService.generate({
       requestId: request.requestId,
       messages: request.messages,

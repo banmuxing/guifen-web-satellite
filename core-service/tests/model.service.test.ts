@@ -171,3 +171,61 @@ test("returns a failed stream event when preflight policy blocks the request", a
   assert.deepEqual(events.map(event => event.type), ["failed"]);
   assert.equal(called, false);
 });
+
+
+test("keeps the provider that was active when a request entered preflight", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let oldProviderCalled = false;
+  let newProviderCalled = false;
+  const oldProvider = fakeProvider(async () => {
+    oldProviderCalled = true;
+    return response;
+  }, async function* () {});
+  const newProvider = fakeProvider(async () => {
+    newProviderCalled = true;
+    return { ...response, provider: "new" };
+  }, async function* () {});
+  const service = new ModelService(oldProvider, config);
+  service.setPreflightGuard(async () => { await gate; });
+  const pending = service.generate({
+    requestId: "req-provider-switch",
+    messages: [{ role: "user", content: "正在执行的请求" }]
+  });
+  service.setProvider(newProvider);
+  release();
+  const result = await pending;
+  assert.equal(oldProviderCalled, true);
+  assert.equal(newProviderCalled, false);
+  assert.equal(result.provider, "fake");
+});
+
+test("keeps the provider that was active when a streaming request entered preflight", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let oldProviderCalled = false;
+  let newProviderCalled = false;
+  const oldProvider = fakeProvider(async () => response, async function* (request) {
+    oldProviderCalled = true;
+    yield { type: "text_delta", requestId: request.requestId, text: "old" };
+  });
+  const newProvider = fakeProvider(async () => response, async function* () {
+    newProviderCalled = true;
+  });
+  const service = new ModelService(oldProvider, config);
+  service.setPreflightGuard(async () => { await gate; });
+  const pending = (async () => {
+    const events: ModelStreamEvent[] = [];
+    for await (const event of service.stream({
+      requestId: "req-provider-stream-switch",
+      messages: [{ role: "user", content: "正在执行的流式请求" }]
+    })) events.push(event);
+    return events;
+  })();
+  service.setProvider(newProvider);
+  release();
+  const events = await pending;
+  assert.equal(oldProviderCalled, true);
+  assert.equal(newProviderCalled, false);
+  assert.equal(events[0]?.type, "text_delta");
+});

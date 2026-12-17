@@ -13,10 +13,11 @@ const password = "local-only-admin-password";
 function setup() {
   const directory = mkdtempSync(join(tmpdir(), "guifen-model-selection-"));
   directories.push(directory);
-  const app = buildApp({ databasePath: join(directory, "core.sqlite"), logger: false });
+  const app = buildApp({ databasePath: join(directory, "core.sqlite"), logger: false, credentialMasterKey: new Uint8Array(32).fill(7) });
   return {
     app,
-    modelService: (app as unknown as { modelService: ModelService }).modelService
+    modelService: (app as unknown as { modelService: ModelService }).modelService,
+    credentials: (app as unknown as { modelCredentialRepository: { saveProviderSecret(providerId: string, secret: string, actor: string): unknown } }).modelCredentialRepository
   };
 }
 
@@ -52,7 +53,7 @@ test("model catalog is protected and selection updates the actual runtime servic
     assert.deepEqual(catalog.json().selection.modelId, "deepseek-flash");
     assert.deepEqual(
       catalog.json().models.map((model: { modelId: string }) => model.modelId),
-      ["deepseek-flash", "deepseek-v4-pro"]
+      ["deepseek-flash", "deepseek-v4-pro", "gpt-5.4-mini", "gemini-3.8-flash"]
     );
     assert.ok(catalog.json().models.every((model: { capabilities: string[] }) =>
       !model.capabilities.includes("vision") && !model.capabilities.includes("tool-calling")
@@ -75,6 +76,42 @@ test("model catalog is protected and selection updates the actual runtime servic
     assert.equal(updated.json().selection.modelId, "deepseek-v4-pro");
     assert.equal(state.modelService.selectedModelId, "deepseek-v4-pro");
 
+    const missingOpenAIKey = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/selection",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { modelId: "gpt-5.4-mini" }
+    });
+    assert.equal(missingOpenAIKey.statusCode, 409);
+    assert.equal(state.modelService.providerId, "deepseek");
+    state.credentials.saveProviderSecret("openai", "test-openai-key", "test");
+    state.credentials.saveProviderSecret("gemini", "test-gemini-key", "test");
+
+    const openai = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/selection",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { modelId: "gpt-5.4-mini" }
+    });
+    assert.equal(openai.statusCode, 200);
+    assert.equal(openai.json().selection.providerId, "openai");
+    assert.equal(state.modelService.providerId, "openai");
+    assert.equal(state.modelService.selectedModelId, "gpt-5.4-mini");
+
+    const gemini = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/selection",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { modelId: "gemini-3.8-flash" }
+    });
+    assert.equal(gemini.statusCode, 200);
+    assert.equal(gemini.json().selection.providerId, "gemini");
+    assert.equal(state.modelService.providerId, "gemini");
+
+    const deleteActiveKey = await state.app.inject({
+      method: "DELETE", url: "/admin/api/model/providers/gemini/credential",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { confirmation: "DELETE PROVIDER KEY" }
+    });
+    assert.equal(deleteActiveKey.statusCode, 409);
+    assert.equal(state.modelService.providerId, "gemini");
   } finally {
     await state.app.close();
   }

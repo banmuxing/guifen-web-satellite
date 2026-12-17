@@ -7,7 +7,9 @@ import {
 } from "./provider-secret-encryption.js";
 
 const SUPPORTED_PROVIDERS = {
-  deepseek: "DeepSeek"
+  deepseek: "DeepSeek",
+  openai: "OpenAI",
+  gemini: "Google Gemini"
 } as const;
 
 type SupportedProviderId = keyof typeof SUPPORTED_PROVIDERS;

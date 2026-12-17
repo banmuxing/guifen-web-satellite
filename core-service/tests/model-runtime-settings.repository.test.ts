@@ -18,6 +18,13 @@ test("model runtime selection defaults safely and persists only allowlisted mode
     assert.equal(selected.modelId, "deepseek-v4-pro");
     assert.ok(selected.updatedAt);
 
+    const openai = settings.setSelection("gpt-5.4-mini", "lan-admin");
+    assert.equal(openai.providerId, "openai");
+    assert.equal(openai.modelId, "gpt-5.4-mini");
+    const gemini = settings.setSelection("gemini-3.8-flash", "lan-admin");
+    assert.equal(gemini.providerId, "gemini");
+    assert.equal(gemini.modelId, "gemini-3.8-flash");
+
     assert.throws(
       () => settings.setSelection("https://attacker.example/model", "lan-admin"),
       (error: unknown) => error instanceof Error && error.message === "CORE_MODEL_UNSUPPORTED"
@@ -26,7 +33,7 @@ test("model runtime selection defaults safely and persists only allowlisted mode
     const audits = database.prepare(
       "SELECT previous_model_id, next_model_id, actor_id FROM model_runtime_setting_audits"
     ).all() as Array<{ previous_model_id: string; next_model_id: string; actor_id: string }>;
-    assert.equal(audits.length, 1);
+    assert.equal(audits.length, 3);
     assert.equal(audits[0]?.previous_model_id, "deepseek-flash");
     assert.equal(audits[0]?.next_model_id, "deepseek-v4-pro");
     assert.equal(audits[0]?.actor_id, "lan-admin");
