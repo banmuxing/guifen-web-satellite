@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, test } from "node:test";
+import { buildApp } from "../src/app.js";
+import type { ModelService } from "../src/model/model.service.js";
+
+const directories: string[] = [];
+const origin = "http://127.0.0.1:8788";
+const password = "local-only-admin-password";
+
+function setup() {
+  const directory = mkdtempSync(join(tmpdir(), "guifen-model-selection-"));
+  directories.push(directory);
+  const app = buildApp({ databasePath: join(directory, "core.sqlite"), logger: false });
+  return {
+    app,
+    modelService: (app as unknown as { modelService: ModelService }).modelService
+  };
+}
+
+function headers(extra: Record<string, string> = {}) {
+  return { host: "127.0.0.1:8788", origin, ...extra };
+}
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+test("model catalog is protected and selection updates the actual runtime service", async () => {
+  const state = setup();
+  try {
+    const unauthorized = await state.app.inject({
+      method: "GET", url: "/admin/api/model/catalog",
+      headers: headers(), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(unauthorized.statusCode, 401);
+
+    const session = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: headers(), remoteAddress: "127.0.0.1", payload: { password }
+    });
+    assert.equal(session.statusCode, 200);
+    const cookie = (session.headers["set-cookie"] as string).split(";")[0]!;
+
+    const catalog = await state.app.inject({
+      method: "GET", url: "/admin/api/model/catalog",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(catalog.statusCode, 200);
+    assert.deepEqual(catalog.json().selection.modelId, "deepseek-flash");
+    assert.deepEqual(
+      catalog.json().models.map((model: { modelId: string }) => model.modelId),
+      ["deepseek-flash", "deepseek-v4-pro"]
+    );
+
+    const invalid = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/selection",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { modelId: "unregistered-model" }
+    });
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(state.modelService.selectedModelId, "deepseek-flash");
+
+    const updated = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/selection",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { modelId: "deepseek-v4-pro" }
+    });
+    assert.equal(updated.statusCode, 200);
+    assert.equal(updated.json().selection.modelId, "deepseek-v4-pro");
+    assert.equal(state.modelService.selectedModelId, "deepseek-v4-pro");
+
+    await state.app.close();
+  } finally {
+    if (!state.app.server.listening) {
+      // app.close() is idempotent only after a successful close; the test body closes on success.
+    }
+  }
+});
