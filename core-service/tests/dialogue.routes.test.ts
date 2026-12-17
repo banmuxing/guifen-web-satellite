@@ -440,9 +440,11 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       headers
     });
     assert.equal(pending.statusCode, 200);
-    assert.equal(pending.json().turns.length, 1);
+    assert.equal(pending.json().turns.length, 2);
     assert.equal(pending.json().turns[0].turn.requestId, "startup-pending-001");
     assert.equal(pending.json().turns[0].turn.status, "indeterminate");
+    assert.equal(pending.json().turns[1].turn.requestId, "startup-pending-002");
+    assert.equal(pending.json().turns[1].turn.status, "accepted");
 
     const replay = await app.inject({
       method: "POST",
