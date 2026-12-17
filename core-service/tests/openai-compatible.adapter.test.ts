@@ -23,15 +23,18 @@ test("OpenAI adapter sends allowlisted model and normalizes chat completion usag
     baseUrl: "https://api.openai.com/v1", modelId: "gpt-5.4-mini"
   }, (async (input, options) => {
     url = String(input); init = options;
-    return json({ id: "chatcmpl-test", model: "gpt-5.4-mini", choices: [{ message: { content: "你好" }, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } });
+    return json({ id: "chatcmpl-test", model: "gpt-5.4-mini", choices: [{ message: { content: "你好" }, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15, prompt_tokens_details: { cached_tokens: 3 } } });
   }) as FetchLike);
   const result = await adapter.generate(request);
   assert.equal(url, "https://api.openai.com/v1/chat/completions");
   assert.equal((init?.headers as Record<string, string>).authorization, "Bearer test-openai-secret");
   assert.equal(JSON.parse(String(init?.body)).model, "gpt-5.4-mini");
+  assert.equal(JSON.parse(String(init?.body)).max_completion_tokens, 256);
   assert.equal(result.provider, "openai");
   assert.equal(result.usage.inputTokens, 10);
   assert.equal(result.usage.outputTokens, 5);
+  assert.equal(result.usage.cacheHitInputTokens, 3);
+  assert.equal(result.usage.cacheMissInputTokens, 7);
 });
 
 test("Gemini adapter uses Google's documented OpenAI-compatible endpoint", async () => {
