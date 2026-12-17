@@ -87,7 +87,7 @@ export function registerAdminModelRoutes(
       }
       const entry = item as Record<string, unknown>;
       const validAmount = (value: unknown): value is string =>
-        typeof value === "string" && /^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,8})?$/.test(value);
+        typeof value === "string" && /^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,8})?$/.test(value);
       if ((entry.currency !== "CNY" && entry.currency !== "USD") ||
           !validAmount(entry.total_balance) ||
           !validAmount(entry.granted_balance) ||
