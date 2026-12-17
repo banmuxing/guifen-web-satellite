@@ -3,22 +3,10 @@ name: Validate Web Satellite
 on:
   push:
     branches:
-      - architecture/refactor
-      - feature/v0.5-audio-session
-      - feature/v0.5.2-wake-word
-      - feature/v0.5.3-sherpa-vad-spike
-      - feature/v0.5.4-speech-gate
-      - feature/v0.8.2-tts-interruption-race
       - satellite/main
   pull_request:
     branches:
-      - main
       - satellite/main
-      - ci-base/request-correlation-2026-12-13
-      - feature/v0.5-audio-session
-      - feature/v0.5.2-wake-word
-      - feature/v0.5.3-vad-sensitivity
-      - feature/v0.5.4-speech-gate
 
 permissions:
   contents: read
@@ -36,7 +24,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
 
       - name: Architecture boundary check
         run: npm run check:architecture

@@ -3,14 +3,6 @@ name: Build and Publish Docker Image
 on:
   push:
     branches:
-      - architecture/refactor
-      - feature/v0.5.1-vad
-      - feature/v0.5.2-wake-word
-      - feature/v0.5.3-sherpa-vad-spike
-      - feature/v0.5.3-audio-enhancement-lab
-      - feature/v0.5.3-vad-sensitivity
-      - feature/v0.5.4-speech-gate
-      - feature/v0.8.2-tts-interruption-race
       - satellite/main
     tags:
       - "v*"
@@ -27,6 +19,10 @@ on:
 permissions:
   contents: read
   packages: write
+
+concurrency:
+  group: guifen-satellite-image-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-and-publish:
@@ -53,13 +49,6 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=satellite-edge,enable=${{ github.ref == 'refs/heads/satellite/main' }}
-            type=raw,value=architecture-refactor,enable=${{ github.ref == 'refs/heads/architecture/refactor' }}
-            type=raw,value=feature-v0.5.1-vad,enable=${{ github.ref == 'refs/heads/feature/v0.5.1-vad' }}
-            type=raw,value=feature-v0.5.2-wake-word,enable=${{ github.ref == 'refs/heads/feature/v0.5.2-wake-word' }}
-            type=raw,value=feature-v0.5.3-sherpa-vad-spike,enable=${{ github.ref == 'refs/heads/feature/v0.5.3-sherpa-vad-spike' }}
-            type=raw,value=feature-v0.5.3-audio-enhancement-lab,enable=${{ github.ref == 'refs/heads/feature/v0.5.3-audio-enhancement-lab' }}
-            type=raw,value=feature-v0.5.3-vad-sensitivity,enable=${{ github.ref == 'refs/heads/feature/v0.5.3-vad-sensitivity' }}
-            type=raw,value=feature-v0.5.4-speech-gate,enable=${{ github.ref == 'refs/heads/feature/v0.5.4-speech-gate' }}
             type=ref,event=tag
             type=sha
 
