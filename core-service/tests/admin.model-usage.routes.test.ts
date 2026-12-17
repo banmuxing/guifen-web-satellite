@@ -107,6 +107,9 @@ describe("Core model usage read-only administration", () => {
     assert.ok(data.byProviderModel.some((row: { provider: string }) => row.provider === "deepseek"));
     assert.ok(data.byProviderModel.some((row: { provider: string }) => row.provider === "unknown"));
     assert.equal(data.daily.length, 2);
+    assert.equal(data.providerReportedSpendAvailable, false);
+    assert.equal(data.costEstimate.currency, "CNY");
+    assert.equal(data.costEstimate.total.unpricedCalls, 2);
     assert.equal(JSON.stringify(data).includes("isolated test prompt"), false);
     assert.equal(JSON.stringify(data).includes("requestId"), false);
     const legacyAnalytics = await state.app.inject({
