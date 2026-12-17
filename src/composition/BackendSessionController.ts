@@ -1,4 +1,4 @@
-import { CoreApiError, type CoreApiClient } from "../core/CoreApiClient.ts";
+import { CoreApiError, type CoreApiClient, type CoreConversation } from "../core/CoreApiClient.ts";
 import { CoreBackendAdapter } from "../adapters/core/CoreBackendAdapter.ts";
 import type { BackendAdapter, BackendAdapterCallbacks } from "../core/BackendAdapter.ts";
 import type { MessageDeliverySnapshot, UserTurn, UserTurnTimerScheduler } from "../interaction/SpeechTurnContracts.ts";
@@ -51,6 +51,7 @@ export class BackendSessionController {
   private legacyController: ConversationController | null = null;
   private legacyDelivery: ConversationDeliveryCoordinator | null = null;
   private correlatedDelivery: CorrelatedConversationCoordinator | null = null;
+  private coreAdapter: CoreBackendAdapter | null = null;
   private disposed = false;
   private started = false;
 
@@ -97,6 +98,24 @@ export class BackendSessionController {
     return () => undefined;
   }
 
+  listConversations(): Promise<readonly CoreConversation[]> {
+    if (!this.coreAdapter) return Promise.reject(new Error("CORE_CONVERSATIONS_UNAVAILABLE"));
+    return this.coreAdapter.listConversations();
+  }
+
+  createConversation(title = "新聊天"): Promise<CoreConversation> {
+    if (!this.coreAdapter) return Promise.reject(new Error("CORE_CONVERSATIONS_UNAVAILABLE"));
+    return this.coreAdapter.createConversation(title);
+  }
+
+  selectConversation(conversationId: string) {
+    if (!this.coreAdapter) return Promise.reject(new Error("CORE_CONVERSATIONS_UNAVAILABLE"));
+    return this.coreAdapter.selectConversation(conversationId);
+  }
+
+  getCurrentConversationId(): string | null {
+    return this.coreAdapter?.getCurrentConversationId() ?? null;
+  }
   resolveUncertain(messageId: string, resolution: "confirmed-completed" | "confirmed-not-sent"): boolean {
     return this.legacyDelivery?.resolveUncertain(messageId, resolution) ?? false;
   }
@@ -171,6 +190,7 @@ export class BackendSessionController {
       baseUrl: this.options.coreOrigin,
       ...(this.options.coreClient ? { client: this.options.coreClient } : {}),
     });
+    this.coreAdapter = adapter;
     this.correlatedDelivery = new CorrelatedConversationCoordinator({
       adapter,
       // Keep recovery bounded, but allow a realistic backlog larger than the old eight-item UI queue.
