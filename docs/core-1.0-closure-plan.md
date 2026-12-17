@@ -256,3 +256,35 @@ A2 代码修复、镜像发布、生产部署和基础连通性验收已完成�
 ### A3 结论与下一步
 
 A3 已完成并封存。Core 1.0 下一项工程工作是继续完成 A4 前置的只读审查与测试准备：检查正式文字对话的消息交付、历史恢复、请求幂等、模型失败和 Core 重启恢复测试覆盖，并整理最小真实设备验收方案。**不得自行激活 V3 或调用模型**；A4 只有在用户明确授权 V3 激活及正式文字对话测试后才能执行。生产 Unraid、数据库、Caddy、Nginx、设备权限和真实记忆保持不变。
+
+
+
+---
+
+## 2026-12-17 A4 前置只读审查与自动化补强（最新）
+
+### 已核对的实现与测试
+
+| 领域 | 已有实现/自动化证据 | 尚未完成 |
+|---|---|---|
+| Identity 安全门 | 未激活时先拒绝，不接受用户消息、不调用模型；HTTP 测试覆盖 | V3 仍未激活，正式交互须单独授权 |
+| requestId 幂等 | 相同请求重放返回同一 turn；并发重复只 claim 一次；指纹冲突拒绝 | 真实浏览器断线重放尚未验收 |
+| 历史恢复 | Core 分页 API；Satellite 最近 100 条；API 契约和 Session 回调测试 | 真实历史样本与完整浏览器 UI 渲染未验收 |
+| 模型失败 | 确定失败/不确定失败分类；不确定结果不自动重试；重放不二次调用 | 真实供应商超时/网络故障不做生产演练，待授权测试环境验证 |
+| Core 重启 | Repository 测试覆盖 pending→indeterminate；PR #80 补 Core app 启动+HTTP 查询集成 | 真实生产设备重启恢复未验收 |
+| FIFO | 快照 Keyset 分页、Satellite 完整分页和整批容量保护；PR #79 补 indeterminate 屏障 | PR 合并后仍需设备级恢复压力验收 |
+| 溢出保护 | 本地 pending 容量 8，超出整批 fail-closed | 真实设备超过 8 条的 UI 呈现未验收，不擅自扩容 |
+
+### 本轮发现并修复的代码缺口
+
+Core 的 `claimInvocation()` 原先将更早的 `accepted` 和 `processing` 视为阻塞，但遗漏更早的 `indeterminate`。这会使 Core 自身未完全执行会话 FIFO 约束，不能只依赖 Satellite 队列。PR #79 将更早的 `indeterminate` 纳入顺序屏障，并增加回归测试。PR #79 Core Service CI run `49987497561` 成功；PR 尚未合并。
+
+PR #80 增加启动恢复 HTTP 集成测试，验证临时数据库中的 pending invocation 在新 Core app 启动时被转为 indeterminate，并可通过 request status/pending turns API 读取；同 requestId 重放不触发模型调用。CI run `49987852542` 成功；PR 尚未合并。PR #80 基于 PR #79 分支，因此应先合并 #79，再合并 #80。
+
+### A4 前置结论与下一步
+
+- A4 前置只读审查已完成；Core 与 Satellite 代码/自动化覆盖边界已记录。
+- PR #79/#80 已通过 Core Service CI，等待合并。
+- 合并后需同步 main README 与 Satellite README 的状态，保持三条分支进度一致。
+- 后续真实设备验收方案应先等待用户明确授权 V3 激活及正式文字对话测试；在此之前不得调用模型、激活身份、写真实 Memory 或操作生产环境。
+- 本轮没有发布镜像、修改 Unraid 数据库/容器、设备权限、Caddy/Nginx 配置或生产 Memory/Identity。
