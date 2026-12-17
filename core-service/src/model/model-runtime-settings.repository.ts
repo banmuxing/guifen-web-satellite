@@ -18,8 +18,8 @@ export const MODEL_CATALOG = [
     capabilities: ["chat", "reasoning", "streaming"], status: "available", pricingStatus: "not_configured"
   },
   {
-    providerId: "gemini", providerName: "Google Gemini", modelId: "gemini-2.5-flash",
-    displayName: "Gemini 2.5 Flash", contextWindow: 1_000_000, maxOutputTokens: 65_536,
+    providerId: "gemini", providerName: "Google Gemini", modelId: "gemini-3.8-flash",
+    displayName: "Gemini 3.8 Flash", contextWindow: 1_000_000, maxOutputTokens: 65_536,
     capabilities: ["chat", "reasoning", "streaming"], status: "available", pricingStatus: "not_configured"
   }
 ] as const;
