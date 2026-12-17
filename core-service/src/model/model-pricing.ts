@@ -71,6 +71,11 @@ function microCost(tokens: bigint, priceMicroPerMillion: number): bigint {
   return tokens * BigInt(priceMicroPerMillion) / 1_000_000n;
 }
 
+function microCostUpper(tokens: bigint, priceMicroPerMillion: number): bigint {
+  const numerator = tokens * BigInt(priceMicroPerMillion);
+  return (numerator + 999_999n) / 1_000_000n;
+}
+
 function formatMicroCny(value: bigint): string {
   const whole = value / 1_000_000n;
   const fraction = (value % 1_000_000n).toString().padStart(6, "0");
@@ -102,15 +107,15 @@ function add(acc: CostAccumulator, row: ModelCostInput): void {
   } else if (cacheHit !== null && cacheMiss !== null && cacheHit + cacheMiss <= input) {
     const unclassified = input - cacheHit - cacheMiss;
     min += microCost(cacheHit, price.cacheHitIdle);
-    max += microCost(cacheHit, peakPossible ? price.cacheHitPeak : price.cacheHitIdle);
+    max += microCostUpper(cacheHit, peakPossible ? price.cacheHitPeak : price.cacheHitIdle);
     min += microCost(cacheMiss, price.cacheMissIdle);
-    max += microCost(cacheMiss, peakPossible ? price.cacheMissPeak : price.cacheMissIdle);
+    max += microCostUpper(cacheMiss, peakPossible ? price.cacheMissPeak : price.cacheMissIdle);
     min += microCost(unclassified, price.cacheHitIdle);
-    max += microCost(unclassified, peakPossible ? price.cacheMissPeak : price.cacheMissIdle);
+    max += microCostUpper(unclassified, peakPossible ? price.cacheMissPeak : price.cacheMissIdle);
     if (unclassified > 0n) incomplete = true;
   } else {
     min += microCost(input, price.cacheHitIdle);
-    max += microCost(input, peakPossible ? price.cacheMissPeak : price.cacheMissIdle);
+    max += microCostUpper(input, peakPossible ? price.cacheMissPeak : price.cacheMissIdle);
     incomplete = true;
   }
 
@@ -119,7 +124,7 @@ function add(acc: CostAccumulator, row: ModelCostInput): void {
     if (input !== null) acc.unknownTokenCalls += 1;
   } else {
     min += microCost(output, price.outputIdle);
-    max += microCost(output, peakPossible ? price.outputPeak : price.outputIdle);
+    max += microCostUpper(output, peakPossible ? price.outputPeak : price.outputIdle);
   }
 
   if (incomplete) acc.incompleteCalls += 1;
