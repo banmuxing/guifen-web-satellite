@@ -5,7 +5,7 @@ import type { ModelRequest, ModelStreamEvent } from "../src/model/model.types.js
 
 const request: ModelRequest = {
   requestId: "req-stream-1",
-  model: "logical-default",
+  model: "deepseek-flash",
   messages: [{ role: "user", content: "你好" }],
   maxOutputTokens: 128,
   reasoning: "disabled",
