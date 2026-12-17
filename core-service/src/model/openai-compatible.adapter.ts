@@ -323,7 +323,7 @@ export class OpenAICompatibleAdapter implements ModelProvider {
           messages: request.messages,
           max_tokens: request.maxOutputTokens,
           stream: true,
-          stream_options: { include_usage: true },
+          ...(this.providerId === "openai" ? { stream_options: { include_usage: true } } : {}),
           
           ...(request.temperature === undefined ? {} : { temperature: request.temperature })
         }),
