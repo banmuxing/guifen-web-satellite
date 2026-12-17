@@ -660,3 +660,15 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 ### 阶段 B 代码交付状态
 
 凭据加密基础、schema v14 Repository、LAN 管理 API、Core 模型中心 UI 已合并。下一步转向真实 Token usage 的只读聚合 API/UI；生产迁移与凭据配置仍须独立设计、验收和授权。
+
+
+## 2026-12-17：真实 Token 用量统计中心（PR #124）
+
+- PR #124 已实现只读聚合 API 与 Core 模型中心用量页面，复用现有 `model_invocations`，没有新增数据库迁移。
+- 统计覆盖调用状态、输入/输出/总 Token、缓存命中/未命中、推理 Token、耗时、按日趋势和 Provider/模型分布。
+- NULL 保留为未知，并显示已知/未知记录数；缓存命中/未命中是输入 Token 细分，不重复计数。旧 Analytics Token 汇总也已修正为 NULL 安全。
+- 自动化覆盖管理员认证、未知值、日期边界、状态筛选和隐私边界。
+- Core Service CI run `50045877862` 已全部成功：依赖审计、构建与测试、Docker 构建、容器启动及持久化 Smoke Test。
+- PR #124 尚待合并；无生产部署、schema 迁移、master key 配置、真实 API Key 录入或模型调用。
+
+下一步：合并后进行管理中心真实浏览器验收；生产部署与 schema v14 迁移继续保持独立授权。价格目录和成本估算必须等待可靠价格来源。
