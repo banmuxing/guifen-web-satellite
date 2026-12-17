@@ -9,7 +9,7 @@ test("migration v14 creates provider credential and secret-free audit tables", (
   const database = openDatabase(":memory:");
   try {
     const version = database.prepare(
-      "SELECT MAX(version) AS version FROM schema_migrations"
+      "SELECT version FROM schema_migrations WHERE version = 14"
     ).get() as { version: number };
     assert.equal(version.version, 14);
     for (const table of ["model_provider_configs", "model_credentials", "model_credential_audits"]) {
