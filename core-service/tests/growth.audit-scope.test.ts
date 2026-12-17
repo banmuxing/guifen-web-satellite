@@ -10,6 +10,7 @@ import { coreAdminMigrationV11 } from "../src/admin/admin.migrations.js";
 import { growthProvenanceMigrationV12 } from "../src/growth/growth.migrations.js";
 import { growthAuditPrincipalScopeMigrationV13 } from "../src/growth/growth-audit-scope.migrations.js";
 import { runMigrations } from "../src/migrations.js";
+import type { CoreDatabase } from "../src/database.js";
 
 const migrations = [
   identityMigrationV1,
@@ -41,7 +42,7 @@ function databaseAtVersion12() {
   return database;
 }
 
-function seedPrincipalsAndGrowthEvent(database: InstanceType<typeof Database>) {
+function seedPrincipalsAndGrowthEvent(database: CoreDatabase) {
   const now = "2026-12-17T00:00:00.000Z";
   database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run("principal-a", now);
   database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run("principal-b", now);
@@ -58,7 +59,7 @@ function seedPrincipalsAndGrowthEvent(database: InstanceType<typeof Database>) {
   return now;
 }
 
-function insertAudit(database: InstanceType<typeof Database>, principalId: string, now: string, auditId = "audit-a") {
+function insertAudit(database: CoreDatabase, principalId: string, now: string, auditId = "audit-a") {
   database.prepare(`
     INSERT INTO growth_event_audits (
       id, growth_event_id, principal_id, action,
