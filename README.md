@@ -317,3 +317,14 @@ Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新�
 - 生产正常 Core 重启已通过，但重启前无未完成请求；不能据此宣称异常请求恢复通过。
 
 后续先在独立测试环境（临时 Core/Satellite、临时 SQLite、fake model transport）进行可控演练，不连接生产凭证或真实模型。当前本地容量保持 8，不因测试失败而擅自扩容。
+
+
+---
+
+## 2026-12-17：恢复不完整状态安全保护专项收尾
+
+- 本专项代码、CI、镜像发布与隔离浏览器验收均已完成；详见[专项验收记录](docs/recovery-incomplete-browser-acceptance-2026-12-17.md)。
+- PR #110/#111 已合并；最新 Satellite 镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-f50632a`。
+- 隔离测试栈 9 条 dummy pending 请求保持原样；浏览器确认恢复告警、自主监听禁用、手动录音禁用样式及说明均符合预期，且没有启动音频。
+- **生产部署状态：** 最新镜像尚未部署到生产 Satellite；生产 Core、SQLite、Caddy、反向代理和设备权限均未因本专项变更。
+- 生产部署与生产环境故障注入仍是独立授权事项，不属于本次专项完成定义。
