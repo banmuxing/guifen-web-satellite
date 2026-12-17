@@ -216,16 +216,16 @@ Schema v12 新增成长事件来源与审计结构，并扩展 Memory 来源语�
 - Core 已覆盖 Identity 未激活前拒绝消息、requestId 幂等、并发重复请求、模型调用账本原子提交、模型失败分类、数据库重开后的 pending invocation 恢复，以及按 sequence 分页读取历史。
 - Core HTTP 测试已覆盖真实对话请求/重放、历史读取、状态查询、Principal 隔离、Identity 未激活时不写消息且不调用模型、待恢复 turn 列表和固定快照 FIFO 分页。
 - Satellite 已覆盖 Core 历史 API 请求契约、历史回调、requestId 恢复、断线/超时不自动重发、未知状态保持 FIFO 阻塞、整批恢复容量保护。恢复队列本地容量仍为 8，超过容量时 fail-closed，不扩容。
-- 代码审查发现 Core 的 invocation claim guard 原先没有把更早的 `indeterminate` turn 作为会话顺序屏障。PR #79 已修正并增加回归测试；Core Service CI run `49987497561` 全部成功（依赖审计、build/test、Docker build、持久化卷 Smoke Test）。PR 尚未合并。
-- PR #80 增加 Core 启动恢复到 HTTP 查询的集成测试：先在临时 SQLite 中留下 pending invocation，关闭数据库，再启动新 Core app；验证请求转为 indeterminate、原消息可查询、重放同一 requestId 不调用模型。Core Service CI run `49987852542` 全部成功。PR 尚未合并。
+- 代码审查发现 Core 的 invocation claim guard 原先没有把更早的 `indeterminate` turn 作为会话顺序屏障。PR #79 已修正并增加回归测试；Core Service CI run `49987497561` 全部成功（依赖审计、build/test、Docker build、持久化卷 Smoke Test）。PR 已合并，合并提交 `932b57974067f8c2358f2aa37f9d8e123045d5bf`。
+- PR #80 增加 Core 启动恢复到 HTTP 查询的集成测试：先在临时 SQLite 中留下 pending invocation，关闭数据库，再启动新 Core app；验证请求转为 indeterminate、原消息可查询、重放同一 requestId 不调用模型。Core Service CI run `49987852542` 全部成功。PR 已合并，合并提交 `38e31b862362d3d558f6aeeac41febcd6216bee`。
 
 ### A4 前置审查仍未覆盖的边界
 
 - 尚无真实设备正式多轮对话验收；生产数据库目前无真实 dialogue turns/messages/model invocations。
 - 尚无真实设备 Core 重启、网络中断、刷新后恢复以及超过 8 条 pending 的端到端验收。
 - Satellite 当前自动化测试验证 Adapter/Coordinator/Session 回调，但没有完整浏览器 UI 渲染测试证明历史记录与错误提示在页面上呈现正确。
-- Core 发生 indeterminate 后，后续同会话请求应被阻塞，不能通过换 requestId 绕过。PR #79 合并后由 Core 自身守住该顺序约束。
+- Core 发生 indeterminate 后，后续同会话请求应被阻塞，不能通过换 requestId 绕过。PR #79 已合并，由 Core 自身守住该顺序约束。
 
 ### 当前安全边界
 
-A4 前置代码审查与测试准备已完成；PR #79/#80 等待合并。此项不授权 V3 激活、正式对话、真实模型调用、真实 Memory 写入、MCP/工具执行、设备 Scope 扩大或生产部署。生产 Core 镜像、Satellite 镜像、数据库、Caddy、Nginx 与设备权限保持不变。
+A4 前置代码审查与测试准备已完成；PR #79/#80 已合并；PR #79 合并提交 `932b57974067f8c2358f2aa37f9d8e123045d5bf`，PR #80 合并提交 `38e31b862362d3d558f6aeeac41febcd6216bee`。此项不授权 V3 激活、正式对话、真实模型调用、真实 Memory 写入、MCP/工具执行、设备 Scope 扩大或生产部署。生产 Core 镜像、Satellite 镜像、数据库、Caddy、Nginx 与设备权限保持不变。

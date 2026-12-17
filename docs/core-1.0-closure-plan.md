@@ -277,14 +277,14 @@ A3 已完成并封存。Core 1.0 下一项工程工作是继续完成 A4 前置�
 
 ### 本轮发现并修复的代码缺口
 
-Core 的 `claimInvocation()` 原先将更早的 `accepted` 和 `processing` 视为阻塞，但遗漏更早的 `indeterminate`。这会使 Core 自身未完全执行会话 FIFO 约束，不能只依赖 Satellite 队列。PR #79 将更早的 `indeterminate` 纳入顺序屏障，并增加回归测试。PR #79 Core Service CI run `49987497561` 成功；PR 尚未合并。
+Core 的 `claimInvocation()` 原先将更早的 `accepted` 和 `processing` 视为阻塞，但遗漏更早的 `indeterminate`。这会使 Core 自身未完全执行会话 FIFO 约束，不能只依赖 Satellite 队列。PR #79 将更早的 `indeterminate` 纳入顺序屏障，并增加回归测试。PR #79 Core Service CI run `49987497561` 成功并已合并，合并提交 `932b57974067f8c2358f2aa37f9d8e123045d5bf`。
 
-PR #80 增加启动恢复 HTTP 集成测试，验证临时数据库中的 pending invocation 在新 Core app 启动时被转为 indeterminate，并可通过 request status/pending turns API 读取；同 requestId 重放不触发模型调用。CI run `49987852542` 成功；PR 尚未合并。PR #80 基于 PR #79 分支，因此应先合并 #79，再合并 #80。
+PR #80 增加启动恢复 HTTP 集成测试，验证临时数据库中的 pending invocation 在新 Core app 启动时被转为 indeterminate，并可通过 request status/pending turns API 读取；同 requestId 重放不触发模型调用。CI run `49987852542` 成功并已合并，合并提交 `38e31b862362d3d558f6aeeac41febcd6216bee`。
 
 ### A4 前置结论与下一步
 
 - A4 前置只读审查已完成；Core 与 Satellite 代码/自动化覆盖边界已记录。
-- PR #79/#80 已通过 Core Service CI，等待合并。
-- 合并后需同步 main README 与 Satellite README 的状态，保持三条分支进度一致。
+- PR #79/#80 已通过 Core Service CI 并合并。
+- PR #81 已同步 Core 文档；PR #82 已同步 main README；PR #83 已同步 Satellite README。随后本次状态更正将三条分支统一标记为 PR #79/#80 已合并。
 - 后续真实设备验收方案应先等待用户明确授权 V3 激活及正式文字对话测试；在此之前不得调用模型、激活身份、写真实 Memory 或操作生产环境。
 - 本轮没有发布镜像、修改 Unraid 数据库/容器、设备权限、Caddy/Nginx 配置或生产 Memory/Identity。
