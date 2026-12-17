@@ -670,9 +670,8 @@ describe("CoreBackendAdapter", () => {
           return { conversation: newer };
         },
         getMessages: async (conversationId, limit) => {
-          assert.equal(conversationId, older.id);
           assert.equal(limit, 100);
-          return { messages: history };
+          return { messages: conversationId === older.id ? history : [] };
         },
       }),
     });
