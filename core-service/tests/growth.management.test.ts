@@ -9,7 +9,7 @@ const EXPECTED_IDENTITY_V3_HASH = "07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4ee
 
 describe("Core growth provenance and frozen Identity V3", () => {
   it("preserves the exact approved Identity V3 canonical SHA-256", () => {
-    const path = new URL("../../docs/identity-v3-approved.json", import.meta.url);
+    const path = new URL("../../../docs/identity-v3-approved.json", import.meta.url);
     const document = JSON.parse(readFileSync(path, "utf8"));
     const actual = createHash("sha256").update(JSON.stringify(document), "utf8").digest("hex");
     assert.equal(actual, EXPECTED_IDENTITY_V3_HASH);
