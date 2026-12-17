@@ -86,4 +86,4 @@ Core 自己的预算是第五个独立概念：用于预警、限流和熔断，
 10. [x] schema v16 日/月 CNY 预算、审计、软提醒与显式硬预算保护；不完整用量 fail-closed。
 11. [x] 多 Provider 首批接入 DeepSeek、OpenAI、Google Gemini；[ ] Anthropic Adapter、历史余额快照、历史价格版本和真实供应商账单 API（若官方提供）。
 
-当前实现读取可选的 CORE_CREDENTIAL_MASTER_KEY_FILE 并装配服务端凭据仓库；管理员保存的加密 DeepSeek Key 会在保存后装入运行时 Provider，并用于后续模型请求；Core 重启时也会从凭据仓库恢复。保存/删除 Key 本身不创建网络连接、不发起模型调用。未配置 master key 时拒绝保存或解密，继续使用 Core 启动配置（如有）。真实 Key 的录入、主密钥创建、数据库迁移、镜像发布和生产部署均留待后续独立验收。
+当前实现读取可选的 CORE_CREDENTIAL_MASTER_KEY_FILE 并装配服务端凭据仓库；管理员保存的当前供应商加密 Key 会在保存后装入对应运行时 Adapter，并用于后续新模型请求；Core 重启时按已持久化的供应商/模型选择恢复对应凭据。保存/删除 Key 本身不创建网络连接、不发起模型调用。未配置 master key 时拒绝保存或解密；DeepSeek 可回退到 Core 启动配置（如有），OpenAI/Gemini 不存在明文回退。模型切换会固定每个已开始请求的 Provider，切换后仅影响后续请求。真实 Key 的录入、主密钥创建、数据库迁移、镜像发布和生产部署均需隔离验收与单独授权。
