@@ -527,6 +527,27 @@ test("fails closed without partially restoring or dispatching when pending recov
   h.manager.dispose();
 });
 
+test("the production Core capacity of eight rejects a nine-request recovery batch atomically", () => {
+  const h = createHarness({ maxPendingMessages: 8, maxTrackedRequests: 128 });
+  const requests = Array.from({ length: 9 }, (_, index) => ({
+    requestId: `production-capacity-${index + 1}`,
+    text: `原始请求${index + 1}`,
+    status: "indeterminate",
+  }));
+
+  h.manager.restorePending(requests);
+  const snapshot = h.manager.getSnapshot();
+
+  assert.equal(snapshot.recoveryIncomplete, true);
+  assert.equal(snapshot.messages.length, 0, "no first-eight partial restore is allowed");
+  assert.equal(snapshot.blockedByUncertainMessageId, null);
+  assert.equal(h.manager.enqueue({ source: "user-text", text: "不能越过未恢复的请求" }), null);
+  h.manager.setConnectionState(true);
+  assert.equal(h.submitted.length, 0, "overflow must not dispatch any request");
+  assert.equal(h.faults.some(fault => fault.code === "delivery.pending-recovery-capacity"), true);
+  h.manager.dispose();
+});
+
 test("restores server-owned pending requests after reload without creating new request IDs", async () => {
   const h = createHarness();
   h.manager.restorePending([
