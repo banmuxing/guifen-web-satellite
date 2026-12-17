@@ -271,7 +271,7 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 
 管理入口：`/admin`。在 LAN 访问并完成管理员登录后，可使用人格管理、记忆管理、成长数据、统一时间线、成长事件和设备授权页面。
 
-- Identity 版本创建后不可变；审核/激活/回滚必须核对存储的 SHA-256 并输入确认语句。V3 冻结文档位于仓库 `docs/identity-v3-approved.json`，Core 返回的内容哈希为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`；未激活。
+- Identity 版本创建后不可变；审核/激活/回滚必须核对存储的 SHA-256 并输入确认语句。V3 冻结文档位于仓库 `docs/identity-v3-approved.json`，Core 返回的内容哈希为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`；截至 2026-12-17，生产 V3 已由用户明确授权激活并通过只读核验。
 - Memory 详情同屏呈现来源、所有版本、记忆事件与删除账本记录。账本校验失败时详情 API 失败关闭；删除正文不会从账本重建。
 - Analytics 仅汇总实际记录；不计算人格分或成长分。
 - Timeline 汇总身份、记忆、设备、对话、模型调用、成长事件和删除账本。
@@ -279,4 +279,16 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - Memory 来源区分 `agent_experience`、`agent_preference`、`agent_viewpoint`，分别要求匹配对应成长事件类型和核实状态。
 - 设备权限新增独立 `memory:delete`；写入和删除权限均要求同时包含 `memory:read`。已有设备不会自动获得新权限。
 
-以上页面和 API 在开发分支中，尚未完成生产部署验收。Schema v12 只会在新镜像启动时由既有迁移框架应用；部署前必须备份数据库和删除账本，并在测试环境通过迁移、审计和恢复测试。
+截至 2026-12-17，成长管理中心已部署到 Unraid 生产 Core，管理中心及 Identity、Memory、Analytics、Timeline、成长事件页面已在真实浏览器确认可访问；生产 schema_migrations 已记录 v1–v12，v12 于 2026-12-17T03:47:00.663Z 应用。生产 Core 镜像基线为 `ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`。该状态不代表已创建真实 Memory 或成长事件；当前 Memory/Growth 数据仍为空。任何后续 schema 迁移仍须先在副本演练，并单独备份 SQLite 与独立删除账本、取得生产迁移授权。
+
+
+## 2026-12-17：Growth audit Principal 归属约束（schema v13，开发中）
+
+- v12 的 `growth_event_audits` 分别引用成长事件 ID 与 Principal ID，但数据库没有强制二者归属一致。
+- v13 为 `growth_events(principal_id, id)` 建立复合唯一键，并将审计表改为复合外键，阻止跨 Principal 错配。
+- 迁移前检查历史审计记录；若发现错配则事务失败并保持 v12 原状，不自动修复或重新归属。
+- 新增自动化测试覆盖合法审计记录保留、跨 Principal 插入拒绝、历史错配 fail-closed。
+- **此项仅在开发分支；生产仍为 schema v12。尚未发布镜像、部署或执行生产迁移。**
+- 部署前仍需在数据库副本演练，并按迁移政策备份生产 SQLite 与独立 Memory deletion ledger，另行取得生产迁移授权。
+
+详细记录见 [Growth audit Principal scope v13](../docs/core-growth-audit-scope-v13.md)。
