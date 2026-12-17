@@ -591,6 +591,12 @@ onUnmounted(() => {
       </div>
     </section>
 
+    <section class="chat-panel">
+      <header class="chat-panel-header">
+        <strong>与桂芬儿聊天</strong>
+        <span>文字与语音消息</span>
+      </header>
+      <div class="chat-scroll">
     <section class="chat">
       <div v-if="messages.length === 0" class="welcome">
         <div class="welcome-icon">✦</div>
@@ -643,6 +649,8 @@ onUnmounted(() => {
       {{ deliverySnapshot.queuedCount }} 条消息正在按顺序排队等待处理
     </p>
 
+
+      </div>
     <form class="input-area" @submit.prevent="sendMessage">
       <input
         v-model="inputText"
@@ -658,6 +666,7 @@ onUnmounted(() => {
         {{ sending ? "发送并排队" : "发送" }}
       </button>
     </form>
+    </section>
 
     <footer>桂芬儿 · 我们的第一个卫星终端</footer>
   </main>
