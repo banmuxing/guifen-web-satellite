@@ -341,6 +341,6 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - Core 管理中心模型页新增用量概览、UTC 日期筛选、状态筛选、日趋势和 Provider/模型分布；旧 Analytics 模型 Token 摘要也已改为 NULL 安全，并显示已知/未知记录数。
 - 自动化覆盖未登录拒绝、已知/未知 Token 语义、日期边界、状态校验及隐私边界。
 - PR #124 Core Service CI run `50045541668`：依赖审计、构建与测试、Docker 构建、容器启动和持久化 Smoke Test 全部成功。
-- **当前仅代码进入 PR，尚未合并或部署；生产 Core 仍未应用 schema v14，也没有 master key 配置、真实 Key 录入或模型调用。**
+- PR #124 的用量统计能力已合并；模型中心后续由 PR #130 增量加入 schema v15/v16 的模型选择、余额查询、费用估算与预算保护。生产 Core 仍未应用 schema v14-v16，也没有配置生产 master key、录入真实 Key 或执行真实模型调用。
 
-后续：先完成代码合并与真实浏览器验收，再独立设计生产部署/迁移；之后再推进版本化价格目录与成本估算。没有可靠价格来源前不显示金额。
+后续：在隔离 harness 中完成浏览器验收；再规划历史价格版本、余额快照、多供应商适配和真实账单来源。生产迁移、生产 Key 配置、真实余额查询与生产容器更新仍需单独授权。
