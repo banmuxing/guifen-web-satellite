@@ -57,7 +57,7 @@ docker compose logs --tail=100 guifen-core
 
 ## 数据库注意事项
 
-数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Migration v12 新增成长事件、证据核实审计，并扩展 Memory 来源类别（agent experience/preference/viewpoint）；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
+数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Migration v12 新增成长事件、证据核实审计，并扩展 Memory 来源类别；Migration v14 新增模型供应商元数据、加密凭据和无秘密审计表（agent experience/preference/viewpoint）；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
 
 
 ## Memory 当前实现状态
@@ -292,3 +292,12 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - 部署前仍需在数据库副本演练，并按迁移政策备份生产 SQLite 与独立 Memory deletion ledger，另行取得生产迁移授权。
 
 详细记录见 [Growth audit Principal scope v13](../docs/core-growth-audit-scope-v13.md)。
+
+
+## Model 中心安全基础（2026-12-17）
+
+- Schema v14 已增加 Provider 元数据、加密凭据存储和不含秘密的凭据审计表。
+- 凭据仓库仅允许当前已实现的 DeepSeek Adapter；Key 使用 AES-256-GCM 加密，数据库不保存明文。
+- Core 可通过只读挂载文件 CORE_CREDENTIAL_MASTER_KEY_FILE 加载 32-byte master key；未配置时不装配凭据仓库，现有 Core 启动与 DeepSeek 环境配置保持兼容。
+- 当前只实现仓库与加密存储基础；尚未开放管理 API/UI，未执行真实 Key 写入、模型配置切换或生产部署。
+- 详细设计见 docs/core-model-center-security.md。
