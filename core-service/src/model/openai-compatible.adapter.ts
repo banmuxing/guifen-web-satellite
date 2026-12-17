@@ -16,7 +16,7 @@ export interface OpenAICompatibleAdapterConfig {
 
 export type FetchLike = typeof fetch;
 
-interface OpenAI-compatible providerCompletion {
+interface OpenAICompatibleCompletion {
   id?: unknown;
   model?: unknown;
   choices?: Array<{
@@ -220,7 +220,7 @@ export class OpenAICompatibleAdapter implements ModelProvider {
       if (!isRecord(payload)) {
         throw new ModelProviderError("response_invalid", "Model provider response has an invalid shape");
       }
-      const completion = payload as OpenAI-compatible providerCompletion;
+      const completion = payload as OpenAICompatibleCompletion;
       const choice = Array.isArray(completion.choices) ? completion.choices[0] : undefined;
       if (!choice || !isRecord(choice.message) || typeof choice.message.content !== "string") {
         throw new ModelProviderError("response_invalid", "Model provider response did not contain assistant text");
