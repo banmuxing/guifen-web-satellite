@@ -219,7 +219,7 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 | 项目 | 当前主线 / 生产基线 | 已核实状态 |
 |---|---|---|
 | 项目宪章 | `main` | 仅维护本 README；不承载应用源码或发布镜像 |
-| Core 主线 | `core/main`：`28d068e30c61cdee3b11336c61156cc63a37b12d` | Identity V3、Memory/成长管理、FIFO、崩溃恢复和浏览器断线恢复相关代码/测试/文档已合并；最新 Core Service CI 覆盖已合并的专项测试 |
+| Core 主线 | `core/main`：`c13deee36a071c4921db3f994d7fdbe2cb0a62fa` | Identity V3、Memory/成长管理、FIFO、崩溃恢复和浏览器断线恢复相关代码/测试/文档已合并；最新 Core Service CI 覆盖已合并的专项测试 |
 | Core 生产 | `ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`；RepoDigest `sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e` | Unraid 容器 running / healthy；`/health/ready` HTTP 200；schema v1–v12 已应用；SQLite integrity 与外键检查通过。最近合并的测试/文档 PR 未发布或部署新镜像 |
 | Core 数据与身份 | 生产只读核查（2026-12-17） | Identity V3=`active`，V1=`review`、V2=`draft`；V3 SHA-256 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。三轮正式对话、六条消息序号 1–6、三次模型调用均 completed；正常 Core 重启后数据和历史仍完整 |
 | Core 设备与权限 | 正式设备“书房” | 设备有效，仅有 `dialogue:read`、`dialogue:write`。临时 A/B 设备已完成 Memory read/write/delete scope 隔离测试并撤销；没有扩大正式设备权限 |
@@ -233,7 +233,7 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 ### 当前下一步（A4 收尾与 Memory 前置验收）
 
 1. 完成隔离环境中的网络断开/恢复和请求中断专项；Core 浏览器 HTTP abort 的隔离测试已合并，继续覆盖其他故障边界。
-2. 为超过 8 条 backlog 准备隔离 Core/Satellite 测试实例，验证 UI 告警、交互禁用、无部分恢复/无自动重发；再安排真实浏览器体验验收。
+2. 超过 8 条 backlog 的隔离浏览器验收栈已由 Core PR #107 合并，使用独立 Core/Satellite、SQLite、TLS Gateway 和 9 条测试请求；现在需要用户在 Unraid 启动测试栈并完成浏览器目视验收。
 3. Core LAN Memory 管理生命周期 HTTP 集成测试已由 PR #103 合并且 CI 通过；下一步在隔离环境继续检查管理页面的真实浏览器交互，生产 Memory 仍保持空数据。
 4. 在文字链路和记忆治理稳定后，再推进声纹识别与语音经 Core 的完整闭环。
 
@@ -447,7 +447,8 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - **Core PR #101**：真实 loopback HTTP 测试中，浏览器 fetch 在模型请求进行中 abort；Core 仍完成请求，结果可通过 requestId 查询，同一 requestId 重放不产生第二次模型调用。
 - **Satellite PR #91/#92**：本地容量 8、9 条恢复整批 fail-closed；未知状态、缺字段、关联不一致和重复 requestId 内容冲突均拒绝整批恢复。
 - **Satellite PR #100**：恢复不完整时 UI 明确告警，并禁止切换后台模式与语音派发。
-- **文档 PR #96/#97/#98/#102**：分别同步 Core、Satellite、项目路线图及 Core Service 当前生产快照。
+- **文档 PR #96/#97/#98/#102/#104/#106/#108**：分别同步 Core、Satellite、项目路线图、Core Service 当前生产快照、A4 恢复状态、Memory 管理 UI 错误处理及隔离浏览器验收栈状态。
+- **Core PR #107 已合并**：新增隔离浏览器验收栈，固定 Core 镜像 sha-932b579...、Satellite 镜像 sha-8a3bd5e，独立 SQLite/TLS volumes 和前置 Gateway，9 条测试请求验证本地容量 8 的 UI fail-closed。该栈尚未在 Unraid 启动；等待用户完成浏览器验收。
 - **Compose PR #37**：将示例镜像标签从不会发布的 `latest` 改为 Satellite 发布工作流实际生成的 `satellite-edge`。
 - 上述相关 PR 均已合并；#11 是 V3 激活前的过时 Identity v2 快照，已注明原因并关闭，未合并。
 - **Core PR #103 已合并**（提交 `5a3b037cede8f0967d96bc9a96a135af3fb844d4`）：LAN Memory 管理生命周期的临时数据库 HTTP 集成测试覆盖列表、错误确认拒绝、确认、追加版本纠正、撤回、删除和删除后仅保留审计元数据；Core Service CI run `50003544302` 成功。该测试不写入生产 Memory。
@@ -456,7 +457,7 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 ### 仍未完成的工作
 
 1. 生产环境异常崩溃/真实网络故障注入未做；隔离 SIGKILL 与浏览器 HTTP abort 测试不能替代生产故障演练。
-2. 超过 8 条 backlog 的真实浏览器 UI 行为尚未验收；PR #100 仅完成代码与自动化覆盖。
+2. 超过 8 条 backlog 的真实浏览器 UI 行为尚未验收；PR #107 已准备好隔离测试栈，但尚未由用户在 Unraid 启动并完成目视验收。
 3. Memory 管理生命周期的 HTTP 集成测试 PR #103 等待 CI；真实生产 Memory 写入、纠正、撤回、删除仍未进行。
 4. 删除账本的独立哈希链/checkpoint 审计仍需单独执行并记录。
 5. 声纹识别、语音经 Core 的完整闭环、MCP/外部工具执行仍未完成，继续遵守各自授权门槛。
