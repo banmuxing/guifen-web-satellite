@@ -21,4 +21,18 @@ describe("Core growth management UI", () => {
     assert.ok(CORE_ADMIN_HTML.includes("memoryDeleteScope"));
     assert.ok(CORE_ADMIN_HTML.includes("不计算人格分"));
   });
+
+  it("surfaces Memory correction, confirmation, and retraction failures instead of leaving rejected actions unhandled", () => {
+    const match = CORE_ADMIN_HTML.match(/<script>([\\s\\S]*?)<\\/script>/);
+    assert.ok(match);
+    const script = match[1]!;
+    for (const phrase of ["CORRECT MEMORY ", "CONFIRM MEMORY ", "RETRACT MEMORY "]) {
+      assert.ok(script.includes(phrase), "missing explicit confirmation: " + phrase);
+    }
+    const guardedActions = script.match(/catch\\(err\\)\\{alert\\(err&&err\\.message\\?err\\.message:String\\(err\\)\\)\\}/g) ?? [];
+    assert.equal(guardedActions.length, 3);
+    assert.ok(script.includes("memoryDeletionAudit"));
+    assert.ok(script.includes("该记忆已删除；仅保留删除审计，不恢复正文。"));
+  });
+
 });
