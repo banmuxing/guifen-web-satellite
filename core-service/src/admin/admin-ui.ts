@@ -290,7 +290,7 @@ $('modelCredentialForm').onsubmit=async e=>{
   try{
     await api('/model/providers/deepseek/credential',{method:'PUT',body:JSON.stringify({apiKey})});
     $('modelApiKey').value='';
-    message($('modelCredentialMessage'),'Key 已加密保存。没有发起模型调用。','success');
+    message($('modelCredentialMessage'),'Key 已加密保存，并已设为 Core 后续推理凭据。保存操作本身没有发起模型调用。','success');
     await loadModelProviders();
   }catch(error){$('modelApiKey').value='';message($('modelCredentialMessage'),error.message)}
   finally{button.disabled=!$('modelMasterKeyNotice').classList.contains('success')}
@@ -302,7 +302,7 @@ $('deleteModelCredential').onclick=async()=>{
   const button=$('deleteModelCredential');button.disabled=true;
   try{
     await api('/model/providers/deepseek/credential',{method:'DELETE',body:JSON.stringify({confirmation})});
-    message($('modelCredentialMessage'),'已删除本地加密凭据。','success');
+    message($('modelCredentialMessage'),'已删除本地加密凭据；后续请求恢复使用 Core 启动配置的 Key（如已配置）。','success');
     await loadModelProviders();
   }catch(error){message($('modelCredentialMessage'),error.message);await loadModelProviders()}
 };
