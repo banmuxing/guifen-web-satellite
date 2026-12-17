@@ -246,3 +246,33 @@ Core invocation claim guard 原先未将更早的 `indeterminate` turn 纳入 FI
 ### 当前验收边界
 
 Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新镜像。未激活 Identity V3、未调用模型、未进行正式对话、未写入真实 Memory、未修改 Caddy/Nginx。自动化测试通过不等于真实设备验收通过。
+
+
+---
+
+## 2026-12-17：A4 真实设备对话与 Core 重启恢复验收（最新）
+
+本节覆盖本文早期“Identity 未激活、生产无对话、Core 重启未验收”等历史状态；历史记录保留用于追溯。
+
+### 已完成的真实设备验收
+
+- Core Identity V3 已在用户明确授权后正式激活；当前 active version 为 V3，SHA-256 与冻结基线一致。
+- 用户通过 Satellite 完成同一会话三轮正式文字交流。Core 记录三条 completed turns、六条消息，消息 `sequence_no` 连续为 1–6；三次模型调用全部 completed，均使用 Identity V3。
+- 用户刷新浏览器后确认三轮历史完整显示，连接正常。这是首次有真实历史样本的页面刷新恢复验收。
+- 用户明确授权一次 Core 正常容器重启。重启后 Core 为 running/healthy，`/health/ready` HTTP 200，Satellite `/core/v1/connectivity` HTTP 200/reachable；数据库完整性、V3、三轮对话、六条消息和三次模型调用均通过只读复核。
+- 本次正常重启前无未完成 dialogue turn 或 model invocation。重启恢复验证不覆盖正在执行请求、异常崩溃、网络中断或 indeterminate 请求故障注入。
+
+### 当前未完成的 Satellite 真实验收
+
+1. 真实语音轮次经 Core 的完整消息交付与连续语音交互。
+2. 网络中断后恢复、pending request 页面刷新/重建及原 requestId 续接的真实设备故障验收。
+3. 超过本地恢复容量 8 条时整批 fail-closed 的真实界面与恢复验收；不擅自扩容。
+4. 语音 FIFO、ASR 乱序、TTS 打断和声纹身份验证。
+5. 完整浏览器组件级历史/错误状态渲染自动化覆盖（当前已有 API、Adapter、Session 回调层测试，真实历史页面显示已由用户验收一次）。
+
+### 当前边界
+
+- 当前生产 Satellite 镜像仍为 `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69`，Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0`；本次验收没有修改 Satellite 运行时代码或镜像。
+- Core 正常重启恢复通过，不等于 Satellite 的网络中断/异常请求恢复已通过。
+- 不在当前稳定生产会话上主动制造故障；FIFO 异常恢复、容量边界和断网场景优先在隔离环境完成自动化与端到端测试。
+- 本次没有进行新的模型调用、Memory 写入、MCP/外部工具操作、权限扩大，也没有修改 Caddy/Nginx。
