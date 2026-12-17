@@ -107,6 +107,46 @@ async function connectWithPendingCallback(adapter, onPendingRequests) {
 }
 
 describe("CoreBackendAdapter", () => {
+  it("does not create an empty conversation during pairing and creates one on the first user submission", async () => {
+    let creates = 0;
+    let sends = 0;
+    const createdConversation = {
+      ...conversation,
+      id: "conversation-created-on-demand",
+    };
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listConversations: async () => ({ conversations: [] }),
+        createConversation: async () => {
+          creates += 1;
+          return { conversation: createdConversation };
+        },
+        sendMessage: async (conversationId, requestId, content) => {
+          sends += 1;
+          assert.equal(conversationId, createdConversation.id);
+          return completed(requestId, `Core 回复：${content}`);
+        },
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, true);
+    assert.equal(creates, 0, "pairing and read-only initialization must not create a conversation");
+    assert.equal(sends, 0);
+
+    assert.equal(adapter.submit({
+      type: "request.submit", protocolVersion: 1,
+      requestId: "first-explicit-message", kind: "user-message", text: "开始交流",
+    }), true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(creates, 1);
+    assert.equal(sends, 1);
+    assert.deepEqual(state.events.map(event => event.type), [
+      "assistant.output.delta", "request.completed",
+    ]);
+    adapter.dispose();
+  });
+
   it("validates Core's declared protocol before reporting connected", async () => {
     const adapter = new CoreBackendAdapter({
       baseUrl: "https://guifen.example.test",

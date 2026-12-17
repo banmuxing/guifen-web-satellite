@@ -165,38 +165,76 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
   }
 
   submit(request: Extract<BackendRequest, { type: "request.submit" }>): boolean {
-    if (this.disposed || !this.connected || !this.conversationId || !this.callbacks) return false;
-    // A true return means only that this adapter accepted the work locally.
-    // A network failure is an unknown remote outcome; the manager will query
-    // this exact requestId after reconnect rather than submitting it again.
-    void this.api.sendMessage(this.conversationId, request.requestId, request.text)
-      .then((result) => this.emitResult(result))
-      .catch((error: unknown) => {
-        if (this.disposed) return;
-        if (error instanceof CoreApiError && error.status === 409
-          && error.code === "IDENTITY_NOT_ACTIVE") {
-          this.emitFailure(request.requestId, error.code, "Core 当前人格未激活，拒绝执行本轮请求。", "not-executed");
-          return;
-        }
-        // Transport/5xx failures do not prove that Core rejected the request.
-        // Keep the adapter query-capable: the correlated manager will query this
-        // original requestId on timeout and keep the FIFO blocked if still unknown.
+    if (this.disposed || !this.connected || !this.callbacks) return false;
+    // A conversation is created only after the user explicitly submits the first
+    // message. Pairing and read-only connection checks must not create empty records.
+    void this.submitMessage(request, this.generation);
+    return true;
+  }
+
+  private async submitMessage(
+    request: Extract<BackendRequest, { type: "request.submit" }>,
+    generation: number,
+  ): Promise<void> {
+    let conversationId = this.conversationId;
+    if (!conversationId) {
+      try {
+        const created = await this.api.createConversation("桂芬儿");
+        if (!this.isCurrent(generation)) return;
+        conversationId = created.conversation.id;
+        if (!conversationId) throw new Error("CORE_CONVERSATION_CREATE_FAILED");
+        this.conversationId = conversationId;
+      } catch (error) {
+        if (!this.isCurrent(generation)) return;
+        // The user message has not been posted yet. Even if the conversation
+        // creation response was lost, this requestId is definitely not executed.
+        const code = error instanceof CoreApiError ? error.code : "CORE_CONVERSATION_CREATE_FAILED";
+        this.emitFailure(request.requestId, code, "创建对话会话失败；本条消息尚未提交给 Core。", "not-executed");
         if (error instanceof CoreApiError && (error.status === 401 || error.status === 403)) {
           this.connected = false;
           this.callbacks?.onConnectionChange(false);
           this.reportError(error);
-          return;
-        }
-        if (this.isTransient(error)) {
+        } else if (this.isTransient(error)) {
           this.connected = false;
           this.callbacks?.onConnectionChange(false);
           this.reportError(error);
-          this.scheduleRetry(this.generation);
-          return;
+          this.scheduleRetry(generation);
+        } else {
+          this.reportError(error);
         }
+        return;
+      }
+    }
+
+    try {
+      const result = await this.api.sendMessage(conversationId, request.requestId, request.text);
+      if (!this.isCurrent(generation)) return;
+      this.emitResult(result);
+    } catch (error) {
+      if (!this.isCurrent(generation)) return;
+      if (error instanceof CoreApiError && error.status === 409
+        && error.code === "IDENTITY_NOT_ACTIVE") {
+        this.emitFailure(request.requestId, error.code, "Core 当前人格未激活，拒绝执行本轮请求。", "not-executed");
+        return;
+      }
+      // Transport/5xx failures do not prove that Core rejected the request.
+      // Keep the adapter query-capable: the correlated manager will query this
+      // original requestId on timeout and keep the FIFO blocked if still unknown.
+      if (error instanceof CoreApiError && (error.status === 401 || error.status === 403)) {
+        this.connected = false;
+        this.callbacks?.onConnectionChange(false);
         this.reportError(error);
-      });
-    return true;
+        return;
+      }
+      if (this.isTransient(error)) {
+        this.connected = false;
+        this.callbacks?.onConnectionChange(false);
+        this.reportError(error);
+        this.scheduleRetry(generation);
+        return;
+      }
+      this.reportError(error);
+    }
   }
 
   async recoverRequest(requestId: string, _afterStreamCursor: string | null): Promise<readonly BackendEvent[]> {
@@ -311,19 +349,18 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       if (!recoveryComplete) throw new Error("CORE_PENDING_RECOVERY_INCOMPLETE");
       // Map insertion order preserves Core's immutable FIFO page order.
       this.callbacks?.onPendingRequests?.([...pendingByRequestId.values()]);
-      let conversation = listed.conversations.find((item) => item.status === "active");
-      if (!conversation) {
-        const created = await this.api.createConversation("桂芬儿");
-        if (!this.isCurrent(generation)) return;
-        conversation = created.conversation;
-      }
-      this.conversationId = conversation.id;
+      const conversation = listed.conversations.find((item) => item.status === "active") ?? null;
+      // A paired device may be connected before the user starts a conversation.
+      // Keep conversationId null until submit() receives an explicit user message.
+      this.conversationId = conversation?.id ?? null;
       this.connected = true;
       this.retryAttempt = 0;
       this.cancelRetry();
-      try {
-        this.options.onReady?.({ conversationId: conversation.id, capabilities: rawCapabilities });
-      } catch { /* Diagnostics cannot break the adapter. */ }
+      if (conversation) {
+        try {
+          this.options.onReady?.({ conversationId: conversation.id, capabilities: rawCapabilities });
+        } catch { /* Diagnostics cannot break the adapter. */ }
+      }
       this.callbacks?.onConnectionChange(true);
     } catch (error) {
       if (!this.isCurrent(generation)) return;
