@@ -425,3 +425,29 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - Core/Satellite 两端相关代码均已合并至各自开发主线；本轮未发布新镜像、未升级 Unraid 容器。
 - **真实异常崩溃、断网期间请求、生产 indeterminate 故障注入、超过 8 条 backlog 的真实浏览器 UI 表现仍未验收。** 不在稳定生产会话上主动制造这些故障；如需真实设备故障演练，必须另行明确授权并使用隔离测试环境优先。
 - Core 生产镜像仍为 sha-932b579...；Satellite 生产镜像仍为 sha-0705c69。测试合并不等于发布或部署。
+
+
+---
+
+## 2026-12-17：A4 正式对话与 FIFO 恢复专项状态校准
+
+本节为项目级当前事实，覆盖前文较早快照中的过时状态；历史记录保留追溯。
+
+- Identity V3 已在用户明确授权后激活，生产 active version 为 3，SHA-256 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。
+- Satellite 已完成三轮正式文字交流；3 turns、6 messages（sequence 1–6）、3 model invocations 均 completed；用户确认刷新后历史完整显示。
+- Core 生产镜像为 `sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`，RepoDigest `sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e`。
+- 用户明确授权的一次生产 Core 正常重启已通过；重启后 ready、Satellite connectivity、SQLite integrity、外键检查及身份/对话持久化均正常。重启前无未完成请求，因此不覆盖异常恢复。
+- Core PR #90 已补齐启动恢复、同 requestId 幂等和 indeterminate FIFO 屏障的 HTTP 集成测试；CI run `49999584487` 成功。
+- Satellite PR #91/#92 已补齐 8 条容量边界和恢复快照非法/冲突记录 fail-closed 测试；CI runs `49999451272`、`49999737636` 成功。
+- 以上 PR 均已合并至各自开发主线；本轮文档同步 PR #96（Core）与 #97（Satellite）仅更新文档，尚待审查/合并。
+
+### 尚未完成的工作
+
+1. 隔离环境中的真实进程异常终止、运行中请求中断及网络断开/恢复演练。
+2. 浏览器面对超过 8 条 backlog 时的真实 UI 呈现与恢复交互。
+3. Memory 真实 CRUD 设备闭环及独立删除账本哈希链/checkpoint 审计。
+4. 声纹身份识别、语音经 Core 的完整闭环，以及后续受控工具能力。
+
+### 下一步顺序
+
+优先建立独立临时 Core/Satellite、临时 SQLite 和 fake model transport，完成可控异常恢复演练；再完成 Memory 生命周期的隔离测试和管理体验审查。不得在当前稳定生产会话制造故障，不得将正常重启验收扩大为异常恢复验收。真实 Memory 写入/删除、模型调用、权限扩大、MCP/外部操作和生产变更仍须各自明确授权。
