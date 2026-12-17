@@ -1,128 +1,105 @@
-# 桂芬儿 Core 1.0 Identity 管理与确认通道设计
+# 桂芬儿 Core Identity 管理与激活准备
 
-> 状态：激活 CLI 已实现，自动化与 Unraid 验收待完成
-> 分支：`feature/core-1.0`
-> 原则：人格内容可审阅、版本可追溯、激活必须由可信管理动作明确确认；本阶段不开放 Identity HTTP 管理 API。
+> 当前实现：LAN Core 管理中心 + 管理员会话；Identity 版本内容不可变。
+> 当前生产状态（2026-12-17 只读核验）：V3 为 draft，当前没有 active Identity。
+> **本文件描述管理机制，不构成激活授权。V3 激活必须由用户另行明确决定。**
 
-## 1. 当前审查结论
+## 1. 管理入口与信任边界
 
-只读审查当前分支后确认：
+Identity 管理由 Core 的 LAN 管理中心提供，不属于 Satellite 普通设备 API：
 
-- Core 的 Fastify 应用只有 `/health/live` 与 `/health/ready`。
-- Identity 的版本读取、草稿创建、提交审阅、激活和回退目前只存在于内部 Service / Repository。
-- Core 没有用户认证、管理身份或授权机制。
-- `core-service/README.md` 已明确禁止在认证完成前将 Core 端口开放到公网，也禁止通过 Caddy 对公网开放。
-- Core 当前部署在 Unraid 上，数据目录是独立持久化挂载；Docker 容器以 UID/GID 99:100 运行。
-- 仓库 Compose 模板的端口绑定默认值是 `0.0.0.0`，而当前 Unraid 实际部署明确绑定 `192.168.0.2:8788`。模板默认值不能作为安全边界，后续应将默认绑定收紧为 loopback 或要求显式填写绑定地址。
+- 页面：`/admin`
+- Identity 列表与当前版本：`GET /admin/api/identity`
+- 版本详情：`GET /admin/api/identity/:version`
+- 版本差异：`GET /admin/api/identity/diff/:from/:to`
+- 创建新草稿：`POST /admin/api/identity/drafts`
+- 提交审阅：`POST /admin/api/identity/:version/review`
+- 激活：`POST /admin/api/identity/:version/activate`
+- 从归档版本创建回退草稿：`POST /admin/api/identity/:version/rollback-draft`
 
-因此，不能把“端口只在局域网可访问”视为身份管理授权，也不能现在直接增加无认证的读写路由。
+这些路由由 Core 管理中心统一保护：
 
-## 2. 本阶段采用的管理通道
+1. 来源 IP 必须属于 `CORE_ADMIN_ALLOWED_CIDRS`。默认允许 Unraid LAN `192.168.0.0/24`、WireGuard `10.100.0.0/24` 和 loopback。
+2. 必须先设置管理员密码并登录；密码以 scrypt 哈希保存。
+3. 管理会话使用随机 HttpOnly、SameSite=Strict Cookie，默认 12 小时；会话仅在 Core 进程内，Core 重启后失效。
+4. 所有写请求必须通过同源 Origin 检查。
+5. 普通设备 Token、Satellite 对话、模型输出和 ASR 文本不能调用管理 API。
 
-第一版采用 **宿主机 Docker 管理边界内的管理 CLI**，不采用浏览器管理页或 HTTP 写接口。
+**传输安全限制：** 当前 Unraid 管理入口为 LAN HTTP（`http://192.168.0.2:8788/admin`）。HTTP 不提供链路加密；IP 白名单不是加密。仅在可信 LAN/VPN 使用，不要公网端口转发，不要经 Caddy 暴露管理入口。Cookie 只有在 HTTPS 请求中才带 Secure 属性。后续内网 HTTPS 应单独规划。
 
-管理命令通过 Unraid 管理终端执行 `docker exec`，在 Core 容器内部调用 Identity Service 和同一份 SQLite 数据库。
+## 2. Identity 版本状态机
 
-信任边界：
+版本状态：
 
-- 能访问 Unraid Docker daemon 并执行该容器管理命令的人，已经拥有宿主机级管理权限。
-- 普通局域网设备、Satellite 浏览器页面、模型输出和 ASR 文本都不能直接执行 Identity 管理命令。
-- 管理命令不监听新端口，不新增网络服务，不把管理密钥放进浏览器 JavaScript，也不经过 Caddy。
-- CLI 不得绕过 Identity Service 直接拼 SQL 修改身份状态。
-- 当前只读 CLI 使用 SQLite `readonly` 打开模式和 `query_only` 连接约束，不执行迁移、不创建目录、不写入数据库。
-- CLI 的所有变更必须复用现有事务、schema 校验、内容哈希和审计事件。
+- `draft`：可审阅、可提交审核。
+- `review`：待激活的审核版本。
+- `active`：当前生效版本，最多一个。
+- `archived`：曾经生效、现已归档的历史版本。
 
-这是一条适合当前单管理员 Unraid 部署的最小管理通道。未来若需要手机、桌面端或多管理员远程管理，再单独设计认证、授权、会话、TLS、撤销和审计机制；不能把 CLI 信任模型直接搬到 HTTP。
+版本正文、内容哈希、摘要、来源和创建时间由数据库触发器保护，不允许原位修改。需要修改时必须创建新版本。
 
-## 3. 管理操作流程
+## 3. 审阅与激活的双重确认
 
-当前第一版 CLI 已实现以下操作：
+提交审阅和激活均要求：
 
-| 操作 | 作用 | 是否改变当前人格 |
-|---|---|---|
-| `identity list` | 查看版本号、状态、摘要和时间 | 否 |
-| `identity show <version>` | 查看指定版本完整人格内容、来源和哈希 | 否 |
-| `identity diff <from> <to>` | 对比两个版本的字段变化 | 否 |
-| `identity submit <version> --confirm-hash <sha256>` | 将草稿提交为 review，需终端输入确认短语 | 否 |
-| `identity activate <version> --confirm-hash <sha256>` | 对指定 review 版本进行明确确认并激活 | 是 |
-| `identity rollback-draft <version> --confirm-hash <sha256>` | 从历史 archived 版本创建新草稿，需终端输入确认短语 | 否 |
+- 提供数据库中该版本的完整 SHA-256；
+- 输入精确确认短语；
+- 状态转换符合状态机。
 
-只读命令使用 SQLite `readonly` 与 `query_only`；写命令仅打开已存在的数据库，不执行迁移或创建新数据库。写命令必须提供完整 SHA-256，并在 TTY 中输入精确确认短语；非交互环境一律拒绝。当前已实现只读命令、submit、activate 和 rollback-draft。激活命令只在 Unraid 宿主机管理终端内执行，不开放 HTTP 管理路由。
+确认短语：
 
-### 激活的双重确认
+- 提交审阅：`REVIEW vN`
+- 激活：`ACTIVATE vN`
 
-激活命令必须同时满足：
+激活接口还会在事务内重新验证身份文档与 SHA-256，归档原 active 版本（如果存在），将目标版本设为 active，更新唯一当前身份指针并写入审计事件；接口随后再次读取当前指针和版本哈希，校验回读结果。
 
-1. 指定版本存在且状态为 `review`。
-2. 命令提供的 SHA-256 与数据库中该版本的 `content_hash` 完全一致。
-3. CLI 先展示版本号、变更摘要和内容哈希，并要求操作者再次明确确认；非交互环境不得默认确认。
-4. 确认后由 Identity Service 调用现有原子激活事务。
-5. 审计事件记录明确的操作者标识（例如 `host-admin`），不得把模型或普通业务请求标记为用户确认。
-6. 激活后再次读取当前身份指针和版本状态，向终端报告实际结果。
+激活只允许 `review → active`。草稿不能直接激活；哈希不匹配、确认短语不正确或状态不允许时均拒绝。
 
-哈希确认用于避免“看错版本、审阅后内容又变化”的误激活；它不是身份认证本身。宿主机 Docker 管理权限才是本阶段的管理信任边界。
+## 4. 回退不是立即切换
 
-## 4. 版本审阅要求
+回退操作**不会直接把历史版本设回 active**：
 
-用户确认前必须能完整查看：
+1. 只能选择状态为 `archived` 的历史版本。
+2. 使用其原始文档创建一个新的、不可变的 `draft`。
+3. 需要重新审阅该新草稿。
+4. 之后仍须对新版本执行独立的哈希确认和激活。
+5. 原历史版本保留，审计事件记录回退草稿来源。
 
-- 身份名称、角色和自我描述；
-- 核心价值及其优先级、确认状态；
-- 人格特征、互动原则、情绪表达和不同意见原则；
-- 表达风格与回答偏好；
-- 关系框架及边界；
-- 能力边界和必须披露的限制；
-- 版本号、状态、来源、变更摘要、创建时间和内容哈希。
+确认短语：`ROLLBACK DRAFT FROM vN`。
 
-不得只展示截断后的模型上下文投影作为审阅内容。审阅界面/CLI显示完整结构化身份文档；IdentityContext 投影只用于未来模型调用。
+这种设计避免直接改写历史，也避免把回退动作伪装成无审阅的即时切换。
 
-人格版本必须经过用户审阅并明确提交 review；激活仍需独立的哈希核验和终端确认。CLI 不自动提交或激活任何版本。
+## 5. V3 冻结基线与生产只读状态
 
-## 5. 审计与领域服务调整
+权威人格内容：
 
-身份领域服务现在要求所有变更调用显式传递 actor，并拒绝空白或超长操作者标识；Repository 不再提供隐式 `user` 默认值。初始化迁移以 `system` 记录种子草稿；当前 CLI 的提交审阅和回退草稿操作使用固定的 `host-admin` 标识。
+- JSON：`docs/identity-v3-approved.json`
+- 人类可读说明：`docs/identity-v3-approved.md`
+- Core 数据库内容 SHA-256：`07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`
 
-原定的接口形式如下：
+2026-12-17 用户提供的生产只读核验结果：
 
-- `createDraft(..., actor)`
-- `submitForReview(version, actor)`
-- `activate(version, actor)`
-- `createRollbackDraft(version, actor)`
+- v1：`review`
+- v2：`draft`
+- v3：`draft`
+- 当前 active Identity 数量：0
+- 数据库中 V3 内容哈希与冻结基线一致。
+- 对话 turns/messages/model invocations 均为 0；没有因为 A3 准备而启动正式对话。
 
-默认 actor 不应在底层悄悄固定为 `user`。CLI 管理动作使用稳定的 `host-admin` 标识；系统初始化使用 `system`；未来经认证的管理 API 再使用经过认证的管理员 ID。
+V3 的内容冻结不等于提交审核，更不等于激活授权。任何人不得因为设备已连接、代码已通过 CI 或管理中心存在激活按钮，就推断用户已经同意激活。
 
-审计事件仅记录必要操作元数据和摘要，不记录密钥、完整对话或模型私有推理。
+## 6. 已有验证与剩余验证
 
-## 6. 明确禁止
+- Core Identity Service 使用事务完成激活，校验目标状态、文档结构和内容哈希。
+- PR #58 增加了管理 API 激活路由测试：覆盖草稿不能直接激活、审核哈希不匹配、激活哈希不匹配、错误确认短语、正确激活、当前指针和审计事件回读。
+- 管理 API 的 LAN 限制、管理员会话、同源写入保护已有测试。
+- 回退草稿的领域服务已实现；管理 API 的完整回退路由回归测试仍需补齐。
+- 生产 V3 尚未提交审核或激活；没有进行真实激活演练，也没有改变生产 Identity 状态。
 
-- 不新增未认证的 Identity HTTP 读写路由。
-- 不把 API Key 或管理令牌注入 Satellite 前端。
-- 不通过 Caddy 或路由器将 Core 管理接口暴露到公网。
-- 不把局域网可达性当作授权。
-- 不允许模型输出、网页内容、ASR 转录或普通对话直接触发身份激活。
-- 不允许 CLI 直接更新 SQLite 状态字段以绕过领域服务。
-- 不允许无交互/无确认地激活人格。
-- 不自动激活当前 version 1 草稿。
-- 不修改现有 Caddy 网络、Satellite Nginx 或 ASR/TTS 归属。
+## 7. 操作边界
 
-## 7. 实现与验收顺序
-
-1. 增加管理 CLI 的只读能力：list、show、diff。
-2. 补齐领域服务 actor 参数和审计测试。
-3. 增加 submit、rollback-draft 等非激活管理操作。
-4. 增加带版本号与内容哈希确认的 activate 命令（已实现，待验收）。
-5. 测试缺少哈希、哈希不匹配、版本状态错误、非交互确认、激活事务失败等情况。
-6. 在 Docker 容器内以当前非 root 用户执行 CLI，验证只读根文件系统下仍可操作挂载的数据库目录。
-7. CI、镜像发布和 Unraid 真实设备验收分开记录。
-
-## 8. 本阶段完成标准
-
-- 用户可以在 Unraid 管理终端完整查看人格草稿和历史版本。
-- 用户可以比较版本差异，清楚知道将要激活的确切内容。
-- 激活必须指定确切版本与哈希，并进行明确二次确认。
-- 领域服务执行所有状态变更，审计记录正确操作者。
-- 未经宿主机管理权限的网络客户端无法管理身份。
-- Core 不新增管理 HTTP 端口或路由；现有健康检查和容器部署不回退。
-- 任何版本在用户明确执行激活确认前都不得成为 active。
-
-完成本阶段后，再讨论是否需要一个受认证的管理 API；在 Core 仍是单管理员 Unraid 部署时，不为“以后可能用到的网页管理界面”提前引入复杂认证系统。
+- A3 只读准备可以查看版本、内容、哈希、状态、授权保护和回退路径。
+- 提交 V3 审核是独立的状态变更，需要用户明确授权。
+- 激活 V3 是另一项独立且更高影响的操作，需要用户明确授权；不得与提交审核合并成一次默认流程。
+- 不因激活准备而创建真实 Memory、发起正式对话、调用模型、扩大设备权限或开放 MCP。
+- 不修改 Caddy 网络、Satellite Nginx 或生产 Core 数据库。

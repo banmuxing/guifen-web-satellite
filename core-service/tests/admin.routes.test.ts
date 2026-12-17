@@ -415,4 +415,100 @@ describe("Core LAN administration", () => {
     await state.app.close();
   });
 
+
+  it("creates a rollback draft from an archived identity without changing the active identity", async () => {
+    const state = setup();
+    const setupResponse = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    assert.equal(setupResponse.statusCode, 200);
+    const cookie = (setupResponse.headers["set-cookie"] as string).split(";")[0]!;
+    const headers = localHeaders({ cookie });
+
+    const initial = await state.app.inject({
+      method: "GET", url: "/admin/api/identity",
+      headers, remoteAddress: "127.0.0.1"
+    });
+    const v1 = initial.json().versions.find((version: { version: number }) => version.version === 1);
+    assert.ok(v1);
+
+    const reviewV1 = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/review",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: v1.contentHash, confirmation: "REVIEW v1" }
+    });
+    assert.equal(reviewV1.statusCode, 200);
+
+    const activateV1 = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/activate",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: v1.contentHash, confirmation: "ACTIVATE v1" }
+    });
+    assert.equal(activateV1.statusCode, 200);
+
+    const createV2 = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/drafts",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { document: v1.document, summary: "Create a second version for rollback route coverage." }
+    });
+    assert.equal(createV2.statusCode, 201);
+    const v2 = createV2.json().version;
+
+    const reviewV2 = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/2/review",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: v2.contentHash, confirmation: "REVIEW v2" }
+    });
+    assert.equal(reviewV2.statusCode, 200);
+
+    const activateV2 = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/2/activate",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: v2.contentHash, confirmation: "ACTIVATE v2" }
+    });
+    assert.equal(activateV2.statusCode, 200);
+
+    const wrongHash = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/rollback-draft",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: "0".repeat(64), confirmation: "ROLLBACK DRAFT FROM v1" }
+    });
+    assert.equal(wrongHash.statusCode, 409);
+    assert.equal(wrongHash.json().error, "IDENTITY_CONTENT_HASH_CONFIRMATION_MISMATCH");
+
+    const wrongConfirmation = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/rollback-draft",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: v1.contentHash, confirmation: "ROLLBACK DRAFT FROM v2" }
+    });
+    assert.equal(wrongConfirmation.statusCode, 400);
+    assert.equal(wrongConfirmation.json().error, "IDENTITY_ROLLBACK_CONFIRMATION_REQUIRED");
+
+    const rollback = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/rollback-draft",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: v1.contentHash, confirmation: "ROLLBACK DRAFT FROM v1" }
+    });
+    assert.equal(rollback.statusCode, 201);
+    assert.equal(rollback.json().version.version, 3);
+    assert.equal(rollback.json().version.status, "draft");
+    assert.equal(rollback.json().version.source, "rollback-from-v1");
+    assert.deepEqual(rollback.json().version.document, v1.document);
+
+    const after = await state.app.inject({
+      method: "GET", url: "/admin/api/identity",
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(after.statusCode, 200);
+    assert.equal(after.json().current.version, 2);
+    assert.equal(after.json().versions.find((version: { version: number }) => version.version === 1).status, "archived");
+    assert.equal(after.json().versions.find((version: { version: number }) => version.version === 2).status, "active");
+    assert.equal(after.json().versions.find((version: { version: number }) => version.version === 3).status, "draft");
+    assert.ok(after.json().events.some((event: { eventType: string }) => event.eventType === "rolled_back"));
+
+    await state.app.close();
+  });
+
 });
