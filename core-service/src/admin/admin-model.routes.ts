@@ -181,7 +181,6 @@ export function registerAdminModelRoutes(
       if (!candidate) return reply.code(400).send({ error: "CORE_MODEL_UNSUPPORTED" });
       const savedKey = credentials.masterKeyAvailable ? credentials.getProviderSecret(candidate.providerId) : null;
       const fallbackKey = candidate.providerId === "deepseek" ? modelConfig.deepseekApiKey : undefined;
-      if (!savedKey && !fallbackKey) return reply.code(409).send({ error: "CORE_PROVIDER_CREDENTIAL_REQUIRED" });
       const selection = settings.setSelection(candidate.modelId, "lan-admin");
       modelService.setProvider(createConfiguredModelProvider(
         modelConfig, modelFetch, selection.providerId, selection.modelId, savedKey ?? fallbackKey
