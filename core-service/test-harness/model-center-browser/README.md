@@ -37,7 +37,7 @@ docker compose -p guifen-model-center-browser -f compose.yaml ps
 docker compose -p guifen-model-center-browser -f compose.yaml logs --tail=80 core
 ~~~
 
-等待 Core 正常启动。若镜像标签不可拉取，停止，不要改用 `latest`；先核对 PR #124 的 Build and Publish 工作流实际发布标签。
+等待 Core 正常启动。若镜像标签不可拉取，停止，不要改用 `latest`；先核对 PR #133 的 Publish Guifen Core Image 工作流实际发布标签。
 
 ## 首次管理员设置
 
