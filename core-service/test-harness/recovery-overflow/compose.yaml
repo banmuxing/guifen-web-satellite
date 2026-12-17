@@ -1,0 +1,77 @@
+services:
+  data-init:
+    image: alpine:3.21
+    container_name: guifen-recovery-test-data-init
+    command:
+      - sh
+      - -c
+      - chown -R 1000:1000 /data && chmod 700 /data
+    volumes:
+      - recovery_core_data:/data
+    restart: "no"
+
+  core:
+    image: ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf
+    container_name: guifen-core-recovery-test
+    environment:
+      CORE_HOST: 0.0.0.0
+      CORE_PORT: "8788"
+      CORE_DATABASE_PATH: /app/data/core.sqlite
+      CORE_ALLOWED_ORIGIN: https://192.168.0.2:18078
+      CORE_RECOVERY_OVERFLOW_TEST: "1"
+    volumes:
+      - recovery_core_data:/app/data
+      - ./seed-overflow.mjs:/app/seed-overflow.mjs:ro
+    networks:
+      recovery:
+        aliases:
+          - core
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+  satellite:
+    image: ghcr.io/banmuxing/guifen-web-satellite:sha-8a3bd5e
+    container_name: guifen-satellite-recovery-test
+    networks:
+      - recovery
+    restart: "no"
+
+  certificate:
+    image: alpine:3.21
+    container_name: guifen-recovery-test-certificate
+    command:
+      - sh
+      - -c
+      - apk add --no-cache openssl >/dev/null && mkdir -p /certs && openssl req -x509 -nodes -newkey rsa:2048 -days 30 -keyout /certs/recovery.key -out /certs/recovery.crt -subj "/CN=192.168.0.2" -addext "subjectAltName=IP:192.168.0.2"
+    volumes:
+      - recovery_tls_certs:/certs
+    restart: "no"
+
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: guifen-recovery-test-gateway
+    ports:
+      - "18078:8443"
+    volumes:
+      - ./gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - recovery_tls_certs:/etc/nginx/certs:ro
+    depends_on:
+      core:
+        condition: service_healthy
+      satellite:
+        condition: service_started
+      certificate:
+        condition: service_completed_successfully
+    networks:
+      - recovery
+    restart: "no"
+
+networks:
+  recovery:
+    driver: bridge
+
+volumes:
+  recovery_core_data:
+  recovery_tls_certs:
