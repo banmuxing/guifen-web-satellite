@@ -689,7 +689,7 @@ describe("Core model center UI", () => {
     assert.match(response.body, /id="modelCredentialForm"/);
     assert.match(response.body, /id="modelApiKey" type="password"/);
     assert.match(response.body, /id="deleteModelCredential"/);
-    assert.match(response.body, /保存凭据不会自动发起模型调用/);
+    assert.match(response.body, /保存、替换或删除密钥都不会触发模型调用/);
     assert.doesNotMatch(response.body, /sk-[A-Za-z0-9]{20,}/);
     await state.app.close();
   });
