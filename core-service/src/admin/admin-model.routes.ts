@@ -270,15 +270,13 @@ export function registerAdminModelRoutes(
     }
     try {
       const active = settings.getSelection();
-      if (active.providerId === request.params.providerId && !modelConfig.deepseekApiKey) {
-        return reply.code(409).send({ error: "CORE_ACTIVE_PROVIDER_CREDENTIAL_REQUIRED" });
-      }
       const deleted = credentials.deleteProviderSecret(request.params.providerId, "lan-admin");
       if (!deleted) return reply.code(404).send({ error: "CORE_MODEL_CREDENTIAL_NOT_FOUND" });
       if (active.providerId === request.params.providerId) {
-        const fallback = settings.setSelection("deepseek-flash", "lan-admin");
-        modelService.setProvider(createConfiguredModelProvider(modelConfig, modelFetch, "deepseek", fallback.modelId, modelConfig.deepseekApiKey));
-        modelService.setSelectedModelId(fallback.modelId);
+        const fallbackKey = active.providerId === "deepseek" ? modelConfig.deepseekApiKey : undefined;
+        modelService.setProvider(createConfiguredModelProvider(
+          modelConfig, modelFetch, active.providerId, active.modelId, fallbackKey
+        ));
       }
       return reply.code(204).send();
     } catch (error) {
