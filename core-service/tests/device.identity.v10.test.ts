@@ -248,7 +248,7 @@ describe("Core device identity v10 migration", () => {
     databases.push(upgraded);
     const rows = upgraded.prepare("SELECT version FROM schema_migrations ORDER BY version")
       .all() as Array<{ version: number }>;
-    assert.deepEqual(rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    assert.deepEqual(rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
     assert.equal((upgraded.prepare("SELECT id FROM principals WHERE id = ?")
       .get("v7-principal") as { id: string }).id, "v7-principal");
     assert.deepEqual(upgraded.pragma("foreign_key_check"), []);
