@@ -6,7 +6,7 @@
 
 - 使用独立 Docker network、独立 Core 容器、独立 SQLite named volume 和独立 TLS 证书 volume。
 - Core 使用已发布镜像，但不挂载生产 /mnt/cache/appdata/guifen-core，不连接生产 Core 数据库。
-- Satellite 使用包含恢复不完整 UI 提示的固定镜像 sha-8a3bd5e。
+- Satellite 使用固定 SHA 镜像 sha-f50632a，包含恢复不完整期间的输入禁用、派发保护和清晰的手动录音禁用提示。
 - 前置 Gateway 会拦截所有 /core/ 请求并转发到测试 Core；不会使用 Satellite 镜像内指向生产主机的 Core 代理。
 - 测试 Origin 固定为 https://192.168.0.2:18078；不经过 Caddy，不修改 80/443/9443/8788/8078，不修改任何生产容器或网络。
 - Seed 脚本要求测试专用环境变量和精确测试 Origin；创建 1 个临时 Principal、1 个 conversation、9 条 accepted 请求和仅有 dialogue read/write scope 的一次性配对码。
@@ -81,4 +81,12 @@ docker compose -p guifen-recovery-overflow -f compose.yaml down -v --remove-orph
 ## 固定镜像基线
 
 - Core：ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf
-- Satellite：ghcr.io/banmuxing/guifen-web-satellite:sha-8a3bd5e（PR #100 UI 提示代码对应镜像；Build and Publish Docker Image run 50002668493 成功）
+- Satellite：ghcr.io/banmuxing/guifen-web-satellite:sha-f50632a（包含 PR #110/#111；Build and Publish Docker Image run 50011142679 成功）
+
+
+## 2026-12-17 浏览器验收补充（最新固定镜像）
+
+- 本测试栈 Satellite 镜像已更新为 `ghcr.io/banmuxing/guifen-web-satellite:sha-f50632a`，对应 PR #110/#111 的合并代码。
+- 用户已在隔离浏览器环境确认：9 条测试请求仍保留；恢复不完整告警显示；自主监听与手动录音均禁用；手动录音有明显灰色禁用样式及说明文字。
+- 只读 Console 检查曾确认手动录音按钮的 `disabled` 属性为 true。用户没有启动麦克风、没有授权录音、没有发送语音。
+- 生产 Satellite 未升级；本记录仅用于隔离测试栈复现。完整结果见 Satellite 分支 `docs/recovery-incomplete-browser-acceptance-2026-12-17.md`。
