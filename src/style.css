@@ -458,3 +458,17 @@ footer {
   font-size: 11px;
   line-height: 1.5;
 }
+
+.microphone-toggle:disabled {
+  background: #414354;
+  color: #85899b;
+  cursor: not-allowed;
+  opacity: 1;
+  box-shadow: none;
+}
+
+.microphone-info .recovery-input-note {
+  color: #e0bd91;
+  font-size: 12px;
+  line-height: 1.5;
+}

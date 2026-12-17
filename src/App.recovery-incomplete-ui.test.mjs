@@ -7,6 +7,10 @@ const appSource = readFileSync(
   fileURLToPath(new URL("./App.vue", import.meta.url)),
   "utf8",
 );
+const styleSource = readFileSync(
+  fileURLToPath(new URL("./style.css", import.meta.url)),
+  "utf8",
+);
 
 test("the Satellite UI exposes an explicit fail-closed recovery-incomplete state", () => {
   assert.match(appSource, /v-else-if="deliverySnapshot\.recoveryIncomplete"/);
@@ -22,4 +26,11 @@ test("recovery-incomplete state prevents backend switching and voice dispatch", 
   assert.match(appSource, /if \(deliverySnapshot\.value\.recoveryIncomplete && !microphoneRecording\.value\)/);
   assert.match(appSource, /if \(deliverySnapshot\.value\.recoveryIncomplete && !continuousListeningEnabled\.value\)/);
   assert.match(appSource, /if \(deliverySnapshot\.value\.recoveryIncomplete\) \{/);
+});
+
+test("manual microphone clearly looks disabled during incomplete recovery", () => {
+  assert.match(styleSource, /\.microphone-toggle:disabled\s*\{/);
+  assert.match(styleSource, /\.microphone-toggle:disabled[\s\S]*?cursor:\s*not-allowed/);
+  assert.match(appSource, /class="recovery-input-note"/);
+  assert.match(appSource, /恢复期间已暂停手动录音/);
 });
