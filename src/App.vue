@@ -422,6 +422,12 @@ async function toggleMicrophone() {
 
 async function sendRecognizedText(recognizedText: string, turnId?: string): Promise<void> {
   audioController.cancelPendingWakeAcknowledgement();
+  if (conversationActionBusy.value) {
+    inputText.value = recognizedText;
+    audioController.setSpeechState("recognized");
+    microphoneStatus.value = "聊天正在切换或创建；识别文字已保留，尚未提交。";
+    return;
+  }
   if (deliverySnapshot.value.recoveryIncomplete) {
     audioController.setSpeechState("error");
     microphoneStatus.value = "恢复不完整，语音指令未派发；请先核实 Core 待恢复请求";
@@ -496,6 +502,10 @@ function downloadLastRecording() {
 }
 
 function sendMessage() {
+  if (conversationActionBusy.value) {
+    conversationError.value = "聊天正在切换或创建，请稍候再发送。";
+    return;
+  }
   const text = inputText.value.trim();
   if (!text || !paired.value || !connected.value) return;
 
@@ -861,12 +871,12 @@ onUnmounted(() => {
         v-model="inputText"
         type="text"
         placeholder="和桂芬儿说点什么……"
-        :disabled="!connected"
+        :disabled="!connected || conversationActionBusy"
       />
 
       <button
         type="submit"
-        :disabled="!connected || !inputText.trim()"
+        :disabled="!connected || conversationActionBusy || !inputText.trim()"
       >
         {{ sending ? "发送并排队" : "发送" }}
       </button>
