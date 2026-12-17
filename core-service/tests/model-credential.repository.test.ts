@@ -32,6 +32,7 @@ test("stores provider credentials encrypted and returns only non-secret status",
       providerId: "deepseek",
       displayName: "DeepSeek",
       configured: true,
+      credentialAccessible: true,
       credentialCreatedAt: status.credentialCreatedAt,
       credentialUpdatedAt: status.credentialUpdatedAt
     });
