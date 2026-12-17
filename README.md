@@ -241,7 +241,7 @@ Correlated Core request recovery now uses complete, snapshot-based FIFO paginati
 
 ### Core 侧新增发现
 
-Core invocation claim guard 原先未将更早的 `indeterminate` turn 纳入 FIFO 屏障。Core PR #79 已修复并通过 Core Service CI run `49987497561`；PR #80 补充 Core 启动恢复到 HTTP 查询的集成测试，Core Service CI run `49987852542` 成功。两个 PR 尚未合并；Satellite 代码没有因此修改。
+Core invocation claim guard 原先未将更早的 `indeterminate` turn 纳入 FIFO 屏障。Core PR #79 已修复并通过 Core Service CI run `49987497561`；PR #80 补充 Core 启动恢复到 HTTP 查询的集成测试，Core Service CI run `49987852542` 成功。两个 PR 均已合并：#79 合并提交 `932b57974067f8c2358f2aa37f9d8e123045d5bf`，#80 合并提交 `38e31b862362d3d558f6aeeac41febcd6216bee`；Satellite 代码没有因此修改。
 
 ### 当前验收边界
 
