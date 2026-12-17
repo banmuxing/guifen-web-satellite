@@ -33,6 +33,23 @@ function assertIdentityHash(identity: IdentityService, version: number, expected
   }
 }
 
+function collectIdentityDiff(before: unknown, after: unknown, path = "$", output: Array<{ path: string; before: unknown; after: unknown }> = []): Array<{ path: string; before: unknown; after: unknown }> {
+  if (JSON.stringify(before) === JSON.stringify(after) || output.length >= 300) return output;
+  const beforeObject = before !== null && typeof before === "object" && !Array.isArray(before);
+  const afterObject = after !== null && typeof after === "object" && !Array.isArray(after);
+  if (beforeObject && afterObject) {
+    const left = before as Record<string, unknown>;
+    const right = after as Record<string, unknown>;
+    for (const key of [...new Set([...Object.keys(left), ...Object.keys(right)])].sort()) {
+      collectIdentityDiff(left[key], right[key], path + "." + key, output);
+      if (output.length >= 300) break;
+    }
+    return output;
+  }
+  output.push({ path, before, after });
+  return output;
+}
+
 export function registerAdminGrowthRoutes(
   app: FastifyInstance,
   options: {
@@ -134,6 +151,17 @@ export function registerAdminGrowthRoutes(
     } catch (error) {
       return reply.code(409).send({ error: error instanceof Error ? error.message : "IDENTITY_ROLLBACK_REJECTED" });
     }
+  });
+
+  app.get<{ Params: { from: string; to: string } }>("/admin/api/identity/diff/:from/:to", async (request, reply) => {
+    const fromVersion = integerParam(request.params.from);
+    const toVersion = integerParam(request.params.to);
+    if (!fromVersion || !toVersion) return reply.code(400).send({ error: "IDENTITY_DIFF_VERSION_INVALID" });
+    const before = identity.getVersion(fromVersion);
+    const after = identity.getVersion(toVersion);
+    if (!before || !after) return reply.code(404).send({ error: "IDENTITY_DIFF_VERSION_NOT_FOUND" });
+    const changes = collectIdentityDiff(before.document, after.document);
+    return { from: { version: before.version, hash: before.contentHash }, to: { version: after.version, hash: after.contentHash }, changes, truncated: changes.length >= 300 };
   });
 
   // Memory list and detail stay on the existing repository. A deleted record
