@@ -624,6 +624,16 @@ onUnmounted(() => {
       </span>
     </header>
 
+    <nav class="workspace-nav" aria-label="卫星工作空间">
+      <button type="button" :class="{ active: currentView === 'terminal' }" @click="currentView = 'terminal'">
+        <span aria-hidden="true">⌘</span> 终端
+      </button>
+      <button type="button" :class="{ active: currentView === 'chat' }" @click="currentView = 'chat'">
+        <span aria-hidden="true">✦</span> 聊天
+      </button>
+    </nav>
+
+    <section v-if="currentView === 'terminal'" class="terminal-workspace">
     <details v-if="backendMode === 'core'" class="core-test-drawer" :open="!paired">
       <summary>Core 配对与独立管理面板</summary>
       <CoreTextPanel
@@ -751,10 +761,36 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <section class="chat-panel">
+    </section>
+
+    <section v-else class="chat-workspace">
+      <aside class="conversation-sidebar" aria-label="聊天列表">
+        <button type="button" class="new-chat-button"
+          :disabled="backendMode !== 'core' || !connected || conversationActionBusy || conversationSwitchBlocked"
+          @click="createNewConversation">
+          <span aria-hidden="true">＋</span> 新建聊天
+        </button>
+        <p v-if="backendMode !== 'core'" class="conversation-hint">切换到 Core 后端即可使用多会话。</p>
+        <p v-else-if="!connected" class="conversation-hint">连接 Core 后显示聊天历史。</p>
+        <div class="conversation-list-heading"><span>最近聊天</span>
+          <button type="button" :disabled="conversationsLoading || !connected" @click="refreshConversations">刷新</button>
+        </div>
+        <p v-if="conversationsLoading" class="conversation-hint">正在读取聊天……</p>
+        <p v-else-if="conversations.length === 0 && backendMode === 'core'" class="conversation-hint">还没有聊天，点击上方创建第一段对话。</p>
+        <button v-for="conversation in conversations" :key="conversation.id" type="button"
+          class="conversation-item" :class="{ active: conversation.id === activeConversationId }"
+          :disabled="conversationActionBusy || (conversation.id !== activeConversationId && conversationSwitchBlocked)"
+          @click="openConversation(conversation)">
+          <span class="conversation-item-title">{{ conversation.title || '新聊天' }}</span>
+          <small>{{ new Date(conversation.updatedAt).toLocaleDateString() }}</small>
+        </button>
+        <p v-if="conversationError" class="conversation-error" role="alert">{{ conversationError }}</p>
+      </aside>
+
+      <section class="chat-panel">
       <header class="chat-panel-header">
         <div class="chat-panel-heading">
-          <strong>与桂芬儿聊天</strong>
+          <strong>{{ activeConversation?.title || "与桂芬儿聊天" }}</strong>
           <span>文字与语音消息</span>
         </div>
         <div class="interaction-status" :class="interactionStatus.key" role="status" aria-live="polite">
@@ -835,6 +871,7 @@ onUnmounted(() => {
         {{ sending ? "发送并排队" : "发送" }}
       </button>
     </form>
+      </section>
     </section>
 
     <footer>桂芬儿 · 我们的第一个卫星终端</footer>
