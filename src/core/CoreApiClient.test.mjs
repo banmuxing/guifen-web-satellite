@@ -151,6 +151,32 @@ describe("CoreApiClient", () => {
     );
   });
 
+  it("requests Core conversation history with an encoded ID, bounded page size and optional cursor", async () => {
+    const calls = [];
+    const client = new CoreApiClient("https://guifen.example.test", async (url, init) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse(200, { messages: [] });
+    });
+
+    await client.getMessages("conversation/with spaces");
+    await client.getMessages("conversation-2", 25, 81);
+
+    assert.equal(
+      calls[0].url,
+      "https://guifen.example.test/core/v1/conversations/conversation%2Fwith%20spaces/messages?limit=100",
+    );
+    assert.equal(calls[0].init.method, "GET");
+    assert.equal(calls[0].init.credentials, "include");
+    assert.equal(calls[0].init.cache, "no-store");
+    assert.equal(calls[0].init.redirect, "error");
+    assert.equal(calls[0].init.body, undefined);
+
+    const secondUrl = new URL(calls[1].url);
+    assert.equal(secondUrl.pathname, "/core/v1/conversations/conversation-2/messages");
+    assert.equal(secondUrl.searchParams.get("limit"), "25");
+    assert.equal(secondUrl.searchParams.get("beforeSequence"), "81");
+  });
+
   it("rejects non-origin base URLs and insecure remote origins", () => {
     assert.throws(() => new CoreApiClient("https://example.test/path"), /CORE_API_BASE_MUST_BE_ORIGIN/);
     assert.throws(() => new CoreApiClient("http://example.test"), /CORE_API_HTTPS_REQUIRED/);

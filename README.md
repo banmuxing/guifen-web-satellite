@@ -189,3 +189,38 @@ Correlated Core request recovery now uses complete, snapshot-based FIFO paginati
 - 需验证刷新后最近 100 条历史是否正确恢复且不重复，配对阶段不创建空会话。
 - 需验证 401/403、404、422、429 的用户提示和 FIFO 终结行为，以及 408/幂等冲突/状态查询 404 不会被误判为未执行。
 - Core pending 本地容量仍为 8；超出时整批 fail-closed。需真实设备压力与 Core 重启恢复验收。
+
+---
+
+## 2026-12-17：A2 最终专项审查与生产部署核验
+
+本节为当前 A2 状态记录，优先于本文较早日期的发布/部署待办描述。
+
+### 代码与回归覆盖
+
+- 运行时代码基线仍为 PR #63 合并提交 `0705c6928718b3231c6f32e1937a4e5796a4aa17`；本次最终专项补充只增加测试，不改变运行时代码。
+- `CoreBackendAdapter` 提交阶段明确拒绝测试现已逐项覆盖 HTTP 400、401、403、404、405、413、415、422、429，以及 `DIALOGUE_CONVERSATION_ARCHIVED`；HTTP 408、网络/服务端异常、幂等冲突仍单独验证为结果未知，不自动重发。状态查询 404 继续保持 unknown。
+- 新增 `CoreApiClient.getMessages()` 请求契约测试，覆盖 conversation ID URL 编码、默认/指定 page size、beforeSequence 游标、GET、credentials、no-store 与无请求体。
+- 新增 `BackendSessionController` 历史回调集成测试，验证 Core 返回的历史记录能传递到主机层回调。
+- 主页面 `App.vue` 已将失败 code/message 显示到状态栏；当前自动化以 Adapter 的事件分类和 Session 的历史回调为覆盖边界，尚未建立完整浏览器组件渲染测试。
+- 自动化测试、架构检查、TypeScript 检查和生产构建须以本次 PR 的 CI 结果为准；本节不预先宣称新测试已通过。
+
+### Unraid 生产部署（用户于 2026-12-17 实际核验）
+
+- Caddy 实际流量入口容器：`guifen-web-satellite-test`。
+- 运行镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69`。
+- 容器 Image ID：`sha256:32cfd30b784665a3aee33869227deec1cfa7b7bda819bf8c456f83c594829a1d`。
+- 实际 RepoDigest：`ghcr.io/banmuxing/guifen-web-satellite@sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0`，与已发布镜像 Digest 完全一致。
+- 容器状态 `running`，本机首页 `http://127.0.0.1:8078/` 返回 HTTP 200。
+- 经 Satellite 代理访问 `/core/v1/connectivity` 返回 HTTP 200，Core 报告 `reachable`、API v1。
+- 用户确认浏览器刷新后仍显示 Core 已连接。
+
+以上证明新镜像已部署，首页、代理连通性和刷新后配对连接通过设备验收；**不代表真实对话、历史记录恢复、pending turn 故障恢复或 Core 重启恢复已验收**。当前生产对话/消息/model invocation 仍为 0，历史恢复尚无真实历史样本可供验证。
+
+### 尚未完成的设备验收
+
+- 在未来经用户单独授权的正式对话阶段，验证真实历史记录刷新恢复和多轮消息显示。
+- 验证 pending request 刷新恢复、原 requestId 保持、Core 重启后恢复以及网络中断行为。
+- 验证超过本地待处理容量 8 条时整批 fail-closed 的实际界面提示；不擅自扩容。
+- 当前不激活 Identity V3、不启动正式对话、不调用模型、不写入真实 Memory，不扩大设备 Scope。
+

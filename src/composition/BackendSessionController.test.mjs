@@ -27,7 +27,7 @@ const conversation = {
   updatedAt: "2026-01-01T00:00:00.000Z",
 };
 
-function makeClient() {
+function makeClient(overrides = {}) {
   return {
     getMe: async () => ({ device }),
     getCapabilities: async () => capabilities,
@@ -50,6 +50,7 @@ function makeClient() {
       },
     }),
     getRequest: async () => { throw new Error("not expected"); },
+    ...overrides,
   };
 }
 
@@ -98,6 +99,49 @@ describe("BackendSessionController", () => {
     assert.equal(session.getSnapshot().activeMessageId, null);
     assert.equal(session.getSnapshot().blockedByUncertainMessageId, null);
     assert.equal(errors.length, 0);
+    session.dispose();
+  });
+
+  it("forwards restored Core history through the session callback before user interaction", async () => {
+    const restoredHistory = [
+      { sequenceNo: 11, role: "user", content: "刷新前的问题", createdAt: "2026-12-17T01:00:00.000Z" },
+      { sequenceNo: 12, role: "assistant", content: "刷新前的回答", createdAt: "2026-12-17T01:00:01.000Z" },
+    ];
+    const state = { paired: false, connected: false, sending: false };
+    const history = [];
+    const session = new BackendSessionController({
+      mode: "core",
+      state,
+      deviceId: "guifen-web-test",
+      coreOrigin: "https://guifen.example.test",
+      coreClient: makeClient({
+        getMessages: async (conversationId, limit) => {
+          assert.equal(conversationId, conversation.id);
+          assert.equal(limit, 100);
+          return { messages: restoredHistory.map((message, index) => ({
+            id: `history-${index}`, conversationId: conversation.id, turnId: "turn-history",
+            ...message, status: index === 0 ? "accepted" : "completed",
+          })) };
+        },
+      }),
+      nestorRoom: "study",
+      createNestorAdapter: () => { throw new Error("Nestor adapter should not be created in Core mode"); },
+      scheduler: scheduler(),
+      callbacks: {
+        onMessage: () => {},
+        onHistory: messages => history.push(...messages),
+        onPairingCode: () => {},
+        onPaired: paired => { state.paired = paired; },
+        onConnectionChange: connected => { state.connected = connected; },
+        onError: error => { throw error; },
+        onRequestFailed: () => {},
+      },
+    });
+
+    session.connect();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(state.connected, true);
+    assert.deepEqual(history, restoredHistory);
     session.dispose();
   });
 

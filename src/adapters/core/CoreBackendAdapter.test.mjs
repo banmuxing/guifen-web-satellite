@@ -180,9 +180,14 @@ describe("CoreBackendAdapter", () => {
 
   it("classifies explicit submit-stage 4xx rejections as not-executed but preserves idempotency conflicts as unknown", async () => {
     for (const [status, code] of [
+      [400, "DIALOGUE_INVALID_REQUEST"],
       [401, "DEVICE_AUTH_REQUIRED"],
       [403, "DEVICE_SCOPE_REQUIRED"],
       [404, "DIALOGUE_RESOURCE_NOT_FOUND"],
+      [405, "METHOD_NOT_ALLOWED"],
+      [409, "DIALOGUE_CONVERSATION_ARCHIVED"],
+      [413, "PAYLOAD_TOO_LARGE"],
+      [415, "UNSUPPORTED_MEDIA_TYPE"],
       [422, "DIALOGUE_INVALID_MESSAGE_CONTENT"],
       [429, "DEVICE_WRITE_RATE_LIMITED"],
     ]) {
