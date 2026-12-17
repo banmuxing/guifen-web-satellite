@@ -471,10 +471,10 @@ function renderCostSummary(estimate,truncated){
   if(!estimate.byProviderModel.length){const empty=document.createElement('div');empty.className='chart-empty';empty.textContent='当前没有可估价的模型调用。';breakdown.append(empty)}
   else{
     const table=document.createElement('table'),head=document.createElement('thead'),headRow=document.createElement('tr');
-    for(const label of ['供应商','模型','估算下限','估算上限','可估价调用']){const th=document.createElement('th');th.textContent=label;headRow.append(th)}
+    for(const label of ['供应商','模型','估算下限','估算上限','可估价调用','未定价调用']){const th=document.createElement('th');th.textContent=label;headRow.append(th)}
     head.append(headRow);table.append(head);
     const body=document.createElement('tbody');
-    for(const row of estimate.byProviderModel){const tr=document.createElement('tr');for(const value of [row.provider,row.model,row.minCny+' CNY',row.maxCny+' CNY',formatCount(row.pricedCalls)]){const td=document.createElement('td');td.textContent=value;tr.append(td)}body.append(tr)}
+    for(const row of estimate.byProviderModel){const tr=document.createElement('tr');for(const value of [row.provider,row.model,row.minCny+' CNY',row.maxCny+' CNY',formatCount(row.pricedCalls),formatCount(row.unpricedCalls)]){const td=document.createElement('td');td.textContent=value;tr.append(td)}body.append(tr)}
     table.append(body);breakdown.append(table);
   }
 }
