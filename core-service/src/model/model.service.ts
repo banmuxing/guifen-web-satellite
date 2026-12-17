@@ -14,13 +14,20 @@ export class ModelService {
   private activeModelId: string;
 
   constructor(
-    private readonly provider: ModelProvider,
+    private provider: ModelProvider,
     private readonly config: Pick<
       ModelRuntimeConfig,
       "deepseekModelId" | "defaultTimeoutMs" | "defaultMaxOutputTokens" | "defaultReasoning" | "defaultTemperature"
     >
   ) {
     this.activeModelId = config.deepseekModelId;
+  }
+
+  setProvider(provider: ModelProvider): void {
+    if (!provider || typeof provider.generate !== "function" || typeof provider.stream !== "function") {
+      throw new ModelProviderError("configuration_error", "Model provider is invalid");
+    }
+    this.provider = provider;
   }
 
   get selectedModelId(): string {
