@@ -137,7 +137,6 @@ export class DeepSeekAdapter implements ModelProvider {
   readonly providerId = "deepseek";
   private readonly apiKey: string | undefined;
   private readonly endpoint: string;
-  private readonly modelId: string;
   private readonly maxResponseBytes: number;
   private readonly fetchImpl: FetchLike;
 
@@ -151,7 +150,6 @@ export class DeepSeekAdapter implements ModelProvider {
     }
     this.apiKey = config.apiKey?.trim() || undefined;
     this.endpoint = new URL("chat/completions", safeBaseUrl(config.baseUrl).toString().replace(/\/$/, "") + "/").toString();
-    this.modelId = config.modelId;
     this.maxResponseBytes = maxBytes;
     this.fetchImpl = fetchImpl;
   }
