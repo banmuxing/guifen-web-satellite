@@ -44,12 +44,12 @@ test("Gemini adapter uses Google's documented OpenAI-compatible endpoint", async
   const adapter = new OpenAICompatibleAdapter({
     providerId: "gemini", apiKey: "test-gemini-secret",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    modelId: "gemini-2.5-flash"
-  }, (async (input) => {
-    url = String(input);
-    return json({ model: "gemini-2.5-flash", choices: [{ message: { content: "你好，Gemini。" }, finish_reason: "stop" }] });
+    modelId: "gemini-3.8-flash"
+  }, (async (input, options) => {
+    url = String(input); init = options;
+    return json({ model: "gemini-3.8-flash", choices: [{ message: { content: "你好，Gemini。" }, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 25 } });
   }) as FetchLike);
-  const result = await adapter.generate({ ...request, model: "gemini-2.5-flash" });
+  const result = await adapter.generate({ ...request, model: "gemini-3.8-flash" });
   assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
   assert.equal(JSON.parse(String(init?.body)).reasoning_effort, "none");
   assert.equal(result.provider, "gemini");
