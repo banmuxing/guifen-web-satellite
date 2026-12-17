@@ -3,7 +3,6 @@ name: Publish Guifen Core Image
 on:
   push:
     branches:
-      - feature/core-1.0
       - core/main
     paths:
       - "core-service/**"
@@ -66,7 +65,7 @@ jobs:
         with:
           images: ${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value=edge,enable=${{ github.ref == 'refs/heads/core/main' || github.ref == 'refs/heads/feature/core-1.0' }}
+            type=raw,value=edge,enable=${{ github.ref == 'refs/heads/core/main' }}
             type=raw,value=${{ github.ref_name }},enable=${{ startsWith(github.ref, 'refs/tags/core-v') }}
             type=sha,format=long
 
