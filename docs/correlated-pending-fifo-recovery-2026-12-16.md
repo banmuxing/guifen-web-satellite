@@ -78,3 +78,12 @@ The limit is deliberately finite to bound browser memory and UI state. The resto
 - 将 Core 会话 `maxPendingMessages` 从 8 调整为 32；Nestor legacy 队列仍保持原有 8，不改变其行为。
 - 新增回归：9 条原始 requestId 全部按 FIFO 恢复，不创建替代 requestId、不在恢复阶段发送新请求；超过 32 条仍整批 fail-closed。
 - 该修正仅改变 Satellite 的有界本地恢复容量，不改变 Core 队列、数据库、权限、幂等语义或自动重发策略。
+
+
+## 2026-12-17：状态查询与请求续接严格分离
+
+- 现场隔离验收中，点击“查询 Core 原请求状态”返回 `IDENTITY_NOT_ACTIVE (HTTP 409)`。代码审查确认：`GET /core/v1/requests/:requestId` 本身只做设备 `dialogue:read` 授权和数据库读取，不要求人格激活。
+- 实际问题位于 Satellite `CoreBackendAdapter.recoverRequest`：查询得到 `accepted` 后，适配器会在同一个恢复调用中自动 `POST` 原请求以续接；该写操作进入 Cognition，受 active Identity 前置条件保护，因此返回 `IDENTITY_NOT_ACTIVE`。
+- 修正原则：状态查询必须严格只读。`accepted` 只表示 Core 已接收、尚未得到终态，必须继续保持 FIFO 阻塞；查询不得自动重提、重发或执行。
+- 独立的显式续接能力暂不实现；未来必须设计单独的用户授权入口，并保留原 requestId、原始内容及 Core 幂等约束。
+- 本修正不激活人格、不改 Core 数据库/权限、不触碰生产容器，也不自动推进这 9 条隔离请求。

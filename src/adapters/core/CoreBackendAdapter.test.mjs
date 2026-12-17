@@ -448,8 +448,8 @@ describe("CoreBackendAdapter", () => {
     adapter.dispose();
   });
 
-  it("resumes accepted turns with the same requestId and exact original content", async () => {
-    let sent = null;
+  it("queries accepted turns without resubmitting or resuming them", async () => {
+    let submitCount = 0;
     const accepted = {
       turn: {
         id: "turn-accepted", conversationId: "conversation-1", requestId: "accepted-original",
@@ -468,20 +468,22 @@ describe("CoreBackendAdapter", () => {
       baseUrl: "https://guifen.example.test",
       client: makeClient({
         getRequest: async () => accepted,
-        sendMessage: async (conversationId, requestId, content) => {
-          sent = { conversationId, requestId, content };
-          return completed(requestId, "续接完成");
+        sendMessage: async () => {
+          submitCount += 1;
+          return completed("accepted-original", "不应被调用");
         },
       }),
     });
-    await connect(adapter);
+    const state = await connect(adapter);
     const events = await adapter.recoverRequest("accepted-original", null);
-    assert.deepEqual(sent, {
-      conversationId: "conversation-1",
+    assert.equal(submitCount, 0);
+    assert.deepEqual(events, [{
+      protocolVersion: 1,
+      eventId: "core:accepted-original:accepted",
+      type: "request.accepted",
       requestId: "accepted-original",
-      content: "继续处理原请求",
-    });
-    assert.equal(events.some(event => event.type === "request.completed"), true);
+    }]);
+    assert.equal(state.connected, true);
     adapter.dispose();
   });
 
