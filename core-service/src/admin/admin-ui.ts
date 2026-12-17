@@ -422,6 +422,7 @@ function renderModelBudget(data){
   if(usage.pendingInvocations>0)warnings.push('当前有 '+usage.pendingInvocations+' 条模型调用正在执行');
   if(usage.dailyUnpricedCalls>0||usage.monthlyUnpricedCalls>0)warnings.push('存在未定价调用，硬预算将阻止新请求');
   if(usage.dailyUnknownTokenCalls>0||usage.monthlyUnknownTokenCalls>0)warnings.push('存在 Token 用量未知的调用，硬预算将阻止新请求');
+  if(usage.dailyTruncated||usage.monthlyTruncated)warnings.push('预算统计记录超过处理上限，硬预算将阻止新请求');
   $('modelBudgetMessage').textContent=warnings.length?warnings.join('；'):'当前没有预算预警。预算统计为 Core 估算，不是供应商账单。';
 }
 async function loadModelBudget(){
