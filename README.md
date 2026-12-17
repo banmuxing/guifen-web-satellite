@@ -70,21 +70,24 @@ SQLite + WAL / 外部模型 API
 - M7.1–M7.4：Core API、设备配对认证、同源代理、独立 Core 文本测试面板、会话历史和请求状态恢复。
 - M8.1：Memory HTTP API 与设备 Memory Scopes；`memory:read` / `memory:write` 需显式授予。默认配对不自动获得 Memory 权限。
 
-### 生产部署快照
+### 生产部署快照（只读核对：2026-12-17）
 
 | 项目 | 当前证据 |
 |---|---|
-| 容器 | `guifen-core` 管理中心与设备 API 已由用户实际访问；当前容器 health、schema 和挂载状态本轮未重新读取 |
-| 已部署镜像 | 当前 Unraid Core 镜像 SHA / Digest **待只读核实**；`sha-85fad7964e9782c39048b767ee9879bdcf6634e2` 是 2026-12-15 旧基线，不应直接视为当前版本 |
-| Core 主线基准 | `core/main` 当前审查提交 `0a0e6a5d0bd791f380176fbbd2fffc897aa401ef`；Core CI 与镜像发布均成功 |
-| Identity | **没有激活版本**；运行时 v3 `draft`（用户已确认并冻结为正式基线）、v2 `draft`、v1 `review`；V3 Core 内容 SHA-256：`07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad` |
-| Memory deletion ledger | 最近已知历史核验为 `verified`；当前 sequence/checkpoint/pending intents 本轮未重新读取 |
-| 配对设备 | 用户确认 Core 管理中心显示 1 台设备“书房”，状态“有效”，权限 `dialogue:read`、`dialogue:write` |
-| Satellite 终端 | `guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`；用户确认 `sha-b17fa40` 配对后刷新仍保持连接 |
-| Memory 条目 | 尚未进行真实 Memory API/UI 验收；当前条目数与来源数本轮未重新读取 |
-| 模型连接 | 用户此前已完成真实 DeepSeek 短请求验收，成功；该请求记录为 35 Tokens；本轮未发起新模型请求 |
+| 容器 | `guifen-core` running，Docker health 为 `healthy`；`/health/ready` 返回 ready，数据库与 Memory ledger 均报告 ok |
+| 已部署镜像 | `ghcr.io/banmuxing/guifen-core:sha-2bd9654668d7d82f8bccc6279d1a0156825b0b72`；Digest `sha256:694e63229785f2000550ae1d8b735ea405f612eb57118288ec18ba4020b2704e` |
+| Core 主线 | 当前 HEAD `f54531f81d550baaf82fbfc179f9d8480cc15e5c`；PR #58 仅增加 Identity 管理 API 的 HTTP 路由测试，未修改生产运行代码。生产镜像对应 PR #57 合并提交 `2bd9654668d7d82f8bccc6279d1a0156825b0b72` |
+| 数据库 | schema migration v1–v12 均已应用；v12 `growth_events_and_agent_memory_provenance` 已在生产应用 |
+| 管理中心 | `/admin`、session/login、overview、principals/devices、memories、growth-events、events、identity、analytics、timeline 等管理接口已返回 HTTP 200 |
+| Identity | v1 `review`、v2 `draft`、v3 `draft`；active identity 数量为 0。V3 SHA-256 为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`，与冻结基线一致 |
+| 正式设备 | “书房”有效，scope 为 `dialogue:read`、`dialogue:write`；没有 Memory 或工具权限 |
+| Memory / Growth | `memory_items`、`memory_versions`、`memory_sources`、`growth_events`、`growth_event_audits` 当前均为 0；这符合尚未正式开始真实记忆与成长记录的阶段，不应人为填充 |
+| 对话与模型 | `dialogue_turns`、`dialogue_messages`、`model_invocations` 均为 0；尚未完成正式对话验收 |
+| 删除账本 | verify 通过；sequence=1、checkpointSequence=1、pendingReleaseIntents=0、activeTombstones=0、releasedTombstones=0 |
+| SQLite 完整性 | `integrity_check=ok`，外键检查无异常 |
+| Satellite | 当前分支已发布 `sha-2615242` 镜像；Unraid 实际运行的 Satellite Tag/Digest 本次未核实，不将发布记录等同生产部署 |
 
-镜像 Tag 的 digest：`sha256:b0f6da51c830fa91672208ab3b6fa977cfc454e2dbb449910401ac0d8884ba4f`。镜像 Tag 与分支 head 分开记录；如两者不一致，不得假设生产容器已运行分支最新提交。部署前必须核对镜像 SHA、容器健康状态和数据卷。
+生产状态来自用户在 Unraid 执行并提供的只读命令结果。生产镜像、生产数据库和开发分支 HEAD 必须分别记录，不能互相替代。
 
 ### 当前尚未完成
 
@@ -170,9 +173,9 @@ SQLite + WAL / 外部模型 API
 
 旧版长篇 README 与阶段历史已保存在 [归档文档](docs/archive/README-before-core-entrypoint-2026-12-15.md)。归档内容用于追溯，不覆盖本 README 的当前状态。
 
-## Core 成长管理中心（代码已合并，生产验收待进行）
+## Core 成长管理中心（代码已合并并部署，领域数据验收仍待进行）
 
-Core 管理中心已按五步计划实现并合并至 `core/main`（PR #57）。Core CI 的 TypeScript 构建、249 项测试、依赖审计、Docker 构建和持久化卷 Smoke Test 均通过。**尚未发布新镜像或部署到 Unraid；生产 Core、数据库和删除账本均未改变。**
+Core 管理中心已按五步计划实现并合并至 `core/main`（PR #57），并已随 Core 镜像 `sha-2bd9654668d7d82f8bccc6279d1a0156825b0b72` 部署到 Unraid。生产 schema v12 已应用，管理页面/API 已通过只读 HTTP 验收。PR #58 随后只补充身份激活管理 API 的路由测试，已合并且 CI 通过；该测试提交尚未单独发布镜像。**管理中心已部署不代表真实 Memory CRUD、成长事件或正式对话已验收。**
 
 - Identity：版本不可变、SHA-256 核验、结构化差异、审核、明确激活和回滚草稿。用户确认的 V3 正式基线保存在 `docs/identity-v3-approved.json`，内容冻结、未激活；未来修改必须创建新版本。
 - Memory：同一详情聚合来源、版本、事件和独立删除账本审计；删除正文不会从账本恢复。
@@ -182,3 +185,11 @@ Core 管理中心已按五步计划实现并合并至 `core/main`（PR #57）。
 - 权限：设备记忆删除权限独立为 `memory:delete`，不自动扩大旧设备权限；管理 API 继续受 LAN + 管理员会话保护。
 
 Schema v12 新增成长事件来源与审计结构，并扩展 Memory 来源语义。迁移和页面真实验收完成前，不要更新生产镜像或修改生产数据。
+
+
+### 2026-12-17 A1 状态校准补充
+
+- PR #58（`f54531f81d550baaf82fbfc179f9d8480cc15e5c`）已合并，增加 Identity 激活管理 API 的 HTTP 路由测试，覆盖错误状态、错误哈希、错误确认文本及正确激活路径；没有修改生产服务代码。
+- 正式设备“书房”仍有效且只拥有 dialogue scopes。临时设备 A/B 已验证 `memory:write` 不含删除权、`memory:delete` 不含写入权；测试设备均已撤销。
+- V3 仍为 draft，active identity 为 0。V3 内容冻结不等于激活授权。
+- 正式对话、真实 Memory CRUD、删除/恢复故障注入、Core 重启后的真实设备恢复仍未完成。
