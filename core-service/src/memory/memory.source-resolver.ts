@@ -22,7 +22,7 @@ export class MemorySourceResolver {
       throw new Error("MEMORY_SOURCE_SUPPRESSED");
     }
 
-    if (source.sourceKind === "agent_experience" || source.sourceKind === "agent_preference") {
+    if (source.sourceKind === "agent_experience" || source.sourceKind === "agent_preference" || source.sourceKind === "agent_viewpoint") {
       if (source.sourceType !== "core_event") throw new Error("MEMORY_AGENT_SOURCE_TYPE_INVALID");
       const event = this.database.prepare(
         "SELECT event_type, verification_status FROM growth_events WHERE id = ? AND principal_id = ?"
@@ -30,7 +30,9 @@ export class MemorySourceResolver {
       if (!event) throw new Error("MEMORY_AGENT_SOURCE_NOT_FOUND_OR_NOT_OWNED");
       const compatible = source.sourceKind === "agent_experience"
         ? ["experience_recorded", "interest_explored", "activity_completed"].includes(event.event_type)
-        : ["preference_formed", "preference_changed"].includes(event.event_type);
+        : source.sourceKind === "agent_preference"
+          ? ["preference_formed", "preference_changed"].includes(event.event_type)
+          : event.event_type === "viewpoint_changed";
       if (!compatible) throw new Error("MEMORY_AGENT_SOURCE_SEMANTICS_MISMATCH");
       return event.verification_status === "user_confirmed" || event.verification_status === "system_verified"
         ? "verified"
