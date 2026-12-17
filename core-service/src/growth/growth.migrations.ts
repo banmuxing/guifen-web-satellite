@@ -74,7 +74,7 @@ export const growthProvenanceMigrationV12: CoreMigration = {
         source_kind TEXT NOT NULL CHECK(source_kind IN (
           'user_explicit', 'user_remember_request', 'user_correction',
           'assistant_inference', 'system_observation',
-          'agent_experience', 'agent_preference'
+          'agent_experience', 'agent_preference', 'agent_viewpoint'
         )),
         source_type TEXT NOT NULL CHECK(source_type IN (
           'dialogue_message', 'imported_document', 'public_url', 'core_event'
@@ -95,7 +95,8 @@ export const growthProvenanceMigrationV12: CoreMigration = {
         CHECK(
           (source_kind = 'agent_experience' AND source_type = 'core_event')
           OR (source_kind = 'agent_preference' AND source_type = 'core_event')
-          OR source_kind NOT IN ('agent_experience', 'agent_preference')
+          OR (source_kind = 'agent_viewpoint' AND source_type = 'core_event')
+          OR source_kind NOT IN ('agent_experience', 'agent_preference', 'agent_viewpoint')
         )
       );
 
