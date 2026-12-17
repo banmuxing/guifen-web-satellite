@@ -96,6 +96,7 @@ export class ModelCredentialRepository {
   ): ModelProviderCredentialStatus {
     if (!isSupportedProvider(providerId)) throw new Error("CORE_MODEL_PROVIDER_UNSUPPORTED");
     validateActor(actorId);
+    if (typeof plaintext !== "string" || plaintext.trim().length === 0) throw new Error("CORE_PROVIDER_SECRET_INVALID");
     const key = this.requireMasterKey();
     const now = new Date().toISOString();
 
