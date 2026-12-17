@@ -58,8 +58,8 @@ export class ModelBudgetGuard {
     const day = this.estimateSince(utcDayStart(now), excludeRequestId);
     const month = this.estimateSince(utcMonthStart(now), excludeRequestId);
     const pending = this.database.prepare(
-      "SELECT COUNT(*) AS count FROM model_invocations WHERE status = 'pending' AND (? IS NULL OR id <> ?)"
-    ).get(excludeRequestId ?? null, excludeRequestId ?? null) as { count: number };
+      "SELECT COUNT(*) AS count FROM model_invocations WHERE status = 'pending' AND created_at >= ? AND (? IS NULL OR id <> ?)"
+    ).get(utcDayStart(now), excludeRequestId ?? null, excludeRequestId ?? null) as { count: number };
     const dailyMaxCny = day.estimate.total.maxCny;
     const monthlyMaxCny = month.estimate.total.maxCny;
     const dailyPercent = settings.dailyLimitMicros === null ? null
