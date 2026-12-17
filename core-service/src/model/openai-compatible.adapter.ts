@@ -49,12 +49,17 @@ function emptyUsage(): ModelUsage {
 function normalizeUsage(value: unknown): ModelUsage {
   if (!isRecord(value)) return emptyUsage();
   const details = isRecord(value.completion_tokens_details) ? value.completion_tokens_details : null;
+  const promptDetails = isRecord(value.prompt_tokens_details) ? value.prompt_tokens_details : null;
+  const inputTokens = tokenCount(value.prompt_tokens);
+  const cacheHitInputTokens = tokenCount(value.prompt_cache_hit_tokens) ?? tokenCount(promptDetails?.cached_tokens);
+  const explicitCacheMiss = tokenCount(value.prompt_cache_miss_tokens);
+  const cacheMissInputTokens = explicitCacheMiss ?? (inputTokens !== null && cacheHitInputTokens !== null && cacheHitInputTokens <= inputTokens ? inputTokens - cacheHitInputTokens : null);
   return {
-    inputTokens: tokenCount(value.prompt_tokens),
+    inputTokens,
     outputTokens: tokenCount(value.completion_tokens),
     totalTokens: tokenCount(value.total_tokens),
-    cacheHitInputTokens: tokenCount(value.prompt_cache_hit_tokens),
-    cacheMissInputTokens: tokenCount(value.prompt_cache_miss_tokens),
+    cacheHitInputTokens,
+    cacheMissInputTokens,
     reasoningTokens: tokenCount(details?.reasoning_tokens)
   };
 }
@@ -192,7 +197,7 @@ export class OpenAICompatibleAdapter implements ModelProvider {
           body: JSON.stringify({
             model: request.model,
             messages: request.messages,
-            max_tokens: request.maxOutputTokens,
+            ...(this.providerId === "openai" ? { max_completion_tokens: request.maxOutputTokens } : { max_tokens: request.maxOutputTokens }),
             stream: false,
             
             ...(request.temperature === undefined ? {} : { temperature: request.temperature })
