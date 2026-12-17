@@ -112,7 +112,7 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
       <label class="wide">API Key（仅在此处提交，保存后不会再次显示）
         <input id="modelApiKey" type="password" minlength="1" maxlength="4096" autocomplete="new-password" placeholder="粘贴供应商 API Key" required>
       </label>
-      <p class="notice wide">密钥由 Core 服务端使用 AES-256-GCM 加密保存。浏览器不会保存或回显密钥；请求日志会对密钥字段脱敏。保存凭据不会自动发起模型调用。</p>
+      <p class="notice wide">密钥由 Core 服务端使用 AES-256-GCM 加密保存。浏览器不会保存或回显密钥；请求日志会对密钥字段脱敏。保存密钥不会触发模型调用；保存凭据不会自动发起模型调用。</p>
       <div class="actions wide"><button id="saveModelCredential" class="primary" type="submit">加密保存 Key</button><button id="deleteModelCredential" class="danger" type="button" disabled>删除已保存 Key</button></div>
       <p id="modelCredentialMessage" class="wide muted" aria-live="polite"></p>
     </form>
