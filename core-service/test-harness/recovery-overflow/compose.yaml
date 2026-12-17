@@ -32,7 +32,7 @@ services:
     restart: "no"
 
   satellite:
-    image: ghcr.io/banmuxing/guifen-web-satellite:sha-8a3bd5e
+    image: ghcr.io/banmuxing/guifen-web-satellite:sha-f50632a
     container_name: guifen-satellite-recovery-test
     networks:
       - recovery
