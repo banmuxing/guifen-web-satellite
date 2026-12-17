@@ -288,3 +288,44 @@ PR #80 增加启动恢复 HTTP 集成测试，验证临时数据库中的 pendin
 - PR #81 已同步 Core 文档；PR #82 已同步 main README；PR #83 已同步 Satellite README。随后本次状态更正将三条分支统一标记为 PR #79/#80 已合并。
 - 后续真实设备验收方案应先等待用户明确授权 V3 激活及正式文字对话测试；在此之前不得调用模型、激活身份、写真实 Memory 或操作生产环境。
 - 本轮没有发布镜像、修改 Unraid 数据库/容器、设备权限、Caddy/Nginx 配置或生产 Memory/Identity。
+
+
+---
+
+## 2026-12-17：A4 正式对话与 FIFO 异常恢复专项状态更正（最新）
+
+本节覆盖本文早期快照中 V3 未激活、没有正式对话和 Core 重启未验收等状态；旧记录保留作历史审计。
+
+### 当前生产验收事实
+
+- Identity V3 已在用户明确授权后激活，生产 active version 为 3，SHA-256 07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad。
+- 用户通过 Satellite 完成三轮正式文字交流；三条 turns、六条消息和三次模型调用全部 completed，消息序号 1–6 连续。刷新页面后历史完整显示。
+- 用户明确授权一次 Core 正常容器重启；重启后 Core running/healthy、readiness HTTP 200、Satellite connectivity HTTP 200；SQLite integrity ok、foreign key check 无异常；V3、三轮对话、六条消息、三次模型调用均保留。
+- 正常重启前没有未完成 turn/model invocation。因此本项仅证明正常重启后的持久化恢复，不证明异常崩溃、断网或运行中请求恢复。
+- Memory/Growth 表仍为空；没有通过本轮测试写入真实 Memory。
+
+### FIFO 与异常恢复自动化补强
+
+- Core PR #79：更早的 indeterminate 纳入 claimInvocation() FIFO 屏障，已合并并通过 Core CI。
+- Core PR #80：临时 SQLite 中 pending invocation 经 Core app 启动恢复为 indeterminate，并可通过 HTTP 查询；同 requestId 重放不再次调用模型，已合并并通过 Core CI。
+- Core PR #90：进一步将启动恢复、重复 requestId 重放、后续 accepted 请求被前序 indeterminate 阻塞串成 HTTP 集成测试。PR 已合并，Core Service CI run 49999584487 全部成功，包括 Docker 构建与持久化卷 Smoke Test。
+- Satellite PR #49：固定快照分页、按原 requestId FIFO 恢复、完整读取与本地容量保护，已合并。
+- Satellite PR #91：固定 Core 本地容量 8 的九条溢出整批 fail-closed 回归测试，已合并；Validate CI run 49999451272 成功。
+- Satellite PR #92：运行时拒绝非法待恢复状态、turn/message 关联不一致、无效序号和同 requestId 内容/状态冲突；Validate CI run 49999737636 成功。
+
+### 当前结论
+
+| 项目 | 状态 |
+|---|---|
+| 正常 Core 重启与持久化恢复 | 生产设备通过 |
+| Core indeterminate FIFO 屏障 | 代码与自动化通过 |
+| Core 启动 pending→indeterminate | 自动化 HTTP 集成通过 |
+| 同 requestId 重放不重复调用模型 | 自动化 HTTP 集成通过 |
+| 后续请求不能越过前序 indeterminate | 自动化 HTTP 集成通过 |
+| Satellite 完整快照分页与 requestId 去重 | 自动化通过 |
+| Satellite 本地容量 8，9 条整批 fail-closed | 自动化通过 |
+| 非法/冲突恢复记录 fail-closed | 自动化通过 |
+| 生产异常崩溃/断网/indeterminate 故障注入 | 未验收 |
+| 生产设备 >8 backlog UI 体验 | 未验收 |
+
+自动化通过不等于生产故障演练通过。不得在当前生产 Core 上制造异常请求或断网；后续真实设备测试应在隔离测试环境中进行，并单独获得相应授权。
