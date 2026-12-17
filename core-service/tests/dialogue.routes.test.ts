@@ -643,6 +643,7 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       });
       assert.equal(replay.status, 200);
       const replayPayload = await replay.json() as typeof recovered;
+      assert.ok(replayPayload);
       assert.equal(replayPayload.turn.id, recovered.turn.id);
       assert.equal(replayPayload.turn.status, "completed");
       assert.equal(state.getModelCalls(), 1);
