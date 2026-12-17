@@ -363,9 +363,9 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 
 - Identity V3 当前状态为 `review`，不是早期记录中的 `draft`；V3 内容哈希与冻结基线一致，当前 active identity 仍为 0，**V3 未激活**。
 - A4 前置代码审查已完成。Core 与 Satellite 的幂等、历史恢复、模型失败、重启恢复、FIFO 与容量保护实现/测试覆盖已核对；真实设备正式对话仍未验收。
-- PR #79 修复 Core 更早 `indeterminate` turn 未阻止后续轮次的 FIFO 缺口，Core Service CI run `49987497561` 全部成功，尚未合并。
-- PR #80 增加 Core 启动恢复到 HTTP 状态查询的集成测试，Core Service CI run `49987852542` 全部成功，尚未合并；该 PR 基于 #79，须先合并 #79。
-- Core 文档审查记录 PR #81，依赖 #79/#80 合并后同步。
+- PR #79 修复 Core 更早 `indeterminate` turn 未阻止后续轮次的 FIFO 缺口，Core Service CI run `49987497561` 全部成功并已合并，合并提交 `932b57974067f8c2358f2aa37f9d8e123045d5bf`。
+- PR #80 增加 Core 启动恢复到 HTTP 状态查询的集成测试，Core Service CI run `49987852542` 全部成功并已合并，合并提交 `38e31b862362d3d558f6aeeac41febcd6216bee`。
+- Core 文档已通过 PR #81 合并（`1f9ebdf0935e924e3cdb6adaac578fded7546899`）；main README 通过 PR #82 合并（`64e14b6d5e82975ed8db9c6f4b46f40daa72f371`）；Satellite README 通过 PR #83 合并（`a57cd8abcb8a1eadaed4be8a83bddd7c30b2d39d`）。
 - 生产 Core/Satellite 镜像和 Unraid 配置均未因本轮工作改变；生产对话、messages、model invocations 仍为 0。未激活 V3、未调用模型、未写 Memory、未扩大设备 Scope，未修改 Caddy/Nginx。
 
 ### 代码与真实验收边界
