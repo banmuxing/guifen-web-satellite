@@ -187,7 +187,7 @@ export class DeepSeekAdapter implements ModelProvider {
             "content-type": "application/json"
           },
           body: JSON.stringify({
-            model: this.modelId,
+            model: request.model,
             messages: request.messages,
             max_tokens: request.maxOutputTokens,
             stream: false,
@@ -226,7 +226,7 @@ export class DeepSeekAdapter implements ModelProvider {
       return {
         requestId: request.requestId,
         provider: this.providerId,
-        model: typeof completion.model === "string" ? completion.model : this.modelId,
+        model: typeof completion.model === "string" ? completion.model : request.model,
         providerResponseId: typeof completion.id === "string" ? completion.id : null,
         text: choice.message.content,
         finishReason: typeof choice.finish_reason === "string" ? choice.finish_reason : null,
@@ -316,7 +316,7 @@ export class DeepSeekAdapter implements ModelProvider {
           accept: "text/event-stream"
         },
         body: JSON.stringify({
-          model: this.modelId,
+          model: request.model,
           messages: request.messages,
           max_tokens: request.maxOutputTokens,
           stream: true,
