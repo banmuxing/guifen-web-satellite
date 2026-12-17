@@ -303,6 +303,17 @@ describe("Core LAN administration", () => {
     assert.equal(events.statusCode, 200);
     assert.equal(events.json().events[0].actorType, "agent");
     assert.equal(events.json().events[0].actorId, "guifen");
+    const unifiedTimeline = await state.app.inject({
+      method: "GET", url: "/admin/api/timeline?principalId=" + state.principalId,
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(unifiedTimeline.statusCode, 200);
+    assert.equal(unifiedTimeline.json().schemaVersion, 1);
+    const growthEvent = unifiedTimeline.json().events.find((event: { eventType: string }) => event.eventType === "growth.preference_formed");
+    assert.ok(growthEvent);
+    assert.equal(growthEvent.visibility, "admin_only");
+    assert.equal(growthEvent.redactionState, "none");
+    assert.equal(growthEvent.evidenceRefs[0].ref, "not-a-real-message");
     assert.equal(events.json().events[0].verificationStatus, "unverified");
 
     const pairing = await state.app.inject({
