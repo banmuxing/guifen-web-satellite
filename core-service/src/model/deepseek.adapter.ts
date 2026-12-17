@@ -271,7 +271,7 @@ export class DeepSeekAdapter implements ModelProvider {
     }, request.timeoutMs);
 
     let responseId: string | null = null;
-    let responseModel = this.modelId;
+    let responseModel = request.model;
     let finishReason: string | null = null;
     let usage: ModelUsage = emptyUsage();
     let receivedUsage = false;
