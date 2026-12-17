@@ -2,7 +2,7 @@
 
 ## 结论
 
-<badge color="success">隔离浏览器验收通过</badge>
+**状态：隔离浏览器验收通过**
 
 本记录覆盖 Satellite 在 Core 待恢复请求超过本地安全容量时的 fail-closed 保护。测试使用独立 Core、独立 SQLite、独立 Docker network 和独立 TLS Gateway；没有连接生产 Core 数据库，也没有经过生产 Caddy。
 
