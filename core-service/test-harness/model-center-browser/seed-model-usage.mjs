@@ -16,8 +16,8 @@ try {
   const dialogue = new DialogueService(db);
   const principalId = devices.provisionPrincipal(actor);
   const rows = [
-    { suffix:"a", status:"completed", provider:"deepseek", model:"deepseek-chat", at:"2026-12-15T10:00:00.000Z", input:1200, output:320, total:1520, hit:700, miss:500, reasoning:80, duration:1400 },
-    { suffix:"b", status:"completed", provider:"deepseek", model:"deepseek-reasoner", at:"2026-12-16T11:30:00.000Z", input:2100, output:650, total:2750, hit:1500, miss:600, reasoning:400, duration:3200 },
+    { suffix:"a", status:"completed", provider:"deepseek", model:"deepseek-flash", at:"2026-12-15T10:00:00.000Z", input:1200, output:320, total:1520, hit:700, miss:500, reasoning:80, duration:1400 },
+    { suffix:"b", status:"completed", provider:"deepseek", model:"deepseek-v4-pro", at:"2026-12-16T11:30:00.000Z", input:2100, output:650, total:2750, hit:1500, miss:600, reasoning:400, duration:3200 },
     { suffix:"c", status:"failed", provider:null, model:null, at:"2026-12-16T14:00:00.000Z", input:null, output:null, total:null, hit:null, miss:null, reasoning:null, duration:null },
     { suffix:"d", status:"indeterminate", provider:null, model:null, at:"2026-12-17T08:15:00.000Z", input:null, output:null, total:null, hit:null, miss:null, reasoning:null, duration:null },
     { suffix:"e", status:"pending", provider:null, model:null, at:"2026-12-17T09:00:00.000Z", input:null, output:null, total:null, hit:null, miss:null, reasoning:null, duration:null }
