@@ -107,6 +107,54 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
   #page-model .model-chart-grid>.chart-panel:first-child,
   #page-model .model-chart-grid>.chart-panel:not(:first-child){grid-column:1;grid-row:auto}
 }
+
+/* Unified lavender palette across the entire Core management center */
+:root{color-scheme:light;--bg:#faf9fc;--panel:#f4f0fc;--panel2:#ebe5f8;--line:#e2daf2;--text:#29243a;--muted:#706783;--accent:#9270cf;--danger:#b94f69;--ok:#47866b;--glow:#b89be8}
+html,body{background:#faf9fc!important;color:#29243a!important}
+body{background:radial-gradient(ellipse at 12% -8%,#f1eafa 0,transparent 52%),radial-gradient(ellipse at 92% 4%,#f7f1fc 0,transparent 48%),#faf9fc!important}
+.top{background:linear-gradient(120deg,#f4f0fc,#eee8f8)!important;border-color:#e2daf2!important;box-shadow:0 12px 34px #78639b12!important}
+.mark{background:linear-gradient(145deg,#cbb8ec,#a98bd9 60%,#9270cf)!important;color:#fff!important;box-shadow:0 7px 22px #9270cf28!important}
+.eyebrow{color:#9270cf!important}.title{color:#29243a!important}
+.sub,.muted,.small,.foot{color:#706783!important}
+.nav,.panel,.auth{background:linear-gradient(155deg,#f7f4fc,#f0ebf9)!important;border-color:#e2daf2!important;box-shadow:0 10px 30px #78639b12!important}
+.nav button{color:#706783!important}
+.nav button.active,.nav button:hover,.nav-group.active>summary,.nav-group>summary:hover{background:linear-gradient(100deg,#e8def6,#ded2f0)!important;color:#49375f!important;box-shadow:inset 0 0 0 1px #d4c5ed!important}
+.nav-group>summary,.nav-group>summary::after{color:#706783!important}
+.nav button:focus-visible,.nav-group>summary:focus-visible{outline-color:#a98bd9!important}
+.panel{color:#29243a!important}.panel h2,.panel h3,.panel h4{color:#332a45!important}
+.panel h2:before{background:linear-gradient(#b89be8,#9270cf)!important}
+.stat,.detail-block,.code{color:#302744!important;background:linear-gradient(145deg,#e8e0f6,#f4f0fc)!important;border-color:#d9cdec!important;box-shadow:inset 0 1px #ffffffb8!important}
+.stat span,.detail-block .muted{color:#756a89!important}
+button,.btn{color:#62527c!important;background:#e7def4!important;border-color:#d4c6e9!important}
+button:hover:not(:disabled),.btn:hover{color:#49375f!important;background:#ded2f0!important;border-color:#bda9df!important}
+button.primary{color:#fff!important;background:linear-gradient(120deg,#bba2e4,#9c80d0)!important;border-color:#9678c9!important;box-shadow:0 5px 16px #9270cf24!important}
+button.primary:hover:not(:disabled){background:linear-gradient(120deg,#ad91dc,#8f70c7)!important}
+button.danger{color:#9c4059!important;background:#f7e9ef!important;border-color:#e8cbd7!important}
+button:disabled{opacity:.48}
+input,select,.page textarea{color:#342b46!important;background:#fff!important;border-color:#d9cdec!important}
+input::placeholder,.page textarea::placeholder{color:#a095b1!important}
+input:focus,select:focus,.page textarea:focus{border-color:#a98bd9!important;box-shadow:0 0 0 3px #b89be82b!important;outline:none}
+label{color:#706783!important}
+th{color:#716582!important;background:#e8e1f3!important}
+td{color:#514862!important;border-color:#e0d8ed!important}
+tbody tr:hover td{background:#eee8f8!important}
+.pill{color:#62527c!important;background:#e7def4!important;border-color:#d4c6e9!important}
+.pill.ok{color:#39775d!important;background:#e5f2eb!important;border-color:#c8e4d4!important}
+.pill.bad{color:#a4455d!important;background:#f8e9ee!important;border-color:#ebcbd5!important}
+.notice{color:#625875!important;background:#f8f5fd!important;border-color:#ded5ef!important}
+.error{color:#b94f69!important}.success{color:#47866b!important}.code{color:#514365!important}
+.barrow .bartrack,.breakdown-track{background:#ddd5eb!important}
+.barrow .barfill,.breakdown-fill{background:linear-gradient(90deg,#c5afe9,#a98bd9,#8f70c7)!important}
+.timeline-item{border-color:#bba2e4!important}.timeline-item time{color:#817594!important}
+.detail-block{border-color:#ded5ef!important}
+.model-selection{background:linear-gradient(145deg,#f4f0fc,#ebe5f8)!important;border-color:#d9cdec!important}
+.model-selection .model-selection-accent{color:#9270cf!important}
+.chart-wrap{color:#514862!important;background:linear-gradient(180deg,#f8f5fd,#f0ebf9)!important;border-color:#ded6ed!important;box-shadow:inset 0 1px #ffffffc9!important}
+.chart-legend,.chart-empty{color:#817594!important}
+.chart-toolbar button{color:#62527c!important;background:#e7def4!important;border-color:#d4c6e9!important}
+.chart-toolbar button.active{color:#fff!important;background:linear-gradient(120deg,#bba2e4,#9c80d0)!important;border-color:#9678c9!important}
+@media(prefers-color-scheme:dark){:root{color-scheme:light}}
+
 </style></head>
 <body><div id="auth" class="auth"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1></div></div><p id="authHint" class="muted">正在检查管理入口……</p><form id="authForm" class="hidden"><label id="passwordLabel">管理员密码<input id="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><label id="confirmLabel" class="hidden">再次输入密码<input id="confirm" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label><button class="primary" id="authSubmit">登录</button></form><p id="authError" class="error"></p><p class="foot">仅限局域网访问。管理员会话在 Core 重启后自动失效。</p></div>
 <main id="app" class="hidden"><header class="top"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1><p class="sub">身份、记忆、设备权限与成长管理</p></div></div><button id="logout">退出管理</button></header>
