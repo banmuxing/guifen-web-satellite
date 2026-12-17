@@ -53,9 +53,9 @@ export class ModelRuntimeSettingsRepository {
   setSelection(modelId: string, actorId: string): ModelRuntimeSelection {
     if (!isSupportedModel(modelId)) throw new Error("CORE_MODEL_UNSUPPORTED");
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(actorId)) throw new Error("CORE_MODEL_ACTOR_INVALID");
-    const previous = this.getSelection();
     const now = new Date().toISOString();
     const save = this.database.transaction(() => {
+      const previous = this.getSelection();
       this.database.prepare(`
         INSERT INTO model_runtime_settings (singleton_id, provider_id, model_id, updated_at, actor_id)
         VALUES (1, 'deepseek', ?, ?, ?)
