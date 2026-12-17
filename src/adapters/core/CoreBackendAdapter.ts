@@ -256,17 +256,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
     try {
       const result = await this.api.getRequest(requestId);
-      if (result.turn.status === "accepted" && result.userMessage?.role === "user") {
-        // An accepted turn without a model invocation is safe to resume using
-        // the exact same requestId and original content. Core's idempotency
-        // fingerprint rejects any content mismatch.
-        const resumed = await this.api.sendMessage(
-          result.turn.conversationId,
-          result.turn.requestId,
-          result.userMessage.content,
-        );
-        return resultToEvents(resumed);
-      }
+      // Recovery is strictly read-only: querying status must never submit or
+      // resume a request. An accepted turn remains non-terminal and keeps the
+      // FIFO blocked until a separate, explicitly authorized resume flow exists.
       return resultToEvents(result);
     } catch (error) {
       // Core explicitly defines 404/not-found as unknown, never as "not sent".
