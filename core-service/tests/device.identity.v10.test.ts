@@ -136,7 +136,7 @@ afterEach(() => {
 });
 
 describe("Core device identity v10 migration", () => {
-  it("upgrades a real v9 database to v16 and preserves every legacy device field with NULL terminal metadata", () => {
+  it("upgrades a real v9 database to v17 and preserves every legacy device field with NULL terminal metadata", () => {
     const directory = createDirectory();
     const path = join(directory, "core.sqlite");
     const legacy = createLegacyDatabase(path, 9);
@@ -189,7 +189,7 @@ describe("Core device identity v10 migration", () => {
     const migration = upgraded.prepare(
       "SELECT version, name FROM schema_migrations ORDER BY version DESC LIMIT 1"
     ).get() as { version: number; name: string };
-    assert.equal(migration.version, 16);
+    assert.equal(migration.version, 17);
     assert.equal(migration.name, "model_budget_settings_and_audit");
 
     const legacyDevices = upgraded.prepare("SELECT * FROM device_tokens ORDER BY id")
@@ -236,7 +236,7 @@ describe("Core device identity v10 migration", () => {
     assert.deepEqual(indexedColumns, ["principal_id", "terminal_id", "revoked_at", "expires_at"]);
   });
 
-  it("upgrades a real v7 database directly to v16 without losing existing principal data", () => {
+  it("upgrades a real v7 database directly to v17 without losing existing principal data", () => {
     const directory = createDirectory();
     const path = join(directory, "core.sqlite");
     const legacy = createLegacyDatabase(path, 7);
