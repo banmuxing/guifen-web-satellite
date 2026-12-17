@@ -103,8 +103,9 @@ describe("Core model usage read-only administration", () => {
     assert.deepEqual(data.summary.cacheHitInputTokens, {
       knownTotal: 40, knownRecords: 1, unknownRecords: 1, meaning: "输入 Token 的缓存命中细分。"
     });
-    assert.equal(data.byProviderModel.length, 1);
-    assert.equal(data.byProviderModel[0].provider, "deepseek");
+    assert.equal(data.byProviderModel.length, 2);
+    assert.ok(data.byProviderModel.some((row: { provider: string }) => row.provider === "deepseek"));
+    assert.ok(data.byProviderModel.some((row: { provider: string }) => row.provider === "unknown"));
     assert.equal(data.daily.length, 2);
     assert.equal(JSON.stringify(data).includes("isolated test prompt"), false);
     assert.equal(JSON.stringify(data).includes("requestId"), false);
