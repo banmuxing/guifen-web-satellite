@@ -656,10 +656,14 @@ describe("CoreBackendAdapter", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
     }];
     let created = 0;
+    let listCalls = 0;
     const adapter = new CoreBackendAdapter({
       baseUrl: "https://guifen.example.test",
       client: makeClient({
-        listConversations: async () => ({ conversations: [newer, older] }),
+        listConversations: async () => {
+          listCalls += 1;
+          return { conversations: listCalls === 1 ? [conversation] : [newer, older] };
+        },
         createConversation: async (title) => {
           created += 1;
           assert.equal(title, "新聊天");
