@@ -150,7 +150,7 @@ Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式�
 
 - `main`：仅维护项目宪章 README，不承载应用代码。
 - `core/main` 代码基线：`f54531f81d550baaf82fbfc179f9d8480cc15e5c`。PR #57 已完成成长管理中心；PR #58 只增加 Identity 激活 API 路由测试，CI 通过；后续为文档同步提交。
-- `satellite/main` 代码基线：`2615242a3839e7778bcbe9cec99903a790f8bf1b`；后续为文档同步提交。
+- `satellite/main` 代码基线：`0705c6928718b3231c6f32e1937a4e5796a4aa17`；后续为文档同步提交。
 - Core Unraid 生产镜像：`ghcr.io/banmuxing/guifen-core:sha-2bd9654668d7d82f8bccc6279d1a0156825b0b72`，Digest `sha256:694e63229785f2000550ae1d8b735ea405f612eb57118288ec18ba4020b2704e`；容器 running/healthy，`/health/ready` 为 ready。
 - Core 生产 schema v1–v12 已应用；成长管理中心已部署，管理 UI 与主要管理 API 已通过 HTTP 200 验收。
 - Satellite 最新发布镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69`，Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0`；**Unraid 当前 Satellite 容器 Tag/Digest 尚未只读核实**。
