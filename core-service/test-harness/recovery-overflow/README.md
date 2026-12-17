@@ -33,7 +33,7 @@ docker compose -p guifen-recovery-overflow -f compose.yaml ps
 确认测试 Core 为 healthy、Gateway 正常运行后，执行一次数据初始化：
 
 ~~~bash
-docker exec -it guifen-core-recovery-test node /harness/seed-overflow.mjs
+docker exec -it guifen-core-recovery-test node /app/seed-overflow.mjs
 ~~~
 
 命令会输出一次性 pairingCode，默认 5 分钟过期。若过期，可再次执行 seed 命令获取新配对码；脚本会复用现有 9 条测试请求，不会继续创建更多请求。
