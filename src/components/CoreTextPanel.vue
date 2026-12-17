@@ -191,7 +191,7 @@ onMounted(() => {
     <p class="core-status" aria-live="polite">{{ statusText }}</p>
     <p v-if="errorText" class="core-error" role="alert">{{ errorText }}</p>
 
-    <details class="core-diagnostics" open>
+    <details class="core-diagnostics" :open="phase === 'error'">
       <summary>浏览器连接诊断</summary>
       <dl>
         <dt>页面 Origin</dt><dd>{{ pageOrigin }}</dd>
