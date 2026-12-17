@@ -4,6 +4,8 @@ import type { ModelService } from "../model/model.service.js";
 import { MODEL_CATALOG, ModelRuntimeSettingsRepository } from "../model/model-runtime-settings.repository.js";
 import { createConfiguredModelProvider, type ModelRuntimeConfig } from "../model/runtime-config.js";
 import type { FetchLike } from "../model/deepseek.adapter.js";
+import type { ModelBudgetRepository } from "../model/model-budget.repository.js";
+import type { ModelBudgetGuard } from "../model/model-budget.guard.js";
 
 const DELETE_CONFIRMATION = "DELETE PROVIDER KEY";
 
@@ -15,9 +17,11 @@ export function registerAdminModelRoutes(
     modelService: ModelService;
     modelConfig: ModelRuntimeConfig;
     modelFetch?: FetchLike;
+    budgets: ModelBudgetRepository;
+    budgetGuard: ModelBudgetGuard;
   }
 ): void {
-  const { credentials, settings, modelService, modelConfig, modelFetch } = options;
+  const { credentials, settings, modelService, modelConfig, modelFetch, budgets, budgetGuard } = options;
 
   app.get("/admin/api/model/providers", async () => ({
     masterKeyAvailable: credentials.masterKeyAvailable,
@@ -28,6 +32,58 @@ export function registerAdminModelRoutes(
     models: MODEL_CATALOG,
     selection: settings.getSelection()
   }));
+
+  app.get("/admin/api/model/budget", async () => {
+    const budgetSettings = budgets.getSettings();
+    return { settings: budgetSettings, usage: budgetGuard.getUsage(budgetSettings) };
+  });
+
+  app.put<{
+    Body: {
+      dailyLimitCny: string | null;
+      monthlyLimitCny: string | null;
+      hardLimitEnabled: boolean;
+      confirmation?: string;
+    };
+  }>("/admin/api/model/budget", {
+    schema: {
+      body: {
+        type: "object",
+        additionalProperties: false,
+        required: ["dailyLimitCny", "monthlyLimitCny", "hardLimitEnabled"],
+        properties: {
+          dailyLimitCny: { anyOf: [{ type: "string", pattern: "^(?:0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,6})?$" }, { type: "null" }] },
+          monthlyLimitCny: { anyOf: [{ type: "string", pattern: "^(?:0|[1-9][0-9]{0,9})(?:\\.[0-9]{1,6})?$" }, { type: "null" }] },
+          hardLimitEnabled: { type: "boolean" },
+          confirmation: { type: "string", maxLength: 64 }
+        }
+      }
+    }
+  }, async (request, reply) => {
+    if (request.body.hardLimitEnabled && request.body.confirmation !== "ENABLE HARD MODEL BUDGET") {
+      return reply.code(400).send({ error: "CORE_MODEL_BUDGET_HARD_LIMIT_CONFIRMATION_REQUIRED" });
+    }
+    const toMicros = (value: string | null): number | null => {
+      if (value === null) return null;
+      const [whole = "0", fraction = ""] = value.split(".");
+      const micros = BigInt(whole) * 1_000_000n + BigInt((fraction + "000000").slice(0, 6));
+      if (micros > 9_000_000_000_000n) throw new Error("CORE_MODEL_BUDGET_SETTINGS_INVALID");
+      return Number(micros);
+    };
+    try {
+      const settings = budgets.setSettings({
+        dailyLimitMicros: toMicros(request.body.dailyLimitCny),
+        monthlyLimitMicros: toMicros(request.body.monthlyLimitCny),
+        hardLimitEnabled: request.body.hardLimitEnabled
+      }, "lan-admin");
+      return reply.send({ settings, usage: budgetGuard.getUsage(settings) });
+    } catch (error) {
+      if (error instanceof Error && error.message === "CORE_MODEL_BUDGET_SETTINGS_INVALID") {
+        return reply.code(400).send({ error: error.message });
+      }
+      throw error;
+    }
+  });
 
   app.post("/admin/api/model/providers/deepseek/balance/refresh", async (_request, reply) => {
     const vaultKey = credentials.masterKeyAvailable
