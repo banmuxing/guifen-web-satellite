@@ -79,7 +79,7 @@ SQLite + WAL / 外部模型 API
 | Core 代码基线 | `f54531f81d550baaf82fbfc179f9d8480cc15e5c`；PR #58 仅增加 Identity 管理 API 的 HTTP 路由测试，未修改生产运行代码。后续为文档同步提交。生产镜像对应 PR #57 合并提交 `2bd9654668d7d82f8bccc6279d1a0156825b0b72` |
 | 数据库 | schema migration v1–v12 均已应用；v12 `growth_events_and_agent_memory_provenance` 已在生产应用 |
 | 管理中心 | `/admin`、session/login、overview、principals/devices、memories、growth-events、events、identity、analytics、timeline 等管理接口已返回 HTTP 200 |
-| Identity | v1 `review`、v2 `draft`、v3 `draft`；active identity 数量为 0。V3 SHA-256 为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`，与冻结基线一致 |
+| Identity | v1 `review`、v2 `draft`、v3 `review`（2026-12-17 已提交审核）；active identity 数量仍为 0。V3 SHA-256 为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`，与冻结基线一致 |
 | 正式设备 | “书房”有效，scope 为 `dialogue:read`、`dialogue:write`；没有 Memory 或工具权限 |
 | Memory / Growth | `memory_items`、`memory_versions`、`memory_sources`、`growth_events`、`growth_event_audits` 当前均为 0；这符合尚未正式开始真实记忆与成长记录的阶段，不应人为填充 |
 | 对话与模型 | `dialogue_turns`、`dialogue_messages`、`model_invocations` 均为 0；尚未完成正式对话验收 |
@@ -93,7 +93,7 @@ SQLite + WAL / 外部模型 API
 
 - Core/Satellite 请求可靠性代码已合并并通过 CI；真实设备已通过设备配对、权限显示和刷新后连接恢复验收。真实消息成功、多轮对话、历史恢复、Core 重启恢复仍未验收。
 - 首次尝试发送“在么”时 Satellite 显示消息未被后台接受。Core 代码在 Identity 未激活时会返回 `409 IDENTITY_NOT_ACTIVE`，且在保存用户消息、调用模型前拒绝；Satellite Adapter 已针对该错误生成 `not-executed`、不可重试的失败事件。两端代码与自动化测试吻合，但该次原始 HTTP 响应/requestId 未留存，故精确运行时错误码仍待证实。
-- Identity V3 已由用户确认并冻结为正式人格基线；完整文档见 [Identity V3 正式基线](docs/identity-v3-approved.md)。V3 当前仍为 `draft`、没有 active 版本；激活是独立授权动作，未经用户明确授权不得激活。未来任何调整必须创建新版本，不得覆盖 V3。
+- Identity V3 已由用户确认并冻结为正式人格基线；完整文档见 [Identity V3 正式基线](docs/identity-v3-approved.md)。V3 当前为 `review`、没有 active 版本；用户已明确授权并完成提交审核。激活是独立授权动作，未经用户明确授权不得激活。未来任何调整必须创建新版本，不得覆盖 V3。
 - Memory API/UI 真实设备验收尚未开始；“书房”设备目前仅有 dialogue scopes，不具备 Memory 权限。不得为了方便扩大权限。
 - Memory API 的端到端设备验收：读、写、确认、纠正、撤回、删除及删除账本验证。
 - Cognition 上下文策略的持续完善：相关性、Token 预算、缓存命中、模型切换和失败处理。
@@ -106,7 +106,7 @@ SQLite + WAL / 外部模型 API
 当前唯一优先目标是完成真实设备端到端闭环，不抢跑视觉、机器人或大规模工具接入。执行顺序、通过标准、生产基线与安全门槛统一记录在 [Core 1.0 闭环计划](docs/core-1.0-closure-plan.md)。
 
 1. 只读复核生产 Core 基线、配置和现有 principal。
-2. 保留用户已确认并冻结的 Identity V3；是否提交审阅、是否激活均由用户另行明确决定，当前不得自动激活。
+2. 保留用户已确认并冻结的 Identity V3；2026-12-17 已在用户明确授权后提交审核并只读核验为 `review`。激活仍须用户另行明确授权，当前不得自动激活。
 3. 配对首台受控 Satellite 测试设备，先最小授权；需要 Memory 权限时单独明确同意。
 4. 通过真实设备完成 Core 多轮文字对话、历史/请求恢复和模型失败验收。
 5. 完成 Memory API/UI 的真实设备读写管理与删除账本验收。
@@ -191,5 +191,5 @@ Schema v12 新增成长事件来源与审计结构，并扩展 Memory 来源语�
 
 - PR #58（`974cb2be27920b44bdc230b8123a9d71ba7fd5b9`）已合并，增加 Identity 激活管理 API 的 HTTP 路由测试，覆盖错误状态、错误哈希、错误确认文本及正确激活路径；没有修改生产服务代码。
 - 正式设备“书房”仍有效且只拥有 dialogue scopes。临时设备 A/B 已验证 `memory:write` 不含删除权、`memory:delete` 不含写入权；测试设备均已撤销。
-- V3 仍为 draft，active identity 为 0。V3 内容冻结不等于激活授权。
+- V3 已提交审核，状态为 review；active identity 仍为 0。V3 内容冻结及提交审核均不等于激活授权。
 - 正式对话、真实 Memory CRUD、删除/恢复故障注入、Core 重启后的真实设备恢复仍未完成。
