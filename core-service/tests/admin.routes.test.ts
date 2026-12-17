@@ -302,6 +302,7 @@ describe("Core LAN administration", () => {
     });
     assert.equal(events.statusCode, 200);
     assert.equal(events.json().events[0].actorType, "agent");
+    assert.equal(events.json().events[0].actorId, "guifen");
     assert.equal(events.json().events[0].verificationStatus, "unverified");
 
     const pairing = await state.app.inject({
