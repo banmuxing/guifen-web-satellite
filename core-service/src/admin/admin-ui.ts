@@ -52,18 +52,61 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
 .foot{padding-top:8px;color:#7085a2}
 .chart-panel{overflow:hidden}.chart-toolbar{display:flex;gap:7px;flex-wrap:wrap}.chart-toolbar button{padding:7px 12px;font-size:12px}.chart-toolbar button.active{background:#31517a;border-color:#80caff;color:#fff}
 .chart-wrap{position:relative;width:100%;min-height:270px;margin-top:14px;padding:16px 12px 8px;border:1px solid #34415d;border-radius:16px;background:linear-gradient(180deg,#171e31,#121a2b);box-shadow:inset 0 1px #ffffff08}
-/* Model-center charts are arranged as a two-column dashboard; each chart fills its half-width card. */
-#page-model .model-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
-#page-model .model-chart-grid>.chart-panel{min-width:0;margin:0}
-#page-model .model-chart-grid .chart-wrap{width:100%;min-width:0;max-width:none;min-height:220px}
-#page-model .model-chart-grid .chart-empty{min-height:180px}.chart-panel .stat{background:linear-gradient(145deg,#20263b,#191f33);border-color:#343b58}.chart-panel .stat b{font-size:clamp(25px,2.5vw,34px)}.chart-panel .chart-wrap svg{overflow:visible}.chart-panel .chart-legend{gap:22px;padding:0 5px}.chart-panel .chart-empty{min-height:230px}.chart-toolbar{align-items:center}.chart-toolbar button{border-radius:999px}.chart-toolbar button.active{background:linear-gradient(120deg,#49366f,#3b477c);border-color:#a88cff;color:#f6f0ff;box-shadow:0 4px 16px #8060cf22}
+/* Model-center dashboard: cost estimate spans the left column; three compact charts stack on the right. */
+#page-model .model-chart-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);grid-template-rows:repeat(3,minmax(190px,auto));gap:14px;align-items:stretch}
+#page-model .model-chart-grid>.chart-panel{min-width:0;min-height:0;margin:0}
+#page-model .model-chart-grid>.chart-panel:first-child{grid-column:1;grid-row:1 / span 3}
+#page-model .model-chart-grid>.chart-panel:not(:first-child){grid-column:2}
+#page-model .model-chart-grid .chart-wrap{width:100%;min-width:0;max-width:none;min-height:170px}
+#page-model .model-chart-grid .chart-empty{min-height:140px}.chart-panel .stat{background:linear-gradient(145deg,#20263b,#191f33);border-color:#343b58}.chart-panel .stat b{font-size:clamp(25px,2.5vw,34px)}.chart-panel .chart-wrap svg{overflow:visible}.chart-panel .chart-legend{gap:22px;padding:0 5px}.chart-panel .chart-empty{min-height:230px}.chart-toolbar{align-items:center}.chart-toolbar button{border-radius:999px}.chart-toolbar button.active{background:linear-gradient(120deg,#49366f,#3b477c);border-color:#a88cff;color:#f6f0ff;box-shadow:0 4px 16px #8060cf22}
 .chart-wrap svg{display:block;width:100%;height:auto;overflow:visible}.chart-legend{display:flex;gap:18px;flex-wrap:wrap;margin:12px 4px 0;color:#a7bad2;font-size:12px}.legend-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
 .chart-empty{display:grid;place-items:center;min-height:210px;color:#8ea2bf;text-align:center}
 .breakdown-list{display:grid;gap:13px;margin-top:16px}.breakdown-item{display:grid;grid-template-columns:minmax(110px,190px) 1fr auto;gap:12px;align-items:center;font-size:13px}.breakdown-track{height:9px;border-radius:99px;background:#0b1422;overflow:hidden}.breakdown-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#72d7ff,#9a9bff,#c19cff)}
 .model-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap}.model-hero-copy{max-width:720px}.model-hero-tag{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid #365b78;border-radius:99px;background:#102b40;color:#a7e3ff;font-size:12px;font-weight:700}
 @media(max-width:900px){.layout{grid-template-columns:1fr}.nav{position:static;max-height:none;display:flex;flex-wrap:wrap;gap:4px}.nav button{width:auto}.nav-group{flex:0 0 auto}.nav-group-items{display:flex;flex-wrap:wrap}.top{padding:16px 18px}}
-@media(max-width:900px){#page-model .model-chart-grid{grid-template-columns:1fr}#page-model .model-chart-grid .chart-wrap{min-height:200px}}
+@media(max-width:900px){#page-model .model-chart-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}#page-model .model-chart-grid>.chart-panel:first-child,#page-model .model-chart-grid>.chart-panel:not(:first-child){grid-column:1;grid-row:auto}#page-model .model-chart-grid .chart-wrap{min-height:200px}}
 @media(max-width:600px){main{padding:14px 12px 48px}.top{align-items:flex-start}.top .brand{gap:10px}.mark{width:43px;height:43px}.nav{padding:8px}.nav button,.nav-group>summary{padding:9px 10px;font-size:13px}.panel{padding:16px;border-radius:16px}.form{grid-template-columns:1fr}.breakdown-item{grid-template-columns:1fr auto}.breakdown-track{grid-column:1/-1;grid-row:2}.chart-wrap{min-height:180px}}
+
+/* Model-center lavender dashboard palette */
+#page-model .model-chart-grid>.chart-panel{
+  color:#29243a!important;
+  background:linear-gradient(145deg,#f4f0fc 0%,#ebe5f8 100%)!important;
+  border:1px solid #e2daf2!important;
+  box-shadow:0 8px 24px #78639b12,inset 0 1px #ffffffc9!important;
+}
+#page-model .model-chart-grid>.chart-panel h2,
+#page-model .model-chart-grid>.chart-panel h3{color:#29243a}
+#page-model .model-chart-grid>.chart-panel h2:before{background:linear-gradient(#b89be8,#9270cf)}
+#page-model .model-chart-grid>.chart-panel .small,
+#page-model .model-chart-grid>.chart-panel .muted,
+#page-model .model-chart-grid>.chart-panel .chart-legend{color:#706783}
+#page-model .model-chart-grid>.chart-panel .model-hero-tag{background:#e5dcf5;border-color:#d4c5ed;color:#7556a5}
+#page-model .model-chart-grid>.chart-panel .notice{
+  color:#625875;background:#f8f5fd;border-color:#ded5ef
+}
+#page-model .model-chart-grid>.chart-panel .stat{
+  color:#302744;background:linear-gradient(145deg,#e8e0f6,#f2edfa)!important;
+  border-color:#d9cdec!important;box-shadow:inset 0 1px #ffffffb8
+}
+#page-model .model-chart-grid>.chart-panel .stat span{color:#756a89}
+#page-model .model-chart-grid .chart-wrap{
+  background:linear-gradient(180deg,#f8f5fd,#f0ebf9)!important;
+  border:1px solid #ded6ed!important;box-shadow:inset 0 1px #ffffffc9
+}
+#page-model .model-chart-grid .chart-empty{color:#817594}
+#page-model .model-chart-grid .breakdown-track{background:#ddd5eb}
+#page-model .model-chart-grid .breakdown-fill{background:linear-gradient(90deg,#c5afe9,#a98bd9,#8f70c7)}
+#page-model .model-chart-grid table th{background:#e8e1f3;color:#716582}
+#page-model .model-chart-grid table td{color:#514862;border-color:#e0d8ed}
+#page-model .model-chart-grid tbody tr:hover td{background:#e8e1f388}
+#page-model .model-chart-grid a{color:#7959ad}
+#page-model .model-chart-grid .chart-toolbar button{background:#e7def4;border-color:#d4c6e9;color:#62527c}
+#page-model .model-chart-grid .chart-toolbar button.active{background:linear-gradient(120deg,#bba2e4,#9c80d0);border-color:#9678c9;color:#fff}
+@media(max-width:900px){
+  #page-model .model-chart-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  #page-model .model-chart-grid>.chart-panel:first-child,
+  #page-model .model-chart-grid>.chart-panel:not(:first-child){grid-column:1;grid-row:auto}
+}
 </style></head>
 <body><div id="auth" class="auth"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1></div></div><p id="authHint" class="muted">正在检查管理入口……</p><form id="authForm" class="hidden"><label id="passwordLabel">管理员密码<input id="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><label id="confirmLabel" class="hidden">再次输入密码<input id="confirm" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label><button class="primary" id="authSubmit">登录</button></form><p id="authError" class="error"></p><p class="foot">仅限局域网访问。管理员会话在 Core 重启后自动失效。</p></div>
 <main id="app" class="hidden"><header class="top"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1><p class="sub">身份、记忆、设备权限与成长管理</p></div></div><button id="logout">退出管理</button></header>
@@ -386,8 +429,8 @@ function renderLineChart(targetId,rows,series){
   const svg=svgNode('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'真实 Token 趋势图'});
   for(let i=0;i<=4;i++){
     const y=T+innerH*i/4;
-    svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#34415a','stroke-width':1}));
-    svg.append(svgNode('text',{x:L-14,y:y+4,'text-anchor':'end',fill:'#9aa9c3','font-size':11},formatCount(Math.round(max*(4-i)/4))));
+    svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#d9d1e8','stroke-width':1}));
+    svg.append(svgNode('text',{x:L-14,y:y+4,'text-anchor':'end',fill:'#786f89','font-size':11},formatCount(Math.round(max*(4-i)/4))));
   }
   const xAt=function(i){return L+(rows.length===1?innerW/2:i*innerW/(rows.length-1))};
   for(let i=0;i<rows.length;i++){
@@ -414,7 +457,7 @@ function renderLineChart(targetId,rows,series){
         svg.append(svgNode('path',{d:line,fill:'none',stroke:item.color,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'}));
       }
       for(const point of points){
-        const circle=svgNode('circle',{cx:point.x,cy:point.y,r:points.length===1?4:3.5,fill:item.color,stroke:'#121a2b','stroke-width':2});
+        const circle=svgNode('circle',{cx:point.x,cy:point.y,r:points.length===1?4:3.5,fill:item.color,stroke:'#f4effb','stroke-width':2});
         circle.append(svgNode('title',{},point.row.day+' · '+item.label+'：'+formatCount(point.raw)));
         svg.append(circle);
       }
@@ -594,7 +637,7 @@ function renderCostSummary(estimate,truncated){
     table.append(body);breakdown.append(table);
   }
 }
-async function loadModelUsage(){const messageEl=$('modelUsageMessage');messageEl.textContent='正在读取真实用量……';try{const q=new URLSearchParams();if($('usageFrom').value)q.set('from',$('usageFrom').value);if($('usageTo').value)q.set('to',$('usageTo').value);if($('usageStatus').value)q.set('status',$('usageStatus').value);const d=await api('/model/usage?'+q.toString());const s=d.summary;renderCostSummary(d.costEstimate,d.costEstimateTruncated);$('modelUsageSummary').innerHTML='';for(const [label,field] of [['输入 Token',s.inputTokens],['输出 Token',s.outputTokens],['供应商总 Token',s.totalTokens]])$('modelUsageSummary').append(usageCard(label,field));const quality=['调用 '+formatCount(s.invocationCount),'成功 '+formatCount(s.status.completed),'失败 '+formatCount(s.status.failed),'结果不确定 '+formatCount(s.status.indeterminate),'处理中 '+formatCount(s.status.pending)];$('modelUsageQuality').textContent=quality.join(' · ')+'。未知用量不会计为 0；显示的已知合计可能不覆盖所有调用。';$('modelUsageDetails').innerHTML='';for(const [label,field] of [['缓存命中输入 Token',s.cacheHitInputTokens],['缓存未命中输入 Token',s.cacheMissInputTokens],['推理 Token',s.reasoningTokens],['调用耗时合计（毫秒）',s.durationMs]])$('modelUsageDetails').append(usageCard(label,field));const tokenCell=(row,key,knownKey)=>row[key]===null?'未知':formatCount(row[key])+'（已知 '+row[knownKey]+' / 调用 '+row.invocationCount+'）';renderUsageRows('modelUsageDaily',d.daily,[{key:'day'},{key:'invocationCount'},{format:r=>tokenCell(r,'inputTokens','inputKnown')},{format:r=>tokenCell(r,'outputTokens','outputKnown')},{format:r=>tokenCell(r,'totalTokens','totalKnown')}],'所选时间范围没有调用记录。');renderUsageRows('modelUsageBreakdown',d.byProviderModel,[{key:'provider'},{key:'model'},{key:'invocationCount'},{format:r=>tokenCell(r,'inputTokens','inputKnown')},{format:r=>tokenCell(r,'outputTokens','outputKnown')},{format:r=>tokenCell(r,'totalTokens','totalKnown')}],'暂无 Provider / 模型记录。');renderLineChart('modelTokenTrend',d.daily,[{key:'inputTokens',label:'输入 Token',color:'#71d7ff'},{key:'outputTokens',label:'输出 Token',color:'#b39bff'}]);$('modelTokenLegend').innerHTML='';for(const item of [{label:'输入 Token',color:'#71d7ff'},{label:'输出 Token',color:'#b39bff'}]){const span=document.createElement('span');const dot=document.createElement('i');dot.className='legend-dot';dot.style.background=item.color;span.append(dot,document.createTextNode(item.label));$('modelTokenLegend').append(span)}renderLineChart('modelCallTrend',d.daily,[{key:'invocationCount',label:'调用次数',color:'#72e2bd'}]);renderProviderChart(d.byProviderModel);messageEl.textContent=d.filters.from||d.filters.to?'已按 UTC 日期筛选。':'当前显示全部历史记录。';if(d.dailyTruncated)messageEl.textContent+=' 日期趋势仅显示最近 90 天。';if(d.breakdownTruncated)messageEl.textContent+=' Provider / 模型分布仅显示前 50 组。'}catch(error){messageEl.textContent='用量读取失败：'+error.message;$('modelUsageSummary').innerHTML='';$('modelUsageDetails').innerHTML='';renderUsageRows('modelUsageDaily',[],[],'读取失败');renderUsageRows('modelUsageBreakdown',[],[],'读取失败')}}
+async function loadModelUsage(){const messageEl=$('modelUsageMessage');messageEl.textContent='正在读取真实用量……';try{const q=new URLSearchParams();if($('usageFrom').value)q.set('from',$('usageFrom').value);if($('usageTo').value)q.set('to',$('usageTo').value);if($('usageStatus').value)q.set('status',$('usageStatus').value);const d=await api('/model/usage?'+q.toString());const s=d.summary;renderCostSummary(d.costEstimate,d.costEstimateTruncated);$('modelUsageSummary').innerHTML='';for(const [label,field] of [['输入 Token',s.inputTokens],['输出 Token',s.outputTokens],['供应商总 Token',s.totalTokens]])$('modelUsageSummary').append(usageCard(label,field));const quality=['调用 '+formatCount(s.invocationCount),'成功 '+formatCount(s.status.completed),'失败 '+formatCount(s.status.failed),'结果不确定 '+formatCount(s.status.indeterminate),'处理中 '+formatCount(s.status.pending)];$('modelUsageQuality').textContent=quality.join(' · ')+'。未知用量不会计为 0；显示的已知合计可能不覆盖所有调用。';$('modelUsageDetails').innerHTML='';for(const [label,field] of [['缓存命中输入 Token',s.cacheHitInputTokens],['缓存未命中输入 Token',s.cacheMissInputTokens],['推理 Token',s.reasoningTokens],['调用耗时合计（毫秒）',s.durationMs]])$('modelUsageDetails').append(usageCard(label,field));const tokenCell=(row,key,knownKey)=>row[key]===null?'未知':formatCount(row[key])+'（已知 '+row[knownKey]+' / 调用 '+row.invocationCount+'）';renderUsageRows('modelUsageDaily',d.daily,[{key:'day'},{key:'invocationCount'},{format:r=>tokenCell(r,'inputTokens','inputKnown')},{format:r=>tokenCell(r,'outputTokens','outputKnown')},{format:r=>tokenCell(r,'totalTokens','totalKnown')}],'所选时间范围没有调用记录。');renderUsageRows('modelUsageBreakdown',d.byProviderModel,[{key:'provider'},{key:'model'},{key:'invocationCount'},{format:r=>tokenCell(r,'inputTokens','inputKnown')},{format:r=>tokenCell(r,'outputTokens','outputKnown')},{format:r=>tokenCell(r,'totalTokens','totalKnown')}],'暂无 Provider / 模型记录。');renderLineChart('modelTokenTrend',d.daily,[{key:'inputTokens',label:'输入 Token',color:'#9b7bd0'},{key:'outputTokens',label:'输出 Token',color:'#c2a9e8'}]);$('modelTokenLegend').innerHTML='';for(const item of [{label:'输入 Token',color:'#9b7bd0'},{label:'输出 Token',color:'#c2a9e8'}]){const span=document.createElement('span');const dot=document.createElement('i');dot.className='legend-dot';dot.style.background=item.color;span.append(dot,document.createTextNode(item.label));$('modelTokenLegend').append(span)}renderLineChart('modelCallTrend',d.daily,[{key:'invocationCount',label:'调用次数',color:'#a58bd5'}]);renderProviderChart(d.byProviderModel);messageEl.textContent=d.filters.from||d.filters.to?'已按 UTC 日期筛选。':'当前显示全部历史记录。';if(d.dailyTruncated)messageEl.textContent+=' 日期趋势仅显示最近 90 天。';if(d.breakdownTruncated)messageEl.textContent+=' Provider / 模型分布仅显示前 50 组。'}catch(error){messageEl.textContent='用量读取失败：'+error.message;$('modelUsageSummary').innerHTML='';$('modelUsageDetails').innerHTML='';renderUsageRows('modelUsageDaily',[],[],'读取失败');renderUsageRows('modelUsageBreakdown',[],[],'读取失败')}}
 $('reloadModelUsage').onclick=loadModelUsage;$('applyModelUsage').onclick=loadModelUsage;$('resetModelUsage').onclick=()=>{resetUsageDates();loadModelUsage()};document.querySelectorAll('[data-usage-range]').forEach(b=>b.onclick=()=>{setUsageRange(Number(b.dataset.usageRange));loadModelUsage()});
 
 $('refresh').onclick=()=>loadAll();$('reloadDevices').onclick=()=>loadDevices();$('reloadEvents').onclick=()=>loadEvents();init();
