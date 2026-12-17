@@ -13,6 +13,7 @@ import { growthProvenanceMigrationV12 } from "./growth/growth.migrations.js";
 import { growthAuditPrincipalScopeMigrationV13 } from "./growth/growth-audit-scope.migrations.js";
 import { modelCredentialMigrationV14 } from "./model/model.migrations.js";
 import { modelRuntimeSelectionMigrationV15 } from "./model/model-runtime-selection.migrations.js";
+import { modelBudgetMigrationV16 } from "./model/model-budget.migrations.js";
 
 export type CoreDatabase = InstanceType<typeof Database>;
 
@@ -36,7 +37,7 @@ export function openDatabase(databasePath: string): CoreDatabase {
   `);
 
   try {
-    runMigrations(database, [identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10, coreAdminMigrationV11, growthProvenanceMigrationV12, growthAuditPrincipalScopeMigrationV13, modelCredentialMigrationV14, modelRuntimeSelectionMigrationV15]);
+    runMigrations(database, [identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10, coreAdminMigrationV11, growthProvenanceMigrationV12, growthAuditPrincipalScopeMigrationV13, modelCredentialMigrationV14, modelRuntimeSelectionMigrationV15, modelBudgetMigrationV16]);
   } catch (error) {
     database.close();
     throw error;
