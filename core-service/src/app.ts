@@ -20,12 +20,15 @@ import { registerDialogueRoutes } from "./dialogue/dialogue.routes.js";
 import { registerMemoryRoutes } from "./memory/memory.routes.js";
 import { registerAdminRoutes } from "./admin/admin.routes.js";
 import { IdentityService } from "./identity/identity.service.js";
+import { loadCredentialMasterKeyFile } from "./model/provider-secret-encryption.js";
+import { ModelCredentialRepository } from "./model/model-credential.repository.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
   logger?: boolean;
   modelConfig?: ModelRuntimeConfig;
   modelFetch?: FetchLike;
+  credentialMasterKey?: Uint8Array;
   allowedOrigin?: string;
 }
 
@@ -33,6 +36,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const modelConfig = options.modelConfig ?? loadModelRuntimeConfig();
   const modelProvider = createConfiguredModelProvider(modelConfig, options.modelFetch);
   const modelService = new ModelService(modelProvider, modelConfig);
+  const masterKeyFile = process.env.CORE_CREDENTIAL_MASTER_KEY_FILE?.trim();
+  const credentialMasterKey = options.credentialMasterKey ?? (masterKeyFile ? loadCredentialMasterKeyFile(masterKeyFile) : undefined);
   const databasePath =
     options.databasePath ?? process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
   const database = openDatabase(databasePath);
@@ -47,6 +52,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deviceService = new DeviceService(database);
   const dialogueService = new DialogueService(database);
   const identityService = new IdentityService(database);
+  const modelCredentialRepository = credentialMasterKey
+    ? new ModelCredentialRepository(database, credentialMasterKey)
+    : undefined;
   const app = Fastify({
     logger: options.logger === false ? false : {
       redact: {
@@ -67,6 +75,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("dialogueService", dialogueService);
   app.decorate("cognitionService", cognitionService);
   app.decorate("identityService", identityService);
+  if (modelCredentialRepository) app.decorate("modelCredentialRepository", modelCredentialRepository);
 
   app.addHook("onClose", async () => {
     database.close();
