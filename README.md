@@ -334,3 +334,10 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - pending 容量 8、Core 重启、网络中断及不确定请求恢复：自动化覆盖部分语义，真实设备验收仍未完成。
 - Identity V3 仍为 draft，未激活；本阶段没有调用模型、创建正式对话或写入 Memory。
 
+### A2 最终回归测试 CI 结果（2026-12-17）
+
+- PR #71 已合并，合并提交：`8ebe99b3f2ead9ece3400137c2182fa4fb31ea51`。
+- GitHub Actions `Validate Web Satellite` 成功：架构边界检查、全部单元测试、TypeScript 检查和生产构建均通过。
+- Workflow run：`49985112368`。
+- 本次最终补强只修改测试和文档，不改变已部署运行时代码；生产镜像仍对应 `sha-0705c69`。
+
