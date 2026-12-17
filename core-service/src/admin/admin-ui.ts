@@ -19,6 +19,9 @@ main{max-width:1120px;margin:auto;padding:28px 18px 64px}.top{display:flex;justi
 .barrow{display:grid;grid-template-columns:minmax(110px,180px) 1fr 54px;gap:10px;align-items:center;margin:8px 0}.bartrack{height:12px;border-radius:8px;background:#101a29;overflow:hidden}.barfill{height:100%;background:linear-gradient(90deg,#7ea8e8,#9bc4ff)}.timeline-item{border-left:2px solid #526c91;padding:3px 0 16px 16px;margin:10px 0 10px 8px}.timeline-item time{font-size:12px;color:var(--muted)}.timeline-item h3{margin:4px 0;font-size:15px}.detail-block{padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0;overflow-wrap:anywhere}.detail-block pre{white-space:pre-wrap;overflow-wrap:anywhere}.small{font-size:12px;color:var(--muted)}.page textarea{max-width:100%}.nav{max-height:calc(100vh - 32px);overflow:auto}@media(max-width:760px){.layout{grid-template-columns:1fr}.nav{position:static;display:flex;flex-wrap:wrap;overflow:visible}.nav button{white-space:nowrap;width:auto}.nav-group{flex:0 0 auto}.grid{grid-template-columns:1fr}.form{grid-template-columns:1fr}.top{align-items:flex-start}.title{font-size:21px}}
 
 /* 2026 visual refresh */
+.model-selection{border-color:#514078;background:linear-gradient(145deg,#19172d,#111827)}
+.model-selection .panel h2:before{background:linear-gradient(#c29bff,#8f83ff)}
+.model-selection .model-selection-accent{color:#c9b4ff}
 :root{color-scheme:dark;--bg:#080d18;--panel:#111a2b;--panel2:#17243a;--line:#273852;--text:#edf4ff;--muted:#91a4bf;--accent:#83c9ff;--danger:#ff8f9b;--ok:#6ee7b7;--glow:#6c8cff}
 html{scroll-behavior:smooth}body{min-height:100vh;background:radial-gradient(900px 520px at 12% -8%,#203d68 0%,transparent 65%),radial-gradient(700px 420px at 92% 5%,#30275c 0%,transparent 62%),#080d18;letter-spacing:.01em}
 main{max-width:1500px;padding:34px clamp(16px,3vw,44px) 72px}
@@ -96,6 +99,17 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
     <div class="row"><h2>模型供应商</h2><button id="reloadModelProviders" type="button">刷新状态</button></div>
     <p class="muted">管理 Core 服务端保存的供应商凭据。当前仅接入 DeepSeek；本阶段只建立安全保管能力，尚未接入模型运行时。保存密钥不会触发模型调用，也不会改变正在使用的模型。</p>
     <div id="modelMasterKeyNotice" class="notice">正在检查凭据加密状态……</div>
+  </div>
+  <div class="panel model-selection">
+    <div class="row"><h2>当前模型选择</h2><span id="modelSelectionState" class="pill">读取中</span></div>
+    <p class="muted">这里选择的是 Core 实际运行时使用的模型，不只是界面偏好。选择保存后立即作用于后续新请求；正在执行中的请求不会被切换。</p>
+    <div class="form">
+      <label class="wide">默认模型<select id="modelSelection"><option value="">正在读取模型目录……</option></select></label>
+      <div id="modelSelectionDetails" class="notice wide">模型能力与上下文信息将在目录加载后显示。</div>
+      <div class="actions wide"><button id="saveModelSelection" class="primary" type="button" disabled>保存并立即切换</button><button id="resetModelSelection" type="button" disabled>恢复当前生效模型</button></div>
+      <p id="modelSelectionMessage" class="wide muted" aria-live="polite"></p>
+    </div>
+    <p class="notice">当前只开放经过 Core Adapter 验证的 DeepSeek 模型。此功能不允许 Satellite 任意指定模型，也不会自动跨供应商切换。现阶段运行时 API Key 仍沿用 Core 启动配置；已保存到凭据库的 Key 尚未接入推理链路。</p>
   </div>
   <div class="panel">
     <div class="row"><h2>DeepSeek</h2><span id="deepseekCredentialState" class="pill">检查中</span></div>
@@ -190,10 +204,54 @@ $('reloadGrowth').onclick=loadGrowth;
 const originalLoadPrincipals=loadPrincipals;
 loadPrincipals=async function(){await originalLoadPrincipals();for(const id of ['memoryPrincipal','analyticsPrincipal','timelinePrincipal','growthPrincipal']){const el=$(id),old=el.value;el.innerHTML='';if(id==='analyticsPrincipal'||id==='timelinePrincipal'){const all=document.createElement('option');all.value='';all.textContent='全部主体';el.append(all)}for(const p of principals){const o=document.createElement('option');o.value=p.id;o.textContent=p.id;el.append(o)}if([...el.options].some(x=>x.value===old))el.value=old}if(principals.length){await loadMemories();await loadGrowth()}};
 const originalShowPage=showPage;
-showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage()}};
+showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage();loadModelCatalog()}};
 
 
 resetUsageDates();
+let modelCatalogState=null;
+async function loadModelCatalog(){
+  const state=$('modelSelectionState'),select=$('modelSelection'),save=$('saveModelSelection'),reset=$('resetModelSelection');
+  state.textContent='读取中';state.className='pill';
+  save.disabled=true;reset.disabled=true;
+  try{
+    const data=await api('/model/catalog');
+    modelCatalogState=data;
+    select.innerHTML='';
+    for(const model of data.models){
+      const option=document.createElement('option');
+      option.value=model.modelId;
+      option.textContent=model.displayName+' · '+model.modelId;
+      select.append(option);
+    }
+    select.value=data.selection.modelId;
+    const active=data.models.find(model=>model.modelId===data.selection.modelId);
+    state.textContent='运行中 · '+data.selection.modelId;state.className='pill ok';
+    $('modelSelectionDetails').textContent=active
+      ? '供应商：'+active.providerName+' · 上下文：'+formatCount(active.contextWindow)+' Tokens · Provider 最大输出：'+formatCount(active.maxOutputTokens)+' Tokens · 能力：'+active.capabilities.join('、')
+      : '当前模型不在受支持目录中，请联系维护者。';
+    $('modelSelectionMessage').textContent=data.selection.updatedAt
+      ? '最近修改：'+new Date(data.selection.updatedAt).toLocaleString()+'。保存新模型后会立即作用于后续请求。'
+      : '当前使用 Core 默认模型。尚未保存过自定义选择。';
+    save.disabled=false;reset.disabled=false;
+  }catch(error){
+    state.textContent='读取失败';state.className='pill bad';
+    $('modelSelectionDetails').textContent=error.message;
+    $('modelSelectionMessage').textContent='无法读取模型目录。';
+  }
+}
+$('saveModelSelection').onclick=async()=>{
+  const modelId=$('modelSelection').value;
+  if(!modelId)return;
+  if(!confirm('确认将 Core 后续新请求切换到 '+modelId+'？当前正在执行的请求不会改变。'))return;
+  const button=$('saveModelSelection');button.disabled=true;
+  try{
+    const result=await api('/model/selection',{method:'PUT',body:JSON.stringify({modelId})});
+    message($('modelSelectionMessage'),'已保存并立即生效：'+result.selection.modelId+'。后续新请求将使用该模型。','success');
+    await loadModelCatalog();
+  }catch(error){message($('modelSelectionMessage'),error.message)}
+  finally{button.disabled=false}
+};
+$('resetModelSelection').onclick=()=>{if(modelCatalogState)$('modelSelection').value=modelCatalogState.selection.modelId};
 async function loadModelProviders(){
   const state=$('deepseekCredentialState'),meta=$('deepseekCredentialMeta'),notice=$('modelMasterKeyNotice'),save=$('saveModelCredential'),remove=$('deleteModelCredential');
   state.textContent='读取中';state.className='pill';
@@ -248,7 +306,7 @@ $('deleteModelCredential').onclick=async()=>{
     await loadModelProviders();
   }catch(error){message($('modelCredentialMessage'),error.message);await loadModelProviders()}
 };
-$('reloadModelProviders').onclick=loadModelProviders;
+$('reloadModelProviders').onclick=()=>{loadModelProviders();loadModelCatalog()};
 function formatCount(value){return value===null||value===undefined?'未知':new Intl.NumberFormat('zh-CN').format(value)}
 function usageCard(label,field){const box=document.createElement('div');box.className='stat';addText(box,'b',formatCount(field.knownTotal));addText(box,'span',label+' · 已知 '+field.knownRecords+' 条 / 未知 '+field.unknownRecords+' 条');return box}
 function renderUsageRows(targetId,rows,columns,emptyText){const root=$(targetId);root.innerHTML='';if(!rows.length){const tr=document.createElement('tr');addText(tr,'td',emptyText,'muted');tr.firstChild.colSpan=columns.length;root.append(tr);return}for(const row of rows){const tr=document.createElement('tr');for(const col of columns)addText(tr,'td',col.format?col.format(row):formatCount(row[col.key]));root.append(tr)}}
