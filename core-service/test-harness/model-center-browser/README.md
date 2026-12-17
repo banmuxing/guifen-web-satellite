@@ -6,7 +6,7 @@
 
 - 独立 Docker Compose project、bridge network（Compose 默认网络）和 named SQLite volume。
 - 只绑定 Unraid LAN 地址 `192.168.0.2:18788`；不占用或修改生产 8788、8078、9443、80/443。
-- Core 镜像固定为 PR #124 合并提交构建标签 `ghcr.io/banmuxing/guifen-core:sha-67d2b02`。
+- Core 镜像固定为 PR #125 合并提交构建标签 `ghcr.io/banmuxing/guifen-core:sha-2cde78e46ed421f5269e59a2d223751535e5eb74`。
 - 使用测试专用环境变量和数据库路径；seed 脚本在任何条件不匹配时拒绝运行。
 - Seed 只创建 1 个测试 Principal、5 个测试对话和 5 条模拟 `model_invocations` 账本记录。
 - 模拟记录覆盖 completed、failed、indeterminate、pending；包含 DeepSeek 两个模型、未知 Provider/模型、已知与 NULL Token、缓存命中/未命中、reasoning 和耗时。
@@ -96,6 +96,6 @@ docker volume ls --filter name=guifen-model-center-browser
 
 ## 固定基线
 
-- Core：`ghcr.io/banmuxing/guifen-core:sha-67d2b02`
+- Core：`ghcr.io/banmuxing/guifen-core:sha-2cde78e46ed421f5269e59a2d223751535e5eb74`
 - 来源：PR #124 合并提交 `67d2b029b56d980edc518b05c610b8c1ec5b0239`
 - 生产 Core 不升级；生产 schema 不迁移；不设置生产 master key；不录入真实凭据。
