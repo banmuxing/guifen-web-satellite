@@ -185,7 +185,7 @@ Correlated Core request recovery now uses complete, snapshot-based FIFO paginati
 
 ### 尚待真实设备验收
 
-- 新代码尚未发布新的 Satellite SHA 镜像或部署到 Unraid。
+- 新代码已发布镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69`，Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0`；尚未确认部署到 Unraid。
 - 需验证刷新后最近 100 条历史是否正确恢复且不重复，配对阶段不创建空会话。
 - 需验证 401/403、404、422、429 的用户提示和 FIFO 终结行为，以及 408/幂等冲突/状态查询 404 不会被误判为未执行。
 - Core pending 本地容量仍为 8；超出时整批 fail-closed。需真实设备压力与 Core 重启恢复验收。
