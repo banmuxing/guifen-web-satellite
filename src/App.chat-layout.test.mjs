@@ -27,3 +27,21 @@ test("the connection and device status section stays outside the chat panel", ()
   assert.ok(connectionIndex >= 0 && chatPanelIndex > connectionIndex);
   assert.ok(!appSource.slice(chatPanelIndex).includes('<section class="connection">'));
 });
+
+test("terminal and chat are separate top-level workspaces with navigation", () => {
+  assert.match(appSource, /class="workspace-nav"/);
+  assert.match(appSource, /v-if="currentView === 'terminal'" class="terminal-workspace"/);
+  assert.match(appSource, /v-else class="chat-workspace"/);
+  assert.match(appSource, /class="conversation-sidebar"/);
+  assert.match(appSource, /class="chat-panel"/);
+  assert.match(appSource, /@click="currentView = 'chat'"/);
+  assert.match(appSource, /@click="currentView = 'terminal'"/);
+});
+
+test("Core chat workspace creates and switches real persisted conversations", () => {
+  assert.match(appSource, /backendSession\.createConversation\("新聊天"\)/);
+  assert.match(appSource, /backendSession\.selectConversation\(conversation\.id\)/);
+  assert.match(appSource, /backendSession\.listConversations\(\)/);
+  assert.match(appSource, /conversationSwitchBlocked/);
+  assert.match(appSource, /还没有聊天/);
+});

@@ -2,6 +2,7 @@ import {
   CoreApiClient,
   CoreApiError,
   type CoreBackendCapabilities,
+  type CoreConversation,
   type CoreMessageResult,
 } from "../../core/CoreApiClient.ts";
 import type {
@@ -165,6 +166,41 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     void this.initialize(generation);
   }
 
+  async listConversations(): Promise<readonly CoreConversation[]> {
+    if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
+    return (await this.api.listConversations(100)).conversations;
+  }
+
+  getCurrentConversationId(): string | null {
+    return this.conversationId;
+  }
+
+  async createConversation(title: string | null = "新聊天"): Promise<CoreConversation> {
+    if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
+    const result = await this.api.createConversation(title);
+    if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
+    this.conversationId = result.conversation.id;
+    this.historyLoaded = true;
+    return result.conversation;
+  }
+
+  async selectConversation(conversationId: string): Promise<readonly import("../../core/CorrelatedBackendAdapter.ts").CorrelatedConversationHistoryMessage[]> {
+    if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
+    const listed = await this.api.listConversations(100);
+    const conversation = listed.conversations.find((item) => item.id === conversationId);
+    if (!conversation) throw new CoreApiError(404, "DIALOGUE_RESOURCE_NOT_FOUND");
+    if (conversation.status !== "active") throw new CoreApiError(409, "DIALOGUE_CONVERSATION_ARCHIVED");
+    const history = await this.api.getMessages(conversationId, 100);
+    if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
+    this.conversationId = conversationId;
+    this.historyLoaded = true;
+    return history.messages.map((message) => ({
+      sequenceNo: message.sequenceNo,
+      role: message.role,
+      content: message.content,
+      createdAt: message.createdAt,
+    }));
+  }
   submit(request: Extract<BackendRequest, { type: "request.submit" }>): boolean {
     if (this.disposed || !this.connected || !this.callbacks) return false;
     // A conversation is created only after the user explicitly submits the first

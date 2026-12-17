@@ -46,3 +46,28 @@ body{color:var(--sat-text)!important;background:radial-gradient(ellipse at 14% 0
 .delivery-warning,.delivery-queue-status{max-width:900px;margin:14px auto!important;border-radius:14px!important}footer{color:#7888ad!important}
 @media(max-width:700px){.app{width:calc(100% - 22px)!important;padding-top:12px!important;gap:12px}.header{padding:13px!important;border-radius:18px}.avatar{width:46px;height:46px}.connection,.voice-panel,.continuous-panel,.microphone-panel{padding:14px!important}.voice-panel,.continuous-panel,.microphone-panel{align-items:flex-start;flex-direction:column}.chat-panel{height:min(68vh,720px)!important;min-height:390px!important;border-radius:18px!important}.chat-panel-header{align-items:flex-start;flex-direction:column;padding:14px!important}.interaction-status{max-width:100%;width:100%}.chat{padding:18px 14px!important}.message{max-width:94%!important}.input-area{width:calc(100% - 16px);margin-bottom:9px!important}.input-area button{padding:0 15px!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Independent Satellite workspaces: terminal operations and focused conversation. */
+.workspace-nav{display:flex;gap:8px;padding:5px;border:1px solid var(--sat-line);border-radius:16px;background:rgba(15,22,42,.72);width:max-content;max-width:100%}
+.workspace-nav button{border:0;border-radius:11px;padding:10px 20px;background:transparent;color:var(--sat-muted);font:inherit;font-size:13px;cursor:pointer;transition:background .18s ease,color .18s ease}
+.workspace-nav button.active{background:linear-gradient(120deg,#315fae,#8055d2);color:#fff;box-shadow:0 6px 20px rgba(90,75,190,.25)}
+.terminal-workspace{display:flex;flex-direction:column;gap:14px;min-width:0}
+.terminal-workspace .connection,.terminal-workspace .voice-panel,.terminal-workspace .continuous-panel,.terminal-workspace .microphone-panel{margin-top:0}
+.chat-workspace{display:grid;grid-template-columns:248px minmax(0,1fr);gap:14px;min-height:min(76vh,860px);min-width:0}
+.conversation-sidebar{display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border:1px solid var(--sat-line);border-radius:20px;background:var(--sat-glass);box-shadow:0 14px 42px rgba(0,0,0,.2);backdrop-filter:blur(18px) saturate(135%)}
+.new-chat-button{width:100%;min-height:44px;border:1px solid rgba(172,145,255,.34);border-radius:12px;background:linear-gradient(120deg,#315fae,#8055d2);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.new-chat-button:disabled{opacity:.45;cursor:not-allowed}
+.conversation-list-heading{display:flex;align-items:center;justify-content:space-between;margin-top:10px;color:#c8b9f5;font-size:12px;font-weight:600}
+.conversation-list-heading button{border:0;background:transparent;color:#aebde0;font:inherit;font-size:11px;cursor:pointer}
+.conversation-list-heading button:disabled{opacity:.4;cursor:not-allowed}
+.conversation-hint{margin:2px 0;color:var(--sat-muted);font-size:11px;line-height:1.6}
+.conversation-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;padding:11px 10px;border:1px solid transparent;border-radius:11px;background:rgba(36,48,78,.42);color:#dce5fb;text-align:left;font:inherit;cursor:pointer}
+.conversation-item.active{border-color:rgba(172,145,255,.35);background:rgba(92,69,147,.34)}
+.conversation-item:disabled{opacity:.48;cursor:not-allowed}
+.conversation-item-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.conversation-item small{flex-shrink:0;color:#929fc1;font-size:10px}
+.conversation-error{margin:4px 0;color:#ffb5c0;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.chat-workspace .chat-panel{height:min(76vh,860px)!important;min-height:520px!important;margin:0!important;width:100%;min-width:0}
+.chat-workspace .chat-panel-header{gap:14px}
+@media(max-width:760px){.chat-workspace{grid-template-columns:1fr;min-height:0}.conversation-sidebar{order:0;padding:10px}.conversation-sidebar .conversation-list-heading{margin-top:2px}.conversation-item{padding:9px}.chat-workspace .chat-panel{height:min(68vh,720px)!important;min-height:390px!important}.workspace-nav{width:100%}.workspace-nav button{flex:1}}
+@media(prefers-reduced-motion:reduce){.workspace-nav button{transition:none}}
