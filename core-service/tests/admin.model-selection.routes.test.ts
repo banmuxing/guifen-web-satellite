@@ -105,6 +105,13 @@ test("model catalog is protected and selection updates the actual runtime servic
     assert.equal(gemini.json().selection.providerId, "gemini");
     assert.equal(state.modelService.providerId, "gemini");
 
+    const deleteActiveKey = await state.app.inject({
+      method: "DELETE", url: "/admin/api/model/providers/gemini/credential",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { confirmation: "DELETE PROVIDER KEY" }
+    });
+    assert.equal(deleteActiveKey.statusCode, 409);
+    assert.equal(state.modelService.providerId, "gemini");
   } finally {
     await state.app.close();
   }
