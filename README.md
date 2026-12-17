@@ -215,11 +215,12 @@ Satellite 页面以“状态区 + 独立聊天面板”为主，不复制 Core �
 **当前推进状态（2026-12-17）：**
 
 - **阶段 0：** 初步源码盘点已完成；确认现有实现和主要缺口，见上文。
-- **阶段 A1 / Satellite：** 独立聊天面板已提交 PR #117；Validate Web Satellite CI run 50016297617 已成功。尚待合并和真实桌面/手机体验验收。
-- **阶段 A1 / Core：** 成长导航收敛为 6 个一级入口已提交 PR #118；Core Service CI run 50016578375 正在执行。尚待 CI 完成与合并。
-- **阶段 B–E：** 仍为 planned；不提前录入密钥、不修改模型配置、不替换 ASR/TTS，也不触碰生产环境。
+- **阶段 A1 / Satellite：** PR #117 已合并（614c0842b32ba1d6efb46eb4772feb0c73a00cd4）；聊天面板代码已进入 satellite/main，CI run 50016297617 成功。等待用户桌面/手机真实体验验收。
+- **阶段 A1 / Core：** PR #118 已合并（c16b48d10f6d7b78c718b00c051cf1769ead2674）；成长管理归组后一级入口为 6 项，CI run 50016578375 成功。
+- **阶段 B / 模型中心安全基础：** PR #119（AES-256-GCM 加密原语）与 PR #121（schema v14 加密凭据仓库）已合并；PR #122（受保护的 LAN 凭据管理 API）CI 已通过，等待合并。PR #123 已开始构建模型中心 UI，基于 #122 的 stacked PR，待 #122 合并后转回 `core/main` 并运行完整 CI。未录入真实 Key、未发起模型请求、未部署生产。
+- **阶段 B–E 其余内容：** 仍为 planned；没有录入真实密钥、没有变更 Provider、没有触发模型请求或生产部署。
 
-本计划及上述 PR 均不代表生产 UI 已更新、密钥已录入、模型已切换或语音链路已改变。
+以上是代码主线进度，不代表生产 UI 已更新、密钥已录入、模型已切换或语音链路已改变。
  
 
 ## 4. 项目铁律
@@ -618,3 +619,65 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 专项记录：
 - [Satellite 恢复不完整浏览器验收](https://github.com/banmuxing/guifen-web-satellite/blob/satellite/main/docs/recovery-incomplete-browser-acceptance-2026-12-17.md)
 - [隔离恢复容量溢出测试栈](https://github.com/banmuxing/guifen-web-satellite/tree/core/main/core-service/test-harness/recovery-overflow)
+
+
+### 阶段 C / Token 与上下文账本只读审查（2026-12-17）
+
+- **已有真实用量账本：** model_invocations 保存 Provider、模型、输入/输出/总 Token、缓存命中/未命中 Token、推理 Token、耗时、状态与错误分类；完成的调用将供应商返回的 usage 写入 SQLite。失败/不确定调用通常没有供应商 usage，字段保持 null。
+- **缓存字段语义：** inputTokens 是输入总量；cacheHitInputTokens 与 cacheMissInputTokens 是输入 Token 的细分项，不应再与 inputTokens 相加。供应商未返回缓存数据时保持 null，不能误当作 0，也不能据此推算缓存收益。
+- **现有上下文限制：** 历史最多 20 条消息、最多 16,000 字符，当前单条超限会拒绝调用；但这是字符预算，不是 tokenizer Token 预算。Identity、安全系统提示词和 Memory 上下文另行加入，因此 16,000 字符并不代表完整请求总上下文上限。
+- **记忆上下文：** 仅当当前用户输入不超过 200 个 Unicode code point 时触发检索，最多 5 条；最终 Memory system message 最多 3,000 code point。检索引用和策略版本已随 invocation 保存，可审计。
+- **当前缺口：** 尚无按供应商/模型/日期的聚合统计 UI；无 tokenizer-aware 总预算、上下文组成估算、摘要压缩、模型路由预算、价格版本目录、费用计算与预算告警。现有账本足以先做真实用量统计，但不能直接宣称成本或节省金额准确。
+- **下一步实施顺序：** 先为真实 usage 建只读统计 API/UI，并明确 null/未知；再引入有版本和生效日期的价格目录及成本计算（缓存命中/未命中分别计价，避免重复计数）；最后再做 tokenizer-aware Context Manager 与摘要回归测试。未有可靠价格数据前不显示金额，不引入虚构的“节省比例”。
+
+
+---
+
+## 2026-12-17：模型中心凭据管理阶段进展（最新）
+
+- **PR #122 已合并**：Core 增加 LAN 管理凭据 API，合并提交 `9dbdf6b3a2e22b0e8d4f3f472759c7454e4e9fd4`。Core Service CI run `50023188430` 成功。
+- **PR #123 已解除 stacked 历史依赖**：目标分支为 `core/main`，分支已重建为仅包含模型中心 UI 与对应文档/回归测试的单一提交 `a6de08bcb01e11f8ee28f68d724e85fa3563cefa`。差异仅涉及 Core 管理 UI、UI 测试及相关文档，不重复包含 #122 的 API 实现。
+- PR #123 Core Service CI run `50044220835` 全部成功：依赖审计、构建与测试、Core Docker 镜像构建、容器启动与持久化卷 Smoke Test 均通过。PR 仍开放，等待代码审查/合并决定。
+- 当前模型中心仅实现 DeepSeek 凭据的安全保管管理；保存凭据不会触发模型调用，也不会自动接入推理运行时。尚未实现 Provider 切换、模型选择、连通性测试、Token 聚合统计、价格/成本和预算。
+- **生产边界未变**：未配置生产 master key、未录入真实 API Key、未执行生产 v14 迁移、未部署 Core 镜像，未调用生产模型。生产 Core 数据库仍按既有状态保持 schema v12。
+
+## 阶段 B 后续顺序
+
+1. 完成 PR #123 代码审查与合并后，再进行 Core 管理 UI 的真实浏览器验收；生产部署仍需单独授权。
+2. 生产 master key 的生成、权限与备份策略、环境配置、schema v14 迁移及真实凭据录入必须作为独立高风险步骤设计与授权，不与代码合并捆绑。
+3. 运行时凭据读取与 Provider 装配应先有独立设计、测试与回滚方案；在明确授权前不触发真实模型请求。
+4. 下一项优先建设只读真实 Token usage 聚合 API/UI，保留 null/unknown 语义；之后再做版本化价格目录和成本估算。
+
+
+## 2026-12-17：模型中心 UI 已合并
+
+- **PR #123 已合并**：Core 模型中心 UI 与回归测试已进入 `core/main`。
+- 合并提交：`f07b29a7074f798703309d9dc50e2ef9cdafa783`。
+- 父提交为 #122 的合并提交 `9dbdf6b3a2e22b0e8d4f3f472759c7454e4e9fd4`，因此 API 与 UI 按依赖顺序进入主分支。
+- PR #123 合并前 Core Service CI run `50044220835` 全部成功。
+- #122 与 #123 均为 GitHub 代码合并；没有生产部署、生产 v14 迁移、master key 配置、真实 API Key 录入或模型调用。
+
+### 阶段 B 代码交付状态
+
+凭据加密基础、schema v14 Repository、LAN 管理 API、Core 模型中心 UI 已合并。下一步转向真实 Token usage 的只读聚合 API/UI；生产迁移与凭据配置仍须独立设计、验收和授权。
+
+
+## 2026-12-17：真实 Token 用量统计中心（PR #124）
+
+- PR #124 已实现只读聚合 API 与 Core 模型中心用量页面，复用现有 `model_invocations`，没有新增数据库迁移。
+- 统计覆盖调用状态、输入/输出/总 Token、缓存命中/未命中、推理 Token、耗时、按日趋势和 Provider/模型分布。
+- NULL 保留为未知，并显示已知/未知记录数；缓存命中/未命中是输入 Token 细分，不重复计数。旧 Analytics Token 汇总也已修正为 NULL 安全。
+- 自动化覆盖管理员认证、未知值、日期边界、状态筛选和隐私边界。
+- Core Service CI run `50045877862` 已全部成功：依赖审计、构建与测试、Docker 构建、容器启动及持久化 Smoke Test。
+- PR #124 尚待合并；无生产部署、schema 迁移、master key 配置、真实 API Key 录入或模型调用。
+
+下一步：合并后进行管理中心真实浏览器验收；生产部署与 schema v14 迁移继续保持独立授权。价格目录和成本估算必须等待可靠价格来源。
+
+
+## 2026-12-17：Token 用量中心已合并（PR #124）
+
+- PR #124 已合并至 `core/main`，合并提交 `67d2b029b56d980edc518b05c610b8c1ec5b0239`。
+- 最终提交 `85e6bf43e874b592db18cba19d122898741af008` 的 Core Service CI run `50045877862` 全部成功，包括依赖审计、构建/测试、Docker 构建和持久化 Smoke Test。
+- Core 管理中心现有代码包含凭据 API/UI 与 Token 用量只读统计页面；这些代码尚未部署到生产 Core。
+- 生产数据库仍按此前现场验收保持 schema v12；未配置 master key、未录入真实 API Key、未调用生产模型。
+- 后续先做真实浏览器验收，再独立安排生产备份、schema v14 迁移与部署授权。成本统计仍等待可信价格目录。
