@@ -28,6 +28,7 @@ export interface ModelProviderCredentialStatus {
   readonly providerId: SupportedProviderId;
   readonly displayName: string;
   readonly configured: boolean;
+  readonly credentialAccessible: boolean;
   readonly credentialCreatedAt: string | null;
   readonly credentialUpdatedAt: string | null;
 }
@@ -44,28 +45,39 @@ function isSupportedProvider(providerId: string): providerId is SupportedProvide
 
 function mapStatus(
   providerId: SupportedProviderId,
-  row: { created_at: string; updated_at: string } | undefined
+  row: { created_at: string; updated_at: string } | undefined,
+  credentialAccessible: boolean
 ): ModelProviderCredentialStatus {
   return {
     providerId,
     displayName: SUPPORTED_PROVIDERS[providerId],
     configured: row !== undefined,
+    credentialAccessible,
     credentialCreatedAt: row?.created_at ?? null,
     credentialUpdatedAt: row?.updated_at ?? null
   };
 }
 
 export class ModelCredentialRepository {
-  private readonly masterKey: Buffer;
+  private masterKey: Buffer | null;
 
   constructor(
     private readonly database: CoreDatabase,
-    masterKey: Uint8Array
+    masterKey?: Uint8Array
   ) {
-    if (!(masterKey instanceof Uint8Array) || masterKey.byteLength !== 32) {
+    if (masterKey !== undefined && (!(masterKey instanceof Uint8Array) || masterKey.byteLength !== 32)) {
       throw new Error("CORE_CREDENTIAL_MASTER_KEY_INVALID");
     }
-    this.masterKey = Buffer.from(masterKey);
+    this.masterKey = masterKey === undefined ? null : Buffer.from(masterKey);
+  }
+
+  get masterKeyAvailable(): boolean {
+    return this.masterKey !== null;
+  }
+
+  private requireMasterKey(): Buffer {
+    if (!this.masterKey) throw new Error("CORE_CREDENTIAL_MASTER_KEY_UNAVAILABLE");
+    return this.masterKey;
   }
 
   listProviderStatuses(): ModelProviderCredentialStatus[] {
@@ -73,7 +85,7 @@ export class ModelCredentialRepository {
       const row = this.database.prepare(
         "SELECT created_at, updated_at FROM model_credentials WHERE provider_id = ?"
       ).get(providerId) as { created_at: string; updated_at: string } | undefined;
-      return mapStatus(providerId, row);
+      return mapStatus(providerId, row, this.masterKey !== null);
     });
   }
 
@@ -84,6 +96,8 @@ export class ModelCredentialRepository {
   ): ModelProviderCredentialStatus {
     if (!isSupportedProvider(providerId)) throw new Error("CORE_MODEL_PROVIDER_UNSUPPORTED");
     validateActor(actorId);
+    if (typeof plaintext !== "string" || plaintext.trim().length === 0) throw new Error("CORE_PROVIDER_SECRET_INVALID");
+    const key = this.requireMasterKey();
     const now = new Date().toISOString();
 
     const save = this.database.transaction(() => {
@@ -94,7 +108,7 @@ export class ModelCredentialRepository {
       const envelope = encryptProviderSecret(
         plaintext,
         { providerId, credentialId },
-        this.masterKey
+        key
       );
 
       this.database.prepare(`
@@ -134,7 +148,7 @@ export class ModelCredentialRepository {
     const row = this.database.prepare(
       "SELECT created_at, updated_at FROM model_credentials WHERE provider_id = ?"
     ).get(providerId) as { created_at: string; updated_at: string } | undefined;
-    return mapStatus(providerId, row);
+    return mapStatus(providerId, row, this.masterKey !== null);
   }
 
   getProviderSecret(providerId: string): string | null {
@@ -154,7 +168,7 @@ export class ModelCredentialRepository {
     return decryptProviderSecret(
       envelope,
       { providerId, credentialId: row.credential_id },
-      this.masterKey
+      this.requireMasterKey()
     );
   }
 
@@ -178,6 +192,7 @@ export class ModelCredentialRepository {
   }
 
   dispose(): void {
-    this.masterKey.fill(0);
+    this.masterKey?.fill(0);
+    this.masterKey = null;
   }
 }

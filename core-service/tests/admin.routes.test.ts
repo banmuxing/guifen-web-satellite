@@ -13,7 +13,7 @@ const directories: string[] = [];
 const origin = "http://127.0.0.1:8788";
 const password = "local-only-admin-password";
 
-function setup() {
+function setup(options: { credentialMasterKey?: Uint8Array } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "guifen-core-admin-"));
   directories.push(directory);
   const databasePath = join(directory, "core.sqlite");
@@ -21,7 +21,7 @@ function setup() {
   const devices = new DeviceService(database);
   const principalId = devices.provisionPrincipal({ actorType: "user", actorId: "test-bootstrap" });
   database.close();
-  const app = buildApp({ databasePath, logger: false });
+  const app = buildApp({ databasePath, logger: false, credentialMasterKey: options.credentialMasterKey });
   return { app, principalId, databasePath };
 }
 
@@ -673,6 +673,135 @@ describe("Core management navigation", () => {
     assert.equal(response.statusCode, 200);
     assert.match(response.body, /统一管理身份、记忆、成长、设备与审计/);
     assert.doesNotMatch(response.body, /当前版本仅提供设备管理/);
+    await state.app.close();
+  });
+});
+
+
+describe("Core model provider credential administration", () => {
+  it("stores a provider key encrypted and never returns secret material", async () => {
+    const masterKey = Buffer.from("0123456789abcdef0123456789abcdef", "utf8");
+    const state = setup({ credentialMasterKey: masterKey });
+    const unauthorized = await state.app.inject({
+      method: "GET", url: "/admin/api/model/providers",
+      headers: localHeaders(), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(unauthorized.statusCode, 401);
+
+    const setupResponse = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    assert.equal(setupResponse.statusCode, 200);
+    const cookie = (setupResponse.headers["set-cookie"] as string).split(";")[0]!;
+    const headers = localHeaders({ cookie });
+
+    const listed = await state.app.inject({
+      method: "GET", url: "/admin/api/model/providers",
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(listed.statusCode, 200);
+    assert.equal(listed.json().masterKeyAvailable, true);
+    assert.equal(listed.json().providers[0].configured, false);
+
+    const secret = "test-provider-key-never-return-this";
+    const saved = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/providers/deepseek/credential",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { apiKey: secret }
+    });
+    assert.equal(saved.statusCode, 200);
+    assert.equal(saved.json().provider.configured, true);
+    assert.equal(saved.json().provider.credentialAccessible, true);
+    assert.equal(JSON.stringify(saved.json()).includes(secret), false);
+
+    const db = openDatabase(state.databasePath);
+    const stored = db.prepare("SELECT ciphertext, nonce, auth_tag FROM model_credentials WHERE provider_id = 'deepseek'")
+      .get() as { ciphertext: string; nonce: string; auth_tag: string };
+    assert.equal(JSON.stringify(stored).includes(secret), false);
+    const audit = db.prepare("SELECT action, actor_id FROM model_credential_audits").get() as { action: string; actor_id: string };
+    assert.deepEqual(audit, { action: "created", actor_id: "lan-admin" });
+    db.close();
+
+    const listedAgain = await state.app.inject({
+      method: "GET", url: "/admin/api/model/providers",
+      headers, remoteAddress: "127.0.0.1"
+    });
+    const responseText = JSON.stringify(listedAgain.json());
+    assert.equal(listedAgain.json().providers[0].configured, true);
+    assert.equal(responseText.includes(secret), false);
+    assert.equal(responseText.includes("ciphertext"), false);
+    assert.equal(responseText.includes("nonce"), false);
+
+    const deleted = await state.app.inject({
+      method: "DELETE", url: "/admin/api/model/providers/deepseek/credential",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { confirmation: "DELETE PROVIDER KEY" }
+    });
+    assert.equal(deleted.statusCode, 204);
+    await state.app.close();
+  });
+
+  it("reports credentials as locked and refuses writes when no master key is configured", async () => {
+    const state = setup();
+    const setupResponse = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    const cookie = (setupResponse.headers["set-cookie"] as string).split(";")[0]!;
+    const headers = localHeaders({ cookie });
+
+    const listed = await state.app.inject({
+      method: "GET", url: "/admin/api/model/providers",
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(listed.statusCode, 200);
+    assert.equal(listed.json().masterKeyAvailable, false);
+    assert.equal(listed.json().providers[0].configured, false);
+    assert.equal(listed.json().providers[0].credentialAccessible, false);
+
+    const saved = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/providers/deepseek/credential",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { apiKey: "must-not-be-stored" }
+    });
+    assert.equal(saved.statusCode, 503);
+    assert.deepEqual(saved.json(), { error: "CORE_CREDENTIAL_MASTER_KEY_UNAVAILABLE" });
+    await state.app.close();
+  });
+
+  it("rejects unsupported providers, empty keys, and unconfirmed deletion", async () => {
+    const state = setup({ credentialMasterKey: Buffer.from("0123456789abcdef0123456789abcdef", "utf8") });
+    const setupResponse = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    const cookie = (setupResponse.headers["set-cookie"] as string).split(";")[0]!;
+    const headers = localHeaders({ cookie });
+
+    const unsupported = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/providers/unknown/credential",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { apiKey: "secret" }
+    });
+    assert.equal(unsupported.statusCode, 404);
+
+    const empty = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/providers/deepseek/credential",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { apiKey: "   " }
+    });
+    assert.equal(empty.statusCode, 400);
+
+    const unconfirmed = await state.app.inject({
+      method: "DELETE", url: "/admin/api/model/providers/deepseek/credential",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { confirmation: "yes" }
+    });
+    assert.equal(unconfirmed.statusCode, 400);
     await state.app.close();
   });
 });

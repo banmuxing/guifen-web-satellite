@@ -7,6 +7,8 @@ import type { MemoryDeletionLedger } from "../memory/memory.deletion-ledger.js";
 import type { IdentityService } from "../identity/identity.service.js";
 import type { MemoryRepository } from "../memory/memory.repository.js";
 import { registerAdminGrowthRoutes } from "./admin-growth.routes.js";
+import { registerAdminModelRoutes } from "./admin-model.routes.js";
+import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
 
 const COOKIE = "guifen_core_admin";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -144,9 +146,9 @@ function publicDevice(device: ReturnType<DeviceService["listDevices"]>[number]) 
 
 export function registerAdminRoutes(
   app: FastifyInstance,
-  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger; identity: IdentityService; memories: MemoryRepository }
+  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger; identity: IdentityService; memories: MemoryRepository; modelCredentials: ModelCredentialRepository }
 ): void {
-  const { database, devices, deletionLedger, identity, memories } = options;
+  const { database, devices, deletionLedger, identity, memories, modelCredentials } = options;
 
   app.addHook("preHandler", async (request, reply) => {
     if (!request.url.startsWith("/admin/api/")) return;
@@ -310,4 +312,5 @@ export function registerAdminRoutes(
   });
 
   registerAdminGrowthRoutes(app, { database, identity, memories, deletionLedger });
+  registerAdminModelRoutes(app, { credentials: modelCredentials });
 }

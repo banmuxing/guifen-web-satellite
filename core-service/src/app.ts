@@ -37,7 +37,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const modelProvider = createConfiguredModelProvider(modelConfig, options.modelFetch);
   const modelService = new ModelService(modelProvider, modelConfig);
   const masterKeyFile = process.env.CORE_CREDENTIAL_MASTER_KEY_FILE?.trim();
-  const credentialMasterKey = options.credentialMasterKey ?? (masterKeyFile ? loadCredentialMasterKeyFile(masterKeyFile) : undefined);
+  const loadedCredentialMasterKey = options.credentialMasterKey === undefined && masterKeyFile
+    ? loadCredentialMasterKeyFile(masterKeyFile)
+    : undefined;
+  const credentialMasterKey = options.credentialMasterKey ?? loadedCredentialMasterKey;
   const databasePath =
     options.databasePath ?? process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
   const database = openDatabase(databasePath);
@@ -52,9 +55,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const deviceService = new DeviceService(database);
   const dialogueService = new DialogueService(database);
   const identityService = new IdentityService(database);
-  const modelCredentialRepository = credentialMasterKey
-    ? new ModelCredentialRepository(database, credentialMasterKey)
-    : undefined;
+  const modelCredentialRepository = new ModelCredentialRepository(database, credentialMasterKey);
+  loadedCredentialMasterKey?.fill(0);
   const app = Fastify({
     logger: options.logger === false ? false : {
       redact: {
@@ -75,7 +77,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("dialogueService", dialogueService);
   app.decorate("cognitionService", cognitionService);
   app.decorate("identityService", identityService);
-  if (modelCredentialRepository) app.decorate("modelCredentialRepository", modelCredentialRepository);
+  app.decorate("modelCredentialRepository", modelCredentialRepository);
 
   app.addHook("onClose", async () => {
     modelCredentialRepository?.dispose();
@@ -95,7 +97,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     repository: memoryRepository,
     allowedOrigin
   });
-  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository });
+  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository });
 
   app.get("/health/live", async () => ({
     status: "alive",

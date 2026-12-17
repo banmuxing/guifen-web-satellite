@@ -301,3 +301,12 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - Core 可通过只读挂载文件 CORE_CREDENTIAL_MASTER_KEY_FILE 加载 32-byte master key；未配置时不装配凭据仓库，现有 Core 启动与 DeepSeek 环境配置保持兼容。
 - 当前只实现仓库与加密存储基础；尚未开放管理 API/UI，未执行真实 Key 写入、模型配置切换或生产部署。
 - 详细设计见 docs/core-model-center-security.md。
+
+
+### Model 中心凭据管理 API（代码已实现，尚未部署）
+
+- GET /admin/api/model/providers：返回已注册 Provider 的配置状态和 master-key 可用状态，不返回密文或密钥。
+- PUT /admin/api/model/providers/:providerId/credential：管理员提交新 Key，Core 服务端加密保存；只回传非秘密状态。
+- DELETE /admin/api/model/providers/:providerId/credential：必须提交精确确认短语；删除密文并保留无秘密审计元数据。
+- 路由复用现有 LAN-only、管理员 Cookie、同源 Origin 检查和 no-store 防护；没有 master key 时拒绝写入。
+- 当前仅支持已实现的 DeepSeek Adapter。尚无模型中心 UI、连通性测试、Provider 切换或生产部署。
