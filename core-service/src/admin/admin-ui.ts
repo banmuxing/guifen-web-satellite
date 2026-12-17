@@ -145,6 +145,19 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
     <div id="modelUsageSummary" class="grid"></div>
     <p id="modelUsageQuality" class="notice">未知值会单独统计，不会补零。</p>
   </div>
+  <div class="panel model-selection">
+    <div class="row"><h2>预算与消费保护</h2><span id="modelBudgetMode" class="pill">读取中</span></div>
+    <p class="muted">预算以 CNY 估算费用为准，按 UTC 自然日 / 月统计。默认是提醒模式；硬预算会在达到上限、存在未完成调用或费用数据不完整时阻止新的模型请求。</p>
+    <div id="modelBudgetSummary" class="grid"><div class="notice">正在读取预算状态……</div></div>
+    <div class="form">
+      <label>每日预算（CNY）<input id="dailyModelBudget" type="number" min="0" step="0.01" placeholder="留空表示不限制"></label>
+      <label>每月预算（CNY）<input id="monthlyModelBudget" type="number" min="0" step="0.01" placeholder="留空表示不限制"></label>
+      <label class="wide"><input id="hardModelBudget" type="checkbox"> 启用硬预算拦截（达到上限后阻止新请求）</label>
+      <div class="actions wide"><button id="saveModelBudget" class="primary" type="button">保存预算设置</button></div>
+      <p id="modelBudgetMessage" class="wide muted" aria-live="polite"></p>
+    </div>
+    <p class="notice">硬预算使用估算上限判断。若有未定价模型、缺失 Token 或其他请求仍在执行，为避免超支，系统会暂时拒绝新请求。预算只阻止 Core 发起新的模型请求，不能撤销已发送给供应商的请求或保证取消后不计费。</p>
+  </div>
   <div class="panel chart-panel model-selection">
     <div class="row"><h2>费用估算</h2><span class="model-hero-tag">● Core 估算 · 非官方账单</span></div>
     <div id="modelCostSummary" class="grid"><div class="notice">等待用量数据</div></div>
@@ -217,7 +230,7 @@ $('reloadGrowth').onclick=loadGrowth;
 const originalLoadPrincipals=loadPrincipals;
 loadPrincipals=async function(){await originalLoadPrincipals();for(const id of ['memoryPrincipal','analyticsPrincipal','timelinePrincipal','growthPrincipal']){const el=$(id),old=el.value;el.innerHTML='';if(id==='analyticsPrincipal'||id==='timelinePrincipal'){const all=document.createElement('option');all.value='';all.textContent='全部主体';el.append(all)}for(const p of principals){const o=document.createElement('option');o.value=p.id;o.textContent=p.id;el.append(o)}if([...el.options].some(x=>x.value===old))el.value=old}if(principals.length){await loadMemories();await loadGrowth()}};
 const originalShowPage=showPage;
-showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage();loadModelCatalog()}};
+showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage();loadModelCatalog();loadModelBudget()}};
 
 
 resetUsageDates();
@@ -381,6 +394,60 @@ function renderCostLineChart(targetId,rows){
   root.append(svg);
 }
 function renderProviderChart(rows){const root=$('modelProviderChart');root.innerHTML='';if(!rows.length){addText(root,'p','当前时间范围没有 Provider / 模型记录。','chart-empty');return}const max=Math.max(1,...rows.map(x=>Number(x.invocationCount)||0));for(const row of rows){const item=document.createElement('div');item.className='breakdown-item';addText(item,'span',(row.provider||'unknown')+' / '+(row.model||'unknown'));const track=document.createElement('div');track.className='breakdown-track';const fill=document.createElement('div');fill.className='breakdown-fill';fill.style.width=Math.max(2,Number(row.invocationCount)/max*100)+'%';track.append(fill);item.append(track);addText(item,'b',formatCount(row.invocationCount)+' 次');root.append(item)}}
+function microsToCny(value){
+  if(value===null||value===undefined)return '';
+  return (Number(value)/1000000).toFixed(6).replace(/0+$/,'').replace(/\\.$/,'');
+}
+function renderModelBudget(data){
+  const settings=data.settings,usage=data.usage,root=$('modelBudgetSummary');root.innerHTML='';
+  $('dailyModelBudget').value=microsToCny(settings.dailyLimitMicros);
+  $('monthlyModelBudget').value=microsToCny(settings.monthlyLimitMicros);
+  $('hardModelBudget').checked=settings.hardLimitEnabled;
+  $('modelBudgetMode').textContent=settings.hardLimitEnabled?'硬预算保护已启用':'提醒模式';
+  $('modelBudgetMode').className='pill '+(settings.hardLimitEnabled?'ok':'');
+  const cards=[
+    ['今日估算上限',usage.dailyMaxCny+' CNY'],
+    ['本月估算上限',usage.monthlyMaxCny+' CNY'],
+    ['今日预算进度',usage.dailyPercent===null?'未设置':usage.dailyPercent.toFixed(1)+'%'],
+    ['本月预算进度',usage.monthlyPercent===null?'未设置':usage.monthlyPercent.toFixed(1)+'%']
+  ];
+  for(const [label,value] of cards){const box=document.createElement('div');box.className='stat';addText(box,'b',value);addText(box,'span',label);root.append(box)}
+  const warnings=[];
+  if(usage.dailyWarning==='half')warnings.push('今日费用已达到预算的 50%');
+  if(usage.dailyWarning==='high')warnings.push('今日费用已达到预算的 80%');
+  if(usage.dailyWarning==='limit')warnings.push('今日费用估算已达到或超过预算');
+  if(usage.monthlyWarning==='half')warnings.push('本月费用已达到预算的 50%');
+  if(usage.monthlyWarning==='high')warnings.push('本月费用已达到预算的 80%');
+  if(usage.monthlyWarning==='limit')warnings.push('本月费用估算已达到或超过预算');
+  if(usage.pendingInvocations>0)warnings.push('当前有 '+usage.pendingInvocations+' 条模型调用正在执行');
+  if(usage.dailyUnpricedCalls>0||usage.monthlyUnpricedCalls>0)warnings.push('存在未定价调用，硬预算将阻止新请求');
+  if(usage.dailyUnknownTokenCalls>0||usage.monthlyUnknownTokenCalls>0)warnings.push('存在 Token 用量未知的调用，硬预算将阻止新请求');
+  $('modelBudgetMessage').textContent=warnings.length?warnings.join('；'):'当前没有预算预警。预算统计为 Core 估算，不是供应商账单。';
+}
+async function loadModelBudget(){
+  try{renderModelBudget(await api('/model/budget'))}
+  catch(error){$('modelBudgetMode').textContent='读取失败';$('modelBudgetMessage').textContent=error.message}
+}
+$('saveModelBudget').onclick=async()=>{
+  const daily=$('dailyModelBudget').value.trim(),monthly=$('monthlyModelBudget').value.trim(),hard=$('hardModelBudget').checked;
+  let confirmation;
+  if(hard){
+    confirmation=prompt('硬预算会阻止后续新模型请求。请输入 ENABLE HARD MODEL BUDGET 以明确启用：');
+    if(confirmation!=='ENABLE HARD MODEL BUDGET')return;
+  }
+  const button=$('saveModelBudget');button.disabled=true;
+  try{
+    const data=await api('/model/budget',{method:'PUT',body:JSON.stringify({
+      dailyLimitCny:daily===''?null:daily,
+      monthlyLimitCny:monthly===''?null:monthly,
+      hardLimitEnabled:hard,
+      ...(confirmation?{confirmation}:{})
+    })});
+    renderModelBudget(data);
+    $('modelBudgetMessage').textContent='预算设置已保存。';
+  }catch(error){$('modelBudgetMessage').textContent='保存失败：'+error.message}
+  finally{button.disabled=false}
+};
 function renderCostSummary(estimate,truncated){
   const root=$('modelCostSummary');root.innerHTML='';
   const total=estimate.total;
