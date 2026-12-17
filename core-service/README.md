@@ -2,7 +2,18 @@
 
 独立于 Web Satellite 的 Core 1.0 服务。当前代码包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、设备授权的 Memory HTTP API，以及第一阶段 LAN 管理中心（Principal、设备、配对码、权限与审计）。Satellite 负责终端配对和交互，Core 是身份与授权的唯一权威。自动记忆候选提取、正式语音主链路切换和 Agency 仍未完成。
 
-**代码与生产状态必须区分：** 截至 2026-12-16，Unraid 生产环境已运行 `ghcr.io/banmuxing/guifen-core:sha-85094cb3d6f8c6afbccd21d8002998096daaa1c0`（Digest `sha256:c233ec6b1273e679751d7801c6222712af94290448418b356857718e60ffddbd`），容器 healthy，数据库迁移达到 schema v10，删除账本核验通过。Identity v1 仍为 review、尚未激活；尚未开始正式记忆。当前分支新增 schema v11 和 LAN 管理中心，尚未部署；真实设备配对验收仍待新镜像。
+**当前生产快照（2026-12-17；以本节为准）：**
+- Core 生产镜像：`ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`，RepoDigest：`sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e`；容器 `guifen-core` 为 `running / healthy`，`/health/ready` 返回 HTTP 200，数据库与 Memory Ledger 均为 `ok`。
+- 生产数据库 `schema_migrations` 已连续应用 v1–v12；SQLite `integrity_check=ok`，`foreign_key_check=[]`。
+- Identity V3 已正式激活；V3 SHA-256：`07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。V1 为 `review`，V2 为 `draft`。
+- 用户已明确授权并完成三轮真实文字对话；同一会话六条消息序号 1–6 连续，三次模型调用均 `completed`，刷新后历史可恢复。
+- 用户单独授权的一次 Core 正常重启验收已通过；重启后健康检查、Satellite 连通、Identity V3、三轮历史与数据库完整性均通过复核。
+- 生产 Memory 与 Growth 数据表目前仍为空；没有真实长期记忆写入。Memory 写入、纠正、撤回和删除的真实生产验收仍未进行，任何真实记忆写入/删除都需要单独授权。
+- Core 与 Satellite 的代码测试已覆盖：启动时 pending 转为 `indeterminate`、FIFO 屏障、同一 requestId 不重复调用模型、隔离测试环境中的 SIGKILL 崩溃恢复、浏览器 HTTP 连接中断后结果可查询、8 条容量边界及 9 条整批 fail-closed、非法恢复快照拒绝和 UI 明确告警。
+- **尚未验收：** 生产环境异常崩溃/真实网络故障注入，以及真实浏览器中超过 8 条 backlog 的 UI 行为。上述异常测试均在临时数据库、loopback HTTP 和 fake model transport 中完成，不代表生产故障注入通过。
+- 当前生产镜像仍为 Core `sha-932b579...`、Satellite `sha-0705c69`。最近合并的测试、UI 和文档 PR 未发布或部署新镜像；代码主线合并不等于生产升级。
+
+**历史阶段记录说明：** 下文按阶段保留早期设计与实现记录，其中部分日期、镜像、测试数量和“尚未实现”状态属于当时快照；如与本节冲突，以本节和项目根目录最新闭环计划为准。
 
 ## 当前边界
 
@@ -60,7 +71,7 @@ docker compose logs --tail=100 guifen-core
 - 记忆写入权限必须由管理员在创建一次性配对码时显式授予；旧设备和默认配对仍只有 dialogue scopes。
 - Satellite M8.2 已提供记忆列表、搜索、显式记住、确认、纠正、撤回和删除界面；代码已完成，仍待生产浏览器验收。
 - 当前只支持用户显式记住与管理；自动候选提取、自动合并/去重、向量检索和 MCP 工具调用仍未实现。
-- schema v9 只为配对码增加 scopes_json，已有 device token 权限不会被自动扩大；schema v10 增加可选终端身份元数据，旧设备记录保持 NULL；schema v11 增加单一 LAN 管理员密码哈希表，不改动已有设备权限、Identity 或 Memory 内容；schema v12 增加成长事件来源及审计语义，并将 `memory:delete` 作为独立设备权限。生产 Unraid 当前为 v10，v11 尚未部署。
+- schema v9 为配对码增加 scopes_json，已有 device token 权限不会被自动扩大；schema v10 增加可选终端身份元数据；schema v11 增加单一 LAN 管理员密码哈希表；schema v12 增加成长事件来源及审计语义，并将 `memory:delete` 作为独立设备权限。**截至 2026-12-17，生产 Unraid 已应用 v1–v12。**
 
 ### Memory 管理 CLI
 
@@ -79,7 +90,7 @@ docker exec guifen-core node dist/src/admin.js memory ledger verify
 
 - 已实现结构化身份文档与运行时校验。
 - 已实现身份版本、审计事件和当前身份指针的 SQLite 持久化。
-- 初始人格只以 version 1 草稿保存；尚未经过最终审阅，不会自动激活。
+- 生产当前生效人格为 Identity V3（`active`），其内容哈希必须匹配冻结基线 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`；V1 保留为 `review`，V2 为 `draft`。版本内容不可原位修改。
 - 已实现内部草稿创建、提交审阅、激活、历史归档、回退草稿和确定性上下文投影。
 - 所有身份变更领域服务都必须显式传递操作者 actor；拒绝空白或超长标识，不再隐式使用 `user` 默认值。
 - 身份版本内容由数据库触发器保护；激活前再次校验文档和 SHA-256 内容哈希。
@@ -195,7 +206,7 @@ volumes:
 
 Model 已通过一次用户明确确认的真实 DeepSeek 最小请求验收。返回实际模型 `deepseek-flash`，响应成功，usage 为输入 25、输出 10、总计 35 Tokens；本次缓存命中 0、未命中 25。该结果只证明真实连接和 usage 解析成功，不代表已完成缓存优化验证。
 
-Dialogue D1 数据层和 D2 应用服务层已实现；Cognition D3 已实现内部同步、非流式单轮闭环。当前仍不开放聊天 HTTP API，不代表已完成真实用户认证或 Satellite 接入。
+Dialogue D1/D2、Cognition D3、设备认证与受保护的 Dialogue HTTP API 已接入生产 Satellite。2026-12-17 用户明确授权完成三轮真实文字对话，三次模型调用均完成，刷新后历史恢复正常。Core 正常重启后再次通过只读验收。下文 D1/D2/D3 的早期阶段描述保留作历史技术记录，不代表当前集成状态。
 
 ## Dialogue D1：领域存储（CI 与 Docker smoke 已通过，等待 Unraid 真实数据库升级验收）
 
