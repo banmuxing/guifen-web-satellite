@@ -17,4 +17,9 @@ test("the Satellite UI exposes an explicit fail-closed recovery-incomplete state
 test("recovery-incomplete state prevents backend switching and voice dispatch", () => {
   assert.match(appSource, /snapshot\.recoveryIncomplete/);
   assert.match(appSource, /deliverySnapshot\.value\.recoveryIncomplete === true/);
+  assert.match(appSource, /:disabled="deliverySnapshot\.recoveryIncomplete && !continuousListeningEnabled"/);
+  assert.match(appSource, /:disabled="asrProcessing \|\| \(deliverySnapshot\.recoveryIncomplete && !microphoneRecording\)"/);
+  assert.match(appSource, /if \(deliverySnapshot\.value\.recoveryIncomplete && !microphoneRecording\.value\)/);
+  assert.match(appSource, /if \(deliverySnapshot\.value\.recoveryIncomplete && !continuousListeningEnabled\.value\)/);
+  assert.match(appSource, /if \(deliverySnapshot\.value\.recoveryIncomplete\) \{/);
 });
