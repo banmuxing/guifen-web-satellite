@@ -175,7 +175,33 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 每次交接至少留下：当前阶段、最近完成、当前工作、未解决问题、下一步、分支 SHA、镜像 Tag/Digest、自动化结果和设备验收范围。
 
-## 10. 当前项目快照（2026-12-16）
+## 10. 当前项目快照（2026-12-17，A1 只读核对）
+
+| 项目 | 当前主线 / 生产基线 | 已核实状态 |
+|---|---|---|
+| 项目宪章 | `main`：`b6254927fb694cbab8f73a8cde40b9470f9c977b` | 仅维护本 README；不承载应用源码或发布镜像 |
+| Core 主线 | `core/main`：`f54531f81d550baaf82fbfc179f9d8480cc15e5c` | PR #57 成长管理中心已合并；PR #58 补充 Identity 激活管理 API 测试并合并。PR #58 仅修改测试文件，不改变生产运行代码 |
+| Core 生产 | `ghcr.io/banmuxing/guifen-core:sha-2bd9654668d7d82f8bccc6279d1a0156825b0b72`；Digest `sha256:694e63229785f2000550ae1d8b735ea405f612eb57118288ec18ba4020b2704e` | Unraid 已部署；容器 running / healthy；`/health/ready`、`/admin` 与管理 API 已通过 HTTP 验收；schema v12 已应用。生产镜像对应 Core 主线在 PR #58 测试补充之前的提交 |
+| Core 数据与身份 | 生产只读核查（2026-12-17） | Identity v3 为 draft、无 active identity；V3 SHA 与冻结基线一致。正式对话 turns/messages/model invocations 均为 0；Memory items、sources、growth events 均为 0；SQLite integrity 与外键检查通过；删除账本 sequence/checkpoint=1、无待处理 release intent |
+| Core 设备与权限 | 正式设备“书房” | 设备有效，仅有 `dialogue:read`、`dialogue:write`。临时 A/B 设备已完成 memory read/write/delete scope 隔离测试并撤销；没有扩大正式设备权限 |
+| Core 成长管理中心 | PR #57，生产镜像 `sha-2bd965...` | Identity、Memory、Analytics、Timeline 管理页面/API 已部署；主要管理 API 返回 HTTP 200。页面/API 可访问不等于真实 Memory CRUD 或正式对话已验收 |
+| Satellite 主线 | `satellite/main`：`d4e4a134e0c6ad05ade1c8733f1737c5a0621cfd` | Core FIFO 分页恢复修复已合并；发布镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-2615242`，Digest `sha256:9a8e520beb6f5d5d0f1843d295f41b92c02acaad2828f7b81b775f481a2342` |
+| Satellite 生产 | Unraid 当前运行 Tag / Digest | 本次没有取得 Satellite 容器的只读镜像核对结果；不得把已发布的 `sha-2615242` 推断为生产正在运行的版本。进入部署步骤前单独核实 |
+| 正式对话 | Core + Satellite | 尚未验收成功消息、多轮对话、历史恢复、Core 重启恢复、模型失败恢复或语音经 Core 的完整闭环。Identity 未激活是当前明确的安全门槛 |
+
+### 当前下一步（Core 1.0 收尾）
+
+1. A1 文档状态校准：本次更新三条主线的状态快照，并保留历史记录。
+2. A2 先做 Satellite/Core 只读代码审查，再修复空 conversation 创建、历史加载、错误分类与 UI 错误呈现；FIFO 基础修复不重复实施。
+3. A3 只做 Identity V3 激活前检查与用户审阅材料；提交审核和激活均需用户分别明确授权。
+4. A4 只有用户明确授权后才开始正式文字对话验收。
+5. A5 文字链路通过后再验收语音 FIFO、连续指令和网络恢复。
+
+**安全边界：** 本次状态校准没有修改 Unraid、生产数据库、Identity、Memory、设备权限、Caddy 或 Nginx；没有激活 V3、调用模型或发送正式对话。Core 管理入口继续限制在可信 LAN/VPN，不得直接公网暴露。
+
+---
+
+## 10.1 历史项目快照（2026-12-16；已由 2026-12-17 快照取代）
 
 | 项目 | 当前主线 | 已知状态 |
 |---|---|---|
