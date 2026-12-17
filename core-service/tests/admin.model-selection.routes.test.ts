@@ -54,6 +54,9 @@ test("model catalog is protected and selection updates the actual runtime servic
       catalog.json().models.map((model: { modelId: string }) => model.modelId),
       ["deepseek-flash", "deepseek-v4-pro"]
     );
+    assert.ok(catalog.json().models.every((model: { capabilities: string[] }) =>
+      !model.capabilities.includes("vision") && !model.capabilities.includes("tool-calling")
+    ));
 
     const invalid = await state.app.inject({
       method: "PUT", url: "/admin/api/model/selection",
