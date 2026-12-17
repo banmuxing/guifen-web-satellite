@@ -7,7 +7,7 @@ services:
     restart: "no"
 
   core:
-    image: ghcr.io/banmuxing/guifen-core:sha-67d2b02
+    image: ghcr.io/banmuxing/guifen-core:sha-2cde78e46ed421f5269e59a2d223751535e5eb74
     environment:
       CORE_HOST: 0.0.0.0
       CORE_PORT: "8788"
