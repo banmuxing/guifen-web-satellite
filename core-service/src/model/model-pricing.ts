@@ -52,15 +52,17 @@ function tokenCount(value: number | null): bigint | null {
   return BigInt(value);
 }
 
+const BEIJING_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Shanghai",
+  weekday: "short",
+  hour: "2-digit",
+  hourCycle: "h23"
+});
+
 function potentiallyPeak(createdAt: string): boolean {
   const date = new Date(createdAt);
   if (Number.isNaN(date.getTime())) return true;
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Shanghai",
-    weekday: "short",
-    hour: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(date);
+  const parts = BEIJING_TIME_FORMATTER.formatToParts(date);
   const weekday = parts.find(part => part.type === "weekday")?.value;
   const hour = Number(parts.find(part => part.type === "hour")?.value);
   const workday = ["Mon", "Tue", "Wed", "Thu", "Fri"].includes(weekday ?? "");
