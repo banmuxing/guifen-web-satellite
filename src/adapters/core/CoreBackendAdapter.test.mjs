@@ -647,4 +647,46 @@ describe("CoreBackendAdapter", () => {
     adapter.dispose();
   });
 
+  it("lists, creates and switches persistent Core conversations", async () => {
+    const older = { ...conversation, id: "conversation-older", title: "旧聊天" };
+    const newer = { ...conversation, id: "conversation-newer", title: "新聊天" };
+    const history = [{
+      id: "message-old", conversationId: older.id, turnId: "turn-old",
+      sequenceNo: 1, role: "user", content: "旧会话内容", status: "accepted",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    }];
+    let created = 0;
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listConversations: async () => ({ conversations: [newer, older] }),
+        createConversation: async (title) => {
+          created += 1;
+          assert.equal(title, "新聊天");
+          return { conversation: newer };
+        },
+        getMessages: async (conversationId, limit) => {
+          assert.equal(conversationId, older.id);
+          assert.equal(limit, 100);
+          return { messages: history };
+        },
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, true);
+    assert.equal(adapter.getCurrentConversationId(), conversation.id);
+    assert.deepEqual((await adapter.listConversations()).map(item => item.id), [newer.id, older.id]);
+    const createdConversation = await adapter.createConversation("新聊天");
+    assert.equal(created, 1);
+    assert.equal(createdConversation.id, newer.id);
+    assert.equal(adapter.getCurrentConversationId(), newer.id);
+    const restored = await adapter.selectConversation(older.id);
+    assert.deepEqual(restored, [{
+      sequenceNo: 1, role: "user", content: "旧会话内容",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    }]);
+    assert.equal(adapter.getCurrentConversationId(), older.id);
+    adapter.dispose();
+  });
+
 });
