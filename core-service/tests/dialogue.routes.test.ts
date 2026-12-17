@@ -611,21 +611,18 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       const disconnected = await submission;
       assert.ok(disconnected instanceof Error, "the browser fetch should observe its aborted connection");
 
-      let recovered: { turn: { id: string; status: string }; assistantMessage: { content: string } | null } | null = null;
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        const status = await fetch(address + "/core/v1/requests/" + requestId, {
-          headers: { cookie: cookie(state.tokenA) }
-        });
-        assert.equal(status.status, 200);
-        const payload = await status.json() as typeof recovered;
-        if (payload?.turn.status === "completed") {
-          recovered = payload;
-          break;
+      const recovered = await (async (): Promise<{ turn: { id: string; status: string }; assistantMessage: { content: string } | null }> => {
+        for (let attempt = 0; attempt < 30; attempt += 1) {
+          const status = await fetch(address + "/core/v1/requests/" + requestId, {
+            headers: { cookie: cookie(state.tokenA) }
+          });
+          assert.equal(status.status, 200);
+          const payload = await status.json() as { turn: { id: string; status: string }; assistantMessage: { content: string } | null };
+          if (payload.turn.status === "completed") return payload;
+          await new Promise(resolve => setTimeout(resolve, 10));
         }
-        await new Promise(resolve => setTimeout(resolve, 10));
-      }
-
-      assert.ok(recovered, "the completed result should remain queryable after the client disconnects");
+        throw new Error("the completed result should remain queryable after the client disconnects");
+      })();
       assert.equal(recovered.turn.status, "completed");
       assert.equal(recovered.assistantMessage?.content, "桂芬儿：连接中断后，我仍然把这次请求处理完成了。");
 
@@ -643,7 +640,6 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       });
       assert.equal(replay.status, 200);
       const replayPayload = await replay.json() as typeof recovered;
-      assert.ok(replayPayload);
       assert.equal(replayPayload.turn.id, recovered.turn.id);
       assert.equal(replayPayload.turn.status, "completed");
       assert.equal(state.getModelCalls(), 1);
