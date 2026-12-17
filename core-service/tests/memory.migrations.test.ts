@@ -111,6 +111,8 @@ describe("Memory SQLite v4 schema", () => {
         .run("version-existing", "principal-existing", "memory-existing", "桂芬儿喜欢 Unraid 服务器", now);
       database.prepare("UPDATE memory_items SET current_version_id = ? WHERE principal_id = ? AND id = ?")
         .run("version-existing", "principal-existing", "memory-existing");
+      database.prepare("INSERT INTO memory_sources (id, principal_id, memory_id, source_kind, source_type, source_ref, source_locator, source_occurred_at, source_captured_at, extraction_method, validation_status, created_at) VALUES (?, ?, ?, 'user_explicit', 'core_event', ?, NULL, NULL, ?, 'migration-test', 'unverified', ?)")
+        .run("source-existing", "principal-existing", "memory-existing", "existing-core-ref", now, now);
 
       runMigrations(database, [...v1toV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10, coreAdminMigrationV11, growthProvenanceMigrationV12]);
 
@@ -140,6 +142,9 @@ describe("Memory SQLite v4 schema", () => {
       const contextColumns = database.pragma("table_info(model_invocations)") as Array<{ name: string }>;
       assert.ok(contextColumns.some(column => column.name === "memory_context_refs_json"));
       assert.ok(contextColumns.some(column => column.name === "memory_context_policy_version"));
+      const preservedSource = database.prepare("SELECT source_kind, source_ref FROM memory_sources WHERE id = ?")
+        .get("source-existing") as { source_kind: string; source_ref: string } | undefined;
+      assert.deepEqual(preservedSource, { source_kind: "user_explicit", source_ref: "existing-core-ref" });
       assert.deepEqual(database.pragma("foreign_key_check"), []);
     } finally {
       database.close();
