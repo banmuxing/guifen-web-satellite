@@ -203,3 +203,25 @@ A1 阶段的原始计划（历史记录）：当时安排下一步进入 A2 只�
 ### A2 当前结论
 
 A2 的上述代码缺口已完成开发和自动化验证；A2 的生产验收尚未完成。下一步先确认 Unraid 当前 Satellite 运行镜像，再决定发布与部署节奏。生产验收不激活 Identity V3、不创建 Memory、不调用模型或 MCP。
+
+---
+
+## 2026-12-17：A2 Satellite 部署状态补充
+
+本节为当前 Satellite 部署状态的最新记录，覆盖本计划较早日期中“Satellite 镜像尚未确认部署”的历史描述。
+
+- Satellite 运行时代码基线为 `0705c6928718b3231c6f32e1937a4e5796a4aa17`，PR #62/#63 已合并。
+- 用户于 2026-12-17 将 `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69` 部署至实际入口容器 `guifen-web-satellite-test`。
+- 容器 Image ID：`sha256:32cfd30b784665a3aee33869227deec1cfa7b7bda819bf8c456f83c594829a1d`。
+- 实际 RepoDigest：`sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0`。
+- 容器 running；首页 HTTP 200；经 Satellite 代理访问 Core connectivity HTTP 200，Core 返回 reachable；用户确认浏览器刷新后连接保持。
+- 该范围仅验收镜像部署、页面可用、Core 代理连通和设备凭证刷新后保持。正式对话、真实历史恢复、pending request 恢复、Core 重启/网络中断恢复均未通过设备验收。
+- 当前生产数据库无正式对话 turns/messages/model invocations，因此不能以空历史刷新作为真实历史恢复成功的证据。
+- 后续 A2 测试补强覆盖提交阶段 HTTP 400、401、403、404、405、409 archived、413、415、422、429 明确拒绝；408、网络/5xx、幂等冲突及状态查询 404 继续保持 unknown 语义。另增加 Core 历史 API 请求契约与 BackendSession 历史回调集成测试。CI 结果以对应 PR 检查为准。
+
+### A2 关闭条件与边界
+
+A2 代码修复、镜像发布、生产部署和基础连通性验收已完成；但正式对话依赖用户单独决定是否提交审核/激活 Identity V3。A2 不得以此为由自动激活人格或发起模型调用。历史恢复、pending backlog 容量 8、Core 重启与网络中断的真实设备验收留待用户未来授权正式交互测试时执行。
+
+本次部署未改变 Core 生产镜像、数据库、Identity、Memory、设备 Scope、Caddy 网络或 Nginx 配置。
+
