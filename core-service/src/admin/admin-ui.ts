@@ -459,7 +459,7 @@ function renderCostSummary(estimate,truncated){
     ['无价格目录',formatCount(total.unpricedCalls)+' 次']
   ];
   for(const [label,value] of cards){const box=document.createElement('div');box.className='stat';addText(box,'b',value);addText(box,'span',label);root.append(box)}
-  const note='价格核验：'+new Date(estimate.priceVerifiedAt).toLocaleDateString()+' · 价格来源：DeepSeek 官方公开价格表。'+
+  const note='价格核验：'+estimate.priceVerifiedAt+' · 价格来源：DeepSeek 官方公开价格表。'+
     ' 工作日北京时间高峰时段按区间估算，未接入法定节假日日历；缓存细分未知时扩大区间。'+
     (truncated?' 本次估算只处理最近 100,000 条调用记录。':'');
   $('modelCostQuality').textContent=note+' 官方周期消费账单：当前接口未提供。';
