@@ -21,7 +21,7 @@ services:
       CORE_RECOVERY_OVERFLOW_TEST: "1"
     volumes:
       - recovery_core_data:/app/data
-      - ./seed-overflow.mjs:/harness/seed-overflow.mjs:ro
+      - ./seed-overflow.mjs:/app/seed-overflow.mjs:ro
     networks:
       recovery:
         aliases:
