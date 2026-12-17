@@ -740,22 +740,32 @@ export class MemoryDeletionLedger {
       this.blocked = true;
       throw new Error("MEMORY_LEDGER_CHECKPOINT_MISMATCH");
     }
+    type AuditRow = {
+      sequence: number; principalId: string; memoryId: string;
+      eventType: "delete" | "release_commit"; recordedAt: string;
+      reasonCode: string; actorType: "user" | "system"; actorId: string | null;
+      tombstoneCount: number; entryHash: string;
+    };
+    const rows: AuditRow[] = [];
+    for (const entry of entries) {
+      if (entry.eventType === "delete") {
+        rows.push({
+          sequence: entry.sequence, principalId: entry.principalId, memoryId: entry.memoryId,
+          eventType: "delete", recordedAt: entry.recordedAt, reasonCode: entry.reasonCode,
+          actorType: entry.actorType, actorId: entry.actorId,
+          tombstoneCount: entry.tombstones.length, entryHash: entry.entryHash
+        });
+      } else if (entry.eventType === "release_commit") {
+        rows.push({
+          sequence: entry.sequence, principalId: entry.principalId, memoryId: entry.memoryId,
+          eventType: "release_commit", recordedAt: entry.recordedAt,
+          reasonCode: "USER_EXPLICIT_REMEMBER", actorType: entry.actorType, actorId: entry.actorId,
+          tombstoneCount: entry.tombstoneIds.length, entryHash: entry.entryHash
+        });
+      }
+    }
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 500));
-    return entries.flatMap(entry => {
-      if (entry.eventType === "delete") return [{
-        sequence: entry.sequence, principalId: entry.principalId, memoryId: entry.memoryId,
-        eventType: "delete" as const, recordedAt: entry.recordedAt, reasonCode: entry.reasonCode,
-        actorType: entry.actorType, actorId: entry.actorId,
-        tombstoneCount: entry.tombstones.length, entryHash: entry.entryHash
-      }];
-      if (entry.eventType === "release_commit") return [{
-        sequence: entry.sequence, principalId: entry.principalId, memoryId: entry.memoryId,
-        eventType: "release_commit" as const, recordedAt: entry.recordedAt,
-        reasonCode: "USER_EXPLICIT_REMEMBER", actorType: entry.actorType, actorId: entry.actorId,
-        tombstoneCount: entry.tombstoneIds.length, entryHash: entry.entryHash
-      }];
-      return [];
-    }).slice(-safeLimit).reverse();
+    return rows.slice(-safeLimit).reverse();
   }
 
   listMemoryAudit(principalId: string, memoryId: string): Array<{
@@ -777,39 +787,35 @@ export class MemoryDeletionLedger {
       this.blocked = true;
       throw new Error("MEMORY_LEDGER_CHECKPOINT_MISMATCH");
     }
-    return entries.flatMap(entry => {
-      if (entry.eventType === "delete" && entry.principalId === principalId && entry.memoryId === memoryId) {
-        return [{
-          sequence: entry.sequence,
-          eventType: "delete" as const,
-          recordedAt: entry.recordedAt,
-          reasonCode: entry.reasonCode,
-          actorType: entry.actorType,
-          actorId: entry.actorId,
+    type MemoryAuditRow = {
+      sequence: number; eventType: "delete" | "release_commit"; recordedAt: string;
+      reasonCode: string; actorType: "user" | "system"; actorId: string | null;
+      tombstoneCount: number;
+      sourceReferences: Array<{ sourceType: string; sourceRef: string; sourceLocator: string | null }>;
+      entryHash: string;
+    };
+    const rows: MemoryAuditRow[] = [];
+    for (const entry of entries) {
+      if (entry.principalId !== principalId || entry.memoryId !== memoryId) continue;
+      if (entry.eventType === "delete") {
+        rows.push({
+          sequence: entry.sequence, eventType: "delete", recordedAt: entry.recordedAt,
+          reasonCode: entry.reasonCode, actorType: entry.actorType, actorId: entry.actorId,
           tombstoneCount: entry.tombstones.length,
           sourceReferences: entry.tombstones.map(item => ({
-            sourceType: item.sourceType,
-            sourceRef: item.sourceRef,
-            sourceLocator: item.sourceLocator
+            sourceType: item.sourceType, sourceRef: item.sourceRef, sourceLocator: item.sourceLocator
           })),
           entryHash: entry.entryHash
-        }];
+        });
+      } else if (entry.eventType === "release_commit") {
+        rows.push({
+          sequence: entry.sequence, eventType: "release_commit", recordedAt: entry.recordedAt,
+          reasonCode: "USER_EXPLICIT_REMEMBER", actorType: entry.actorType, actorId: entry.actorId,
+          tombstoneCount: entry.tombstoneIds.length, sourceReferences: [], entryHash: entry.entryHash
+        });
       }
-      if (entry.eventType === "release_commit" && entry.principalId === principalId && entry.memoryId === memoryId) {
-        return [{
-          sequence: entry.sequence,
-          eventType: "release_commit" as const,
-          recordedAt: entry.recordedAt,
-          reasonCode: "USER_EXPLICIT_REMEMBER",
-          actorType: entry.actorType,
-          actorId: entry.actorId,
-          tombstoneCount: entry.tombstoneIds.length,
-          sourceReferences: [],
-          entryHash: entry.entryHash
-        }];
-      }
-      return [];
-    });
+    }
+    return rows;
   }
 
   deleteMemory(input: {
