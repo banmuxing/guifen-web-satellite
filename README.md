@@ -193,3 +193,15 @@ Schema v12 新增成长事件来源与审计结构，并扩展 Memory 来源语�
 - 正式设备“书房”仍有效且只拥有 dialogue scopes。临时设备 A/B 已验证 `memory:write` 不含删除权、`memory:delete` 不含写入权；测试设备均已撤销。
 - V3 已提交审核，状态为 review；active identity 仍为 0。V3 内容冻结及提交审核均不等于激活授权。
 - 正式对话、真实 Memory CRUD、删除/恢复故障注入、Core 重启后的真实设备恢复仍未完成。
+
+
+---
+
+## 2026-12-17 A3 Identity 状态更新（最新）
+
+- V3 冻结人格文档未修改，生产数据库内容 SHA-256 仍为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。
+- 用户已明确授权提交审核；2026-12-17 CLI 返回“已提交审阅：v3，当前状态：review”。
+- 用户随后提供的只读核验：v1=`review`、v2=`draft`、v3=`review`；当前生效版本“尚无（人格未激活）”；V3 激活时间为空；哈希与冻结基线一致。
+- 因此 V3 当前是 `review`，不是 `draft`，但仍未激活。提交审核与激活是两项独立状态变更。
+- PR #76 已合并，补齐 Identity 回退草稿管理 API 的 HTTP-level 回归测试，并更新 `docs/core-identity-admin.md`。Merge commit `618804d47885279217c71daa4e26500457b67529`；Core Service CI run `49985721760` 全部成功。
+- A3 已完成。A4 前置工作仅限代码/测试/文档只读审查与测试准备；未经用户单独明确授权，不激活 V3、不启动正式对话、不调用模型、不写真实 Memory、不扩大设备 Scope 或开放 MCP。
