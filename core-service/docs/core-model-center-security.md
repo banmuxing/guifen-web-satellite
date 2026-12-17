@@ -1,12 +1,12 @@
 # Core 模型中心：供应商凭据与安全设计
 
-状态：设计基线 + 首批模型选择、加密凭据运行时接入、DeepSeek 余额查询、费用估算与 CNY 预算保护已实现。当前仅 DeepSeek Provider；多供应商扩展、历史余额快照和真实供应商账单仍未实现。
+状态：设计基线 + DeepSeek、OpenAI、Google Gemini Provider Adapter、服务端模型选择、加密凭据运行时接入、DeepSeek 余额查询、DeepSeek 费用估算与 CNY 预算保护已实现。Anthropic、其他 Provider 的官方账单/余额接口、历史余额快照仍未实现。
 
 ## 1. 目标和第一版边界
 
 模型中心是 Core 管理中心内的一个领域，不单独拆成微服务。Core 是供应商配置、凭据、模型选择、预算和用量的唯一权威；Satellite 不保存供应商 API Key，不直接调用供应商 SDK。
 
-第一版只管理已经实现并经过测试的 Provider Adapter。当前实际可用 Adapter 是 DeepSeek；不能在 UI 中显示尚未实现的供应商作为可选项，也不能把任意 URL 当作 Provider。新增 Provider 必须先实现 Adapter、错误映射、usage 归一化和 Mock 测试，再进入可选列表。
+管理中心只显示已实现并经过 Mock 测试的 Provider Adapter。当前目录为 DeepSeek、OpenAI、Google Gemini；OpenAI/Gemini 使用固定官方 HTTPS endpoint，不开放自定义 URL。新增 Provider 必须先实现 Adapter、错误映射、usage 归一化和 Mock 测试，再进入可选列表。
 
 第一版不提供面向用户的充值、支付或代扣功能。只在官方 API 有可靠支持时读取供应商余额/额度；否则标记为“暂不可获取”，也可在未来支持管理员手工备注，但不能把备注冒充实时余额。
 
@@ -54,7 +54,7 @@
 
 ## 4. Provider 管理与连通性测试
 
-- 首期 Provider 列表只展示 DeepSeek；后续供应商按 Adapter 成熟度逐一加入。
+- 当前 Provider 列表展示 DeepSeek、OpenAI、Google Gemini；凭据状态按供应商分别显示。
 - 模型列表采用服务端维护的受支持模型目录，或经明确管理员配置的模型 ID；不能接受任意客户端 model 覆盖。
 - 连通性测试必须由管理员主动触发，并明确说明是否会产生 Token 费用。默认使用最短固定探测文本、严格输出上限、无自动重试；执行前二次确认。若 Provider 提供无计费的官方认证/余额 endpoint，才可另行评估。
 - Provider 测试失败只记录标准错误类型、HTTP 状态类别和耗时；不记录 Key、请求头、Prompt 或原始响应。
@@ -84,6 +84,6 @@ Core 自己的预算是第五个独立概念：用于预警、限流和熔断，
 8. [x] 管理员主动查询 DeepSeek 官方余额；只读、无自动轮询。
 9. [x] 按官方公开价估算费用区间，区分 Core 估算与供应商账单。
 10. [x] schema v16 日/月 CNY 预算、审计、软提醒与显式硬预算保护；不完整用量 fail-closed。
-11. [ ] 多 Provider 接入、历史余额快照、历史价格版本和真实供应商账单 API（若官方提供）。
+11. [x] 多 Provider 首批接入 DeepSeek、OpenAI、Google Gemini；[ ] Anthropic Adapter、历史余额快照、历史价格版本和真实供应商账单 API（若官方提供）。
 
 当前实现读取可选的 CORE_CREDENTIAL_MASTER_KEY_FILE 并装配服务端凭据仓库；管理员保存的加密 DeepSeek Key 会在保存后装入运行时 Provider，并用于后续模型请求；Core 重启时也会从凭据仓库恢复。保存/删除 Key 本身不创建网络连接、不发起模型调用。未配置 master key 时拒绝保存或解密，继续使用 Core 启动配置（如有）。真实 Key 的录入、主密钥创建、数据库迁移、镜像发布和生产部署均留待后续独立验收。
