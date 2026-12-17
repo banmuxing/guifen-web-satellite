@@ -178,6 +178,28 @@ Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式�
 
 ### A1 结论与下一步
 
-A1 文档基线校准完成后，下一步进入 A2：对 Core/Satellite 相关代码做只读审查，建立逐项测试与修复切片。A2 不涉及生产数据写入、Identity 激活或模型调用。A3 仅准备 V3 激活前检查材料；只有用户单独明确授权才可提交审核或激活。A4 正式文字对话、A5 语音闭环均需分别取得用户授权并按阶段验收。
+A1 阶段的原始计划（历史记录）：当时安排下一步进入 A2 只读审查与代码修复；该计划已由下方 2026-12-17 A2 进度更新。A3 仍仅准备 V3 激活前检查材料；只有用户单独明确授权才可提交审核或激活。A4 正式文字对话、A5 语音闭环均需分别取得用户授权并按阶段验收。
 
 本次 A1 不修改 Unraid 生产容器、数据库、Memory、Identity、设备权限、Caddy 或 Nginx；不激活 V3，不调用模型，不发送正式对话。
+
+
+---
+
+## 2026-12-17 A2 代码修复进度（Satellite）
+
+### 已合并的代码切片
+
+- PR #62：`fix(satellite): defer Core conversation creation until first message`，合并提交 `9c2749cc86ae5ebd9bfc4d3ccd3b41e3293698d9`。配对与只读连接不再自动创建空 conversation；只有用户首次主动提交消息才创建。
+- PR #63：`fix(satellite): restore Core history and classify rejected requests`，合并提交 `0705c6928718b3231c6f32e1937a4e5796a4aa17`。页面新会话初始化读取当前 active conversation 最近 100 条持久化消息；提交阶段明确拒绝的 HTTP 4xx 分类为终态 `not-executed`；幂等冲突、HTTP 408、网络异常/5xx 保持 unknown；状态查询 404 仍按协议视为 unknown；失败 UI 显示错误码和原因。
+- 两个 PR 的架构边界检查、单元测试、TypeScript 类型检查和构建均通过。
+
+### 部署与真实验收边界
+
+- 上述修复只进入 `satellite/main`，截至本记录尚未发布新的 Satellite SHA 镜像，也没有部署到 Unraid。
+- Unraid 当前 Satellite 容器 Tag/Digest 仍待用户提供只读核对结果；不得推断为 PR #63 的代码。
+- 真实设备仍需验收刷新后的历史恢复、首次发送时创建会话、明确 4xx 失败处理、Core 重启/网络中断恢复。
+- pending backlog 本地容量仍为 8；超过容量时整批暂停。需要做压力验收，不在本切片擅自扩容。
+
+### A2 当前结论
+
+A2 的上述代码缺口已完成开发和自动化验证；A2 的生产验收尚未完成。下一步先确认 Unraid 当前 Satellite 运行镜像，再决定发布与部署节奏。生产验收不激活 Identity V3、不创建 Memory、不调用模型或 MCP。
