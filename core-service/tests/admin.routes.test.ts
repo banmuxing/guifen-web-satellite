@@ -678,6 +678,23 @@ describe("Core management navigation", () => {
 });
 
 
+describe("Core model center UI", () => {
+  it("shows provider credential controls without embedding or displaying secrets", async () => {
+    const state = setup();
+    const response = await state.app.inject({
+      method: "GET", url: "/admin", headers: localHeaders(), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(response.statusCode, 200);
+    assert.match(response.body, /data-page="model"/);
+    assert.match(response.body, /id="modelCredentialForm"/);
+    assert.match(response.body, /id="modelApiKey" type="password"/);
+    assert.match(response.body, /id="deleteModelCredential"/);
+    assert.match(response.body, /保存密钥不会触发模型调用/);
+    assert.doesNotMatch(response.body, /sk-[A-Za-z0-9]{20,}/);
+    await state.app.close();
+  });
+});
+
 describe("Core model provider credential administration", () => {
   it("stores a provider key encrypted and never returns secret material", async () => {
     const masterKey = Buffer.from("0123456789abcdef0123456789abcdef", "utf8");
