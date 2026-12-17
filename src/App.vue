@@ -555,6 +555,7 @@ onUnmounted(() => {
       <div class="microphone-info">
         <strong>桂芬儿听觉</strong>
         <span>{{ microphoneStatus }}</span>
+        <small v-if="deliverySnapshot.recoveryIncomplete" class="recovery-input-note">恢复期间已暂停手动录音；待恢复请求核实完成后才能重新开启。</small>
         <small>交互状态：{{ speechStateLabel }}</small>
         <small v-if="lastRecordingBytes > 0">最近一次录音：{{ (lastRecordingBytes / 1024).toFixed(1) }} KB</small>
         <small v-if="lastRecordingMimeType">音频格式：{{ lastRecordingMimeType }}</small>
