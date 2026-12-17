@@ -145,6 +145,19 @@ describe("Core Memory HTTP API", () => {
     await state.app.close();
   });
 
+  it("allows memory:delete without granting memory:write", async () => {
+    const state = setup(["dialogue:read", "dialogue:write", "memory:read", "memory:delete"]);
+    const cookie = await pair(state);
+    const response = await state.app.inject({
+      method: "DELETE",
+      url: "/core/v1/memories/00000000-0000-4000-8000-000000000001",
+      headers: { cookie, origin: allowedOrigin }
+    });
+    assert.equal(response.statusCode, 404);
+    assert.equal(response.json().error, "MEMORY_NOT_FOUND");
+    await state.app.close();
+  });
+
   it("rejects cross-principal source references and writes without an allowed Origin", async () => {
     const state = setup();
     const cookie = await pair(state);
