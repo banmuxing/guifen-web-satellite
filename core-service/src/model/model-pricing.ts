@@ -39,11 +39,12 @@ interface CostAccumulator {
   pricedCalls: number;
   incompleteCalls: number;
   unpricedCalls: number;
+  unknownTokenCalls: number;
   peakWindowUncertainCalls: number;
 }
 
 function emptyAccumulator(): CostAccumulator {
-  return { min: 0n, max: 0n, pricedCalls: 0, incompleteCalls: 0, unpricedCalls: 0, peakWindowUncertainCalls: 0 };
+  return { min: 0n, max: 0n, pricedCalls: 0, incompleteCalls: 0, unpricedCalls: 0, unknownTokenCalls: 0, peakWindowUncertainCalls: 0 };
 }
 
 function tokenCount(value: number | null): bigint | null {
@@ -97,6 +98,7 @@ function add(acc: CostAccumulator, row: ModelCostInput): void {
 
   if (input === null) {
     incomplete = true;
+    acc.unknownTokenCalls += 1;
   } else if (cacheHit !== null && cacheMiss !== null && cacheHit + cacheMiss <= input) {
     const unclassified = input - cacheHit - cacheMiss;
     min += microCost(cacheHit, price.cacheHitIdle);
@@ -114,6 +116,7 @@ function add(acc: CostAccumulator, row: ModelCostInput): void {
 
   if (output === null) {
     incomplete = true;
+    if (input !== null) acc.unknownTokenCalls += 1;
   } else {
     min += microCost(output, price.outputIdle);
     max += microCost(output, peakPossible ? price.outputPeak : price.outputIdle);
@@ -131,6 +134,7 @@ function serialize(acc: CostAccumulator) {
     pricedCalls: acc.pricedCalls,
     incompleteCalls: acc.incompleteCalls,
     unpricedCalls: acc.unpricedCalls,
+    unknownTokenCalls: acc.unknownTokenCalls,
     peakWindowUncertainCalls: acc.peakWindowUncertainCalls
   };
 }
