@@ -68,7 +68,7 @@ SQLite + WAL / 外部模型 API
 - Memory M1–M6：SQLite 持久化、FTS5 检索、显式记住/提案/确认/纠正/撤回/删除、来源与可信度、有效期和敏感级别过滤。
 - 删除抑制账本：JSONL 哈希链、checkpoint、intent/commit、旧 tombstone 引导、故障 fail-closed。
 - M7.1–M7.4：Core API、设备配对认证、同源代理、独立 Core 文本测试面板、会话历史和请求状态恢复。
-- M8.1：Memory HTTP API 与设备 Memory Scopes；`memory:read` / `memory:write` 需显式授予。默认配对不自动获得 Memory 权限。
+- M8.1：Memory HTTP API 与设备 Memory Scopes；`memory:read`、`memory:write`、`memory:delete` 分离授权。默认配对不自动获得 Memory 权限，写权限不隐含删除权限。
 
 ### 生产部署快照（只读核对：2026-12-17）
 
@@ -184,7 +184,7 @@ Core 管理中心已按五步计划实现并合并至 `core/main`（PR #57），
 - 成长来源：桂芬儿自身经历、兴趣、偏好和观点变化均需记录证据引用；Core 可核验的记录标记 `system_verified`，外部/人工证据只能标记 `user_confirmed`，未核实事件不应进入已确认记忆。
 - 权限：设备记忆删除权限独立为 `memory:delete`，不自动扩大旧设备权限；管理 API 继续受 LAN + 管理员会话保护。
 
-Schema v12 新增成长事件来源与审计结构，并扩展 Memory 来源语义。迁移和页面真实验收完成前，不要更新生产镜像或修改生产数据。
+Schema v12 新增成长事件来源与审计结构，并扩展 Memory 来源语义；该迁移已在 2026-12-17 随 Core 成长管理中心部署应用。未来 schema 变更仍须先审查迁移差异、备份 SQLite 与独立 JSONL ledger、在副本演练，并取得用户明确部署授权。
 
 
 ### 2026-12-17 A1 状态校准补充
