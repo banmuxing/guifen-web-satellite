@@ -59,3 +59,14 @@ The implementation PR #49 is merged into `satellite/main` at `2615242a3839e7778b
 The current Core session composition still configures `maxPendingMessages: 8` (and `maxTrackedRequests: 128`). This PR deliberately does not raise that operational limit. Therefore, if Core returns more than eight unresolved requests, the adapter will fetch the complete backlog, but the delivery manager will reject the entire restore batch, expose `recoveryIncomplete`, and pause all new submissions. It will not restore only the first eight.
 
 This is a safe, visible stop rather than successful processing of a larger backlog. Raising the limit is a separate capacity-policy decision and should be based on memory/UI behavior and device acceptance; it must not be done by silently weakening the overflow guard.
+
+
+---
+
+## 2026-12-17：恢复快照校验与实际容量边界回归补充
+
+- PR #91 为当前 Core 会话配置的 maxPendingMessages: 8 增加 9 条恢复请求的专项回归：不部分恢复、不派发任何请求、暂停新提交，Validate CI run 49999451272 成功。
+- PR #92 在 CoreBackendAdapter 初始化期间验证每条 unresolved record 的状态必须为 accepted、processing 或 indeterminate；同时验证 requestId、turn/message/conversation 关联、正整数 sequenceNo 和非空原始文本。相同 requestId 出现不同原始文本或状态时，整次初始化 fail-closed，不发布部分 pending snapshot。Validate CI run 49999737636 成功。
+- 有效重复 requestId（内容与状态一致）仍正常去重；不更改原 requestId，不自动重发 indeterminate 请求。
+- Core PR #90 增加 HTTP 级联动测试：启动恢复将 pending invocation 转为 indeterminate；重复 replay 保持同一 turn 且 modelCalls=0；后续 accepted turn 被 FIFO 屏障挡住并保持可查询。Core Service CI run 49999584487 成功。
+- 这些均为代码/自动化验收；没有在生产制造 pending backlog、断网或模型调用中断，也没有部署新镜像。
