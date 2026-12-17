@@ -8,6 +8,7 @@ import type { IdentityService } from "../identity/identity.service.js";
 import type { MemoryRepository } from "../memory/memory.repository.js";
 import { registerAdminGrowthRoutes } from "./admin-growth.routes.js";
 import { registerAdminModelRoutes } from "./admin-model.routes.js";
+import { registerAdminModelUsageRoutes } from "./admin-model-usage.routes.js";
 import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
 
 const COOKIE = "guifen_core_admin";
@@ -313,4 +314,5 @@ export function registerAdminRoutes(
 
   registerAdminGrowthRoutes(app, { database, identity, memories, deletionLedger });
   registerAdminModelRoutes(app, { credentials: modelCredentials });
+  registerAdminModelUsageRoutes(app, { database });
 }
