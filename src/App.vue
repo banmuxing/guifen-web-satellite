@@ -253,11 +253,20 @@ function toggleVoice() {
 }
 
 async function toggleMicrophone() {
+  if (deliverySnapshot.value.recoveryIncomplete && !microphoneRecording.value) {
+    microphoneStatus.value = "恢复不完整，语音输入已暂停；请先核实 Core 待恢复请求";
+    return;
+  }
   await audioController.toggleMicrophone();
 }
 
 async function sendRecognizedText(recognizedText: string, turnId?: string): Promise<void> {
   audioController.cancelPendingWakeAcknowledgement();
+  if (deliverySnapshot.value.recoveryIncomplete) {
+    audioController.setSpeechState("error");
+    microphoneStatus.value = "恢复不完整，语音指令未派发；请先核实 Core 待恢复请求";
+    return;
+  }
   if (!paired.value || !connected.value) {
     inputText.value = recognizedText;
     audioController.setSpeechState("recognized");
@@ -291,6 +300,10 @@ async function sendRecognizedText(recognizedText: string, turnId?: string): Prom
 }
 
 async function toggleContinuousListening() {
+  if (deliverySnapshot.value.recoveryIncomplete && !continuousListeningEnabled.value) {
+    continuousListeningStatus.value = "恢复不完整，自主监听已暂停；请先核实 Core 待恢复请求";
+    return;
+  }
   await audioController.toggleContinuousListening();
 }
 
@@ -520,11 +533,12 @@ onUnmounted(() => {
         type="button"
         class="continuous-toggle"
         :class="{ active: continuousListeningEnabled }"
-        :disabled="false"
+        :disabled="deliverySnapshot.recoveryIncomplete && !continuousListeningEnabled"
         @click="toggleContinuousListening"
       >
-        {{ continuousListeningEnabled ? "关闭自主监听" : "开启自主监听" }}
+        {{ continuousListeningEnabled ? "关闭自主监听" : deliverySnapshot.recoveryIncomplete ? "恢复期间已暂停监听" : "开启自主监听" }}
       </button>
+      <small v-if="deliverySnapshot.recoveryIncomplete">恢复不完整期间禁止开启自主监听；若监听此前已开启，仍可关闭。</small>
       <small v-if="continuousListeningEnabled">{{ aecDiagnosticStatus }}</small>
       <button
         v-if="continuousListeningEnabled"
@@ -568,7 +582,7 @@ onUnmounted(() => {
           type="button"
           class="microphone-toggle"
           :class="{ recording: microphoneRecording }"
-           :disabled="asrProcessing"
+          :disabled="asrProcessing || (deliverySnapshot.recoveryIncomplete && !microphoneRecording)"
           @click="toggleMicrophone"
         >
           {{ asrProcessing ? "正在识别" : microphoneRecording ? "停止录音" : "开始录音" }}
