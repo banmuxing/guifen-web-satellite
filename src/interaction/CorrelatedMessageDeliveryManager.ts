@@ -449,6 +449,11 @@ export class CorrelatedMessageDeliveryManager {
       if (message.state === "sending") {
         this.replace(messageId, { ...message, state: "waiting-reply",
           locallyAcceptedAt: message.locallyAcceptedAt ?? this.options.now() } as DeliveryMessage);
+      } else if (message.state === "uncertain" && request.status === "accepted") {
+        this.replace(messageId, { ...message, failure: {
+          code: "delivery.request-still-accepted",
+          message: "Core 已确认接收原请求，但尚未返回完成结果；后续交付继续暂停，不会重新提交。",
+        } } as DeliveryMessage);
       }
     }
     this.emit();
