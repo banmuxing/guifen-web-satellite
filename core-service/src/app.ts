@@ -22,6 +22,7 @@ import { registerAdminRoutes } from "./admin/admin.routes.js";
 import { IdentityService } from "./identity/identity.service.js";
 import { loadCredentialMasterKeyFile } from "./model/provider-secret-encryption.js";
 import { ModelCredentialRepository } from "./model/model-credential.repository.js";
+import { ModelRuntimeSettingsRepository } from "./model/model-runtime-settings.repository.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -46,6 +47,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const database = openDatabase(databasePath);
   const ledgerPath = process.env.CORE_MEMORY_DELETION_LEDGER_PATH ?? join(dirname(databasePath), "memory-deletion-ledger.jsonl");
   const deletionLedger = new MemoryDeletionLedger(database, ledgerPath);
+  const modelRuntimeSettings = new ModelRuntimeSettingsRepository(database);
+  const modelRuntimeSelection = modelRuntimeSettings.getSelection();
+  modelService.setSelectedModelId(modelRuntimeSelection.modelId);
   const memoryRepository = new MemoryRepository(database, deletionLedger);
   const memoryService = new MemoryService(
     memoryRepository,
@@ -78,6 +82,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("cognitionService", cognitionService);
   app.decorate("identityService", identityService);
   app.decorate("modelCredentialRepository", modelCredentialRepository);
+  app.decorate("modelRuntimeSettings", modelRuntimeSettings);
 
   app.addHook("onClose", async () => {
     modelCredentialRepository?.dispose();
@@ -97,7 +102,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     repository: memoryRepository,
     allowedOrigin
   });
-  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository });
+  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository, modelRuntimeSettings, modelService });
 
   app.get("/health/live", async () => ({
     status: "alive",
