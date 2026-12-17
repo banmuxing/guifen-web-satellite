@@ -58,7 +58,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const app = Fastify({
     logger: options.logger === false ? false : {
       redact: {
-        paths: ["req.headers.cookie", "res.headers.set-cookie", "req.body.pairingCode", "req.body.password"],
+        paths: ["req.headers.cookie", "res.headers.set-cookie", "req.body.pairingCode", "req.body.password", "req.body.apiKey", "req.body.providerApiKey", "req.body.secret"],
         censor: "[REDACTED]"
       }
     },
@@ -78,6 +78,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   if (modelCredentialRepository) app.decorate("modelCredentialRepository", modelCredentialRepository);
 
   app.addHook("onClose", async () => {
+    modelCredentialRepository?.dispose();
     database.close();
   });
 
