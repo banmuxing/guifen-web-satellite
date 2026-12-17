@@ -396,6 +396,11 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       projectionVersion: 1,
       projectionHash: "test-projection-hash"
     });
+    // This later accepted turn must remain queued behind the first turn after
+    // startup converts its pending invocation to indeterminate.
+    const later = dialogue.acceptUserMessage(
+      principalId, conversation.id, "startup-pending-002", "不能越过前一条不确定请求"
+    );
     database.close();
 
     let modelCalls = 0;
@@ -435,9 +440,11 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       headers
     });
     assert.equal(pending.statusCode, 200);
-    assert.equal(pending.json().turns.length, 1);
+    assert.equal(pending.json().turns.length, 2);
     assert.equal(pending.json().turns[0].turn.requestId, "startup-pending-001");
     assert.equal(pending.json().turns[0].turn.status, "indeterminate");
+    assert.equal(pending.json().turns[1].turn.requestId, "startup-pending-002");
+    assert.equal(pending.json().turns[1].turn.status, "accepted");
 
     const replay = await app.inject({
       method: "POST",
@@ -448,6 +455,40 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     assert.equal(replay.statusCode, 202);
     assert.equal(replay.json().turn.status, "indeterminate");
     assert.equal(replay.json().assistantMessage, null);
+
+    // Replaying the same requestId repeatedly returns the same uncertain
+    // result and never re-enters the model provider.
+    const replayAgain = await app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversation.id + "/messages",
+      headers: { ...headers, origin: allowedOrigin },
+      payload: { requestId: "startup-pending-001", content: "Core 重启前正在处理" }
+    });
+    assert.equal(replayAgain.statusCode, 202);
+    assert.equal(replayAgain.json().turn.id, status.json().turn.id);
+    assert.equal(replayAgain.json().turn.status, "indeterminate");
+
+    // The later accepted request cannot pass the recovered indeterminate
+    // turn. Core returns a retryable service-unavailable response; the
+    // accepted record remains queryable and is not silently discarded.
+    const blockedLater = await app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversation.id + "/messages",
+      headers: { ...headers, origin: allowedOrigin },
+      payload: { requestId: "startup-pending-002", content: "不能越过前一条不确定请求" }
+    });
+    assert.equal(blockedLater.statusCode, 503);
+    assert.equal(blockedLater.json().error, "CORE_REQUEST_UNAVAILABLE");
+
+    const laterStatus = await app.inject({
+      method: "GET",
+      url: "/core/v1/requests/startup-pending-002",
+      headers
+    });
+    assert.equal(laterStatus.statusCode, 200);
+    assert.equal(laterStatus.json().turn.status, "accepted");
+    assert.equal(laterStatus.json().userMessage.content, "不能越过前一条不确定请求");
+    assert.equal(laterStatus.json().assistantMessage, null);
     assert.equal(modelCalls, 0);
     await app.close();
   });
