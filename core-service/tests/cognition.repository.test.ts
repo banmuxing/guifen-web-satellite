@@ -87,6 +87,26 @@ describe("CognitionRepository", () => {
     database.close();
   });
 
+  it("keeps later turns queued behind an earlier indeterminate turn", () => {
+    const { database, dialogue, conversation, accepted, repository } = prepare();
+    const firstClaim = repository.claimInvocation("principal-a", accepted.turn.id, identity);
+    const uncertain = repository.failInvocation(
+      "principal-a", accepted.turn.id, "indeterminate", "timeout", "MODEL_TIMEOUT"
+    );
+    assert.equal(firstClaim.invocation.status, "pending");
+    assert.equal(uncertain.turn.status, "indeterminate");
+
+    const later = dialogue.acceptUserMessage(
+      "principal-a", conversation.id, "request-after-unknown", "不能越过不确定请求"
+    );
+    assert.throws(
+      () => repository.claimInvocation("principal-a", later.turn.id, identity),
+      /COGNITION_CONVERSATION_BUSY/
+    );
+    assert.equal(repository.getInvocationByTurn("principal-a", later.turn.id), null);
+    database.close();
+  });
+
   it("isolates invocation reads by principal", () => {
     const { database, accepted, repository } = prepare();
     repository.claimInvocation("principal-a", accepted.turn.id, identity);

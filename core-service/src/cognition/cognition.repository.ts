@@ -154,7 +154,7 @@ export class CognitionRepository {
         SELECT t.id FROM dialogue_turns t
         JOIN dialogue_messages m ON m.id = t.user_message_id
         WHERE t.conversation_id = ? AND t.id <> ?
-          AND (t.status = 'processing' OR (t.status = 'accepted' AND m.sequence_no < (
+          AND (t.status = 'processing' OR (t.status IN ('accepted', 'indeterminate') AND m.sequence_no < (
             SELECT sequence_no FROM dialogue_messages WHERE id = ?
           )))
         LIMIT 1
