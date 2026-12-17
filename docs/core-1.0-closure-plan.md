@@ -329,3 +329,41 @@ PR #80 增加启动恢复 HTTP 集成测试，验证临时数据库中的 pendin
 | 生产设备 >8 backlog UI 体验 | 未验收 |
 
 自动化通过不等于生产故障演练通过。不得在当前生产 Core 上制造异常请求或断网；后续真实设备测试应在隔离测试环境中进行，并单独获得相应授权。
+
+
+---
+
+## 2026-12-17：A4 与 FIFO 异常恢复专项最终状态
+> 本节覆盖本文早期 A4 快照中的过时状态；历史审计记录保留，不再作为当前状态依据。
+
+### 已完成的生产验收
+
+- Identity V3 已正式激活，版本 3，ID `e74b6306-34c2-4174-9988-15e0591afc2d`，SHA-256 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。
+- 同一生产 conversation 完成三轮文字交流：3 turns、6 messages（sequence 1–6）、3 model invocations 均 completed；刷新后历史完整显示。
+- Core 生产镜像为 `sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`，RepoDigest `sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e`。
+- 一次经明确授权的生产正常重启已通过：容器 running/healthy、readiness 200、Satellite connectivity 200、SQLite integrity ok、foreign key check 空；身份和对话数据保持。
+- 重启前没有未完成请求，因此不覆盖异常终止或运行中请求恢复。
+
+### FIFO / 异常恢复自动化证据
+
+| 范围 | 当前证据 |
+|---|---|
+| 更早 indeterminate 阻止后续 turn | Core PR #79，已合并 |
+| Core 启动 pending→indeterminate 与 HTTP 查询 | Core PR #80，已合并 |
+| 同 requestId 重放不再次调用模型，后续请求被 FIFO 屏障阻挡 | Core PR #90，合并提交 `2473c81cf00a706acc9f1e117b551a78d6fd1f2f`；CI `49999584487` 成功 |
+| Satellite 固定快照分页与去重 | PR #49，已合并 |
+| 本地容量 8，恢复 9 条整批 fail-closed | PR #91，CI `49999451272` 成功 |
+| 非法/冲突恢复记录 fail-closed | PR #92，CI `49999737636` 成功 |
+| Core/Satellite 文档同步 | PR #93–#95 已合并；PR #95 CI `50000075618` 成功 |
+
+### 尚未验收与下一步
+
+1. 在隔离环境创建临时 Core、临时 Satellite、临时 SQLite 和 fake model transport，确保不连接生产数据库、生产凭证或真实模型供应商。
+2. 对运行中的 fake 请求执行可控进程终止，验证重启后 pending 变为 indeterminate、状态可查询、同 requestId 重放不二次执行、后续 turn 被阻塞。
+3. 在隔离环境切断 Core/Satellite 网络，验证客户端保持 unknown/uncertain，不自动重发；恢复网络后只查询状态并恢复队列。
+4. 以 9 条 backlog 验证 Satellite 整批 fail-closed，并检查浏览器 UI 能明确呈现暂停/容量原因，不部分恢复、不静默丢弃。
+5. 形成隔离演练报告后，再由用户决定是否需要任何生产操作。生产异常故障注入需要另行明确授权。
+
+### 数据治理后续
+
+Memory/Growth 当前没有真实数据。下一步先审查 Memory CRUD、删除账本验证和设备 Scope 设计，并在临时数据库中验证完整生命周期；不授予正式设备 Memory Scope，不写入或删除生产 Memory。删除账本审计必须实际执行 hash-chain/checkpoint verification，单看 ledger state 元数据不能算完整审计。
