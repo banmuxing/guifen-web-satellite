@@ -467,3 +467,22 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - 生产 Core 镜像仍为 `sha-932b579...`，Satellite 仍为 `sha-0705c69`；最近合并的测试、UI 和文档 PR 未发布/部署新镜像。
 - 没有修改生产数据库、人格、记忆、设备 Scope、Caddy 网络或 Nginx/Caddy 配置。
 - 不在稳定生产会话上制造故障；真实 Memory 写入/删除、模型调用、权限扩大、MCP/外部操作和生产变更仍须各自明确授权。
+
+
+---
+
+## 2026-12-17：恢复容量溢出安全保护真实浏览器验收完成（最新状态）
+
+本节更新此前“隔离测试栈尚未启动、真实浏览器 UI 尚未验收”的历史待办；旧记录保留用于追溯，以本节为当前状态。
+
+- Core FIFO 屏障、Satellite 恢复容量 8 的整批 fail-closed、恢复快照一致性校验已具备自动化覆盖（Core PR #90；Satellite PR #91/#92）。
+- 用户已在 Unraid 启动独立恢复溢出测试栈，并在真实浏览器确认 9 条隔离 pending 请求超过本地容量 8 时，恢复不完整告警持续显示，所有新指令暂停。
+- Satellite PR #110/#111 已合并：恢复不完整期间禁用自主监听、手动录音及语音派发；手动录音按钮有清晰禁用样式与解释提示。最新发布镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-f50632a`。用户确认该镜像在隔离测试容器中运行且最终浏览器验收通过。
+- 用户没有开启麦克风、没有授予录音权限、没有发送语音。9 条隔离测试请求保留，未清空。
+- 文档收尾 PR #112（Satellite README 与专项验收报告）及 PR #113（Core 隔离测试栈固定镜像和验收说明）已合并；Core Service CI run `50011907463`、Satellite Validate run `50011899750` 均成功。
+- **生产边界：** 最新 Satellite 镜像尚未部署到生产 Satellite；生产 Core、SQLite、Caddy、Nginx/反向代理、设备 Scope 均未因本专项改变。生产异常故障注入未执行。
+- **隔离环境生命周期：** 测试容器与测试卷目前保留，避免在验收记录完成后立即销毁唯一的现场复现数据。后续可先停止并移除容器/测试网络而保留 SQLite 与证书卷；彻底删除测试卷需单独确认。
+
+专项记录：
+- [Satellite 恢复不完整浏览器验收](https://github.com/banmuxing/guifen-web-satellite/blob/satellite/main/docs/recovery-incomplete-browser-acceptance-2026-12-17.md)
+- [隔离恢复容量溢出测试栈](https://github.com/banmuxing/guifen-web-satellite/tree/core/main/core-service/test-harness/recovery-overflow)
