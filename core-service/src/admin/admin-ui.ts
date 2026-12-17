@@ -72,8 +72,37 @@ main{max-width:1120px;margin:auto;padding:28px 18px 64px}.top{display:flex;justi
     </form>
   </div>
   <div class="panel">
+    <div class="row"><h2>真实 Token 用量</h2><button id="reloadModelUsage" type="button">刷新统计</button></div>
+    <p class="muted">直接读取 Core 的模型调用账本，只读统计，不触发模型请求。统计范围按调用创建时间（UTC）筛选。</p>
+    <div class="form">
+      <label>开始日期（UTC）<input id="usageFrom" type="date"></label>
+      <label>结束日期（UTC，含当天）<input id="usageTo" type="date"></label>
+      <label>调用状态<select id="usageStatus"><option value="">全部状态</option><option value="completed">成功</option><option value="failed">失败</option><option value="indeterminate">结果不确定</option><option value="pending">处理中</option></select></label>
+      <div class="actions" style="align-items:end"><button id="applyModelUsage" class="primary" type="button">应用筛选</button><button id="resetModelUsage" type="button">最近 30 天</button></div>
+    </div>
+    <p id="modelUsageMessage" class="muted" aria-live="polite">正在读取真实用量……</p>
+  </div>
+  <div class="panel">
+    <h2>用量概览</h2>
+    <div id="modelUsageSummary" class="grid"></div>
+    <p id="modelUsageQuality" class="notice">未知值会单独统计，不会补零。</p>
+  </div>
+  <div class="panel">
+    <h2>缓存与推理用量</h2>
+    <div id="modelUsageDetails" class="grid"></div>
+    <p class="muted">缓存命中和未命中是输入 Token 的组成部分，不能再次加到输入总量上。各字段只汇总供应商实际返回的值。</p>
+  </div>
+  <div class="panel">
+    <h2>按日期汇总</h2>
+    <div class="table-wrap"><table><thead><tr><th>日期（UTC）</th><th>调用</th><th>输入 Token</th><th>输出 Token</th><th>总 Token</th></tr></thead><tbody id="modelUsageDaily"><tr><td colspan="5" class="muted">加载中……</td></tr></tbody></table></div>
+  </div>
+  <div class="panel">
+    <h2>Provider / 模型分布</h2>
+    <div class="table-wrap"><table><thead><tr><th>Provider</th><th>模型</th><th>调用</th><th>输入 Token</th><th>输出 Token</th><th>总 Token</th></tr></thead><tbody id="modelUsageBreakdown"><tr><td colspan="6" class="muted">加载中……</td></tr></tbody></table></div>
+  </div>
+  <div class="panel">
     <h2>当前阶段说明</h2>
-    <div class="notice">目前完成的是凭据安全保管，不是完整模型切换，也不会自动把已保存 Key 用于推理。下一步再接入运行时凭据读取、Provider 注册与模型选择；连通性测试、Token 用量、缓存命中/未命中、成本与预算分阶段实现。在对应账本和接口完成前，不显示推测数据。</div>
+    <div class="notice">目前完成的是凭据安全保管，不是完整模型切换，也不会自动把已保存 Key 用于推理。下一步再接入运行时凭据读取、Provider 注册与模型选择；连通性测试、价格目录、成本与预算分阶段实现。真实 Token 用量已在下方提供只读统计。在对应账本和接口完成前，不显示推测数据。</div>
   </div>
 </div>
 </section></div><p class="foot">桂芬儿 Core · 管理操作会写入审计记录 · 管理员会话仅保存在当前 Core 进程中</p></main>
@@ -120,9 +149,10 @@ $('reloadGrowth').onclick=loadGrowth;
 const originalLoadPrincipals=loadPrincipals;
 loadPrincipals=async function(){await originalLoadPrincipals();for(const id of ['memoryPrincipal','analyticsPrincipal','timelinePrincipal','growthPrincipal']){const el=$(id),old=el.value;el.innerHTML='';if(id==='analyticsPrincipal'||id==='timelinePrincipal'){const all=document.createElement('option');all.value='';all.textContent='全部主体';el.append(all)}for(const p of principals){const o=document.createElement('option');o.value=p.id;o.textContent=p.id;el.append(o)}if([...el.options].some(x=>x.value===old))el.value=old}if(principals.length){await loadMemories();await loadGrowth()}};
 const originalShowPage=showPage;
-showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model')loadModelProviders()};
+showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage()}};
 
 
+resetUsageDates();
 async function loadModelProviders(){
   const state=$('deepseekCredentialState'),meta=$('deepseekCredentialMeta'),notice=$('modelMasterKeyNotice'),save=$('saveModelCredential'),remove=$('deleteModelCredential');
   state.textContent='读取中';state.className='pill';
@@ -178,5 +208,12 @@ $('deleteModelCredential').onclick=async()=>{
   }catch(error){message($('modelCredentialMessage'),error.message);await loadModelProviders()}
 };
 $('reloadModelProviders').onclick=loadModelProviders;
+function formatCount(value){return value===null||value===undefined?'未知':new Intl.NumberFormat('zh-CN').format(value)}
+function usageCard(label,field){const box=document.createElement('div');box.className='stat';addText(box,'b',formatCount(field.knownTotal));addText(box,'span',label+' · 已知 '+field.knownRecords+' 条 / 未知 '+field.unknownRecords+' 条');return box}
+function renderUsageRows(targetId,rows,columns,emptyText){const root=$(targetId);root.innerHTML='';if(!rows.length){const tr=document.createElement('tr');addText(tr,'td',emptyText,'muted');tr.firstChild.colSpan=columns.length;root.append(tr);return}for(const row of rows){const tr=document.createElement('tr');for(const col of columns)addText(tr,'td',col.format?col.format(row):formatCount(row[col.key]));root.append(tr)}}
+function resetUsageDates(){const now=new Date(),to=now.toISOString().slice(0,10),fromDate=new Date(now.getTime()-29*86400000),from=fromDate.toISOString().slice(0,10);$('usageFrom').value=from;$('usageTo').value=to;$('usageStatus').value=''}
+async function loadModelUsage(){const messageEl=$('modelUsageMessage');messageEl.textContent='正在读取真实用量……';try{const q=new URLSearchParams();if($('usageFrom').value)q.set('from',$('usageFrom').value);if($('usageTo').value)q.set('to',$('usageTo').value);if($('usageStatus').value)q.set('status',$('usageStatus').value);const d=await api('/model/usage?'+q.toString());const s=d.summary;$('modelUsageSummary').innerHTML='';for(const [label,field] of [['输入 Token',s.inputTokens],['输出 Token',s.outputTokens],['供应商总 Token',s.totalTokens]])$('modelUsageSummary').append(usageCard(label,field));const quality=['调用 '+formatCount(s.invocationCount),'成功 '+formatCount(s.status.completed),'失败 '+formatCount(s.status.failed),'结果不确定 '+formatCount(s.status.indeterminate),'处理中 '+formatCount(s.status.pending)];$('modelUsageQuality').textContent=quality.join(' · ')+'。未知用量不会计为 0；显示的已知合计可能不覆盖所有调用。';$('modelUsageDetails').innerHTML='';for(const [label,field] of [['缓存命中输入 Token',s.cacheHitInputTokens],['缓存未命中输入 Token',s.cacheMissInputTokens],['推理 Token',s.reasoningTokens],['调用耗时合计（毫秒）',s.durationMs]])$('modelUsageDetails').append(usageCard(label,field));renderUsageRows('modelUsageDaily',d.daily,[{key:'day'},{key:'invocationCount'},{key:'inputTokens'},{key:'outputTokens'},{key:'totalTokens'}],'所选时间范围没有调用记录。');renderUsageRows('modelUsageBreakdown',d.byProviderModel,[{key:'provider'},{key:'model'},{key:'invocationCount'},{key:'inputTokens'},{key:'outputTokens'},{key:'totalTokens'}],'暂无 Provider / 模型记录。');messageEl.textContent=d.filters.from||d.filters.to?'已按 UTC 日期筛选。':'当前显示全部历史记录。';if(d.dailyTruncated)messageEl.textContent+=' 日期趋势仅显示最近 90 天。';if(d.breakdownTruncated)messageEl.textContent+=' Provider / 模型分布仅显示前 50 组。'}catch(error){messageEl.textContent='用量读取失败：'+error.message;$('modelUsageSummary').innerHTML='';$('modelUsageDetails').innerHTML='';renderUsageRows('modelUsageDaily',[],[],'读取失败');renderUsageRows('modelUsageBreakdown',[],[],'读取失败')}}
+$('reloadModelUsage').onclick=loadModelUsage;$('applyModelUsage').onclick=loadModelUsage;$('resetModelUsage').onclick=()=>{resetUsageDates();loadModelUsage()};
+
 $('refresh').onclick=()=>loadAll();$('reloadDevices').onclick=()=>loadDevices();$('reloadEvents').onclick=()=>loadEvents();init();
 </script></body></html>`;
