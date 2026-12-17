@@ -9,6 +9,7 @@ import type { MemoryRepository } from "../memory/memory.repository.js";
 import { registerAdminGrowthRoutes } from "./admin-growth.routes.js";
 import { registerAdminModelRoutes } from "./admin-model.routes.js";
 import { registerAdminModelUsageRoutes } from "./admin-model-usage.routes.js";
+import { registerAdminModelInvocationRoutes } from "./admin-model-invocations.routes.js";
 import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
 import type { ModelRuntimeSettingsRepository } from "../model/model-runtime-settings.repository.js";
 import type { ModelService } from "../model/model.service.js";
@@ -320,5 +321,6 @@ export function registerAdminRoutes(
 
   registerAdminGrowthRoutes(app, { database, identity, memories, deletionLedger });
   registerAdminModelRoutes(app, { credentials: modelCredentials, settings: modelRuntimeSettings, modelService, modelConfig, modelFetch, budgets: modelBudgets, budgetGuard: modelBudgetGuard });
+  registerAdminModelInvocationRoutes(app, { database });
   registerAdminModelUsageRoutes(app, { database });
 }
