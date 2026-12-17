@@ -298,3 +298,22 @@ Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新�
 - 不改变 Core/Nestor 架构边界，不提高容量限制，不触碰 Caddy/Nginx、生产数据库、Memory、Identity 或设备权限。
 
 后续若要验证真实异常恢复，应先建立隔离测试环境，使用临时数据库、测试身份和可控 fake model transport；生产故障演练另行授权。
+
+
+---
+
+## 2026-12-17：FIFO 与异常恢复专项最新状态
+
+- PR #91 已合并：固定 Core 会话本地 pending 容量为 8；恢复 9 条时整批 fail-closed，不恢复前 8 条、不派发请求，并拒绝新 enqueue。Validate CI run `49999451272` 成功。
+- PR #92 已合并：恢复快照逐条校验 turn/request/message 关联、状态、sequenceNo 和内容；非法记录及相同 requestId 内容/状态冲突整批拒绝。Validate CI run `49999737636` 成功。
+- PR #95 已合并：同步 FIFO 容量边界和恢复快照校验文档；Validate CI run `50000075618` 成功。
+- Core PR #90 已补齐 HTTP 集成测试：Core 启动恢复为 indeterminate 后，同 requestId 重放不重复调用模型，后续请求受 FIFO 屏障阻止；Core CI run `49999584487` 成功。
+- 生产 Satellite 仍运行用户已部署并核验的 `sha-0705c69`；本轮未发布或部署新镜像。
+
+### 仍未完成的设备级验收
+
+- 真实浏览器面对 9 条 pending backlog 时的整批暂停提示、恢复按钮/重试行为和无部分呈现。
+- 隔离环境真实进程终止、运行中请求中断、Core/Satellite 网络断开与恢复。
+- 生产正常 Core 重启已通过，但重启前无未完成请求；不能据此宣称异常请求恢复通过。
+
+后续先在独立测试环境（临时 Core/Satellite、临时 SQLite、fake model transport）进行可控演练，不连接生产凭证或真实模型。当前本地容量保持 8，不因测试失败而擅自扩容。
