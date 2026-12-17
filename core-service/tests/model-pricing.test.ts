@@ -18,6 +18,7 @@ test("estimates idle DeepSeek Flash cost from known cache split", () => {
     pricedCalls: 1,
     incompleteCalls: 0,
     unpricedCalls: 0,
+    unknownTokenCalls: 0,
     peakWindowUncertainCalls: 0
   });
 });
