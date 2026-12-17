@@ -10,6 +10,8 @@ import { registerAdminGrowthRoutes } from "./admin-growth.routes.js";
 import { registerAdminModelRoutes } from "./admin-model.routes.js";
 import { registerAdminModelUsageRoutes } from "./admin-model-usage.routes.js";
 import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
+import type { ModelRuntimeSettingsRepository } from "../model/model-runtime-settings.repository.js";
+import type { ModelService } from "../model/model.service.js";
 
 const COOKIE = "guifen_core_admin";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -147,9 +149,9 @@ function publicDevice(device: ReturnType<DeviceService["listDevices"]>[number]) 
 
 export function registerAdminRoutes(
   app: FastifyInstance,
-  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger; identity: IdentityService; memories: MemoryRepository; modelCredentials: ModelCredentialRepository }
+  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger; identity: IdentityService; memories: MemoryRepository; modelCredentials: ModelCredentialRepository; modelRuntimeSettings: ModelRuntimeSettingsRepository; modelService: ModelService }
 ): void {
-  const { database, devices, deletionLedger, identity, memories, modelCredentials } = options;
+  const { database, devices, deletionLedger, identity, memories, modelCredentials, modelRuntimeSettings, modelService } = options;
 
   app.addHook("preHandler", async (request, reply) => {
     if (!request.url.startsWith("/admin/api/")) return;
@@ -313,6 +315,6 @@ export function registerAdminRoutes(
   });
 
   registerAdminGrowthRoutes(app, { database, identity, memories, deletionLedger });
-  registerAdminModelRoutes(app, { credentials: modelCredentials });
+  registerAdminModelRoutes(app, { credentials: modelCredentials, settings: modelRuntimeSettings, modelService });
   registerAdminModelUsageRoutes(app, { database });
 }
