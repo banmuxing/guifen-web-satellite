@@ -85,7 +85,7 @@ SQLite + WAL / 外部模型 API
 | 对话与模型 | `dialogue_turns`、`dialogue_messages`、`model_invocations` 均为 0；尚未完成正式对话验收 |
 | 删除账本 | verify 通过；sequence=1、checkpointSequence=1、pendingReleaseIntents=0、activeTombstones=0、releasedTombstones=0 |
 | SQLite 完整性 | `integrity_check=ok`，外键检查无异常 |
-| Satellite | 当前分支已发布 `sha-2615242` 镜像；Unraid 实际运行的 Satellite Tag/Digest 本次未核实，不将发布记录等同生产部署 |
+| Satellite | 当前分支已发布 `sha-0705c69` 镜像，Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0`；Unraid 实际运行的 Satellite Tag/Digest 本次未核实，不将发布记录等同生产部署 |
 
 生产状态来自用户在 Unraid 执行并提供的只读命令结果。生产镜像、生产数据库和开发分支 HEAD 必须分别记录，不能互相替代。
 
