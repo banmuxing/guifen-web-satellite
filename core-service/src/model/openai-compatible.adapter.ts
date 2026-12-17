@@ -46,7 +46,7 @@ function emptyUsage(): ModelUsage {
   };
 }
 
-function normalizeUsage(value: unknown): ModelUsage {
+function normalizeUsage(value: unknown, providerId: "openai" | "gemini"): ModelUsage {
   if (!isRecord(value)) return emptyUsage();
   const details = isRecord(value.completion_tokens_details) ? value.completion_tokens_details : null;
   const promptDetails = isRecord(value.prompt_tokens_details) ? value.prompt_tokens_details : null;
@@ -54,13 +54,22 @@ function normalizeUsage(value: unknown): ModelUsage {
   const cacheHitInputTokens = tokenCount(value.prompt_cache_hit_tokens) ?? tokenCount(promptDetails?.cached_tokens);
   const explicitCacheMiss = tokenCount(value.prompt_cache_miss_tokens);
   const cacheMissInputTokens = explicitCacheMiss ?? (inputTokens !== null && cacheHitInputTokens !== null && cacheHitInputTokens <= inputTokens ? inputTokens - cacheHitInputTokens : null);
+  const outputTokens = tokenCount(value.completion_tokens);
+  const totalTokens = tokenCount(value.total_tokens);
+  const explicitReasoningTokens = tokenCount(details?.reasoning_tokens);
+  const reasoningTokens = explicitReasoningTokens ?? (
+    providerId === "gemini" && inputTokens !== null && outputTokens !== null &&
+    totalTokens !== null && totalTokens >= inputTokens + outputTokens
+      ? totalTokens - inputTokens - outputTokens
+      : null
+  );
   return {
     inputTokens,
-    outputTokens: tokenCount(value.completion_tokens),
-    totalTokens: tokenCount(value.total_tokens),
+    outputTokens,
+    totalTokens,
     cacheHitInputTokens,
     cacheMissInputTokens,
-    reasoningTokens: tokenCount(details?.reasoning_tokens)
+    reasoningTokens
   };
 }
 
@@ -197,6 +206,7 @@ export class OpenAICompatibleAdapter implements ModelProvider {
           body: JSON.stringify({
             model: request.model,
             messages: request.messages,
+            reasoning_effort: request.reasoning === "disabled" ? "none" : "medium",
             ...(this.providerId === "openai" ? { max_completion_tokens: request.maxOutputTokens } : { max_tokens: request.maxOutputTokens }),
             stream: false,
             
@@ -238,7 +248,7 @@ export class OpenAICompatibleAdapter implements ModelProvider {
         providerResponseId: typeof completion.id === "string" ? completion.id : null,
         text: choice.message.content,
         finishReason: typeof choice.finish_reason === "string" ? choice.finish_reason : null,
-        usage: normalizeUsage(completion.usage),
+        usage: normalizeUsage(completion.usage, this.providerId),
         durationMs: Date.now() - startedAt
       };
     } catch (error) {
@@ -301,7 +311,7 @@ export class OpenAICompatibleAdapter implements ModelProvider {
       if (typeof payload.id === "string") responseId = payload.id;
       if (typeof payload.model === "string") responseModel = payload.model;
       if (isRecord(payload.usage)) {
-        usage = normalizeUsage(payload.usage);
+        usage = normalizeUsage(payload.usage, this.providerId);
         receivedUsage = true;
       }
       const choice = Array.isArray(payload.choices) && isRecord(payload.choices[0]) ? payload.choices[0] : null;
@@ -326,6 +336,7 @@ export class OpenAICompatibleAdapter implements ModelProvider {
         body: JSON.stringify({
           model: request.model,
           messages: request.messages,
+          reasoning_effort: request.reasoning === "disabled" ? "none" : "medium",
           ...(this.providerId === "openai" ? { max_completion_tokens: request.maxOutputTokens } : { max_tokens: request.maxOutputTokens }),
           stream: true,
           ...(this.providerId === "openai" ? { stream_options: { include_usage: true } } : {}),
