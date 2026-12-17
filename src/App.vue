@@ -207,7 +207,7 @@ const conversationSwitchBlocked = computed(() => {
   return Boolean(snapshot.activeMessageId || snapshot.queuedCount > 0
     || snapshot.blockedByUncertainMessageId || snapshot.blockedByFailedMessageId
     || snapshot.recoveryIncomplete || speaking.value || microphoneRecording.value
-    || asrProcessing.value || wakeSessionActive.value);
+    || asrProcessing.value);
 });
 
 const activeConversation = computed(() =>
