@@ -214,31 +214,30 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 ---
 
-## 10. 当前项目快照（2026-12-17，A1 只读核对）
+## 10. 当前项目快照（2026-12-17，A4 生产验收与恢复专项更新）
 
 | 项目 | 当前主线 / 生产基线 | 已核实状态 |
 |---|---|---|
 | 项目宪章 | `main` | 仅维护本 README；不承载应用源码或发布镜像 |
-| Core 主线 | `core/main` 代码基线：`f54531f81d550baaf82fbfc179f9d8480cc15e5c` | PR #57 成长管理中心已合并；PR #58 补充 Identity 激活管理 API 测试并合并。PR #58 仅修改测试文件；其后提交为文档同步，不改变生产运行代码 |
-| Core 生产 | `ghcr.io/banmuxing/guifen-core:sha-2bd9654668d7d82f8bccc6279d1a0156825b0b72`；Digest `sha256:694e63229785f2000550ae1d8b735ea405f612eb57118288ec18ba4020b2704e` | Unraid 已部署；容器 running / healthy；`/health/ready`、`/admin` 与管理 API 已通过 HTTP 验收；schema v12 已应用。生产镜像对应 Core 主线在 PR #58 测试补充之前的提交 |
-| Core 数据与身份 | 生产只读核查（2026-12-17，A3 最新核验） | Identity v1=`review`、v2=`draft`、v3=`review`；当前无 active identity；V3 SHA 与冻结基线一致，激活时间为空。正式对话 turns/messages/model invocations 均为 0；Memory items、sources、growth events 均为 0；SQLite integrity 与外键检查通过；删除账本 sequence/checkpoint=1、无待处理 release intent |
-| Core 设备与权限 | 正式设备“书房” | 设备有效，仅有 `dialogue:read`、`dialogue:write`。临时 A/B 设备已完成 memory read/write/delete scope 隔离测试并撤销；没有扩大正式设备权限 |
-| Core 成长管理中心 | PR #57，生产镜像 `sha-2bd965...` | Identity、Memory、Analytics、Timeline 管理页面/API 已部署；主要管理 API 返回 HTTP 200。页面/API 可访问不等于真实 Memory CRUD 或正式对话已验收 |
-| Satellite 主线 | `satellite/main` 代码基线：`0705c6928718b3231c6f32e1937a4e5796a4aa17` | FIFO 修复及 A2 会话/历史/错误处理修复已合并；发布镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69`，Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0` |
-| Satellite 生产 | Unraid 当前运行 Tag / Digest | 新镜像 `sha-0705c69` 已发布，但本次仍未取得 Unraid 容器的只读镜像核对结果；不得推断为生产正在运行的版本。部署前单独核实 |
-| 正式对话 | Core + Satellite | 尚未验收成功消息、多轮对话、历史恢复、Core 重启恢复、模型失败恢复或语音经 Core 的完整闭环。Identity V3 尚未激活是当前明确的安全门槛 |
+| Core 主线 | `core/main`：`5a3b037cede8f0967d96bc9a96a135af3fb844d4` | Identity V3、Memory/成长管理、FIFO、崩溃恢复和浏览器断线恢复相关代码/测试/文档已合并；最新 Core Service CI 覆盖已合并的专项测试 |
+| Core 生产 | `ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`；RepoDigest `sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e` | Unraid 容器 running / healthy；`/health/ready` HTTP 200；schema v1–v12 已应用；SQLite integrity 与外键检查通过。最近合并的测试/文档 PR 未发布或部署新镜像 |
+| Core 数据与身份 | 生产只读核查（2026-12-17） | Identity V3=`active`，V1=`review`、V2=`draft`；V3 SHA-256 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。三轮正式对话、六条消息序号 1–6、三次模型调用均 completed；正常 Core 重启后数据和历史仍完整 |
+| Core 设备与权限 | 正式设备“书房” | 设备有效，仅有 `dialogue:read`、`dialogue:write`。临时 A/B 设备已完成 Memory read/write/delete scope 隔离测试并撤销；没有扩大正式设备权限 |
+| Core Memory / Growth | 生产只读核查（2026-12-17） | Memory items/versions/sources/events 与 Growth events/audits 仍为空；没有真实长期记忆写入。真实 Memory 写入、纠正、撤回和删除尚未进行，必须另行明确授权 |
+| Core 恢复自动化 | PR #90、#99、#101 | 覆盖 indeterminate FIFO 屏障、启动恢复、requestId 不重复调用、隔离环境 SIGKILL 崩溃，以及浏览器 HTTP fetch 中断后继续完成/查询/幂等重放；均使用临时数据库和 fake model transport |
+| Satellite 主线 | `satellite/main`：`8681033b335cb82fcd7ad9aadccceb6afcfba62d` | PR #91/#92/#100 已合并：容量 8、9 条整批 fail-closed、非法/冲突恢复快照拒绝，以及 UI 明确呈现恢复不完整状态；Compose 镜像标签与发布工作流已由 PR #37 对齐 |
+| Satellite 生产 | `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69`；Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0` | 用户已部署至 `guifen-web-satellite-test`；首页、Satellite→Core connectivity 与刷新后连接保持通过。最新测试/文档/Compose 变更没有更新生产容器 |
+| 正式对话 | Core + Satellite | 三轮真实文字对话与刷新历史恢复已通过；仅覆盖已授权会话和设备，不代表语音、Memory、MCP 或工具执行已验收 |
+| 尚未验收 | 生产故障演练与浏览器容量体验 | 生产异常崩溃/真实网络故障注入未做；超过 8 条 backlog 的真实浏览器 UI 行为未做。自动化测试通过不等于生产故障注入通过 |
 
-### 当前下一步（Core 1.0 收尾）
+### 当前下一步（A4 收尾与 Memory 前置验收）
 
-1. A1 文档状态校准：本次更新三条主线的状态快照，并保留历史记录。
-2. A2 代码层修复已合并 PR #62/#63：延迟创建会话、刷新恢复最近 100 条历史、明确提交阶段 4xx 拒绝分类并展示错误详情；FIFO 基础修复不重复实施。仍待真实设备验证、容量 8 与重启恢复压力验收；Satellite 新镜像 `sha-0705c69` 已发布，尚未确认生产部署。
-3. A3 已完成：V3 内容/哈希核验并在用户明确授权后提交审核，当前 `review` 且未激活。激活仍需单独明确授权。
-4. A4 只有用户明确授权后才开始正式文字对话验收。
-5. A5 文字链路通过后再验收语音 FIFO、连续指令和网络恢复。
+1. 完成隔离环境中的网络断开/恢复和请求中断专项；Core 浏览器 HTTP abort 的隔离测试已合并，继续覆盖其他故障边界。
+2. 为超过 8 条 backlog 准备隔离 Core/Satellite 测试实例，验证 UI 告警、交互禁用、无部分恢复/无自动重发；再安排真实浏览器体验验收。
+3. Core LAN Memory 管理生命周期 HTTP 集成测试已由 PR #103 合并且 CI 通过；下一步在隔离环境继续检查管理页面的真实浏览器交互，生产 Memory 仍保持空数据。
+4. 在文字链路和记忆治理稳定后，再推进声纹识别与语音经 Core 的完整闭环。
 
-**安全边界：** 本次状态校准没有修改 Unraid、生产数据库、Identity、Memory、设备权限、Caddy 或 Nginx；没有激活 V3、调用模型或发送正式对话。Core 管理入口继续限制在可信 LAN/VPN，不得直接公网暴露。
-
----
+**安全边界：** 最近合并工作没有修改 Unraid、生产数据库、Core/Satellite 生产镜像、Caddy、Nginx 或设备权限；没有执行生产故障注入、真实 Memory 写入/删除、额外模型调用、MCP 或对外操作。正常重启通过不等于异常恢复授权。
 
 ## 10.1 历史项目快照（2026-12-16；已由 2026-12-17 快照取代）
 
@@ -429,25 +428,40 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 
 ---
 
-## 2026-12-17：A4 正式对话与 FIFO 恢复专项状态校准
+## 2026-12-17：A4 正式对话与恢复专项最新状态（取代此前同日旧快照）
 
-本节为项目级当前事实，覆盖前文较早快照中的过时状态；历史记录保留追溯。
+本节为当前最新项目事实，覆盖此前关于 Identity 未激活、正式对话为 0、生产重启未验收和异常恢复自动化未完成的过时描述。较早快照保留作历史追溯。
 
-- Identity V3 已在用户明确授权后激活，生产 active version 为 3，SHA-256 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。
-- Satellite 已完成三轮正式文字交流；3 turns、6 messages（sequence 1–6）、3 model invocations 均 completed；用户确认刷新后历史完整显示。
+### 已完成的生产验收
+
+- Identity V3 已在用户明确授权后正式激活，生产 active version 为 3，SHA-256 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。
+- 同一生产 conversation 完成三轮真实文字交流；3 turns、6 messages（sequence 1–6）、3 model invocations 均 completed，用户确认刷新后历史完整显示。
 - Core 生产镜像为 `sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`，RepoDigest `sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e`。
 - 用户明确授权的一次生产 Core 正常重启已通过；重启后 ready、Satellite connectivity、SQLite integrity、外键检查及身份/对话持久化均正常。重启前无未完成请求，因此不覆盖异常恢复。
-- Core PR #90 已补齐启动恢复、同 requestId 幂等和 indeterminate FIFO 屏障的 HTTP 集成测试；CI run `49999584487` 成功。
-- Satellite PR #91/#92 已补齐 8 条容量边界和恢复快照非法/冲突记录 fail-closed 测试；CI runs `49999451272`、`49999737636` 成功。
-- 以上 PR 均已合并至各自开发主线；本轮文档同步 PR #96（Core）与 #97（Satellite）仅更新文档，尚待审查/合并。
+- 生产 Memory/Growth 表仍为空；真实 Memory 生命周期尚未验收。删除账本此前只读状态元数据已核对，但不能据此宣称本轮完成了独立哈希链审计。
 
-### 尚未完成的工作
+### 已合并的恢复专项工作
 
-1. 隔离环境中的真实进程异常终止、运行中请求中断及网络断开/恢复演练。
-2. 浏览器面对超过 8 条 backlog 时的真实 UI 呈现与恢复交互。
-3. Memory 真实 CRUD 设备闭环及独立删除账本哈希链/checkpoint 审计。
-4. 声纹身份识别、语音经 Core 的完整闭环，以及后续受控工具能力。
+- **Core PR #90**：HTTP 集成测试验证启动恢复到 `indeterminate`、相同 requestId 重放不重复调用模型、后续请求被 FIFO 屏障阻挡。
+- **Core PR #99**：隔离子进程在 fake model request in-flight 时收到 SIGKILL；新进程复用临时 SQLite 后恢复为 `indeterminate`，FIFO 屏障生效，模型调用为 0。
+- **Core PR #101**：真实 loopback HTTP 测试中，浏览器 fetch 在模型请求进行中 abort；Core 仍完成请求，结果可通过 requestId 查询，同一 requestId 重放不产生第二次模型调用。
+- **Satellite PR #91/#92**：本地容量 8、9 条恢复整批 fail-closed；未知状态、缺字段、关联不一致和重复 requestId 内容冲突均拒绝整批恢复。
+- **Satellite PR #100**：恢复不完整时 UI 明确告警，并禁止切换后台模式与语音派发。
+- **文档 PR #96/#97/#98/#102**：分别同步 Core、Satellite、项目路线图及 Core Service 当前生产快照。
+- **Compose PR #37**：将示例镜像标签从不会发布的 `latest` 改为 Satellite 发布工作流实际生成的 `satellite-edge`。
+- 上述相关 PR 均已合并；#11 是 V3 激活前的过时 Identity v2 快照，已注明原因并关闭，未合并。
+- **Core PR #103 已合并**（提交 `5a3b037cede8f0967d96bc9a96a135af3fb844d4`）：LAN Memory 管理生命周期的临时数据库 HTTP 集成测试覆盖列表、错误确认拒绝、确认、追加版本纠正、撤回、删除和删除后仅保留审计元数据；Core Service CI run `50003544302` 成功。该测试不写入生产 Memory。
 
-### 下一步顺序
+### 仍未完成的工作
 
-优先建立独立临时 Core/Satellite、临时 SQLite 和 fake model transport，完成可控异常恢复演练；再完成 Memory 生命周期的隔离测试和管理体验审查。不得在当前稳定生产会话制造故障，不得将正常重启验收扩大为异常恢复验收。真实 Memory 写入/删除、模型调用、权限扩大、MCP/外部操作和生产变更仍须各自明确授权。
+1. 生产环境异常崩溃/真实网络故障注入未做；隔离 SIGKILL 与浏览器 HTTP abort 测试不能替代生产故障演练。
+2. 超过 8 条 backlog 的真实浏览器 UI 行为尚未验收；PR #100 仅完成代码与自动化覆盖。
+3. Memory 管理生命周期的 HTTP 集成测试 PR #103 等待 CI；真实生产 Memory 写入、纠正、撤回、删除仍未进行。
+4. 删除账本的独立哈希链/checkpoint 审计仍需单独执行并记录。
+5. 声纹识别、语音经 Core 的完整闭环、MCP/外部工具执行仍未完成，继续遵守各自授权门槛。
+
+### 当前生产边界
+
+- 生产 Core 镜像仍为 `sha-932b579...`，Satellite 仍为 `sha-0705c69`；最近合并的测试、UI 和文档 PR 未发布/部署新镜像。
+- 没有修改生产数据库、人格、记忆、设备 Scope、Caddy 网络或 Nginx/Caddy 配置。
+- 不在稳定生产会话上制造故障；真实 Memory 写入/删除、模型调用、权限扩大、MCP/外部操作和生产变更仍须各自明确授权。
