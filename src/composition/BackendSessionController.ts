@@ -173,7 +173,8 @@ export class BackendSessionController {
     });
     this.correlatedDelivery = new CorrelatedConversationCoordinator({
       adapter,
-      maxPendingMessages: 8,
+      // Keep recovery bounded, but allow a realistic backlog larger than the old eight-item UI queue.
+      maxPendingMessages: 32,
       maxHistoryMessages: 100,
       maxTrackedRequests: 128,
       maxSeenEventIds: 512,
