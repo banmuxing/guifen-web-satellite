@@ -381,29 +381,104 @@ function renderUsageRows(targetId,rows,columns,emptyText){const root=$(targetId)
 function setUsageRange(days){const now=new Date(),to=now.toISOString().slice(0,10),fromDate=new Date(now.getTime()-(days-1)*86400000),from=fromDate.toISOString().slice(0,10);$('usageFrom').value=from;$('usageTo').value=to;document.querySelectorAll('[data-usage-range]').forEach(b=>b.classList.toggle('active',Number(b.dataset.usageRange)===days))}
 function resetUsageDates(){setUsageRange(30);$('usageStatus').value=''}
 function svgNode(name,attrs={},textValue){const node=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [key,value] of Object.entries(attrs))node.setAttribute(key,String(value));if(textValue!==undefined)node.textContent=textValue;return node}
-function renderLineChart(targetId,rows,series){const root=$(targetId);root.innerHTML='';if(!rows.length){const empty=document.createElement('div');empty.className='chart-empty';empty.textContent='当前时间范围没有真实调用记录，产生调用后趋势会显示在这里。';root.append(empty);return}
-const W=960,H=270,L=72,R=24,T=20,B=44,innerW=W-L-R,innerH=H-T-B;const vals=series.flatMap(x=>rows.map(r=>r[x.key])).filter(x=>x!==null&&x!==undefined&&Number.isFinite(Number(x))).map(Number);const max=Math.max(1,...vals);const svg=svgNode('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'真实 Token 趋势图'});
-for(let i=0;i<=4;i++){const y=T+innerH*i/4;svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#34415a','stroke-width':1}));svg.append(svgNode('text',{x:L-14,y:y+4,'text-anchor':'end',fill:'#9aa9c3','font-size':11},formatCount(Math.round(max*(4-i)/4))))}
-const xAt=i=>L+(rows.length===1?innerW/2:i*innerW/(rows.length-1));
-for(const [i,row] of rows.entries()){if(i===0||i===rows.length-1||i===Math.floor(rows.length/2)){svg.append(svgNode('text',{x:xAt(i),y:H-12,'text-anchor':i===0?'start':i===rows.length-1?'end':'middle',fill:'#9aa9c3','font-size':11},String(row.day).slice(5))}}
-for(const [seriesIndex,item] of series.entries()){let segments=[],segment=[];rows.forEach((row,i)=>{const raw=row[item.key];if(raw===null||raw===undefined||!Number.isFinite(Number(raw))){if(segment.length)segments.push(segment);segment=[];return}segment.push({x:xAt(i),y:T+innerH-(Number(raw)/max)*innerH,row,raw})});if(segment.length)segments.push(segment);
-for(const points of segments){if(points.length>1){const line=points.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' ');const area=line+' L '+points[points.length-1].x.toFixed(1)+' '+(T+innerH)+' L '+points[0].x.toFixed(1)+' '+(T+innerH)+' Z';svg.append(svgNode('path',{d:area,fill:item.color,'fill-opacity':series.length===1?'.18':'.08',stroke:'none'}));svg.append(svgNode('path',{d:line,fill:'none',stroke:item.color,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'}))}
-for(const p of points){const c=svgNode('circle',{cx:p.x,cy:p.y,r:points.length===1?4:3.5,fill:item.color,stroke:'#121a2b','stroke-width':2});c.append(svgNode('title',{},p.row.day+' · '+item.label+'：'+formatCount(p.raw)));svg.append(c)}}}
-root.append(svg)}
+function renderLineChart(targetId,rows,series){
+  const root=$(targetId);root.innerHTML='';
+  if(!rows.length){const empty=document.createElement('div');empty.className='chart-empty';empty.textContent='当前时间范围没有真实调用记录，产生调用后趋势会显示在这里。';root.append(empty);return}
+  const W=960,H=270,L=72,R=24,T=20,B=44,innerW=W-L-R,innerH=H-T-B;
+  const vals=[];
+  for(const item of series){for(const row of rows){const value=row[item.key];if(value!==null&&value!==undefined&&Number.isFinite(Number(value)))vals.push(Number(value))}}
+  const max=Math.max(1,...vals);
+  const svg=svgNode('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'真实 Token 趋势图'});
+  for(let i=0;i<=4;i++){
+    const y=T+innerH*i/4;
+    svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#34415a','stroke-width':1}));
+    svg.append(svgNode('text',{x:L-14,y:y+4,'text-anchor':'end',fill:'#9aa9c3','font-size':11},formatCount(Math.round(max*(4-i)/4))));
+  }
+  const xAt=function(i){return L+(rows.length===1?innerW/2:i*innerW/(rows.length-1))};
+  for(let i=0;i<rows.length;i++){
+    if(i===0||i===rows.length-1||i===Math.floor(rows.length/2)){
+      const anchor=i===0?'start':i===rows.length-1?'end':'middle';
+      svg.append(svgNode('text',{x:xAt(i),y:H-12,'text-anchor':anchor,fill:'#9aa9c3','font-size':11},String(rows[i].day).slice(5)));
+    }
+  }
+  for(const item of series){
+    let segment=[];
+    const segments=[];
+    for(let i=0;i<rows.length;i++){
+      const raw=rows[i][item.key];
+      if(raw===null||raw===undefined||!Number.isFinite(Number(raw))){if(segment.length)segments.push(segment);segment=[];continue}
+      segment.push({x:xAt(i),y:T+innerH-(Number(raw)/max)*innerH,row:rows[i],raw:raw});
+    }
+    if(segment.length)segments.push(segment);
+    for(const points of segments){
+      if(points.length>1){
+        let line='';
+        for(let i=0;i<points.length;i++){line+=(i?' L':' M')+points[i].x.toFixed(1)+' '+points[i].y.toFixed(1)}
+        const area=line+' L '+points[points.length-1].x.toFixed(1)+' '+(T+innerH)+' L '+points[0].x.toFixed(1)+' '+(T+innerH)+' Z';
+        svg.append(svgNode('path',{d:area,fill:item.color,'fill-opacity':series.length===1?'.18':'.08',stroke:'none'}));
+        svg.append(svgNode('path',{d:line,fill:'none',stroke:item.color,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'}));
+      }
+      for(const point of points){
+        const circle=svgNode('circle',{cx:point.x,cy:point.y,r:points.length===1?4:3.5,fill:item.color,stroke:'#121a2b','stroke-width':2});
+        circle.append(svgNode('title',{},point.row.day+' · '+item.label+'：'+formatCount(point.raw)));
+        svg.append(circle);
+      }
+    }
+  }
+  root.append(svg);
+}
 function renderCostLineChart(targetId,rows){
   const root=$(targetId);root.innerHTML='';
   if(!rows.length){const empty=document.createElement('div');empty.className='chart-empty';empty.textContent='当前时间范围没有可估价的调用记录。';root.append(empty);return}
   const W=960,H=270,L=82,R=24,T=20,B=44,innerW=W-L-R,innerH=H-T-B;
-  const vals=rows.flatMap(row=>[Number(row.minCost),Number(row.maxCost)]).filter(Number.isFinite);
-  const max=Math.max(0.01,...vals);
+  const vals=[];
+  for(const row of rows){vals.push(Number(row.minCost),Number(row.maxCost))}
+  const max=Math.max(0.01,...vals.filter(Number.isFinite));
   const svg=svgNode('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'每日模型费用估算区间（人民币）'});
-  for(let i=0;i<=4;i++){const y=T+innerH*i/4;const value=max*(4-i)/4;svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#34415a','stroke-width':1}));svg.append(svgNode('text',{x:L-14,y:y+4,'text-anchor':'end',fill:'#9aa9c3','font-size':11},value.toFixed(2)))}
-  const xAt=i=>L+(rows.length===1?innerW/2:i*innerW/(rows.length-1));
-  for(const [i,row] of rows.entries()){if(i===0||i===rows.length-1||i===Math.floor(rows.length/2)){svg.append(svgNode('text',{x:xAt(i),y:H-12,'text-anchor':i===0?'start':i===rows.length-1?'end':'middle',fill:'#9aa9c3','font-size':11},String(row.day).slice(5))}}
-  const upper=rows.map((row,i)=>({x:xAt(i),y:T+innerH-(Number(row.maxCost)/max)*innerH,row})).filter(p=>Number.isFinite(p.y));
-  const lower=rows.map((row,i)=>({x:xAt(i),y:T+innerH-(Number(row.minCost)/max)*innerH,row})).filter(p=>Number.isFinite(p.y));
-  if(upper.length&&lower.length){const area=upper.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' ')+' '+lower.slice().reverse().map(p=>'L'+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' ')+' Z';svg.append(svgNode('path',{d:area,fill:'#a78bfa','fill-opacity':'.16',stroke:'none'}))}
-  for(const item of [{key:'minCost',label:'估算下限',color:'#a78bfa'},{key:'maxCost',label:'估算上限',color:'#d8b4fe'}]){let path='',active=false;rows.forEach((row,i)=>{const raw=Number(row[item.key]);if(!Number.isFinite(raw)){active=false;return}const x=xAt(i),y=T+innerH-(raw/max)*innerH;path+=(active?' L':' M')+x.toFixed(1)+' '+y.toFixed(1);active=true});if(path){svg.append(svgNode('path',{d:path,fill:'none',stroke:item.color,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'}));rows.forEach((row,i)=>{const raw=Number(row[item.key]);if(!Number.isFinite(raw))return;const x=xAt(i),y=T+innerH-(raw/max)*innerH;const circle=svgNode('circle',{cx:x,cy:y,r:3.5,fill:item.color,stroke:'#121a2b','stroke-width':2});circle.append(svgNode('title',{},row.day+' · '+item.label+'：'+raw.toFixed(6)+' CNY'));svg.append(circle)})}}
+  for(let i=0;i<=4;i++){
+    const y=T+innerH*i/4,value=max*(4-i)/4;
+    svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#34415a','stroke-width':1}));
+    svg.append(svgNode('text',{x:L-14,y:y+4,'text-anchor':'end',fill:'#9aa9c3','font-size':11},value.toFixed(2)));
+  }
+  const xAt=function(i){return L+(rows.length===1?innerW/2:i*innerW/(rows.length-1))};
+  for(let i=0;i<rows.length;i++){
+    if(i===0||i===rows.length-1||i===Math.floor(rows.length/2)){
+      const anchor=i===0?'start':i===rows.length-1?'end':'middle';
+      svg.append(svgNode('text',{x:xAt(i),y:H-12,'text-anchor':anchor,fill:'#9aa9c3','font-size':11},String(rows[i].day).slice(5)));
+    }
+  }
+  const upper=[],lower=[];
+  for(let i=0;i<rows.length;i++){
+    const hi=Number(rows[i].maxCost),lo=Number(rows[i].minCost);
+    if(Number.isFinite(hi))upper.push({x:xAt(i),y:T+innerH-(hi/max)*innerH});
+    if(Number.isFinite(lo))lower.push({x:xAt(i),y:T+innerH-(lo/max)*innerH});
+  }
+  if(upper.length&&lower.length){
+    let area='';
+    for(let i=0;i<upper.length;i++)area+=(i?' L':' M')+upper[i].x.toFixed(1)+' '+upper[i].y.toFixed(1);
+    for(let i=lower.length-1;i>=0;i--)area+=' L '+lower[i].x.toFixed(1)+' '+lower[i].y.toFixed(1);
+    area+=' Z';
+    svg.append(svgNode('path',{d:area,fill:'#a78bfa','fill-opacity':'.16',stroke:'none'}));
+  }
+  const items=[{key:'minCost',label:'估算下限',color:'#a78bfa'},{key:'maxCost',label:'估算上限',color:'#d8b4fe'}];
+  for(const item of items){
+    let path='',active=false;
+    for(let i=0;i<rows.length;i++){
+      const raw=Number(rows[i][item.key]);
+      if(!Number.isFinite(raw)){active=false;continue}
+      path+=(active?' L':' M')+xAt(i).toFixed(1)+' '+(T+innerH-(raw/max)*innerH).toFixed(1);
+      active=true;
+    }
+    if(path){
+      svg.append(svgNode('path',{d:path,fill:'none',stroke:item.color,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'}));
+      for(let i=0;i<rows.length;i++){
+        const raw=Number(rows[i][item.key]);if(!Number.isFinite(raw))continue;
+        const circle=svgNode('circle',{cx:xAt(i),cy:T+innerH-(raw/max)*innerH,r:3.5,fill:item.color,stroke:'#121a2b','stroke-width':2});
+        circle.append(svgNode('title',{},rows[i].day+' · '+item.label+'：'+raw.toFixed(6)+' CNY'));
+        svg.append(circle);
+      }
+    }
+  }
   root.append(svg);
 }
 function renderProviderChart(rows){const root=$('modelProviderChart');root.innerHTML='';if(!rows.length){addText(root,'p','当前时间范围没有 Provider / 模型记录。','chart-empty');return}const max=Math.max(1,...rows.map(x=>Number(x.invocationCount)||0));for(const row of rows){const item=document.createElement('div');item.className='breakdown-item';addText(item,'span',(row.provider||'unknown')+' / '+(row.model||'unknown'));const track=document.createElement('div');track.className='breakdown-track';const fill=document.createElement('div');fill.className='breakdown-fill';fill.style.width=Math.max(2,Number(row.invocationCount)/max*100)+'%';track.append(fill);item.append(track);addText(item,'b',formatCount(row.invocationCount)+' 次');root.append(item)}}
