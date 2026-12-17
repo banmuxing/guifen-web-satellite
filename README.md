@@ -619,3 +619,13 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 专项记录：
 - [Satellite 恢复不完整浏览器验收](https://github.com/banmuxing/guifen-web-satellite/blob/satellite/main/docs/recovery-incomplete-browser-acceptance-2026-12-17.md)
 - [隔离恢复容量溢出测试栈](https://github.com/banmuxing/guifen-web-satellite/tree/core/main/core-service/test-harness/recovery-overflow)
+
+
+### 阶段 C / Token 与上下文账本只读审查（2026-12-17）
+
+- **已有真实用量账本：** model_invocations 保存 Provider、模型、输入/输出/总 Token、缓存命中/未命中 Token、推理 Token、耗时、状态与错误分类；完成的调用将供应商返回的 usage 写入 SQLite。失败/不确定调用通常没有供应商 usage，字段保持 null。
+- **缓存字段语义：** inputTokens 是输入总量；cacheHitInputTokens 与 cacheMissInputTokens 是输入 Token 的细分项，不应再与 inputTokens 相加。供应商未返回缓存数据时保持 null，不能误当作 0，也不能据此推算缓存收益。
+- **现有上下文限制：** 历史最多 20 条消息、最多 16,000 字符，当前单条超限会拒绝调用；但这是字符预算，不是 tokenizer Token 预算。Identity、安全系统提示词和 Memory 上下文另行加入，因此 16,000 字符并不代表完整请求总上下文上限。
+- **记忆上下文：** 仅当当前用户输入不超过 200 个 Unicode code point 时触发检索，最多 5 条；最终 Memory system message 最多 3,000 code point。检索引用和策略版本已随 invocation 保存，可审计。
+- **当前缺口：** 尚无按供应商/模型/日期的聚合统计 UI；无 tokenizer-aware 总预算、上下文组成估算、摘要压缩、模型路由预算、价格版本目录、费用计算与预算告警。现有账本足以先做真实用量统计，但不能直接宣称成本或节省金额准确。
+- **下一步实施顺序：** 先为真实 usage 建只读统计 API/UI，并明确 null/未知；再引入有版本和生效日期的价格目录及成本计算（缓存命中/未命中分别计价，避免重复计数）；最后再做 tokenizer-aware Context Manager 与摘要回归测试。未有可靠价格数据前不显示金额，不引入虚构的“节省比例”。
