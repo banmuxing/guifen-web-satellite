@@ -527,3 +527,137 @@ footer {
   font-size: 12px;
   line-height: 1.5;
 }
+
+
+/* Unified, accessible conversation activity indicator. */
+.chat-panel-header {
+  min-height: 66px;
+}
+
+.chat-panel-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chat-panel-heading span {
+  color: #858da4;
+  font-size: 11px;
+}
+
+.interaction-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  max-width: 56%;
+  padding: 7px 10px;
+  border: 1px solid #454064;
+  border-radius: 12px;
+  background: #211f35;
+  color: #d8d1ff;
+}
+
+.interaction-status-dot {
+  position: relative;
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #a99aff;
+  box-shadow: 0 0 0 3px #a99aff22;
+}
+
+.interaction-status-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.interaction-status-copy strong {
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.interaction-status-copy small {
+  display: block;
+  max-width: 240px;
+  overflow: hidden;
+  color: #aaa5c5;
+  font-size: 10px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.interaction-status.listening .interaction-status-dot,
+.interaction-status.speaking .interaction-status-dot {
+  background: #63d6b0;
+  box-shadow: 0 0 0 3px #63d6b022;
+  animation: satellite-status-pulse 1.8s ease-in-out infinite;
+}
+
+.interaction-status.recognizing .interaction-status-dot,
+.interaction-status.thinking .interaction-status-dot,
+.interaction-status.connecting .interaction-status-dot {
+  background: #f0c779;
+  box-shadow: 0 0 0 3px #f0c77922;
+  animation: satellite-status-pulse 1.2s ease-in-out infinite;
+}
+
+.interaction-status.speaking {
+  border-color: #34745f;
+  background: #1b302d;
+  color: #a8f0d2;
+}
+
+.interaction-status.speaking .interaction-status-copy small {
+  color: #a3cdbd;
+}
+
+.interaction-status.attention {
+  border-color: #765c4a;
+  background: #30261f;
+  color: #ffd7a6;
+}
+
+.interaction-status.attention .interaction-status-dot {
+  background: #e8a36d;
+  box-shadow: 0 0 0 3px #e8a36d22;
+}
+
+.interaction-status.connecting,
+.interaction-status.pairing {
+  color: #d4c9ff;
+}
+
+@keyframes satellite-status-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(.72); opacity: .65; }
+}
+
+@media (max-width: 480px) {
+  .chat-panel-header {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .interaction-status {
+    max-width: 58%;
+    gap: 7px;
+    padding: 7px 8px;
+  }
+
+  .interaction-status-copy small {
+    max-width: 150px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interaction-status-dot {
+    animation: none !important;
+  }
+}
