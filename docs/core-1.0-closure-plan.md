@@ -138,3 +138,46 @@ Core 设备配对入口、Core HTTP adapter、统一后台会话和 App 显式�
 - 事件续传与全局 stream cursor 尚未实现。
 - 当前不能宣称完整 Backend Protocol v1 conformance。
 - 真实设备验收仍需在 Identity 由用户单独提交并激活、设备配对且用户允许真实模型调用后进行。
+
+
+---
+
+## 2026-12-17 A1 状态校准（当前执行基准，覆盖前文过时快照）
+
+本节以当前三条主线、用户提供的生产只读结果和已合并 PR 为准。前文 2026-12-15/16 的生产基线、待办与审查结论保留为历史记录；若与本节冲突，以本节为当前状态。
+
+### 当前代码与生产基线
+
+- `main` HEAD：`b6254927fb694cbab8f73a8cde40b9470f9c977b`。
+- `core/main` HEAD：`f54531f81d550baaf82fbfc179f9d8480cc15e5c`。PR #57 已完成成长管理中心；PR #58 只增加 Identity 激活 API 路由测试，CI 通过。
+- `satellite/main` HEAD：`d4e4a134e0c6ad05ade1c8733f1737c5a0621cfd`。
+- Core Unraid 生产镜像：`ghcr.io/banmuxing/guifen-core:sha-2bd9654668d7d82f8bccc6279d1a0156825b0b72`，Digest `sha256:694e63229785f2000550ae1d8b735ea405f612eb57118288ec18ba4020b2704e`；容器 running/healthy，`/health/ready` 为 ready。
+- Core 生产 schema v1–v12 已应用；成长管理中心已部署，管理 UI 与主要管理 API 已通过 HTTP 200 验收。
+- Satellite 发布镜像为 `ghcr.io/banmuxing/guifen-web-satellite:sha-2615242`，Digest `sha256:9a8e520beb6f5d5d0f1843d295f41b92c02acaad2828f7b81b775f481a2342`；**Unraid 当前 Satellite 容器 Tag/Digest 尚未只读核实**。
+
+### 当前生产数据状态（只读）
+
+- Identity v1=review、v2=draft、v3=draft；active identity 数量为 0。V3 SHA-256 与冻结基线一致。不得将继续开发解释为提交审阅或激活授权。
+- 正式设备“书房”有效，仅有 `dialogue:read`、`dialogue:write`。
+- 正式对话 turns/messages/model invocations 均为 0；Memory items/versions/sources 与 growth events/audits 均为 0。
+- SQLite integrity check 为 ok，外键检查无异常；删除账本 sequence/checkpoint=1，pending release intents=0，tombstone 数量为 0。
+- 临时设备 A/B 的 Memory scope 隔离测试已通过并撤销：`memory:write` 不允许 DELETE，`memory:delete` 不允许 POST 写入；正式设备权限未扩大。
+- 上述空数据是当前未启动正式对话和真实记忆写入的预期状态，不应创建虚假记忆或成长事件。
+
+### FIFO 修复状态更正
+
+此前 2026-12-16 审查记录指出 FIFO 顺序和分页容量风险；该问题已由 Core PR #48 与 Satellite PR #49/#50 修复并合并。当前实现使用固定快照与 Keyset 分页，Satellite 完整读取页面、按 requestId 去重，并在异常或本地容量不足时整批 fail-closed。Core 当前本地 pending 容量仍为 8，超过容量时暂停恢复；真实设备压力与重启恢复仍待验收。旧审查记录保留作问题发现过程，不再作为当前待修复结论。
+
+### A1 后确认的 A2 代码缺口
+
+1. Satellite 初始化时若没有 active conversation，会自动创建空 conversation；应延迟到用户首次主动发送。
+2. Satellite 刷新后不加载 Core 已保存的可见聊天历史；需分页加载、去重，并与 pending requests 合并。
+3. 提交阶段 401/403、422 等错误分类和 requestId 终结语义需补齐；提交阶段 404 与恢复阶段 404 必须区分。
+4. 主页面需显示具体 failure code/message，不能只显示通用拒绝提示。
+5. Core 本地 pending 容量 8 的边界需要压力验收；不应静默截断或部分恢复。
+
+### A1 结论与下一步
+
+A1 文档基线校准完成后，下一步进入 A2：对 Core/Satellite 相关代码做只读审查，建立逐项测试与修复切片。A2 不涉及生产数据写入、Identity 激活或模型调用。A3 仅准备 V3 激活前检查材料；只有用户单独明确授权才可提交审核或激活。A4 正式文字对话、A5 语音闭环均需分别取得用户授权并按阶段验收。
+
+本次 A1 不修改 Unraid 生产容器、数据库、Memory、Identity、设备权限、Caddy 或 Nginx；不激活 V3，不调用模型，不发送正式对话。
