@@ -145,6 +145,12 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
     <div id="modelUsageSummary" class="grid"></div>
     <p id="modelUsageQuality" class="notice">未知值会单独统计，不会补零。</p>
   </div>
+  <div class="panel">
+    <div class="row"><h2>最近模型调用</h2><button id="reloadModelInvocations" type="button">刷新记录</button></div>
+    <div id="modelInvocationHistory" class="table-wrap"><div class="chart-empty">等待调用记录</div></div>
+    <div class="actions"><button id="previousModelInvocations" type="button" disabled>上一页</button><button id="nextModelInvocations" type="button" disabled>下一页</button><span id="modelInvocationPage" class="muted">第 1 页</span></div>
+    <p class="muted">只显示调用元数据、Token、耗时、标准化错误码和估算费用；不展示对话内容、请求 ID、供应商响应 ID 或密钥。</p>
+  </div>
   <div class="panel model-selection">
     <div class="row"><h2>预算与消费保护</h2><span id="modelBudgetMode" class="pill">读取中</span></div>
     <p class="muted">预算以 CNY 估算费用为准，按 UTC 自然日 / 月统计。默认是提醒模式；硬预算会在达到上限、存在未完成调用或费用数据不完整时阻止新的模型请求。</p>
@@ -232,7 +238,7 @@ $('reloadGrowth').onclick=loadGrowth;
 const originalLoadPrincipals=loadPrincipals;
 loadPrincipals=async function(){await originalLoadPrincipals();for(const id of ['memoryPrincipal','analyticsPrincipal','timelinePrincipal','growthPrincipal']){const el=$(id),old=el.value;el.innerHTML='';if(id==='analyticsPrincipal'||id==='timelinePrincipal'){const all=document.createElement('option');all.value='';all.textContent='全部主体';el.append(all)}for(const p of principals){const o=document.createElement('option');o.value=p.id;o.textContent=p.id;el.append(o)}if([...el.options].some(x=>x.value===old))el.value=old}if(principals.length){await loadMemories();await loadGrowth()}};
 const originalShowPage=showPage;
-showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage();loadModelCatalog();loadModelBudget()}};
+showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage();loadModelCatalog();loadModelBudget();loadModelInvocations()}};
 
 
 resetUsageDates();
@@ -396,6 +402,41 @@ function renderCostLineChart(targetId,rows){
   root.append(svg);
 }
 function renderProviderChart(rows){const root=$('modelProviderChart');root.innerHTML='';if(!rows.length){addText(root,'p','当前时间范围没有 Provider / 模型记录。','chart-empty');return}const max=Math.max(1,...rows.map(x=>Number(x.invocationCount)||0));for(const row of rows){const item=document.createElement('div');item.className='breakdown-item';addText(item,'span',(row.provider||'unknown')+' / '+(row.model||'unknown'));const track=document.createElement('div');track.className='breakdown-track';const fill=document.createElement('div');fill.className='breakdown-fill';fill.style.width=Math.max(2,Number(row.invocationCount)/max*100)+'%';track.append(fill);item.append(track);addText(item,'b',formatCount(row.invocationCount)+' 次');root.append(item)}}
+let modelInvocationOffset=0;
+async function loadModelInvocations(){
+  const root=$('modelInvocationHistory');root.innerHTML='';
+  try{
+    const data=await api('/model/invocations?limit=20&offset='+modelInvocationOffset);
+    const table=document.createElement('table'),head=document.createElement('thead'),headRow=document.createElement('tr');
+    for(const label of ['时间','状态','模型','输入 / 输出 Token','缓存命中 / 未命中','耗时','费用估算','错误码']){const th=document.createElement('th');th.textContent=label;headRow.append(th)}
+    head.append(headRow);table.append(head);
+    const body=document.createElement('tbody');
+    for(const row of data.invocations){
+      const tr=document.createElement('tr');
+      const statusMap={pending:'处理中',completed:'成功',failed:'失败',indeterminate:'结果未确定'};
+      const values=[
+        new Date(row.createdAt).toLocaleString(),
+        statusMap[row.status]||row.status,
+        row.provider+' / '+row.model,
+        (row.inputTokens===null?'未知':formatCount(row.inputTokens))+' / '+(row.outputTokens===null?'未知':formatCount(row.outputTokens)),
+        (row.cacheHitInputTokens===null?'未知':formatCount(row.cacheHitInputTokens))+' / '+(row.cacheMissInputTokens===null?'未知':formatCount(row.cacheMissInputTokens)),
+        row.durationMs===null?'未知':formatCount(row.durationMs)+' ms',
+        row.estimatedCost?row.estimatedCost.minCny+' – '+row.estimatedCost.maxCny+' CNY':'未知',
+        row.errorCode||'—'
+      ];
+      for(const value of values){const td=document.createElement('td');td.textContent=String(value);tr.append(td)}
+      body.append(tr);
+    }
+    if(!data.invocations.length){const empty=document.createElement('div');empty.className='chart-empty';empty.textContent='当前没有调用记录。';root.append(empty)}
+    else{table.append(body);root.append(table)}
+    $('previousModelInvocations').disabled=!data.hasPrevious;
+    $('nextModelInvocations').disabled=!data.hasNext;
+    $('modelInvocationPage').textContent='第 '+(Math.floor(modelInvocationOffset/20)+1)+' 页 · 共 '+formatCount(data.total)+' 条';
+  }catch(error){const empty=document.createElement('div');empty.className='notice';empty.textContent='读取调用记录失败：'+error.message;root.append(empty)}
+}
+$('reloadModelInvocations').onclick=loadModelInvocations;
+$('previousModelInvocations').onclick=()=>{modelInvocationOffset=Math.max(0,modelInvocationOffset-20);loadModelInvocations()};
+$('nextModelInvocations').onclick=()=>{modelInvocationOffset+=20;loadModelInvocations()};
 function microsToCny(value){
   if(value===null||value===undefined)return '';
   return (Number(value)/1000000).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');
