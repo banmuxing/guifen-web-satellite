@@ -387,6 +387,8 @@ test("accepted acknowledgement after uncertainty never changes the message to wa
   h.manager.handleBackendEvent(event("request.accepted", "late-accepted", { requestId: "request-1:1" }));
   const snapshot = h.manager.getSnapshot();
   assert.equal(snapshot.messages[0].state, "uncertain");
+  assert.equal(snapshot.messages[0].failure.message,
+    "Core 已确认接收原请求，但尚未返回完成结果；后续交付继续暂停，不会重新提交。");
   assert.equal(snapshot.blockedByUncertainMessageId, first);
   assert.equal(snapshot.activeMessageId, null);
   h.manager.dispose();
