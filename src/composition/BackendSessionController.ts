@@ -16,6 +16,7 @@ export interface BackendSessionState {
 
 export interface BackendSessionCallbacks {
   readonly onMessage: (text: string) => void;
+  readonly onHistory?: (messages: readonly CorrelatedConversationHistoryMessage[]) => void;
   readonly onPairingCode: (code: string | null, message: string) => void;
   readonly onPaired: (paired: boolean) => void;
   readonly onConnectionChange: (connected: boolean) => void;
@@ -143,6 +144,7 @@ export class BackendSessionController {
         this.options.state.paired = paired;
         this.options.callbacks.onPaired(paired);
       },
+      onHistory: (messages) => this.options.callbacks.onHistory?.(messages),
       onConnectionChange: (connected) => {
         this.options.state.connected = connected;
         this.legacyDelivery?.setConnectionState(connected);
