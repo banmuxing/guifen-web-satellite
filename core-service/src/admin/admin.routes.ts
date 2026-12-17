@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { CoreDatabase } from "../database.js";
 import { DeviceService, type DeviceScope } from "../device/device.service.js";
 import { CORE_ADMIN_HTML } from "./admin-ui.js";
+import { CORE_ADMIN_THEME } from "./admin-theme.js";
 import type { MemoryDeletionLedger } from "../memory/memory.deletion-ledger.js";
 import type { IdentityService } from "../identity/identity.service.js";
 import type { MemoryRepository } from "../memory/memory.repository.js";
@@ -179,7 +180,7 @@ export function registerAdminRoutes(
     reply.header("x-frame-options", "DENY");
     reply.header("referrer-policy", "no-referrer");
     reply.header("content-security-policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-    return reply.type("text/html; charset=utf-8").send(CORE_ADMIN_HTML);
+    return reply.type("text/html; charset=utf-8").send(CORE_ADMIN_HTML.replace("</style>", CORE_ADMIN_THEME + "</style>"));
   });
   app.get("/admin/", async (request, reply) => {
     if (!requireLocal(request, reply)) return;
@@ -188,7 +189,7 @@ export function registerAdminRoutes(
     reply.header("x-frame-options", "DENY");
     reply.header("referrer-policy", "no-referrer");
     reply.header("content-security-policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-    return reply.type("text/html; charset=utf-8").send(CORE_ADMIN_HTML);
+    return reply.type("text/html; charset=utf-8").send(CORE_ADMIN_HTML.replace("</style>", CORE_ADMIN_THEME + "</style>"));
   });
 
   app.get("/admin/api/session", async (request, reply) => {
