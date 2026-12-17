@@ -280,3 +280,15 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - 设备权限新增独立 `memory:delete`；写入和删除权限均要求同时包含 `memory:read`。已有设备不会自动获得新权限。
 
 以上页面和 API 在开发分支中，尚未完成生产部署验收。Schema v12 只会在新镜像启动时由既有迁移框架应用；部署前必须备份数据库和删除账本，并在测试环境通过迁移、审计和恢复测试。
+
+
+## 2026-12-17：Growth audit Principal 归属约束（schema v13，开发中）
+
+- v12 的 `growth_event_audits` 分别引用成长事件 ID 与 Principal ID，但数据库没有强制二者归属一致。
+- v13 为 `growth_events(principal_id, id)` 建立复合唯一键，并将审计表改为复合外键，阻止跨 Principal 错配。
+- 迁移前检查历史审计记录；若发现错配则事务失败并保持 v12 原状，不自动修复或重新归属。
+- 新增自动化测试覆盖合法审计记录保留、跨 Principal 插入拒绝、历史错配 fail-closed。
+- **此项仅在开发分支；生产仍为 schema v12。尚未发布镜像、部署或执行生产迁移。**
+- 部署前仍需在数据库副本演练，并按迁移政策备份生产 SQLite 与独立 Memory deletion ledger，另行取得生产迁移授权。
+
+详细记录见 [Growth audit Principal scope v13](../docs/core-growth-audit-scope-v13.md)。
