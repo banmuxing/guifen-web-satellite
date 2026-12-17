@@ -9,11 +9,13 @@
 - 用户已明确授权并完成三轮真实文字对话；同一会话六条消息序号 1–6 连续，三次模型调用均 `completed`，刷新后历史可恢复。
 - 用户单独授权的一次 Core 正常重启验收已通过；重启后健康检查、Satellite 连通、Identity V3、三轮历史与数据库完整性均通过复核。
 - 生产 Memory 与 Growth 数据表目前仍为空；没有真实长期记忆写入。Memory 写入、纠正、撤回和删除的真实生产验收仍未进行，任何真实记忆写入/删除都需要单独授权。
-- Core 与 Satellite 的代码测试已覆盖：启动时 pending 转为 `indeterminate`、FIFO 屏障、同一 requestId 不重复调用模型、隔离测试环境中的 SIGKILL 崩溃恢复、浏览器 HTTP 连接中断后结果可查询、8 条容量边界及 9 条整批 fail-closed、非法恢复快照拒绝和 UI 明确告警。
-- **尚未验收：** 生产环境异常崩溃/真实网络故障注入，以及真实浏览器中超过 8 条 backlog 的 UI 行为。上述异常测试均在临时数据库、loopback HTTP 和 fake model transport 中完成，不代表生产故障注入通过。
+- Core 与 Satellite 的代码测试已覆盖：启动时 pending 转为 `indeterminate`、FIFO 屏障、同一 requestId 不重复调用模型、隔离测试环境中的 SIGKILL 崩溃恢复、浏览器 HTTP 连接中断后结果可查询、8 条容量边界及 9 条整批 fail-closed、非法恢复快照拒绝和 UI 明确告警。Memory 管理 HTTP 生命周期测试也覆盖确认、纠正、撤回、删除和删除后审计元数据保留。
+- **尚未验收：** 生产环境异常崩溃/真实网络故障注入，以及真实浏览器中超过 8 条 backlog 的 UI 行为。隔离浏览器验收栈已由 PR #107 合并，位于 `test-harness/recovery-overflow/`；它使用独立 Core/Satellite 容器、SQLite volume、HTTPS Gateway 和 9 条测试请求，尚待用户在 Unraid 上启动并完成浏览器目视验收。自动化测试和隔离栈准备完成不代表生产故障注入通过。
 - 当前生产镜像仍为 Core `sha-932b579...`、Satellite `sha-0705c69`。最近合并的测试、UI 和文档 PR 未发布或部署新镜像；代码主线合并不等于生产升级。
 
 **历史阶段记录说明：** 下文按阶段保留早期设计与实现记录，其中部分日期、镜像、测试数量和“尚未实现”状态属于当时快照；如与本节冲突，以本节和项目根目录最新闭环计划为准。
+
+隔离浏览器验收步骤见 [`test-harness/recovery-overflow/README.md`](test-harness/recovery-overflow/README.md)。该栈不会自动启动；只有用户明确执行测试步骤后才会创建测试容器和测试 volumes。
 
 ## 当前边界
 
