@@ -53,13 +53,13 @@ export class ModelBudgetGuard {
     return { estimate: estimateModelCosts(rows.slice(0, 100000)), truncated };
   }
 
-  getUsage(settings: ModelBudgetSettings = this.budgets.getSettings()): ModelBudgetUsage {
+  getUsage(settings: ModelBudgetSettings = this.budgets.getSettings(), excludeRequestId?: string): ModelBudgetUsage {
     const now = this.now();
-    const day = this.estimateSince(utcDayStart(now));
-    const month = this.estimateSince(utcMonthStart(now));
+    const day = this.estimateSince(utcDayStart(now), excludeRequestId);
+    const month = this.estimateSince(utcMonthStart(now), excludeRequestId);
     const pending = this.database.prepare(
-      "SELECT COUNT(*) AS count FROM model_invocations WHERE status = 'pending'"
-    ).get() as { count: number };
+      "SELECT COUNT(*) AS count FROM model_invocations WHERE status = 'pending' AND (? IS NULL OR id <> ?)"
+    ).get(excludeRequestId ?? null, excludeRequestId ?? null) as { count: number };
     const dailyMaxCny = day.estimate.total.maxCny;
     const monthlyMaxCny = month.estimate.total.maxCny;
     const dailyPercent = settings.dailyLimitMicros === null ? null
@@ -93,7 +93,7 @@ export class ModelBudgetGuard {
     if (modelId !== "deepseek-flash" && modelId !== "deepseek-v4-pro") {
       throw new ModelProviderError("request_rejected", "Model budget protection cannot price the selected model");
     }
-    const usage = this.getUsage(settings);
+    const usage = this.getUsage(settings, requestId);
     if (usage.pendingInvocations > 0 ||
         usage.dailyUnpricedCalls > 0 || usage.monthlyUnpricedCalls > 0 ||
         usage.dailyUnknownTokenCalls > 0 || usage.monthlyUnknownTokenCalls > 0) {
@@ -107,6 +107,5 @@ export class ModelBudgetGuard {
         cnyToMicros(usage.monthlyMaxCny) >= BigInt(settings.monthlyLimitMicros)) {
       throw new ModelProviderError("request_rejected", "Monthly model budget limit reached");
     }
-    void requestId;
   }
 }
