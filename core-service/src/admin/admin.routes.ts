@@ -12,6 +12,8 @@ import { registerAdminModelUsageRoutes } from "./admin-model-usage.routes.js";
 import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
 import type { ModelRuntimeSettingsRepository } from "../model/model-runtime-settings.repository.js";
 import type { ModelService } from "../model/model.service.js";
+import type { ModelRuntimeConfig } from "../model/runtime-config.js";
+import type { FetchLike } from "../model/deepseek.adapter.js";
 
 const COOKIE = "guifen_core_admin";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -149,9 +151,9 @@ function publicDevice(device: ReturnType<DeviceService["listDevices"]>[number]) 
 
 export function registerAdminRoutes(
   app: FastifyInstance,
-  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger; identity: IdentityService; memories: MemoryRepository; modelCredentials: ModelCredentialRepository; modelRuntimeSettings: ModelRuntimeSettingsRepository; modelService: ModelService }
+  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger; identity: IdentityService; memories: MemoryRepository; modelCredentials: ModelCredentialRepository; modelRuntimeSettings: ModelRuntimeSettingsRepository; modelService: ModelService; modelConfig: ModelRuntimeConfig; modelFetch?: FetchLike }
 ): void {
-  const { database, devices, deletionLedger, identity, memories, modelCredentials, modelRuntimeSettings, modelService } = options;
+  const { database, devices, deletionLedger, identity, memories, modelCredentials, modelRuntimeSettings, modelService, modelConfig, modelFetch } = options;
 
   app.addHook("preHandler", async (request, reply) => {
     if (!request.url.startsWith("/admin/api/")) return;
@@ -315,6 +317,6 @@ export function registerAdminRoutes(
   });
 
   registerAdminGrowthRoutes(app, { database, identity, memories, deletionLedger });
-  registerAdminModelRoutes(app, { credentials: modelCredentials, settings: modelRuntimeSettings, modelService });
+  registerAdminModelRoutes(app, { credentials: modelCredentials, settings: modelRuntimeSettings, modelService, modelConfig, modelFetch });
   registerAdminModelUsageRoutes(app, { database });
 }
