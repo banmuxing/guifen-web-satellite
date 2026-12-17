@@ -12,6 +12,7 @@ export interface ModelInvocation {
 
 export class ModelService {
   private activeModelId: string;
+  private preflightGuard: ((modelId: string, requestId: string) => void | Promise<void>) | null = null;
 
   constructor(
     private provider: ModelProvider,
@@ -21,6 +22,10 @@ export class ModelService {
     >
   ) {
     this.activeModelId = config.deepseekModelId;
+  }
+
+  setPreflightGuard(guard: ((modelId: string, requestId: string) => void | Promise<void>) | null): void {
+    this.preflightGuard = guard;
   }
 
   setProvider(provider: ModelProvider): void {
@@ -65,6 +70,7 @@ export class ModelService {
       }
       throw error;
     }
+    if (this.preflightGuard) await this.preflightGuard(request.model, request.requestId);
     return this.provider.generate(request);
   }
 
@@ -89,6 +95,19 @@ export class ModelService {
         message: "Model invocation failed unexpectedly"
       };
       return;
+    }
+    if (this.preflightGuard) {
+      try {
+        await this.preflightGuard(request.model, request.requestId);
+      } catch (error) {
+        yield {
+          type: "failed",
+          requestId: request.requestId,
+          kind: error instanceof ModelProviderError ? error.kind : "request_rejected",
+          message: "Model invocation blocked by Core policy"
+        };
+        return;
+      }
     }
     yield* this.provider.stream(request);
   }
