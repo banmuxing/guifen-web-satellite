@@ -123,7 +123,7 @@ describe("Core LAN administration", () => {
       headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
     });
     assert.equal(overview.statusCode, 200);
-    assert.equal(overview.json().schemaVersion, 11);
+    assert.equal(overview.json().schemaVersion, 12);
     assert.equal(overview.json().health.status, "ready");
 
     const principals = await state.app.inject({
@@ -209,4 +209,124 @@ describe("Core LAN administration", () => {
     assert.equal(wrong.statusCode, 401);
     await state.app.close();
   });
+  it("protects growth management APIs, validates provenance, and serves the unified admin UI", async () => {
+    const state = setup();
+    const unauthorized = await state.app.inject({
+      method: "GET", url: "/admin/api/identity",
+      headers: localHeaders(), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(unauthorized.statusCode, 401);
+
+    const setupResponse = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    assert.equal(setupResponse.statusCode, 200);
+    const cookie = (setupResponse.headers["set-cookie"] as string).split(";")[0]!;
+    const headers = localHeaders({ cookie });
+
+    const page = await state.app.inject({
+      method: "GET", url: "/admin",
+      headers: { host: "127.0.0.1:8788" }, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(page.statusCode, 200);
+    assert.match(page.body, /Identity 人格版本/);
+    assert.match(page.body, /Memory 记忆列表/);
+    assert.match(page.body, /成长数据中心/);
+    assert.match(page.body, /统一成长时间线/);
+
+    const identity = await state.app.inject({
+      method: "GET", url: "/admin/api/identity",
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(identity.statusCode, 200);
+    assert.equal(identity.json().current, null);
+    assert.equal(identity.json().versions[0].status, "draft");
+
+    const wrongHash = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/review",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: "0".repeat(64), confirmation: "REVIEW v1" }
+    });
+    assert.equal(wrongHash.statusCode, 409);
+    assert.equal(wrongHash.json().error, "IDENTITY_CONTENT_HASH_CONFIRMATION_MISMATCH");
+
+    const memoryList = await state.app.inject({
+      method: "GET", url: "/admin/api/memories?principalId=" + state.principalId,
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(memoryList.statusCode, 200);
+    assert.equal(memoryList.json().count, 0);
+
+    const analytics = await state.app.inject({
+      method: "GET", url: "/admin/api/analytics?principalId=" + state.principalId,
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(analytics.statusCode, 200);
+    assert.match(analytics.json().metricPolicy, /不计算或生成成长评分/);
+
+    const timeline = await state.app.inject({
+      method: "GET", url: "/admin/api/timeline?principalId=" + state.principalId,
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(timeline.statusCode, 200);
+
+    const created = await state.app.inject({
+      method: "POST", url: "/admin/api/growth-events",
+      headers, remoteAddress: "127.0.0.1",
+      payload: {
+        principalId: state.principalId,
+        eventType: "preference_formed",
+        subject: "开源硬件",
+        summary: "桂芬儿开始对开源硬件产生兴趣。",
+        evidenceKind: "dialogue_message",
+        evidenceRef: "not-a-real-message",
+        occurredAt: new Date().toISOString()
+      }
+    });
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.json().event.verificationStatus, "unverified");
+
+    const verify = await state.app.inject({
+      method: "POST", url: "/admin/api/growth-events/" + created.json().event.id + "/verify",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { confirmation: "VERIFY GROWTH EVENT " + created.json().event.id }
+    });
+    assert.equal(verify.statusCode, 409);
+    assert.equal(verify.json().error, "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED");
+
+    const events = await state.app.inject({
+      method: "GET", url: "/admin/api/growth-events?principalId=" + state.principalId,
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(events.statusCode, 200);
+    assert.equal(events.json().events[0].actorType, "agent");
+    assert.equal(events.json().events[0].actorId, "guifen");
+    const unifiedTimeline = await state.app.inject({
+      method: "GET", url: "/admin/api/timeline?principalId=" + state.principalId,
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(unifiedTimeline.statusCode, 200);
+    assert.equal(unifiedTimeline.json().schemaVersion, 1);
+    const growthEvent = unifiedTimeline.json().events.find((event: { eventType: string }) => event.eventType === "growth.preference_formed");
+    assert.ok(growthEvent);
+    assert.equal(growthEvent.visibility, "admin_only");
+    assert.equal(growthEvent.redactionState, "none");
+    assert.equal(growthEvent.evidenceRefs[0].ref, "not-a-real-message");
+    assert.equal(events.json().events[0].verificationStatus, "unverified");
+
+    const pairing = await state.app.inject({
+      method: "POST", url: "/admin/api/principals/" + state.principalId + "/pairing-codes",
+      headers, remoteAddress: "127.0.0.1",
+      payload: {
+        deviceName: "Memory delete permission test",
+        scopes: ["dialogue:read", "dialogue:write", "memory:read", "memory:delete"]
+      }
+    });
+    assert.equal(pairing.statusCode, 201);
+
+    await state.app.close();
+  });
+
 });

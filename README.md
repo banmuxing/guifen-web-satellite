@@ -169,3 +169,16 @@ SQLite + WAL / 外部模型 API
 ---
 
 旧版长篇 README 与阶段历史已保存在 [归档文档](docs/archive/README-before-core-entrypoint-2026-12-15.md)。归档内容用于追溯，不覆盖本 README 的当前状态。
+
+## Core 成长管理中心（开发分支实现中）
+
+Core 管理中心正在扩展为 Identity、Memory、Analytics、Timeline 与权限审计的统一入口。当前开发分支包含管理 API 与页面实现，必须通过 Core CI、数据迁移/账本测试及端到端验收后才可合并或发布；**尚未部署到 Unraid，不会改变当前生产 Core。**
+
+- Identity：版本不可变、SHA-256 核验、结构化差异、审核、明确激活和回滚草稿。用户确认的 V3 正式基线保存在 `docs/identity-v3-approved.json`，内容冻结、未激活；未来修改必须创建新版本。
+- Memory：同一详情聚合来源、版本、事件和独立删除账本审计；删除正文不会从账本恢复。
+- Analytics：仅对 Core 已持久化数据执行聚合查询，不产生人格或成长评分。
+- Timeline：统一呈现 Identity、Memory、设备、对话、模型调用、成长事件及删除账本事件。
+- 成长来源：桂芬儿自身经历、兴趣、偏好和观点变化均需记录证据引用；Core 可核验的记录标记 `system_verified`，外部/人工证据只能标记 `user_confirmed`，未核实事件不应进入已确认记忆。
+- 权限：设备记忆删除权限独立为 `memory:delete`，不自动扩大旧设备权限；管理 API 继续受 LAN + 管理员会话保护。
+
+Schema v12 新增成长事件来源与审计结构，并扩展 Memory 来源语义。迁移和页面真实验收完成前，不要更新生产镜像或修改生产数据。

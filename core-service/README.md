@@ -13,7 +13,7 @@
 - ASR、TTS、麦克风和扬声器仍属于 Satellite 及其外接服务。
 - 不依赖 Nestor；当前也不连接 Nestor。
 - 已有受设备 Cookie 认证保护的 Core Dialogue API 与 Memory API；没有公开匿名聊天接口，也没有 HTTP Identity/Model 配置管理接口。
-- Core LAN 管理中心默认仅授予 dialogue:read/dialogue:write；Memory scopes 必须由管理员单独选择，memory:write 必须同时包含 memory:read。宿主机 TTY CLI 保留为维护和恢复手段。
+- Core LAN 管理中心默认仅授予 dialogue:read/dialogue:write；Memory scopes 必须由管理员单独选择，memory:write 与 memory:delete 必须同时包含 memory:read。宿主机 TTY CLI 保留为维护和恢复手段。
 - 不要将此端口直接发布到公网；Satellite 通过现有 Nginx `/core/` 同源代理访问，外层 Caddy 网络保持不变。
 
 ## 健康检查
@@ -44,7 +44,7 @@ docker compose logs --tail=100 guifen-core
 
 ## 数据库注意事项
 
-数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
+数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Migration v12 新增成长事件、证据核实审计，并扩展 Memory 来源类别（agent experience/preference/viewpoint）；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
 
 
 ## Memory 当前实现状态
@@ -60,7 +60,7 @@ docker compose logs --tail=100 guifen-core
 - 记忆写入权限必须由管理员在创建一次性配对码时显式授予；旧设备和默认配对仍只有 dialogue scopes。
 - Satellite M8.2 已提供记忆列表、搜索、显式记住、确认、纠正、撤回和删除界面；代码已完成，仍待生产浏览器验收。
 - 当前只支持用户显式记住与管理；自动候选提取、自动合并/去重、向量检索和 MCP 工具调用仍未实现。
-- schema v9 只为配对码增加 scopes_json，已有 device token 权限不会被自动扩大；schema v10 增加可选终端身份元数据，旧设备记录保持 NULL；schema v11 增加单一 LAN 管理员密码哈希表，不改动已有设备权限、Identity 或 Memory 内容。生产 Unraid 当前为 v10，v11 尚未部署。
+- schema v9 只为配对码增加 scopes_json，已有 device token 权限不会被自动扩大；schema v10 增加可选终端身份元数据，旧设备记录保持 NULL；schema v11 增加单一 LAN 管理员密码哈希表，不改动已有设备权限、Identity 或 Memory 内容；schema v12 增加成长事件来源及审计语义，并将 `memory:delete` 作为独立设备权限。生产 Unraid 当前为 v10，v11 尚未部署。
 
 ### Memory 管理 CLI
 
@@ -84,7 +84,7 @@ docker exec guifen-core node dist/src/admin.js memory ledger verify
 - 所有身份变更领域服务都必须显式传递操作者 actor；拒绝空白或超长标识，不再隐式使用 `user` 默认值。
 - 身份版本内容由数据库触发器保护；激活前再次校验文档和 SHA-256 内容哈希。
 - 激活操作在一个 SQLite 事务内更新旧版本、新版本、当前指针和审计事件。
-- 尚未提供 HTTP 身份管理路由；在认证/授权设计完成前，不得开放写接口。
+- 已提供仅供 LAN Core 管理员会话使用的 Identity 管理 API 与图形化版本管理；普通设备 Token 无法调用这些接口。
 - Identity 不调用模型、不访问网络、不读取或写入 Memory，也不管理工具权限。
 
 自动化测试和 Docker 持久化冒烟测试由 Core CI 执行。CI 通过不等于 Unraid 真实部署验收；发布新镜像后仍需在 Unraid 上验证迁移、健康检查和重启持久化。
@@ -253,3 +253,17 @@ Core 提供独立管理入口：`http://<Unraid-LAN-IP>:8788/admin`。在当前�
 内网范围限制是第一阶段的网络边界，不代表可以将 8788 端口转发到公网。公网管理、远程管理员身份与恢复流程暂不纳入本阶段。详细设计与验收清单见 `docs/core-lan-admin-center.md`。
 
 Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the pending-turn pagination contract](../docs/pending-turn-fifo-pagination-2026-12-16.md).
+
+## Core 成长管理中心（schema v12）
+
+管理入口：`/admin`。在 LAN 访问并完成管理员登录后，可使用人格管理、记忆管理、成长数据、统一时间线、成长事件和设备授权页面。
+
+- Identity 版本创建后不可变；审核/激活/回滚必须核对存储的 SHA-256 并输入确认语句。V3 冻结文档位于仓库 `docs/identity-v3-approved.json`，Core 返回的内容哈希为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`；未激活。
+- Memory 详情同屏呈现来源、所有版本、记忆事件与删除账本记录。账本校验失败时详情 API 失败关闭；删除正文不会从账本重建。
+- Analytics 仅汇总实际记录；不计算人格分或成长分。
+- Timeline 汇总身份、记忆、设备、对话、模型调用、成长事件和删除账本。
+- 成长事件记录桂芬儿自身经历、兴趣、偏好和观点变化。事件创建后默认 `unverified`；Core 数据库中可核验的消息/模型调用/设备事件通过 Principal 归属检查后标记 `system_verified`；外部或人工证据需要用户明确确认，标记 `user_confirmed`，不声称 Core 独立验证外部内容。
+- Memory 来源区分 `agent_experience`、`agent_preference`、`agent_viewpoint`，分别要求匹配对应成长事件类型和核实状态。
+- 设备权限新增独立 `memory:delete`；写入和删除权限均要求同时包含 `memory:read`。已有设备不会自动获得新权限。
+
+以上页面和 API 在开发分支中，尚未完成生产部署验收。Schema v12 只会在新镜像启动时由既有迁移框架应用；部署前必须备份数据库和删除账本，并在测试环境通过迁移、审计和恢复测试。

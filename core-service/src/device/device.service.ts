@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 
-export type DeviceScope = "dialogue:read" | "dialogue:write" | "memory:read" | "memory:write";
+export type DeviceScope = "dialogue:read" | "dialogue:write" | "memory:read" | "memory:write" | "memory:delete";
 export interface DeviceActor {
   actorType: "user" | "system";
   actorId: string | null;
@@ -91,14 +91,14 @@ function withImmediateTransaction<T>(database: CoreDatabase, operation: () => T)
 const PAIRING_CODE_TTL_MS = 5 * 60 * 1000;
 const DEVICE_TOKEN_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const DEFAULT_SCOPES: DeviceScope[] = ["dialogue:read", "dialogue:write"];
-const VALID_SCOPES = new Set<DeviceScope>(["dialogue:read", "dialogue:write", "memory:read", "memory:write"]);
+const VALID_SCOPES = new Set<DeviceScope>(["dialogue:read", "dialogue:write", "memory:read", "memory:write", "memory:delete"]);
 
 function validateScopes(input: DeviceScope[]): DeviceScope[] {
   if (!Array.isArray(input) || input.length < 1 || input.length > VALID_SCOPES.size ||
       input.some(scope => !VALID_SCOPES.has(scope)) ||
       new Set(input).size !== input.length ||
       !input.includes("dialogue:read") || !input.includes("dialogue:write") ||
-      (input.includes("memory:write") && !input.includes("memory:read"))) {
+      ((input.includes("memory:write") || input.includes("memory:delete")) && !input.includes("memory:read"))) {
     throw new Error("DEVICE_SCOPES_INVALID");
   }
   return [...input];
@@ -121,7 +121,7 @@ function parseScopes(value: string): DeviceScope[] {
   try { parsed = JSON.parse(value); } catch { throw new Error("DEVICE_SCOPES_CORRUPT"); }
   if (!Array.isArray(parsed) || parsed.some(scope => typeof scope !== "string" || !VALID_SCOPES.has(scope as DeviceScope)) ||
       !parsed.includes("dialogue:read") || !parsed.includes("dialogue:write") ||
-      (parsed.includes("memory:write") && !parsed.includes("memory:read"))) {
+      ((parsed.includes("memory:write") || parsed.includes("memory:delete")) && !parsed.includes("memory:read"))) {
     throw new Error("DEVICE_SCOPES_CORRUPT");
   }
   return [...new Set(parsed)] as DeviceScope[];

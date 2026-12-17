@@ -94,7 +94,7 @@ function createAuthorizedService(repository: MemoryRepository, device: Authentic
   const authorization: MemoryAuthorizationPort = {
     authorize(principalId: string, action: MemoryAction): MemoryActor | null {
       if (principalId !== device.principalId) return null;
-      const required = action === "read" || action === "search" ? "memory:read" : "memory:write";
+      const required = action === "read" || action === "search" ? "memory:read" : action === "delete" ? "memory:delete" : "memory:write";
       if (!device.scopes.includes(required)) return null;
       return { principalId, actorType: "user", actorId: device.id };
     }
@@ -337,7 +337,7 @@ export function registerMemoryRoutes(
   }, async (request, reply) => {
     reply.header("cache-control", "no-store");
     if (!requireOrigin(request, reply, options.allowedOrigin)) return;
-    const device = requireDevice(request, reply, options.devices, "memory:write");
+    const device = requireDevice(request, reply, options.devices, "memory:delete");
     if (!device) return;
     if (!limiter.consume(device.id)) return reply.header("retry-after", "60").code(429).send({ error: "MEMORY_WRITE_RATE_LIMITED" });
     try {

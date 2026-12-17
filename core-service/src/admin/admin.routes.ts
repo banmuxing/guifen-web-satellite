@@ -4,6 +4,9 @@ import type { CoreDatabase } from "../database.js";
 import { DeviceService, type DeviceScope } from "../device/device.service.js";
 import { CORE_ADMIN_HTML } from "./admin-ui.js";
 import type { MemoryDeletionLedger } from "../memory/memory.deletion-ledger.js";
+import type { IdentityService } from "../identity/identity.service.js";
+import type { MemoryRepository } from "../memory/memory.repository.js";
+import { registerAdminGrowthRoutes } from "./admin-growth.routes.js";
 
 const COOKIE = "guifen_core_admin";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -141,9 +144,9 @@ function publicDevice(device: ReturnType<DeviceService["listDevices"]>[number]) 
 
 export function registerAdminRoutes(
   app: FastifyInstance,
-  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger }
+  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger; identity: IdentityService; memories: MemoryRepository }
 ): void {
-  const { database, devices, deletionLedger } = options;
+  const { database, devices, deletionLedger, identity, memories } = options;
 
   app.addHook("preHandler", async (request, reply) => {
     if (!request.url.startsWith("/admin/api/")) return;
@@ -270,7 +273,7 @@ export function registerAdminRoutes(
         type: "object", additionalProperties: false, required: ["deviceName", "scopes"],
         properties: {
           deviceName: { type: "string", minLength: 1, maxLength: 80 },
-          scopes: { type: "array", minItems: 2, maxItems: 4, items: { type: "string", enum: ["dialogue:read", "dialogue:write", "memory:read", "memory:write"] } }
+          scopes: { type: "array", minItems: 2, maxItems: 5, items: { type: "string", enum: ["dialogue:read", "dialogue:write", "memory:read", "memory:write", "memory:delete"] } }
         }
       }
     }
@@ -305,4 +308,6 @@ export function registerAdminRoutes(
       .all() as Array<{ id: string; principal_id: string; device_id: string | null; event_type: string; actor_type: string; actor_id: string | null; reason_code: string; recorded_at: string }>;
     return { events: rows.map(row => ({ id: row.id, principalId: row.principal_id, deviceId: row.device_id, eventType: row.event_type, actorType: row.actor_type, actorId: row.actor_id, reasonCode: row.reason_code, recordedAt: row.recorded_at })) };
   });
+
+  registerAdminGrowthRoutes(app, { database, identity, memories, deletionLedger });
 }

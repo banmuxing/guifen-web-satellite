@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
-import { DeviceService } from "../src/device/device.service.js";
+import { DeviceService, type DeviceScope } from "../src/device/device.service.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { buildApp } from "../src/app.js";
 
@@ -12,7 +12,7 @@ const directories: string[] = [];
 const allowedOrigin = "https://guifen.example.test";
 const memoryScopes = ["dialogue:read", "dialogue:write", "memory:read", "memory:write"] as const;
 
-function setup(scopes: typeof memoryScopes | ["dialogue:read", "dialogue:write"] = memoryScopes) {
+function setup(scopes: DeviceScope[] = [...memoryScopes]) {
   const directory = mkdtempSync(join(tmpdir(), "guifen-memory-routes-"));
   directories.push(directory);
   const databasePath = join(directory, "core.sqlite");
@@ -69,7 +69,7 @@ describe("Core Memory HTTP API", () => {
     assert.equal(denied.statusCode, 403);
     await state.app.close();
 
-    const full = setup();
+    const full = setup(["dialogue:read", "dialogue:write", "memory:read", "memory:write", "memory:delete"]);
     const fullCookie = await pair(full);
     const created = await full.app.inject({
       method: "POST",
@@ -130,6 +130,32 @@ describe("Core Memory HTTP API", () => {
     assert.equal(removed.json().result.deleted, true);
     assert.ok(removed.json().result.tombstoneCount >= 2);
     await full.app.close();
+  });
+
+  it("requires the separate memory:delete scope even when memory:write is granted", async () => {
+    const state = setup(["dialogue:read", "dialogue:write", "memory:read", "memory:write"]);
+    const cookie = await pair(state);
+    const response = await state.app.inject({
+      method: "DELETE",
+      url: "/core/v1/memories/00000000-0000-4000-8000-000000000001",
+      headers: { cookie, origin: allowedOrigin }
+    });
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.json().error, "DEVICE_SCOPE_REQUIRED");
+    await state.app.close();
+  });
+
+  it("allows memory:delete without granting memory:write", async () => {
+    const state = setup(["dialogue:read", "dialogue:write", "memory:read", "memory:delete"]);
+    const cookie = await pair(state);
+    const response = await state.app.inject({
+      method: "DELETE",
+      url: "/core/v1/memories/00000000-0000-4000-8000-000000000001",
+      headers: { cookie, origin: allowedOrigin }
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().result.deleted, false);
+    await state.app.close();
   });
 
   it("rejects cross-principal source references and writes without an allowed Origin", async () => {
