@@ -45,7 +45,7 @@ function createLegacyDatabase(path: string, version: 7 | 9): Database.Database {
       applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
   `);
-  runMigrations(database, migrationsV1ToV11.filter(migration => migration.version <= version));
+  runMigrations(database, migrationsV1ToV12.filter(migration => migration.version <= version));
   return database;
 }
 
