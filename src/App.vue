@@ -136,7 +136,8 @@ audioController = new BrowserSatelliteAudioController(audioState, {
   isMessageSending: () => sending.value
     || deliverySnapshot.value.queuedCount > 0
     || deliverySnapshot.value.blockedByUncertainMessageId !== null
-    || deliverySnapshot.value.blockedByFailedMessageId !== null,
+    || deliverySnapshot.value.blockedByFailedMessageId !== null
+    || deliverySnapshot.value.recoveryIncomplete === true,
   onRecognizedText: sendRecognizedText,
   onWakeAcknowledgementDue: () => {
     // Nestor 0.7.0 has no notificationId-correlated unsolicited response.
@@ -144,7 +145,8 @@ audioController = new BrowserSatelliteAudioController(audioState, {
     if (deliverySnapshot.value.activeMessageId
       || deliverySnapshot.value.queuedCount > 0
       || deliverySnapshot.value.blockedByUncertainMessageId
-      || deliverySnapshot.value.blockedByFailedMessageId) {
+      || deliverySnapshot.value.blockedByFailedMessageId
+      || deliverySnapshot.value.recoveryIncomplete) {
       continuousListeningStatus.value = "已唤醒；上一条消息仍在处理，新指令将按顺序排队";
       return;
     }
@@ -371,6 +373,7 @@ function handleBackendModeChange(value: string): void {
   const snapshot = deliverySnapshot.value;
   if (snapshot.activeMessageId || snapshot.queuedCount > 0
     || snapshot.blockedByUncertainMessageId || snapshot.blockedByFailedMessageId
+    || snapshot.recoveryIncomplete
     || speaking.value || microphoneRecording.value || asrProcessing.value
     || continuousListeningEnabled.value) {
     statusText.value = "切换后台前，请先完成当前消息、停止播报/录音并关闭自主监听。";
@@ -615,6 +618,11 @@ onUnmounted(() => {
         <p v-else>Core 已明确标记本条未执行。当前不提供同一 requestId 的安全重试；可跳过后继续，或保留现场等待后续处理。</p>
         <button type="button" @click="skipFailedDelivery">跳过此条，继续队列</button>
       </div>
+    </section>
+    <section v-else-if="deliverySnapshot.recoveryIncomplete" class="delivery-warning">
+      <strong>待恢复请求未能完整装载，所有新指令已暂停</strong>
+      <p>Core 返回的待恢复请求超过本地安全容量，或恢复数据未通过完整性校验。系统没有部分恢复请求，也不会自动重发或丢弃请求。</p>
+      <p>请暂时不要切换后台或重复提交这些指令。需要先检查 Core 待恢复队列并确认每条原请求的状态，再决定如何继续。</p>
     </section>
     <p v-else-if="deliverySnapshot.queuedCount > 0" class="delivery-queue-status">
       {{ deliverySnapshot.queuedCount }} 条消息正在按顺序排队等待处理
