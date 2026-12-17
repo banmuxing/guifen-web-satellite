@@ -6,7 +6,7 @@ import type { ModelRequest } from "../src/model/model.types.js";
 
 const request: ModelRequest = {
   requestId: "req-deepseek-1",
-  model: "logical-default",
+  model: "deepseek-flash",
   messages: [
     { role: "system", content: "You are Guifen." },
     { role: "user", content: "你好" }
@@ -67,6 +67,19 @@ test("sends a server-configured model, explicit thinking mode and bounded output
   assert.equal(result.usage.cacheHitInputTokens, 4);
   assert.equal(result.usage.cacheMissInputTokens, 8);
   assert.equal(result.usage.reasoningTokens, 0);
+});
+
+test("uses the allowlisted model selected by the Core runtime", async () => {
+  let capturedModel = "";
+  const client = adapter(async (_input, init) => {
+    capturedModel = JSON.parse(String(init?.body)).model;
+    return response({
+      model: "deepseek-v4-pro",
+      choices: [{ message: { content: "已切换模型" }, finish_reason: "stop" }]
+    });
+  });
+  await client.generate({ ...request, model: "deepseek-v4-pro" });
+  assert.equal(capturedModel, "deepseek-v4-pro");
 });
 
 test("does not require a key at construction but refuses a model call clearly", async () => {
