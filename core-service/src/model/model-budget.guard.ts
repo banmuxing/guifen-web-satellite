@@ -1,0 +1,112 @@
+import type { CoreDatabase } from "../database.js";
+import { ModelProviderError } from "./model.error.js";
+import { estimateModelCosts, type ModelCostInput } from "./model-pricing.js";
+import type { ModelBudgetRepository, ModelBudgetSettings } from "./model-budget.repository.js";
+
+function utcDayStart(date: Date): string {
+  return date.toISOString().slice(0, 10) + "T00:00:00.000Z";
+}
+
+function utcMonthStart(date: Date): string {
+  return date.toISOString().slice(0, 7) + "-01T00:00:00.000Z";
+}
+
+function cnyToMicros(value: string): bigint {
+  const [whole = "0", fraction = ""] = value.split(".");
+  return BigInt(whole) * 1_000_000n + BigInt((fraction + "000000").slice(0, 6));
+}
+
+export interface ModelBudgetUsage {
+  readonly dailyMaxCny: string;
+  readonly monthlyMaxCny: string;
+  readonly dailyUnpricedCalls: number;
+  readonly monthlyUnpricedCalls: number;
+  readonly dailyUnknownTokenCalls: number;
+  readonly monthlyUnknownTokenCalls: number;
+  readonly pendingInvocations: number;
+  readonly dailyPercent: number | null;
+  readonly monthlyPercent: number | null;
+  readonly dailyWarning: "none" | "half" | "high" | "limit";
+  readonly monthlyWarning: "none" | "half" | "high" | "limit";
+}
+
+export class ModelBudgetGuard {
+  constructor(
+    private readonly database: CoreDatabase,
+    private readonly budgets: ModelBudgetRepository,
+    private readonly now: () => Date = () => new Date()
+  ) {}
+
+  private estimateSince(start: string, excludeRequestId?: string) {
+    const rows = this.database.prepare(`
+      SELECT created_at, provider, model, input_tokens, output_tokens,
+        cache_hit_input_tokens, cache_miss_input_tokens
+      FROM model_invocations
+      WHERE created_at >= ?
+        AND status IN ('completed', 'indeterminate')
+        AND (provider = 'deepseek' OR provider IS NULL)
+        AND (? IS NULL OR id <> ?)
+      ORDER BY created_at DESC
+      LIMIT 100001
+    `).all(start, excludeRequestId ?? null, excludeRequestId ?? null) as ModelCostInput[];
+    const truncated = rows.length > 100000;
+    return { estimate: estimateModelCosts(rows.slice(0, 100000)), truncated };
+  }
+
+  getUsage(settings: ModelBudgetSettings = this.budgets.getSettings()): ModelBudgetUsage {
+    const now = this.now();
+    const day = this.estimateSince(utcDayStart(now));
+    const month = this.estimateSince(utcMonthStart(now));
+    const pending = this.database.prepare(
+      "SELECT COUNT(*) AS count FROM model_invocations WHERE status = 'pending'"
+    ).get() as { count: number };
+    const dailyMaxCny = day.estimate.total.maxCny;
+    const monthlyMaxCny = month.estimate.total.maxCny;
+    const dailyPercent = settings.dailyLimitMicros === null ? null
+      : Number(cnyToMicros(dailyMaxCny) * 100n / BigInt(settings.dailyLimitMicros));
+    const monthlyPercent = settings.monthlyLimitMicros === null ? null
+      : Number(cnyToMicros(monthlyMaxCny) * 100n / BigInt(settings.monthlyLimitMicros));
+    const warning = (percent: number | null): ModelBudgetUsage["dailyWarning"] => {
+      if (percent === null || percent < 50) return "none";
+      if (percent >= 100) return "limit";
+      if (percent >= 80) return "high";
+      return "half";
+    };
+    return {
+      dailyMaxCny,
+      monthlyMaxCny,
+      dailyUnpricedCalls: day.estimate.total.unpricedCalls,
+      monthlyUnpricedCalls: month.estimate.total.unpricedCalls,
+      dailyUnknownTokenCalls: day.estimate.total.unknownTokenCalls,
+      monthlyUnknownTokenCalls: month.estimate.total.unknownTokenCalls,
+      pendingInvocations: pending.count,
+      dailyPercent: dailyPercent === null ? null : Math.round(dailyPercent * 10) / 10,
+      monthlyPercent: monthlyPercent === null ? null : Math.round(monthlyPercent * 10) / 10,
+      dailyWarning: warning(dailyPercent),
+      monthlyWarning: warning(monthlyPercent)
+    };
+  }
+
+  assertAllowed(modelId: string, requestId: string): void {
+    const settings = this.budgets.getSettings();
+    if (!settings.hardLimitEnabled) return;
+    if (modelId !== "deepseek-flash" && modelId !== "deepseek-v4-pro") {
+      throw new ModelProviderError("request_rejected", "Model budget protection cannot price the selected model");
+    }
+    const usage = this.getUsage(settings);
+    if (usage.pendingInvocations > 0 ||
+        usage.dailyUnpricedCalls > 0 || usage.monthlyUnpricedCalls > 0 ||
+        usage.dailyUnknownTokenCalls > 0 || usage.monthlyUnknownTokenCalls > 0) {
+      throw new ModelProviderError("request_rejected", "Model budget protection blocked the request because current usage is not fully known");
+    }
+    if (settings.dailyLimitMicros !== null &&
+        cnyToMicros(usage.dailyMaxCny) >= BigInt(settings.dailyLimitMicros)) {
+      throw new ModelProviderError("request_rejected", "Daily model budget limit reached");
+    }
+    if (settings.monthlyLimitMicros !== null &&
+        cnyToMicros(usage.monthlyMaxCny) >= BigInt(settings.monthlyLimitMicros)) {
+      throw new ModelProviderError("request_rejected", "Monthly model budget limit reached");
+    }
+    void requestId;
+  }
+}
