@@ -67,7 +67,8 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 - ASR processing timeout：30s
 - 最大待处理语音片段：8
 - Backend reply timeout：90s
-- Message queue capacity：8
+- Core pending recovery capacity：32（有界；超过容量仍整批 fail-closed）
+- Nestor legacy message queue capacity：8（保持原值）
 - 已确认人声端点静默：2200ms
 
 这些是当前候选值，不是所有麦克风、浏览器、网络和声学环境的最终定值。设备回归发现问题时，优先用测量和可复现测试校准，不凭感觉盲目调参。
@@ -157,7 +158,7 @@ Correlated Core request recovery now uses complete, snapshot-based FIFO paginati
 - Core 与 Satellite 配套修复 PR #48 / #49 / #50 已合并；当前 Satellite 代码基线为 `2615242a3839e7778bcbe9cec99903a790f8bf1b`；其后为文档同步提交。
 - Satellite 已改为完整读取 Core pending-turn 固定快照分页，按原始 `requestId` 去重；游标异常、扫描上限、分页中断或本地恢复容量不足时整批 fail-closed，不静默截断、不部分恢复。
 - 对应发布镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-2615242`；Digest：`sha256:9a8e520beb6f5d5d0f1843d295f41b92c02acaad2828f7b81b775f481a2342`。
-- Core 当前本地待处理容量仍为 8。超过容量时会整批暂停并报告恢复不完整；这不是已支持任意数量恢复，不能为通过测试而静默丢弃请求。
+- Core Satellite 会话本地待恢复容量已调整为 32，以完整接纳隔离验收中观察到的 9 条请求；Nestor legacy 队列仍为 8。超过 32 条时仍整批暂停并报告恢复不完整，不会部分恢复或静默丢弃请求。
 - **生产边界：** 本次未核实 Unraid 当前 Satellite 容器实际 Tag/Digest；镜像已发布不代表已部署。部署前需先只读核对当前容器。
 
 ### Core 1.0 尚待处理的代码缺口（A2）
@@ -353,3 +354,11 @@ Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新�
 - 聊天气泡、配对区、麦克风区、输入控件和统一交互状态同步调整；成功、警告和错误仍使用独立语义色，保证状态辨识度。
 - 本次仅修改 Satellite CSS 展示层，不改变连接、配对、消息交付、音频采集、ASR/TTS 或 Core 权限行为。
 - 保留移动端布局、减少动态效果偏好和屏幕阅读器状态播报。
+
+
+### 2026-12-17 Core 恢复容量修正
+
+- 用户隔离验收观察到 9 条 Core 待恢复请求，原 Core Satellite 本地容量为 8，触发安全停止。
+- Core 会话的有界 pending 容量调整为 32；恢复保持原 requestId、原文本和 FIFO 顺序，恢复阶段不创建新请求、不自动重发。
+- Nestor legacy 队列容量保持 8；Core 数据库、权限、幂等与请求状态语义均未改变。
+- 9 条恢复专项测试已同步更新；正式镜像发布与用户现场验收待完成。
