@@ -13,7 +13,7 @@ import { buildApp } from "../src/app.js";
 const directories: string[] = [];
 const allowedOrigin = "https://guifen.example.test";
 
-function setup(options: { activeIdentity?: boolean; pendingTurn?: boolean } = {}) {
+function setup(options: { activeIdentity?: boolean; pendingTurn?: boolean; deferredModelResponse?: Promise<Response>; onModelCall?: () => void } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "guifen-dialogue-routes-"));
   directories.push(directory);
   const databasePath = join(directory, "core.sqlite");
@@ -59,6 +59,8 @@ function setup(options: { activeIdentity?: boolean; pendingTurn?: boolean } = {}
     },
     modelFetch: async () => {
       modelCalls += 1;
+      options.onModelCall?.();
+      if (options.deferredModelResponse) return options.deferredModelResponse;
       return new Response(JSON.stringify({
         id: "test-response-id",
         model: "deepseek-flash",
@@ -544,4 +546,115 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     assert.equal(invalidLimit.statusCode, 422);
     await state.app.close();
   });
+
+  it("completes an in-flight request after the browser connection is aborted and replays without another model call", async () => {
+    let markModelStarted!: () => void;
+    const modelStarted = new Promise<void>(resolve => {
+      markModelStarted = resolve;
+    });
+    let resolveModelResponse!: (response: Response) => void;
+    const deferredModelResponse = new Promise<Response>(resolve => {
+      resolveModelResponse = resolve;
+    });
+    const state = setup({
+      deferredModelResponse,
+      onModelCall: markModelStarted
+    });
+
+    const created = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: { title: "Browser disconnect recovery" }
+    });
+    const conversationId = created.json().conversation.id;
+    const requestId = "browser-disconnect-001";
+    const address = await state.app.listen({ host: "127.0.0.1", port: 0 });
+    const controller = new AbortController();
+
+    try {
+      const submission = fetch(address + "/core/v1/conversations/" + conversationId + "/messages", {
+        method: "POST",
+        headers: {
+          cookie: cookie(state.tokenA),
+          origin: allowedOrigin,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          requestId,
+          content: "浏览器连接中断时，模型请求仍在处理中"
+        }),
+        signal: controller.signal
+      }).then(response => response, error => error);
+
+      await modelStarted;
+      controller.abort();
+      resolveModelResponse(new Response(JSON.stringify({
+        id: "disconnect-response-id",
+        model: "deepseek-flash",
+        choices: [{
+          message: { content: "桂芬儿：连接中断后，我仍然把这次请求处理完成了。" },
+          finish_reason: "stop"
+        }],
+        usage: {
+          prompt_tokens: 24,
+          completion_tokens: 18,
+          total_tokens: 42,
+          prompt_cache_hit_tokens: 0,
+          prompt_cache_miss_tokens: 24
+        }
+      }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      }));
+
+      const disconnected = await submission;
+      assert.ok(disconnected instanceof Error, "the browser fetch should observe its aborted connection");
+
+      let recovered: { turn: { id: string; status: string }; assistantMessage: { content: string } | null } | null = null;
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        const status = await fetch(address + "/core/v1/requests/" + requestId, {
+          headers: { cookie: cookie(state.tokenA) }
+        });
+        assert.equal(status.status, 200);
+        const payload = await status.json() as typeof recovered;
+        if (payload?.turn.status === "completed") {
+          recovered = payload;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+
+      assert.ok(recovered, "the completed result should remain queryable after the client disconnects");
+      assert.equal(recovered.turn.status, "completed");
+      assert.equal(recovered.assistantMessage?.content, "桂芬儿：连接中断后，我仍然把这次请求处理完成了。");
+
+      const replay = await fetch(address + "/core/v1/conversations/" + conversationId + "/messages", {
+        method: "POST",
+        headers: {
+          cookie: cookie(state.tokenA),
+          origin: allowedOrigin,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          requestId,
+          content: "浏览器连接中断时，模型请求仍在处理中"
+        })
+      });
+      assert.equal(replay.status, 200);
+      const replayPayload = await replay.json() as typeof recovered;
+      assert.equal(replayPayload.turn.id, recovered.turn.id);
+      assert.equal(replayPayload.turn.status, "completed");
+      assert.equal(state.getModelCalls(), 1);
+
+      const history = await fetch(address + "/core/v1/conversations/" + conversationId + "/messages", {
+        headers: { cookie: cookie(state.tokenA) }
+      });
+      assert.equal(history.status, 200);
+      assert.equal((await history.json() as { messages: unknown[] }).messages.length, 2);
+    } finally {
+      await state.app.close();
+    }
+  });
+
 });
