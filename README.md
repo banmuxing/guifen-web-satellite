@@ -276,3 +276,25 @@ Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新�
 - Core 正常重启恢复通过，不等于 Satellite 的网络中断/异常请求恢复已通过。
 - 不在当前稳定生产会话上主动制造故障；FIFO 异常恢复、容量边界和断网场景优先在隔离环境完成自动化与端到端测试。
 - 本次没有进行新的模型调用、Memory 写入、MCP/外部工具操作、权限扩大，也没有修改 Caddy/Nginx。
+
+
+---
+
+## 2026-12-17：FIFO 与异常恢复专项自动化验收补强（最新）
+
+### 已完成并合并
+
+- Satellite PR #91：针对 Core 模式实际配置 maxPendingMessages=8，新增 9 条恢复请求的边界测试；验证整批不恢复、零派发、recoveryIncomplete=true、新消息被拒绝。Validate CI run 49999451272 成功。
+- Satellite PR #92：待恢复快照增加运行时结构与一致性校验。仅接受 accepted、processing、indeterminate；校验 requestId、turn/message 关联、sequenceNo 与原始文本；同 requestId 的内容或状态冲突时初始化失败关闭。Validate CI run 49999737636 成功。
+- Core PR #90 增加跨启动恢复 HTTP 集成覆盖：pending invocation 恢复成 indeterminate；同 requestId 重放多次不触发模型调用；后续 accepted 请求不能越过前序 indeterminate。Core CI run 49999584487 成功，含 Docker 构建和持久化卷 Smoke Test。
+
+### 当前真实验收边界
+
+- Core 正常容器重启、健康检查、Satellite 连通性、三轮历史刷新恢复：生产设备验收通过。
+- 异常崩溃、网络中断、运行中模型请求中断后的真实恢复：未进行生产故障注入。
+- 超过 8 条 backlog 的真实浏览器 UI 呈现：未验收；自动化已证明不会部分恢复或派发。
+- 当前 Satellite 生产镜像仍为 sha-0705c69，本轮测试合并没有发布/部署新 Satellite 镜像。
+- Core 生产镜像仍为 sha-932b579...。测试合并没有要求更新生产容器。
+- 不改变 Core/Nestor 架构边界，不提高容量限制，不触碰 Caddy/Nginx、生产数据库、Memory、Identity 或设备权限。
+
+后续若要验证真实异常恢复，应先建立隔离测试环境，使用临时数据库、测试身份和可控 fake model transport；生产故障演练另行授权。
