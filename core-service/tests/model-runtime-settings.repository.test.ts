@@ -21,9 +21,9 @@ test("model runtime selection defaults safely and persists only allowlisted mode
     const openai = settings.setSelection("gpt-5.4-mini", "lan-admin");
     assert.equal(openai.providerId, "openai");
     assert.equal(openai.modelId, "gpt-5.4-mini");
-    const gemini = settings.setSelection("gemini-2.5-flash", "lan-admin");
+    const gemini = settings.setSelection("gemini-3.8-flash", "lan-admin");
     assert.equal(gemini.providerId, "gemini");
-    assert.equal(gemini.modelId, "gemini-2.5-flash");
+    assert.equal(gemini.modelId, "gemini-3.8-flash");
 
     assert.throws(
       () => settings.setSelection("https://attacker.example/model", "lan-admin"),
