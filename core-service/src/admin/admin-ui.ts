@@ -70,9 +70,9 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
 /* Model-center lavender dashboard palette */
 #page-model .model-chart-grid>.chart-panel{
   color:#29243a!important;
-  background:linear-gradient(145deg,#f4f0fc 0%,#ebe5f8 100%)!important;
+  background:linear-gradient(155deg,#f7f4fc,#f0ebf9)!important;
   border:1px solid #e2daf2!important;
-  box-shadow:0 8px 24px #78639b12,inset 0 1px #ffffffc9!important;
+  box-shadow:0 10px 30px #78639b12!important;
 }
 #page-model .model-chart-grid>.chart-panel h2,
 #page-model .model-chart-grid>.chart-panel h3{color:#29243a}
@@ -85,7 +85,7 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
   color:#625875;background:#f8f5fd;border-color:#ded5ef
 }
 #page-model .model-chart-grid>.chart-panel .stat{
-  color:#302744;background:linear-gradient(145deg,#e8e0f6,#f2edfa)!important;
+  color:#302744;background:linear-gradient(145deg,#e8e0f6,#f4f0fc)!important;
   border-color:#d9cdec!important;box-shadow:inset 0 1px #ffffffb8
 }
 #page-model .model-chart-grid>.chart-panel .stat span{color:#756a89}
@@ -337,7 +337,7 @@ tbody tr:hover td{background:#eee8f8!important}
   </div>
   <div class="panel">
     <h2>当前阶段说明</h2>
-    <div class="notice">目前已完成 DeepSeek allowlist 模型选择与运行时切换；但加密凭据库中的 Key 尚未接入推理链路，运行时仍沿用 Core 启动配置。下一步接入运行时凭据读取、连接测试、官方余额、价格目录、成本估算与预算。真实 Token 用量已在下方提供只读统计；没有可靠来源的数据不会伪装成真实账单。</div>
+    <div class="notice">当前已支持 DeepSeek API Key 的 AES-256-GCM 加密保存，并在保存后更新当前运行时 Provider；Core 重启时使用数据库密文与 Master Key 恢复凭据。官方余额需手动刷新；真实 Token 用量与费用估算基于 Core 调用账本。</div>
   </div>
 </div>
 </section></div><p class="foot">桂芬儿 Core · 管理操作会写入审计记录 · 管理员会话仅保存在当前 Core 进程中</p></main>
@@ -527,14 +527,14 @@ function renderLineChart(targetId,rows,series){
   const svg=svgNode('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'真实 Token 趋势图'});
   for(let i=0;i<=4;i++){
     const y=T+innerH*i/4;
-    svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#d9d1e8','stroke-width':1}));
-    svg.append(svgNode('text',{x:L-14,y:y+4,'text-anchor':'end',fill:'#786f89','font-size':11},formatCount(Math.round(max*(4-i)/4))));
+    svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#e2daf2','stroke-width':1}));
+    svg.append(svgNode('text',{x:L-14,y:y+4,'text-anchor':'end',fill:'#817594','font-size':11},formatCount(Math.round(max*(4-i)/4))));
   }
   const xAt=function(i){return L+(rows.length===1?innerW/2:i*innerW/(rows.length-1))};
   for(let i=0;i<rows.length;i++){
     if(i===0||i===rows.length-1||i===Math.floor(rows.length/2)){
       const anchor=i===0?'start':i===rows.length-1?'end':'middle';
-      svg.append(svgNode('text',{x:xAt(i),y:H-12,'text-anchor':anchor,fill:'#9aa9c3','font-size':11},String(rows[i].day).slice(5)));
+      svg.append(svgNode('text',{x:xAt(i),y:H-12,'text-anchor':anchor,fill:'#817594','font-size':11},String(rows[i].day).slice(5)));
     }
   }
   for(const item of series){
@@ -573,14 +573,14 @@ function renderCostLineChart(targetId,rows){
   const svg=svgNode('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'每日模型费用估算区间（人民币）'});
   for(let i=0;i<=4;i++){
     const y=T+innerH*i/4,value=max*(4-i)/4;
-    svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#34415a','stroke-width':1}));
-    svg.append(svgNode('text',{x:L-14,y:y+4,'text-anchor':'end',fill:'#9aa9c3','font-size':11},value.toFixed(2)));
+    svg.append(svgNode('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#e2daf2','stroke-width':1}));
+    svg.append(svgNode('text',{x:L-14,y:y+4,'text-anchor':'end',fill:'#817594','font-size':11},value.toFixed(2)));
   }
   const xAt=function(i){return L+(rows.length===1?innerW/2:i*innerW/(rows.length-1))};
   for(let i=0;i<rows.length;i++){
     if(i===0||i===rows.length-1||i===Math.floor(rows.length/2)){
       const anchor=i===0?'start':i===rows.length-1?'end':'middle';
-      svg.append(svgNode('text',{x:xAt(i),y:H-12,'text-anchor':anchor,fill:'#9aa9c3','font-size':11},String(rows[i].day).slice(5)));
+      svg.append(svgNode('text',{x:xAt(i),y:H-12,'text-anchor':anchor,fill:'#817594','font-size':11},String(rows[i].day).slice(5)));
     }
   }
   const upper=[],lower=[];
@@ -594,9 +594,9 @@ function renderCostLineChart(targetId,rows){
     for(let i=0;i<upper.length;i++)area+=(i?' L':' M')+upper[i].x.toFixed(1)+' '+upper[i].y.toFixed(1);
     for(let i=lower.length-1;i>=0;i--)area+=' L '+lower[i].x.toFixed(1)+' '+lower[i].y.toFixed(1);
     area+=' Z';
-    svg.append(svgNode('path',{d:area,fill:'#a78bfa','fill-opacity':'.16',stroke:'none'}));
+    svg.append(svgNode('path',{d:area,fill:'#b89be8','fill-opacity':'.20',stroke:'none'}));
   }
-  const items=[{key:'minCost',label:'估算下限',color:'#a78bfa'},{key:'maxCost',label:'估算上限',color:'#d8b4fe'}];
+  const items=[{key:'minCost',label:'估算下限',color:'#9270cf'},{key:'maxCost',label:'估算上限',color:'#b89be8'}];
   for(const item of items){
     let path='',active=false;
     for(let i=0;i<rows.length;i++){
@@ -609,7 +609,7 @@ function renderCostLineChart(targetId,rows){
       svg.append(svgNode('path',{d:path,fill:'none',stroke:item.color,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'}));
       for(let i=0;i<rows.length;i++){
         const raw=Number(rows[i][item.key]);if(!Number.isFinite(raw))continue;
-        const circle=svgNode('circle',{cx:xAt(i),cy:T+innerH-(raw/max)*innerH,r:3.5,fill:item.color,stroke:'#121a2b','stroke-width':2});
+        const circle=svgNode('circle',{cx:xAt(i),cy:T+innerH-(raw/max)*innerH,r:3.5,fill:item.color,stroke:'#f7f4fc','stroke-width':2});
         circle.append(svgNode('title',{},rows[i].day+' · '+item.label+'：'+raw.toFixed(6)+' CNY'));
         svg.append(circle);
       }
