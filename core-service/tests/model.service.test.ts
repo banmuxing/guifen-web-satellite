@@ -52,7 +52,7 @@ test("applies server-owned defaults and delegates a non-streaming request", asyn
   });
 
   assert.equal(result.text, "你好");
-  assert.equal(captured?.model, "default");
+  assert.equal(captured?.model, "deepseek-flash");
   assert.equal(captured?.maxOutputTokens, 512);
   assert.equal(captured?.timeoutMs, 12_000);
   assert.equal(captured?.reasoning, "disabled");
