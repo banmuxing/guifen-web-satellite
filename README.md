@@ -374,3 +374,30 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - Satellite 历史恢复目前有 API/Adapter/Session 回调测试，但无完整浏览器 UI 渲染验收。
 - Core 重启后的 pending→indeterminate 现在有 PR #80 自动化集成测试；真实设备重启、断网、刷新和多轮对话仍需单独授权后验收。
 - 本地待处理容量仍为 8；超过容量整批 fail-closed，不擅自扩容。
+
+
+---
+
+## 2026-12-17：A 阶段生产验收最新状态（A4 正式对话与重启恢复）
+
+本节为当前事实快照，覆盖本文较早日期快照中关于 Identity、正式对话、生产镜像和重启验收的过时状态；历史记录保留用于追溯。
+
+### 已完成的生产验收
+
+- **Identity V3 已正式激活**：生产 active version ID 为 `e74b6306-34c2-4174-9988-15e0591afc2d`，版本 3，状态 `active`；SHA-256 为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`，与冻结基线一致。激活时间：`2026-12-17T06:04:01.822Z`。
+- **正式文字对话已完成三轮**：同一 conversation `868cacc0-6971-49d2-bde5-e6d0dffb53bd`；三条 turn 均为 `completed`，六条消息序号连续 1–6，三次模型调用均 `completed`，均使用 Identity V3，无错误。
+- **生产 Core 已升级**：镜像 `ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`；RepoDigest `sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e`。升级前数据库备份：`/mnt/cache/appdata/guifen-core-backups/guifen-core-pre-932b579-20261217-142806.tar.gz`，SHA-256 `b7445169b5c7594d41ba4ca07c30228ec36e6ea7dca66be48ad2b7f945adedfa`，归档完整性检查通过。
+- **真实生产正常重启恢复验收通过**：用户明确授权一次 `guifen-core` 正常重启。重启前无未完成 dialogue turn/model invocation；重启后容器 `running/healthy`，`/health/ready` HTTP 200（database 与 memoryLedger 均为 ok），Satellite connectivity HTTP 200/reachable。
+- **重启后持久化核验通过**：SQLite `integrity_check=ok`、外键检查无异常；V3 active 与 SHA-256 保持；三轮 turn、六条消息（sequence_no 1–6）、三次模型调用完整；Memory 与 Growth 表仍为 0；用户确认浏览器刷新后原三轮历史完整显示且连接正常。
+- 本次重启验证的是**正常容器关闭/启动后的持久化恢复**，不代表真实异常崩溃、网络中断、indeterminate 请求恢复或 >8 backlog 的生产故障注入已经验收。
+
+### 当前状态更正
+
+- A3 Identity V3 激活：完成。
+- A4 正式文字对话：三轮真实生产对话、刷新历史恢复：完成（仅覆盖上述已授权会话与设备）。
+- Core 镜像升级与正常重启恢复：完成。
+- Memory 真实写入/修改/删除闭环：未完成；当前 memory_items、memory_versions、memory_sources、memory_events、growth_events、growth_event_audits 均为 0。删除账本状态已读取，但本次未重新执行独立哈希链审计。
+- Satellite 语音经 Core 的完整闭环、声纹识别、MCP/外部工具执行：未完成，仍遵守各自授权门槛。
+- FIFO 异常恢复专项：代码与 CI 已有基础（Core PR #79/#80；Satellite 已有恢复与 fail-closed 测试），但真实故障注入尚未验收。下一步优先在隔离测试环境验证 indeterminate FIFO 屏障、requestId 幂等、Core 启动恢复及本地容量 8 的 fail-closed；不在当前稳定生产会话上制造故障。
+
+生产基线、设备验收和授权范围必须分开记录。正常重启通过不等于授权后续故障注入；本节不授权生产变更、Memory 写入、模型调用、MCP 或权限扩大。
