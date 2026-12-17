@@ -76,7 +76,7 @@ SQLite + WAL / 外部模型 API
 |---|---|
 | 容器 | `guifen-core` running，Docker health 为 `healthy`；`/health/ready` 返回 ready，数据库与 Memory ledger 均报告 ok |
 | 已部署镜像 | `ghcr.io/banmuxing/guifen-core:sha-2bd9654668d7d82f8bccc6279d1a0156825b0b72`；Digest `sha256:694e63229785f2000550ae1d8b735ea405f612eb57118288ec18ba4020b2704e` |
-| Core 主线 | 当前 HEAD `f54531f81d550baaf82fbfc179f9d8480cc15e5c`；PR #58 仅增加 Identity 管理 API 的 HTTP 路由测试，未修改生产运行代码。生产镜像对应 PR #57 合并提交 `2bd9654668d7d82f8bccc6279d1a0156825b0b72` |
+| Core 主线 | 当前 HEAD `974cb2be27920b44bdc230b8123a9d71ba7fd5b9`；PR #58 仅增加 Identity 管理 API 的 HTTP 路由测试，未修改生产运行代码。生产镜像对应 PR #57 合并提交 `2bd9654668d7d82f8bccc6279d1a0156825b0b72` |
 | 数据库 | schema migration v1–v12 均已应用；v12 `growth_events_and_agent_memory_provenance` 已在生产应用 |
 | 管理中心 | `/admin`、session/login、overview、principals/devices、memories、growth-events、events、identity、analytics、timeline 等管理接口已返回 HTTP 200 |
 | Identity | v1 `review`、v2 `draft`、v3 `draft`；active identity 数量为 0。V3 SHA-256 为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`，与冻结基线一致 |
@@ -189,7 +189,7 @@ Schema v12 新增成长事件来源与审计结构，并扩展 Memory 来源语�
 
 ### 2026-12-17 A1 状态校准补充
 
-- PR #58（`f54531f81d550baaf82fbfc179f9d8480cc15e5c`）已合并，增加 Identity 激活管理 API 的 HTTP 路由测试，覆盖错误状态、错误哈希、错误确认文本及正确激活路径；没有修改生产服务代码。
+- PR #58（`974cb2be27920b44bdc230b8123a9d71ba7fd5b9`）已合并，增加 Identity 激活管理 API 的 HTTP 路由测试，覆盖错误状态、错误哈希、错误确认文本及正确激活路径；没有修改生产服务代码。
 - 正式设备“书房”仍有效且只拥有 dialogue scopes。临时设备 A/B 已验证 `memory:write` 不含删除权、`memory:delete` 不含写入权；测试设备均已撤销。
 - V3 仍为 draft，active identity 为 0。V3 内容冻结不等于激活授权。
 - 正式对话、真实 Memory CRUD、删除/恢复故障注入、Core 重启后的真实设备恢复仍未完成。
