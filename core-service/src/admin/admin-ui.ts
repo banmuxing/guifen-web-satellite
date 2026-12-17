@@ -168,7 +168,7 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
   <div class="panel chart-panel model-selection">
     <div class="row"><h2>费用估算</h2><span class="model-hero-tag">● Core 估算 · 非官方账单</span></div>
     <div id="modelCostSummary" class="grid"><div class="notice">等待用量数据</div></div>
-    <p id="modelCostQuality" class="notice">DeepSeek 官方余额接口不提供周期消费账单。这里按 Token 用量和官方公开单价估算，不代表供应商实际扣款。</p>
+    <p id="modelCostQuality" class="notice">DeepSeek 官方余额接口不提供周期消费账单。这里仅按模型 Token 用量和官方公开单价估算，不代表供应商实际扣款；不包含 Search/Fetch、文件解析/OCR、TTS/ASR 等其他计费项目。</p>
     <p class="muted"><a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noopener noreferrer">查看 DeepSeek 官方模型价格</a></p>
     <div class="row"><h3>每日费用估算区间</h3><span class="small">CNY · 下限 / 上限</span></div>
     <div id="modelCostTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div>
@@ -507,7 +507,7 @@ function renderCostSummary(estimate,truncated){
   const note='价格核验：'+estimate.priceVerifiedAt+' · 价格来源：DeepSeek 官方公开价格表。'+
     ' 工作日北京时间高峰时段按区间估算，未接入法定节假日日历；缓存细分未知时扩大区间。'+
     (truncated?' 本次估算只处理最近 100,000 条调用记录。':'');
-  $('modelCostQuality').textContent=note+' 官方周期消费账单：当前接口未提供。';
+  $('modelCostQuality').textContent=note+' 官方周期消费账单：当前接口未提供；当前估算只覆盖模型 Token 费用，不含其他 API、文件和语音服务计费。';
   const chartRows=estimate.daily.map(row=>({day:row.day,minCost:Number(row.minCny),maxCost:Number(row.maxCny)}));
   renderCostLineChart('modelCostTrend',chartRows);
   const breakdown=$('modelCostBreakdown');breakdown.innerHTML='';
