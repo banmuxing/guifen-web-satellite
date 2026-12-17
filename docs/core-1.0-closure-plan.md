@@ -231,3 +231,28 @@ A2 代码修复、镜像发布、生产部署和基础连通性验收已完成�
 - GitHub Actions `Validate Web Satellite` 成功：架构边界检查、单元测试、TypeScript 检查和生产构建均通过；Workflow run `49985112368`。
 - 本次补充只修改测试和文档，不改变已部署运行时代码。
 
+
+
+---
+
+## 2026-12-17 A3 最终状态（当前事实，覆盖早期历史快照）
+
+### Identity V3 审阅与提交审核
+
+- V3 冻结基线：`docs/identity-v3-approved.json`；SHA-256 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。
+- 用户已明确授权提交审核；2026-12-17 在 Unraid 执行 CLI 操作，输入确认短语 `SUBMIT v3`，CLI 返回“已提交审阅：v3，当前状态：review”。
+- 用户随后提供 `identity list` 与 `identity show 3` 的只读输出：v1=`review`、v2=`draft`、v3=`review`；当前生效版本为“尚无（人格未激活）”；V3 激活时间为空；完整 SHA-256 与冻结基线一致。
+- 因此 A3 的内容审阅、哈希核对、提交审核和状态只读核验均完成；V3 **没有激活**。
+- 提交审核不授予激活权限。V3 激活、正式文字对话/模型调用、真实 Memory 写入以及后续工具权限均保持独立授权门槛。
+
+### Identity 管理代码与测试状态
+
+- PR #58 已补齐 Identity 激活管理 API HTTP 路由测试。
+- PR #76 已补齐完整回退草稿 API HTTP 回归测试，覆盖激活历史版本、哈希/确认短语拒绝、从 archived 版本创建新 draft、active 指针保持不变和 rolled_back 审计事件。
+- PR #76 合并提交：`618804d47885279217c71daa4e26500457b67529`；Core Service CI run `49985721760` 全部成功。
+- PR #76 同步更新 `docs/core-identity-admin.md`，明确管理入口、LAN HTTP 信任边界、Identity 状态机、审核、激活和回退路径。
+- 这些是代码/CI/文档证据，不等于生产人格激活，也不等于真实对话验收。
+
+### A3 结论与下一步
+
+A3 已完成并封存。Core 1.0 下一项工程工作是继续完成 A4 前置的只读审查与测试准备：检查正式文字对话的消息交付、历史恢复、请求幂等、模型失败和 Core 重启恢复测试覆盖，并整理最小真实设备验收方案。**不得自行激活 V3 或调用模型**；A4 只有在用户明确授权 V3 激活及正式文字对话测试后才能执行。生产 Unraid、数据库、Caddy、Nginx、设备权限和真实记忆保持不变。
