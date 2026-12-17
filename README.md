@@ -219,7 +219,7 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 | 项目 | 当前主线 / 生产基线 | 已核实状态 |
 |---|---|---|
 | 项目宪章 | `main` | 仅维护本 README；不承载应用源码或发布镜像 |
-| Core 主线 | `core/main`：`2d6fbe1c9ebd07577e1117ed2fe68bfc8ec02184` | Identity V3、Memory/成长管理、FIFO、崩溃恢复和浏览器断线恢复相关代码/测试/文档已合并；最新 Core Service CI 覆盖已合并的专项测试 |
+| Core 主线 | `core/main`：`5a3b037cede8f0967d96bc9a96a135af3fb844d4` | Identity V3、Memory/成长管理、FIFO、崩溃恢复和浏览器断线恢复相关代码/测试/文档已合并；最新 Core Service CI 覆盖已合并的专项测试 |
 | Core 生产 | `ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`；RepoDigest `sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e` | Unraid 容器 running / healthy；`/health/ready` HTTP 200；schema v1–v12 已应用；SQLite integrity 与外键检查通过。最近合并的测试/文档 PR 未发布或部署新镜像 |
 | Core 数据与身份 | 生产只读核查（2026-12-17） | Identity V3=`active`，V1=`review`、V2=`draft`；V3 SHA-256 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。三轮正式对话、六条消息序号 1–6、三次模型调用均 completed；正常 Core 重启后数据和历史仍完整 |
 | Core 设备与权限 | 正式设备“书房” | 设备有效，仅有 `dialogue:read`、`dialogue:write`。临时 A/B 设备已完成 Memory read/write/delete scope 隔离测试并撤销；没有扩大正式设备权限 |
@@ -450,7 +450,7 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - **文档 PR #96/#97/#98/#102**：分别同步 Core、Satellite、项目路线图及 Core Service 当前生产快照。
 - **Compose PR #37**：将示例镜像标签从不会发布的 `latest` 改为 Satellite 发布工作流实际生成的 `satellite-edge`。
 - 上述相关 PR 均已合并；#11 是 V3 激活前的过时 Identity v2 快照，已注明原因并关闭，未合并。
-- **Core PR #103**：正在补充 LAN Memory 管理生命周期的临时数据库 HTTP 集成测试，目前等待 Core Service CI；尚未合并。
+- **Core PR #103 已合并**（提交 `5a3b037cede8f0967d96bc9a96a135af3fb844d4`）：LAN Memory 管理生命周期的临时数据库 HTTP 集成测试覆盖列表、错误确认拒绝、确认、追加版本纠正、撤回、删除和删除后仅保留审计元数据；Core Service CI run `50003544302` 成功。该测试不写入生产 Memory。
 
 ### 仍未完成的工作
 
