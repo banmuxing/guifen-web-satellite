@@ -97,7 +97,7 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
 <div id="page-model" class="page hidden">
   <div class="panel">
     <div class="row"><h2>模型供应商</h2><button id="reloadModelProviders" type="button">刷新状态</button></div>
-    <p class="muted">管理 Core 服务端保存的供应商凭据。当前仅接入 DeepSeek；模型选择已接入运行时，保存或删除 Key 本身不会触发模型调用，也不会改变当前模型。</p>
+    <p class="muted">管理 Core 服务端保存的供应商凭据。当前仅接入 DeepSeek；模型选择已接入运行时，保存密钥不会触发模型调用，也不会改变当前模型。</p>
     <div id="modelMasterKeyNotice" class="notice">正在检查凭据加密状态……</div>
   </div>
   <div class="panel model-selection">
