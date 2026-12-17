@@ -229,3 +229,48 @@ Schema v12 新增成长事件来源与审计结构，并扩展 Memory 来源语�
 ### 当前安全边界
 
 A4 前置代码审查与测试准备已完成；PR #79/#80 已合并；PR #79 合并提交 `932b57974067f8c2358f2aa37f9d8e123045d5bf`，PR #80 合并提交 `38e31b862362d3d558f6aeeac41febcd6216bee`。此项不授权 V3 激活、正式对话、真实模型调用、真实 Memory 写入、MCP/工具执行、设备 Scope 扩大或生产部署。生产 Core 镜像、Satellite 镜像、数据库、Caddy、Nginx 与设备权限保持不变。
+
+
+---
+
+## 2026-12-17：A4 正式对话与生产重启恢复验收（最新）
+
+本节覆盖本文早期生产快照中“V3 未激活、无正式对话、Core 重启未验收”等过时状态；旧记录保留作为历史审计。
+
+### 当前生产基线
+
+- 镜像：`ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`。
+- RepoDigest：`sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e`。
+- 容器：`guifen-core`，正常重启后 `running/healthy`。
+- 就绪接口：`/health/ready` HTTP 200，`database=ok`、`memoryLedger=ok`。
+- Satellite 代理连通性：HTTP 200，`reachable`。
+- 升级前备份：`/mnt/cache/appdata/guifen-core-backups/guifen-core-pre-932b579-20261217-142806.tar.gz`；SHA-256 `b7445169b5c7594d41ba4ca07c30228ec36e6ea7dca66be48ad2b7f945adedfa`。
+
+### Identity 与正式对话
+
+- Identity V3 ID：`e74b6306-34c2-4174-9988-15e0591afc2d`，version 3，status `active`；V3 SHA-256 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`，与冻结基线一致。
+- 正式 conversation：`868cacc0-6971-49d2-bde5-e6d0dffb53bd`。
+- 三条 dialogue turn 均为 `completed`；六条 `dialogue_messages` 的 `sequence_no` 连续为 1–6；三条 model invocation 均为 `completed`、`identity_version=3`、`error_code=null`。
+- 用户实际刷新浏览器后确认三轮历史完整显示，Satellite 连接正常。
+
+### 正常重启恢复验收
+
+用户明确授权并执行了一次 `docker restart guifen-core`。重启前该 Principal 下 3 条 dialogue turn 与 3 条 model invocation 全部完成，未发现未完成请求。重启后：
+- Docker 状态 `running/healthy`，StartedAt 更新，日志出现正常 SIGTERM 关闭及重新监听。
+- Core readiness HTTP 200；Satellite connectivity HTTP 200。
+- SQLite `integrity_check=ok`、`foreign_key_check=[]`。
+- V3 active 状态与哈希保持；3 turns、6 messages、3 model invocations 全部保留。
+- Memory/Growth 六张核心表仍全部为 0；本次没有真实 Memory 写入。
+- 浏览器刷新后原三轮历史显示完整。
+
+**结论：生产环境一次正常容器重启与持久化恢复验收通过。** 此结论不覆盖异常崩溃、断网、indeterminate 请求恢复或 backlog 溢出故障注入。
+
+### 下一步
+
+1. 在隔离测试环境强化 FIFO 异常恢复测试：更早 `indeterminate` 必须阻塞后续 turn。
+2. 验证同一 requestId 重放/恢复不重复调用模型。
+3. 验证 Core 启动时 pending invocation 转为 indeterminate、状态可查询且不自动重发。
+4. 与 Satellite 联合验证超过本地容量 8 时整批 fail-closed，不部分恢复、不静默丢弃。
+5. 继续完善删除账本哈希链/checkpoint 的独立只读审计，以及 Memory CRUD 的授权设备闭环设计。
+
+生产故障注入、Memory 真实写入/删除、额外模型调用、MCP/外部工具和权限扩大均不包含在本次授权内；需要另行明确授权。
