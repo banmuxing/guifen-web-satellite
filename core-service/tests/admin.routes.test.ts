@@ -329,4 +329,90 @@ describe("Core LAN administration", () => {
     await state.app.close();
   });
 
+
+  it("requires exact hash and explicit confirmation for identity activation through the admin API", async () => {
+    const state = setup();
+    const setupResponse = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1",
+      payload: { password }
+    });
+    assert.equal(setupResponse.statusCode, 200);
+    const cookie = (setupResponse.headers["set-cookie"] as string).split(";")[0]!;
+    const headers = localHeaders({ cookie });
+
+    const before = await state.app.inject({
+      method: "GET", url: "/admin/api/identity",
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(before.statusCode, 200);
+    assert.equal(before.json().current, null);
+    const draft = before.json().versions.find((version: { version: number }) => version.version === 1);
+    assert.ok(draft);
+    assert.equal(draft.status, "draft");
+    assert.match(draft.contentHash, /^[a-f0-9]{64}$/);
+
+    const activationBeforeReview = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/activate",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: draft.contentHash, confirmation: "ACTIVATE v1" }
+    });
+    assert.equal(activationBeforeReview.statusCode, 409);
+    assert.equal(activationBeforeReview.json().error, "IDENTITY_INVALID_STATUS_TRANSITION");
+
+    const wrongReviewHash = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/review",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: "0".repeat(64), confirmation: "REVIEW v1" }
+    });
+    assert.equal(wrongReviewHash.statusCode, 409);
+    assert.equal(wrongReviewHash.json().error, "IDENTITY_CONTENT_HASH_CONFIRMATION_MISMATCH");
+
+    const reviewed = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/review",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: draft.contentHash, confirmation: "REVIEW v1" }
+    });
+    assert.equal(reviewed.statusCode, 200);
+    assert.equal(reviewed.json().version.status, "review");
+
+    const wrongActivationHash = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/activate",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: "0".repeat(64), confirmation: "ACTIVATE v1" }
+    });
+    assert.equal(wrongActivationHash.statusCode, 409);
+    assert.equal(wrongActivationHash.json().error, "IDENTITY_CONTENT_HASH_CONFIRMATION_MISMATCH");
+
+    const wrongConfirmation = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/activate",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: draft.contentHash, confirmation: "ACTIVATE v2" }
+    });
+    assert.equal(wrongConfirmation.statusCode, 400);
+    assert.equal(wrongConfirmation.json().error, "IDENTITY_ACTIVATION_CONFIRMATION_REQUIRED");
+
+    const activated = await state.app.inject({
+      method: "POST", url: "/admin/api/identity/1/activate",
+      headers, remoteAddress: "127.0.0.1",
+      payload: { expectedHash: draft.contentHash, confirmation: "ACTIVATE v1" }
+    });
+    assert.equal(activated.statusCode, 200);
+    assert.equal(activated.json().version.status, "active");
+    assert.equal(activated.json().version.contentHash, draft.contentHash);
+    assert.equal(activated.json().current.version, 1);
+
+    const after = await state.app.inject({
+      method: "GET", url: "/admin/api/identity",
+      headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(after.statusCode, 200);
+    assert.equal(after.json().current.version, 1);
+    assert.ok(after.json().events.some((event: { eventType: string; versionId: string }) =>
+      event.eventType === "activated" && event.versionId === draft.id
+    ));
+
+    await state.app.close();
+  });
+
 });
