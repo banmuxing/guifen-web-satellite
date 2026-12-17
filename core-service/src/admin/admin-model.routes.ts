@@ -94,13 +94,14 @@ export function registerAdminModelRoutes(
       return reply.code(409).send({ error: "CORE_PROVIDER_CREDENTIAL_REQUIRED" });
     }
 
+    const timeoutSignal = AbortSignal.timeout(10_000);
     let upstream: Response;
     try {
       const fetcher = modelFetch ?? fetch;
       upstream = await fetcher("https://api.deepseek.com/user/balance", {
         method: "GET",
         headers: { authorization: "Bearer " + apiKey, accept: "application/json" },
-        signal: AbortSignal.timeout(10_000)
+        signal: timeoutSignal
       });
     } catch {
       return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_REQUEST_FAILED" });
@@ -121,7 +122,7 @@ export function registerAdminModelRoutes(
     try {
       payload = await upstream.json();
     } catch {
-      return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+      return reply.code(502).send({ error: timeoutSignal.aborted ? "CORE_PROVIDER_BALANCE_REQUEST_FAILED" : "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
     }
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
