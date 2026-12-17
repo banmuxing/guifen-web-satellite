@@ -40,6 +40,7 @@ test("OpenAI adapter sends allowlisted model and normalizes chat completion usag
 
 test("Gemini adapter uses Google's documented OpenAI-compatible endpoint", async () => {
   let url = "";
+  let init: RequestInit | undefined;
   const adapter = new OpenAICompatibleAdapter({
     providerId: "gemini", apiKey: "test-gemini-secret",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -50,7 +51,7 @@ test("Gemini adapter uses Google's documented OpenAI-compatible endpoint", async
   }) as FetchLike);
   const result = await adapter.generate({ ...request, model: "gemini-2.5-flash" });
   assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
-  assert.equal(JSON.parse(String((await Promise.resolve(undefined)) ?? "{}")).reasoning_effort, undefined);
+  assert.equal(JSON.parse(String(init?.body)).reasoning_effort, "none");
   assert.equal(result.provider, "gemini");
   assert.equal(result.text, "你好，Gemini。");
   assert.equal(result.usage.inputTokens, 12);
