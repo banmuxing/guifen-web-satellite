@@ -29,6 +29,88 @@ export function registerAdminModelRoutes(
     selection: settings.getSelection()
   }));
 
+  app.post("/admin/api/model/providers/deepseek/balance/refresh", async (_request, reply) => {
+    const vaultKey = credentials.masterKeyAvailable
+      ? credentials.getProviderSecret("deepseek")
+      : null;
+    const apiKey = vaultKey ?? modelConfig.deepseekApiKey;
+    if (!apiKey) {
+      return reply.code(409).send({ error: "CORE_PROVIDER_CREDENTIAL_REQUIRED" });
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    let upstream: Response;
+    try {
+      const fetcher = modelFetch ?? fetch;
+      upstream = await fetcher("https://api.deepseek.com/user/balance", {
+        method: "GET",
+        headers: { authorization: "Bearer " + apiKey, accept: "application/json" },
+        signal: controller.signal
+      });
+    } catch {
+      return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_REQUEST_FAILED" });
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (!upstream.ok) {
+      const reason = upstream.status === 401 || upstream.status === 403
+        ? "authentication_failed"
+        : upstream.status === 429
+          ? "rate_limited"
+          : upstream.status >= 500
+            ? "provider_unavailable"
+            : "request_rejected";
+      return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_UNAVAILABLE", reason });
+    }
+
+    let payload: unknown;
+    try {
+      payload = await upstream.json();
+    } catch {
+      return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+    }
+    const data = payload as { is_available?: unknown; balance_infos?: unknown };
+    if (typeof data.is_available !== "boolean" || !Array.isArray(data.balance_infos) ||
+        data.balance_infos.length < 1 || data.balance_infos.length > 4) {
+      return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+    }
+
+    const balances = [];
+    for (const item of data.balance_infos) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+      }
+      const entry = item as Record<string, unknown>;
+      const validAmount = (value: unknown): value is string =>
+        typeof value === "string" && /^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,8})?$/.test(value);
+      if ((entry.currency !== "CNY" && entry.currency !== "USD") ||
+          !validAmount(entry.total_balance) ||
+          !validAmount(entry.granted_balance) ||
+          !validAmount(entry.topped_up_balance)) {
+        return reply.code(502).send({ error: "CORE_PROVIDER_BALANCE_RESPONSE_INVALID" });
+      }
+      balances.push({
+        currency: entry.currency,
+        totalBalance: entry.total_balance,
+        grantedBalance: entry.granted_balance,
+        toppedUpBalance: entry.topped_up_balance
+      });
+    }
+
+    return reply.send({
+      providerId: "deepseek",
+      isAvailable: data.is_available,
+      balances,
+      source: "DeepSeek 官方 /user/balance API",
+      checkedAt: new Date().toISOString()
+    });
+  });
+
   app.put<{
     Body: { modelId?: string };
   }>("/admin/api/model/selection", {
