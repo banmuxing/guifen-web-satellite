@@ -199,7 +199,7 @@ Analytics 应只从现有权威记录计算，不新造分数、不将系统活�
 - 开发分支：`feature/core-growth-management-center`
 - PR：[#57](https://github.com/banmuxing/guifen-web-satellite/pull/57)
 - 目标分支：`core/main`
-- 当前状态：开放 PR；CI 正在执行/修复中；尚未合并、尚未发布、尚未部署到 Unraid。
+- 当前状态：PR #57 已合并至 `core/main`；Core CI 全部通过；尚未发布镜像、尚未部署到 Unraid。
 
 ### 已进入代码的内容
 
@@ -220,7 +220,7 @@ Analytics 应只从现有权威记录计算，不新造分数、不将系统活�
 
 ### 尚待通过的验收
 
-- Core CI：TypeScript build、全部测试、Docker 构建、持久化卷 Smoke Test。
+- Core CI 已通过：TypeScript build；249/249 测试通过；依赖审计 0 vulnerabilities；Core Docker 构建通过；容器启动与持久化卷 Smoke Test 通过。
 - 管理 UI 浏览器级交互测试和真实管理 API 端到端验收。
 - v12 迁移对既有 Memory sources 的保留、外键检查、删除账本故障关闭与删除后详情脱敏测试。
-- PR 合并后再发布不可变 Core 镜像；生产部署必须另行取得用户明确授权。
+- PR 已合并，merge commit：`2bd9654668d7d82f8bccc6279d1a0156825b0b72`。下一步如需发布不可变 Core 镜像，仍需先完成 Unraid 迁移前备份、数据副本演练和用户明确部署授权。
