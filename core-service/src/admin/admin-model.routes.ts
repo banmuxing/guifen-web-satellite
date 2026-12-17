@@ -273,10 +273,16 @@ export function registerAdminModelRoutes(
     }
     try {
       const active = settings.getSelection();
+      const isActiveProvider = active.providerId === request.params.providerId;
+      const fallbackKey = isActiveProvider && active.providerId === "deepseek"
+        ? modelConfig.deepseekApiKey
+        : undefined;
+      if (isActiveProvider && !fallbackKey) {
+        return reply.code(409).send({ error: "CORE_ACTIVE_PROVIDER_CREDENTIAL_REQUIRED" });
+      }
       const deleted = credentials.deleteProviderSecret(request.params.providerId, "lan-admin");
       if (!deleted) return reply.code(404).send({ error: "CORE_MODEL_CREDENTIAL_NOT_FOUND" });
-      if (active.providerId === request.params.providerId) {
-        const fallbackKey = active.providerId === "deepseek" ? modelConfig.deepseekApiKey : undefined;
+      if (isActiveProvider) {
         modelService.setProvider(createConfiguredModelProvider(
           modelConfig, modelFetch, active.providerId, active.modelId, fallbackKey
         ));
