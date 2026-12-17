@@ -38,7 +38,7 @@ test("binds ciphertext to provider and credential identifiers", () => {
 
 test("rejects tampered ciphertext and wrong keys", () => {
   const envelope = encryptProviderSecret("secret", context, key);
-  const changed = envelope.ciphertext.slice(0, -1) + (envelope.ciphertext.endsWith("A") ? "B" : "A");
+  const changed = (envelope.ciphertext.startsWith("A") ? "B" : "A") + envelope.ciphertext.slice(1);
   assert.throws(() => decryptProviderSecret({ ...envelope, ciphertext: changed }, context, key),
     /CORE_PROVIDER_SECRET_DECRYPTION_FAILED/);
   assert.throws(() => decryptProviderSecret(envelope, context, Buffer.alloc(32, 7)),
@@ -81,7 +81,7 @@ test("rejects weakly protected, malformed and relative master key files", () => 
     writeFileSync(path, "ab".repeat(32), { mode: 0o644 });
     chmodSync(path, 0o644);
     assert.throws(() => loadCredentialMasterKeyFile(path), /CORE_CREDENTIAL_MASTER_KEY_FILE_INVALID/);
-    chmodSync(path, 0o400);
+    chmodSync(path, 0o600);
     writeFileSync(path, "not-a-key");
     assert.throws(() => loadCredentialMasterKeyFile(path), /CORE_CREDENTIAL_MASTER_KEY_FILE_INVALID/);
     assert.throws(() => loadCredentialMasterKeyFile("relative/master.key"),
