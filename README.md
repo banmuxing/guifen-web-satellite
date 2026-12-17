@@ -185,14 +185,14 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 | Core 数据与身份 | 生产只读核查（2026-12-17） | Identity v3 为 draft、无 active identity；V3 SHA 与冻结基线一致。正式对话 turns/messages/model invocations 均为 0；Memory items、sources、growth events 均为 0；SQLite integrity 与外键检查通过；删除账本 sequence/checkpoint=1、无待处理 release intent |
 | Core 设备与权限 | 正式设备“书房” | 设备有效，仅有 `dialogue:read`、`dialogue:write`。临时 A/B 设备已完成 memory read/write/delete scope 隔离测试并撤销；没有扩大正式设备权限 |
 | Core 成长管理中心 | PR #57，生产镜像 `sha-2bd965...` | Identity、Memory、Analytics、Timeline 管理页面/API 已部署；主要管理 API 返回 HTTP 200。页面/API 可访问不等于真实 Memory CRUD 或正式对话已验收 |
-| Satellite 主线 | `satellite/main` 代码基线：`2615242a3839e7778bcbe9cec99903a790f8bf1b` | Core FIFO 分页恢复修复已合并；其后为文档同步提交；发布镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-2615242`，Digest `sha256:9a8e520beb6f5d5d0f1843d295f41b92c02acaad2828f7b81b775f481a2342` |
-| Satellite 生产 | Unraid 当前运行 Tag / Digest | 本次没有取得 Satellite 容器的只读镜像核对结果；不得把已发布的 `sha-2615242` 推断为生产正在运行的版本。进入部署步骤前单独核实 |
+| Satellite 主线 | `satellite/main` 代码基线：`0705c6928718b3231c6f32e1937a4e5796a4aa17` | FIFO 修复及 A2 会话/历史/错误处理修复已合并；发布镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69`，Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0` |
+| Satellite 生产 | Unraid 当前运行 Tag / Digest | 新镜像 `sha-0705c69` 已发布，但本次仍未取得 Unraid 容器的只读镜像核对结果；不得推断为生产正在运行的版本。部署前单独核实 |
 | 正式对话 | Core + Satellite | 尚未验收成功消息、多轮对话、历史恢复、Core 重启恢复、模型失败恢复或语音经 Core 的完整闭环。Identity 未激活是当前明确的安全门槛 |
 
 ### 当前下一步（Core 1.0 收尾）
 
 1. A1 文档状态校准：本次更新三条主线的状态快照，并保留历史记录。
-2. A2 代码层修复已合并 PR #62/#63：延迟创建会话、刷新恢复最近 100 条历史、明确提交阶段 4xx 拒绝分类并展示错误详情；FIFO 基础修复不重复实施。仍待真实设备验证、容量 8 与重启恢复压力验收；Satellite 新镜像尚未发布/部署。
+2. A2 代码层修复已合并 PR #62/#63：延迟创建会话、刷新恢复最近 100 条历史、明确提交阶段 4xx 拒绝分类并展示错误详情；FIFO 基础修复不重复实施。仍待真实设备验证、容量 8 与重启恢复压力验收；Satellite 新镜像 `sha-0705c69` 已发布，尚未确认生产部署。
 3. A3 只做 Identity V3 激活前检查与用户审阅材料；提交审核和激活均需用户分别明确授权。
 4. A4 只有用户明确授权后才开始正式文字对话验收。
 5. A5 文字链路通过后再验收语音 FIFO、连续指令和网络恢复。
@@ -269,5 +269,5 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - Satellite PR #62 已合并：配对/只读初始化不再创建空 conversation；仅在用户首次主动提交消息时创建会话。
 - Satellite PR #63 已合并：新页面初始化恢复当前 active conversation 最近 100 条持久化消息；提交阶段明确拒绝的 4xx 产生终态 `not-executed`；幂等冲突、408/网络超时/5xx 和状态查询 404 保持 unknown/uncertain，不自动重发；UI 展示错误码与原因。
 - PR #62 / #63 的 Satellite 架构检查、单元测试、TypeScript 类型检查与构建均通过。
-- 当前 Satellite 代码基线提交：`0705c6928718b3231c6f32e1937a4e5796a4aa17`。该提交尚未发布新 SHA 镜像，也未部署到 Unraid。
+- 当前 Satellite 代码基线提交：`0705c6928718b3231c6f32e1937a4e5796a4aa17`。对应镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69` 已由 GitHub Actions 发布，Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0`；尚未确认部署到 Unraid。
 - A2 还需真实设备验收：空会话不创建、历史刷新恢复、错误分类呈现、pending 容量 8 的整批 fail-closed、Core 重启与网络中断恢复。
