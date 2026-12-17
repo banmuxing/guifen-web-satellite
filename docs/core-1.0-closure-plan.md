@@ -225,3 +225,9 @@ A2 代码修复、镜像发布、生产部署和基础连通性验收已完成�
 
 本次部署未改变 Core 生产镜像、数据库、Identity、Memory、设备 Scope、Caddy 网络或 Nginx 配置。
 
+### A2 最终回归测试 CI 结果（2026-12-17）
+
+- Satellite PR #71 已合并，合并提交：`8ebe99b3f2ead9ece3400137c2182fa4fb31ea51`。
+- GitHub Actions `Validate Web Satellite` 成功：架构边界检查、单元测试、TypeScript 检查和生产构建均通过；Workflow run `49985112368`。
+- 本次补充只修改测试和文档，不改变已部署运行时代码。
+
