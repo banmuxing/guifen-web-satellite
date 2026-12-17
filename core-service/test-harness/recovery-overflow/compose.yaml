@@ -1,4 +1,15 @@
 services:
+  data-init:
+    image: alpine:3.21
+    container_name: guifen-recovery-test-data-init
+    command:
+      - sh
+      - -c
+      - chown -R 1000:1000 /data && chmod 700 /data
+    volumes:
+      - recovery_core_data:/data
+    restart: "no"
+
   core:
     image: ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf
     container_name: guifen-core-recovery-test
@@ -15,6 +26,9 @@ services:
       recovery:
         aliases:
           - core
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
     restart: "no"
 
   satellite:
