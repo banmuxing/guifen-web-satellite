@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { buildApp } from "../src/app.js";
 import { openDatabase } from "../src/database.js";
 import { DeviceService } from "../src/device/device.service.js";
+import { MemoryDeletionLedger } from "../src/memory/memory.deletion-ledger.js";
+import { MemoryRepository } from "../src/memory/memory.repository.js";
 
 const directories: string[] = [];
 const origin = "http://127.0.0.1:8788";
@@ -509,6 +511,138 @@ describe("Core LAN administration", () => {
     assert.ok(after.json().events.some((event: { eventType: string }) => event.eventType === "rolled_back"));
 
     await state.app.close();
+  });
+
+
+  it("enforces the confirmed Memory lifecycle through the LAN admin HTTP routes and preserves deletion audit without restoring content", async () => {
+    const state = setup();
+    const seedDatabase = openDatabase(state.databasePath);
+    const repository = new MemoryRepository(
+      seedDatabase,
+      new MemoryDeletionLedger(seedDatabase, join(dirname(state.databasePath), "memory-deletion-ledger.jsonl"))
+    );
+    const now = new Date().toISOString();
+    const createProposed = (suffix: string, content: string) => repository.createProposedMemory({
+      principalId: state.principalId,
+      memoryType: "preference",
+      sensitivity: "ordinary",
+      content,
+      confidence: 0.8,
+      importance: 70,
+      changeReason: "isolated LAN admin lifecycle test",
+      sources: [{
+        sourceKind: "user_explicit",
+        sourceType: "core_event",
+        sourceRef: "admin-memory-test-" + suffix,
+        sourceCapturedAt: now,
+        extractionMethod: "isolated-admin-route-test"
+      }]
+    });
+    const first = createProposed("first", "临时测试记忆：原始偏好内容");
+    const second = createProposed("second", "临时测试记忆：待撤回内容");
+    seedDatabase.close();
+
+    try {
+      const setupResponse = await state.app.inject({
+        method: "POST", url: "/admin/api/setup",
+        headers: localHeaders(), remoteAddress: "127.0.0.1",
+        payload: { password }
+      });
+      assert.equal(setupResponse.statusCode, 200);
+      const cookie = (setupResponse.headers["set-cookie"] as string).split(";")[0]!;
+      const headers = localHeaders({ cookie });
+
+      const listed = await state.app.inject({
+        method: "GET",
+        url: "/admin/api/memories?principalId=" + state.principalId,
+        headers, remoteAddress: "127.0.0.1"
+      });
+      assert.equal(listed.statusCode, 200);
+      assert.equal(listed.json().count, 2);
+      assert.ok(listed.json().items.every((entry: { item: { status: string } }) => entry.item.status === "proposed"));
+
+      const wrongConfirmation = await state.app.inject({
+        method: "POST",
+        url: "/admin/api/memories/" + first.item.id + "/confirm",
+        headers, remoteAddress: "127.0.0.1",
+        payload: { principalId: state.principalId, confirmation: "CONFIRM MEMORY wrong-id" }
+      });
+      assert.equal(wrongConfirmation.statusCode, 400);
+      assert.equal(wrongConfirmation.json().error, "MEMORY_CONFIRMATION_REQUIRED");
+
+      const confirmed = await state.app.inject({
+        method: "POST",
+        url: "/admin/api/memories/" + first.item.id + "/confirm",
+        headers, remoteAddress: "127.0.0.1",
+        payload: { principalId: state.principalId, confirmation: "CONFIRM MEMORY " + first.item.id }
+      });
+      assert.equal(confirmed.statusCode, 200);
+      assert.equal(confirmed.json().memory.item.status, "active");
+      assert.equal(confirmed.json().memory.currentVersion.confirmationState, "user_confirmed");
+
+      const corrected = await state.app.inject({
+        method: "PATCH",
+        url: "/admin/api/memories/" + first.item.id,
+        headers, remoteAddress: "127.0.0.1",
+        payload: {
+          principalId: state.principalId,
+          content: "临时测试记忆：修正后的偏好内容",
+          reason: "隔离测试验证纠正会追加版本",
+          confirmation: "CORRECT MEMORY " + first.item.id
+        }
+      });
+      assert.equal(corrected.statusCode, 200);
+      assert.equal(corrected.json().memory.currentVersion.content, "临时测试记忆：修正后的偏好内容");
+      assert.equal(corrected.json().memory.currentVersion.versionNo, 3);
+
+      const secondRetracted = await state.app.inject({
+        method: "POST",
+        url: "/admin/api/memories/" + second.item.id + "/retract",
+        headers, remoteAddress: "127.0.0.1",
+        payload: { principalId: state.principalId, confirmation: "RETRACT MEMORY " + second.item.id }
+      });
+      assert.equal(secondRetracted.statusCode, 200);
+      assert.equal(secondRetracted.json().memory.status, "retracted");
+
+      const deleted = await state.app.inject({
+        method: "DELETE",
+        url: "/admin/api/memories/" + first.item.id,
+        headers, remoteAddress: "127.0.0.1",
+        payload: {
+          principalId: state.principalId,
+          reasonCode: "ISOLATED_TEST_DELETE",
+          confirmation: "DELETE MEMORY " + first.item.id
+        }
+      });
+      assert.equal(deleted.statusCode, 200);
+      assert.equal(deleted.json().result.deleted, true);
+      assert.ok(deleted.json().deletionAudit.length > 0);
+
+      const deletedDetail = await state.app.inject({
+        method: "GET",
+        url: "/admin/api/memories/" + first.item.id + "?principalId=" + state.principalId,
+        headers, remoteAddress: "127.0.0.1"
+      });
+      assert.equal(deletedDetail.statusCode, 200);
+      assert.equal(deletedDetail.json().deleted, true);
+      assert.equal(deletedDetail.json().memory, null);
+      assert.deepEqual(deletedDetail.json().versions, []);
+      assert.deepEqual(deletedDetail.json().events, []);
+      assert.ok(deletedDetail.json().deletionAudit.length > 0);
+      assert.equal(JSON.stringify(deletedDetail.json()).includes("修正后的偏好内容"), false);
+
+      const remaining = await state.app.inject({
+        method: "GET",
+        url: "/admin/api/memories?principalId=" + state.principalId,
+        headers, remoteAddress: "127.0.0.1"
+      });
+      assert.equal(remaining.statusCode, 200);
+      assert.equal(remaining.json().count, 1);
+      assert.equal(remaining.json().items[0].item.id, second.item.id);
+      assert.equal(remaining.json().items[0].item.status, "retracted");
+    } finally {
+      await state.app.close();
+    }
   });
 
 });
