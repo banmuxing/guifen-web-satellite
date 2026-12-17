@@ -755,7 +755,7 @@ export class MemoryDeletionLedger {
           actorType: entry.actorType, actorId: entry.actorId,
           tombstoneCount: entry.tombstones.length, entryHash: entry.entryHash
         });
-      } else if (entry.eventType === "release_commit" && entry.principalId === principalId && entry.memoryId === memoryId) {
+      } else if (entry.eventType === "release_commit") {
         rows.push({
           sequence: entry.sequence, principalId: entry.principalId, memoryId: entry.memoryId,
           eventType: "release_commit", recordedAt: entry.recordedAt,
@@ -796,7 +796,9 @@ export class MemoryDeletionLedger {
     };
     const rows: MemoryAuditRow[] = [];
     for (const entry of entries) {
-      if (entry.eventType === "delete" && entry.principalId === principalId && entry.memoryId === memoryId) {
+      if (!("principalId" in entry) || !("memoryId" in entry)) continue;
+      if (entry.principalId !== principalId || entry.memoryId !== memoryId) continue;
+      if (entry.eventType === "delete") {
         rows.push({
           sequence: entry.sequence, eventType: "delete", recordedAt: entry.recordedAt,
           reasonCode: entry.reasonCode, actorType: entry.actorType, actorId: entry.actorId,
