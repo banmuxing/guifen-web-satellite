@@ -347,10 +347,10 @@ export function registerAdminGrowthRoutes(
         eventType: "memory." + (row.event_type === "delete" ? "deleted" : "suppression_released"),
         actorType: row.actor_type, actorId: row.actor_id,
         summary: String(row.reason_code) + " · tombstones=" + String(row.tombstone_count),
-        auditHash: row.entry_hash, occurredAt: row.recorded_at, recordedAt: row.recorded_at
+        auditHash: row.entry_hash, occurredAt: String(row.recorded_at), recordedAt: row.recorded_at
       }));
       const deviceRows = database.prepare("SELECT id, principal_id, device_id, event_type, actor_type, actor_id, reason_code, recorded_at FROM device_events" + scoped + " ORDER BY recorded_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
-      add(deviceRows, "device", row => ({ eventId: row.id, sourceRecordId: row.device_id, principalId: row.principal_id, eventType: "device." + row.event_type, actorType: row.actor_type, actorId: row.actor_id, summary: String(row.reason_code), occurredAt: row.recorded_at, recordedAt: row.recorded_at }));
+      add(deviceRows, "device", row => ({ eventId: row.id, sourceRecordId: row.device_id, principalId: row.principal_id, eventType: "device." + row.event_type, actorType: row.actor_type, actorId: row.actor_id, summary: String(row.reason_code), occurredAt: String(row.recorded_at), recordedAt: row.recorded_at }));
       const turnRows = database.prepare("SELECT id, principal_id, status, error_code, created_at, updated_at, completed_at FROM dialogue_turns" + scoped + " ORDER BY updated_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
       add(turnRows, "dialogue", row => ({ eventId: row.id, sourceRecordId: row.id, principalId: row.principal_id, eventType: "dialogue.turn_" + row.status, actorType: "system", actorId: null, summary: row.error_code ? String(row.error_code) : "对话轮次状态：" + String(row.status), occurredAt: String(row.completed_at || row.updated_at || row.created_at), recordedAt: row.updated_at }));
       const modelRows = database.prepare("SELECT id, principal_id, status, provider, model, total_tokens, duration_ms, error_code, created_at, completed_at FROM model_invocations" + scoped + " ORDER BY created_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
@@ -358,7 +358,7 @@ export function registerAdminGrowthRoutes(
       const growthRows = database.prepare("SELECT id, principal_id, event_type, subject, summary, evidence_kind, evidence_ref, verification_status, actor_type, actor_id, occurred_at, recorded_at FROM growth_events" + scoped + " ORDER BY occurred_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
       add(growthRows, "growth", row => ({ eventId: row.id, sourceRecordId: row.id, principalId: row.principal_id, eventType: "growth." + row.event_type, actorType: row.actor_type, actorId: row.actor_id, subject: row.subject, summary: row.summary, evidence: { kind: row.evidence_kind, ref: row.evidence_ref }, verificationStatus: row.verification_status, occurredAt: String(row.occurred_at), recordedAt: row.recorded_at }));
       const growthAuditRows = database.prepare("SELECT id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at FROM growth_event_audits" + scoped + " ORDER BY recorded_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
-      add(growthAuditRows, "growth_audit", row => ({ eventId: row.id, sourceRecordId: row.growth_event_id, principalId: row.principal_id, eventType: "growth_event." + row.action, actorType: row.actor_type, actorId: row.actor_id, summary: row.summary, occurredAt: row.recorded_at, recordedAt: row.recorded_at }));
+      add(growthAuditRows, "growth_audit", row => ({ eventId: row.id, sourceRecordId: row.growth_event_id, principalId: row.principal_id, eventType: "growth_event." + row.action, actorType: row.actor_type, actorId: row.actor_id, summary: row.summary, occurredAt: String(row.recorded_at), recordedAt: row.recorded_at }));
       events.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || String(b.eventId).localeCompare(String(a.eventId)));
       return { events: events.slice(0, limit), count: Math.min(events.length, limit), scope: { principalId } };
     } catch (error) {
