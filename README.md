@@ -221,18 +221,18 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 | 项目宪章 | `main` | 仅维护本 README；不承载应用源码或发布镜像 |
 | Core 主线 | `core/main` 代码基线：`f54531f81d550baaf82fbfc179f9d8480cc15e5c` | PR #57 成长管理中心已合并；PR #58 补充 Identity 激活管理 API 测试并合并。PR #58 仅修改测试文件；其后提交为文档同步，不改变生产运行代码 |
 | Core 生产 | `ghcr.io/banmuxing/guifen-core:sha-2bd9654668d7d82f8bccc6279d1a0156825b0b72`；Digest `sha256:694e63229785f2000550ae1d8b735ea405f612eb57118288ec18ba4020b2704e` | Unraid 已部署；容器 running / healthy；`/health/ready`、`/admin` 与管理 API 已通过 HTTP 验收；schema v12 已应用。生产镜像对应 Core 主线在 PR #58 测试补充之前的提交 |
-| Core 数据与身份 | 生产只读核查（2026-12-17） | Identity v3 为 draft、无 active identity；V3 SHA 与冻结基线一致。正式对话 turns/messages/model invocations 均为 0；Memory items、sources、growth events 均为 0；SQLite integrity 与外键检查通过；删除账本 sequence/checkpoint=1、无待处理 release intent |
+| Core 数据与身份 | 生产只读核查（2026-12-17，A3 最新核验） | Identity v1=`review`、v2=`draft`、v3=`review`；当前无 active identity；V3 SHA 与冻结基线一致，激活时间为空。正式对话 turns/messages/model invocations 均为 0；Memory items、sources、growth events 均为 0；SQLite integrity 与外键检查通过；删除账本 sequence/checkpoint=1、无待处理 release intent |
 | Core 设备与权限 | 正式设备“书房” | 设备有效，仅有 `dialogue:read`、`dialogue:write`。临时 A/B 设备已完成 memory read/write/delete scope 隔离测试并撤销；没有扩大正式设备权限 |
 | Core 成长管理中心 | PR #57，生产镜像 `sha-2bd965...` | Identity、Memory、Analytics、Timeline 管理页面/API 已部署；主要管理 API 返回 HTTP 200。页面/API 可访问不等于真实 Memory CRUD 或正式对话已验收 |
 | Satellite 主线 | `satellite/main` 代码基线：`0705c6928718b3231c6f32e1937a4e5796a4aa17` | FIFO 修复及 A2 会话/历史/错误处理修复已合并；发布镜像 `ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69`，Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0` |
 | Satellite 生产 | Unraid 当前运行 Tag / Digest | 新镜像 `sha-0705c69` 已发布，但本次仍未取得 Unraid 容器的只读镜像核对结果；不得推断为生产正在运行的版本。部署前单独核实 |
-| 正式对话 | Core + Satellite | 尚未验收成功消息、多轮对话、历史恢复、Core 重启恢复、模型失败恢复或语音经 Core 的完整闭环。Identity 未激活是当前明确的安全门槛 |
+| 正式对话 | Core + Satellite | 尚未验收成功消息、多轮对话、历史恢复、Core 重启恢复、模型失败恢复或语音经 Core 的完整闭环。Identity V3 尚未激活是当前明确的安全门槛 |
 
 ### 当前下一步（Core 1.0 收尾）
 
 1. A1 文档状态校准：本次更新三条主线的状态快照，并保留历史记录。
 2. A2 代码层修复已合并 PR #62/#63：延迟创建会话、刷新恢复最近 100 条历史、明确提交阶段 4xx 拒绝分类并展示错误详情；FIFO 基础修复不重复实施。仍待真实设备验证、容量 8 与重启恢复压力验收；Satellite 新镜像 `sha-0705c69` 已发布，尚未确认生产部署。
-3. A3 只做 Identity V3 激活前检查与用户审阅材料；提交审核和激活均需用户分别明确授权。
+3. A3 已完成：V3 内容/哈希核验并在用户明确授权后提交审核，当前 `review` 且未激活。激活仍需单独明确授权。
 4. A4 只有用户明确授权后才开始正式文字对话验收。
 5. A5 文字链路通过后再验收语音 FIFO、连续指令和网络恢复。
 
@@ -341,3 +341,14 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - Workflow run：`49985112368`。
 - 本次最终补强只修改测试和文档，不改变已部署运行时代码；生产镜像仍对应 `sha-0705c69`。
 
+
+
+---
+
+### 2026-12-17：A3 Identity 审核状态核验（最新）
+
+- 用户已明确授权提交 V3 审核；Unraid CLI 返回“已提交审阅：v3，当前状态：review”。
+- 随后只读核验确认 v1=`review`、v2=`draft`、v3=`review`；当前生效版本仍为“尚无（人格未激活）”；V3 激活时间为空。
+- V3 内容 SHA-256 仍为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`，与冻结基线一致。
+- A3 已完成。提交审核不等于激活；正式文字对话、模型调用、真实 Memory 写入和权限扩大仍需各自遵守明确授权边界。
+- PR #76 已补齐 Identity 回退草稿 API 的 HTTP 回归测试并通过 Core Service CI；Core 分支文档同步见 PR #77。
