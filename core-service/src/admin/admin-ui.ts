@@ -52,15 +52,17 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
 .foot{padding-top:8px;color:#7085a2}
 .chart-panel{overflow:hidden}.chart-toolbar{display:flex;gap:7px;flex-wrap:wrap}.chart-toolbar button{padding:7px 12px;font-size:12px}.chart-toolbar button.active{background:#31517a;border-color:#80caff;color:#fff}
 .chart-wrap{position:relative;width:100%;min-height:270px;margin-top:14px;padding:16px 12px 8px;border:1px solid #34415d;border-radius:16px;background:linear-gradient(180deg,#171e31,#121a2b);box-shadow:inset 0 1px #ffffff08}
-/* Model-center charts use a compact half-width footprint on desktop; retain full width on narrow screens. */
-#page-model .chart-wrap{width:50%;min-width:420px;max-width:760px;min-height:220px}
-#page-model .chart-empty{min-height:180px}.chart-panel .stat{background:linear-gradient(145deg,#20263b,#191f33);border-color:#343b58}.chart-panel .stat b{font-size:clamp(25px,2.5vw,34px)}.chart-panel .chart-wrap svg{overflow:visible}.chart-panel .chart-legend{gap:22px;padding:0 5px}.chart-panel .chart-empty{min-height:230px}.chart-toolbar{align-items:center}.chart-toolbar button{border-radius:999px}.chart-toolbar button.active{background:linear-gradient(120deg,#49366f,#3b477c);border-color:#a88cff;color:#f6f0ff;box-shadow:0 4px 16px #8060cf22}
+/* Model-center charts are arranged as a two-column dashboard; each chart fills its half-width card. */
+#page-model .model-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+#page-model .model-chart-grid>.chart-panel{min-width:0;margin:0}
+#page-model .model-chart-grid .chart-wrap{width:100%;min-width:0;max-width:none;min-height:220px}
+#page-model .model-chart-grid .chart-empty{min-height:180px}.chart-panel .stat{background:linear-gradient(145deg,#20263b,#191f33);border-color:#343b58}.chart-panel .stat b{font-size:clamp(25px,2.5vw,34px)}.chart-panel .chart-wrap svg{overflow:visible}.chart-panel .chart-legend{gap:22px;padding:0 5px}.chart-panel .chart-empty{min-height:230px}.chart-toolbar{align-items:center}.chart-toolbar button{border-radius:999px}.chart-toolbar button.active{background:linear-gradient(120deg,#49366f,#3b477c);border-color:#a88cff;color:#f6f0ff;box-shadow:0 4px 16px #8060cf22}
 .chart-wrap svg{display:block;width:100%;height:auto;overflow:visible}.chart-legend{display:flex;gap:18px;flex-wrap:wrap;margin:12px 4px 0;color:#a7bad2;font-size:12px}.legend-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
 .chart-empty{display:grid;place-items:center;min-height:210px;color:#8ea2bf;text-align:center}
 .breakdown-list{display:grid;gap:13px;margin-top:16px}.breakdown-item{display:grid;grid-template-columns:minmax(110px,190px) 1fr auto;gap:12px;align-items:center;font-size:13px}.breakdown-track{height:9px;border-radius:99px;background:#0b1422;overflow:hidden}.breakdown-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#72d7ff,#9a9bff,#c19cff)}
 .model-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap}.model-hero-copy{max-width:720px}.model-hero-tag{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid #365b78;border-radius:99px;background:#102b40;color:#a7e3ff;font-size:12px;font-weight:700}
 @media(max-width:900px){.layout{grid-template-columns:1fr}.nav{position:static;max-height:none;display:flex;flex-wrap:wrap;gap:4px}.nav button{width:auto}.nav-group{flex:0 0 auto}.nav-group-items{display:flex;flex-wrap:wrap}.top{padding:16px 18px}}
-@media(max-width:900px){#page-model .chart-wrap{width:100%;min-width:0;max-width:none;min-height:200px}}
+@media(max-width:900px){#page-model .model-chart-grid{grid-template-columns:1fr}#page-model .model-chart-grid .chart-wrap{min-height:200px}}
 @media(max-width:600px){main{padding:14px 12px 48px}.top{align-items:flex-start}.top .brand{gap:10px}.mark{width:43px;height:43px}.nav{padding:8px}.nav button,.nav-group>summary{padding:9px 10px;font-size:13px}.panel{padding:16px;border-radius:16px}.form{grid-template-columns:1fr}.breakdown-item{grid-template-columns:1fr auto}.breakdown-track{grid-column:1/-1;grid-row:2}.chart-wrap{min-height:180px}}
 </style></head>
 <body><div id="auth" class="auth"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1></div></div><p id="authHint" class="muted">正在检查管理入口……</p><form id="authForm" class="hidden"><label id="passwordLabel">管理员密码<input id="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><label id="confirmLabel" class="hidden">再次输入密码<input id="confirm" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label><button class="primary" id="authSubmit">登录</button></form><p id="authError" class="error"></p><p class="foot">仅限局域网访问。管理员会话在 Core 重启后自动失效。</p></div>
@@ -164,19 +166,21 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
     </div>
     <p class="notice">硬预算使用估算上限判断。若有未定价模型、缺失 Token 或其他请求仍在执行，为避免超支，系统会暂时拒绝新请求。预算只阻止 Core 发起新的模型请求，无法预知下一次生成的 Token 数，因此单次请求仍可能跨过预算上限；也不能撤销已发送给供应商的请求或保证取消后不计费。</p>
   </div>
-  <div class="panel chart-panel model-selection">
-    <div class="row"><h2>费用估算</h2><span class="model-hero-tag">● Core 估算 · 非官方账单</span></div>
-    <div id="modelCostSummary" class="grid"><div class="notice">等待用量数据</div></div>
-    <p id="modelCostQuality" class="notice">DeepSeek 官方余额接口不提供周期消费账单。这里仅按模型 Token 用量和官方公开单价估算，不代表供应商实际扣款；不包含 Search/Fetch、文件解析/OCR、TTS/ASR 等其他计费项目。</p>
-    <p class="muted"><a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noopener noreferrer">查看 DeepSeek 官方模型价格</a></p>
-    <div class="row"><h3>每日费用估算区间</h3><span class="small">CNY · 下限 / 上限</span></div>
-    <div id="modelCostTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div>
-    <div class="row"><h3>按供应商 / 模型估算</h3><span class="small">仅显示已支持价格目录的估算范围</span></div>
-    <div id="modelCostBreakdown" class="table-wrap"><div class="chart-empty">等待真实调用记录</div></div>
+  <div class="model-chart-grid">
+    <div class="panel chart-panel model-selection">
+      <div class="row"><h2>费用估算</h2><span class="model-hero-tag">● Core 估算 · 非官方账单</span></div>
+      <div id="modelCostSummary" class="grid"><div class="notice">等待用量数据</div></div>
+      <p id="modelCostQuality" class="notice">DeepSeek 官方余额接口不提供周期消费账单。这里仅按模型 Token 用量和官方公开单价估算，不代表供应商实际扣款；不包含 Search/Fetch、文件解析/OCR、TTS/ASR 等其他计费项目。</p>
+      <p class="muted"><a href="https://api-docs.deepseek.com/zh-cn/quick_start/pricing/" target="_blank" rel="noopener noreferrer">查看 DeepSeek 官方模型价格</a></p>
+      <div class="row"><h3>每日费用估算区间</h3><span class="small">CNY · 下限 / 上限</span></div>
+      <div id="modelCostTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div>
+      <div class="row"><h3>按供应商 / 模型估算</h3><span class="small">仅显示已支持价格目录的估算范围</span></div>
+      <div id="modelCostBreakdown" class="table-wrap"><div class="chart-empty">等待真实调用记录</div></div>
+    </div>
+    <div class="panel chart-panel"><div class="row"><h2>Token 使用趋势</h2><span class="small">UTC · 按天聚合</span></div><div id="modelTokenTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div><div id="modelTokenLegend" class="chart-legend"></div></div>
+    <div class="panel chart-panel"><div class="row"><h2>每日调用趋势</h2><span class="small">包含所有调用状态</span></div><div id="modelCallTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div></div>
+    <div class="panel chart-panel"><div class="row"><h2>Provider / 模型调用分布</h2><span class="small">按真实调用次数</span></div><div id="modelProviderChart" class="breakdown-list"><p class="muted">等待真实调用记录</p></div></div>
   </div>
-  <div class="panel chart-panel"><div class="row"><h2>Token 使用趋势</h2><span class="small">UTC · 按天聚合</span></div><div id="modelTokenTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div><div id="modelTokenLegend" class="chart-legend"></div></div>
-  <div class="panel chart-panel"><div class="row"><h2>每日调用趋势</h2><span class="small">包含所有调用状态</span></div><div id="modelCallTrend" class="chart-wrap"><div class="chart-empty">等待真实调用记录</div></div></div>
-  <div class="panel chart-panel"><div class="row"><h2>Provider / 模型调用分布</h2><span class="small">按真实调用次数</span></div><div id="modelProviderChart" class="breakdown-list"><p class="muted">等待真实调用记录</p></div></div>
   <div class="panel">
     <h2>缓存与推理用量</h2>
     <div id="modelUsageDetails" class="grid"></div>
