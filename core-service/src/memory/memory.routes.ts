@@ -94,7 +94,7 @@ function createAuthorizedService(repository: MemoryRepository, device: Authentic
   const authorization: MemoryAuthorizationPort = {
     authorize(principalId: string, action: MemoryAction): MemoryActor | null {
       if (principalId !== device.principalId) return null;
-      const required = action === "read" || action === "search" ? "memory:read" : "memory:write";
+      const required = action === "read" || action === "search" ? "memory:read" : action === "delete" ? "memory:delete" : "memory:write";
       if (!device.scopes.includes(required)) return null;
       return { principalId, actorType: "user", actorId: device.id };
     }
