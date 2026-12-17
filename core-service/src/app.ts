@@ -37,7 +37,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const modelProvider = createConfiguredModelProvider(modelConfig, options.modelFetch);
   const modelService = new ModelService(modelProvider, modelConfig);
   const masterKeyFile = process.env.CORE_CREDENTIAL_MASTER_KEY_FILE?.trim();
-  const credentialMasterKey = options.credentialMasterKey ?? (masterKeyFile ? loadCredentialMasterKeyFile(masterKeyFile) : undefined);
+  const loadedCredentialMasterKey = options.credentialMasterKey === undefined && masterKeyFile
+    ? loadCredentialMasterKeyFile(masterKeyFile)
+    : undefined;
+  const credentialMasterKey = options.credentialMasterKey ?? loadedCredentialMasterKey;
   const databasePath =
     options.databasePath ?? process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
   const database = openDatabase(databasePath);
@@ -53,6 +56,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const dialogueService = new DialogueService(database);
   const identityService = new IdentityService(database);
   const modelCredentialRepository = new ModelCredentialRepository(database, credentialMasterKey);
+  loadedCredentialMasterKey?.fill(0);
   const app = Fastify({
     logger: options.logger === false ? false : {
       redact: {
