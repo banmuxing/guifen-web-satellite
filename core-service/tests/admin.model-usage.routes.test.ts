@@ -109,6 +109,14 @@ describe("Core model usage read-only administration", () => {
     assert.equal(data.daily.length, 2);
     assert.equal(JSON.stringify(data).includes("isolated test prompt"), false);
     assert.equal(JSON.stringify(data).includes("requestId"), false);
+    const legacyAnalytics = await state.app.inject({
+      method: "GET", url: "/admin/api/analytics",
+      headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(legacyAnalytics.statusCode, 200);
+    assert.equal(legacyAnalytics.json().model.inputTokens, 100);
+    assert.equal(legacyAnalytics.json().model.inputTokensKnown, 1);
+    assert.equal(legacyAnalytics.json().model.inputTokensUnknown, 1);
     await state.app.close();
   });
 

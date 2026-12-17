@@ -319,3 +319,18 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - 显示主密钥可用状态、凭据是否已保存/可访问及创建/更新时间。
 - 未配置 master key 时禁用保存，不做明文降级；删除已存凭据仍可用。
 - 本页面不触发模型请求、不做连通性探测，也不提供 Provider 切换。生产部署和真实浏览器验收仍待进行。
+
+
+### Model 中心真实 Token 用量统计（PR #124，代码与 CI 已通过）
+
+- 新增只读接口 `GET /admin/api/model/usage`，复用 `model_invocations`，不新增统计副本或数据库迁移。
+- 仅允许现有 LAN 管理入口与管理员会话访问；支持 UTC 日期（结束日期包含当天）、Principal、Provider、模型和调用状态筛选。
+- 汇总调用状态、输入/输出/供应商总 Token、缓存命中/未命中输入 Token、推理 Token 与耗时；提供按日期及 Provider/模型分组。
+- 所有聚合保留 SQL NULL：返回已知合计、已知记录数和未知记录数。未知值不补零；输入 Token 总量与缓存命中/未命中细分不会重复相加。
+- API 不返回 Prompt、回复正文、request ID、Provider response ID、密钥或供应商响应内容。
+- Core 管理中心模型页新增用量概览、UTC 日期筛选、状态筛选、日趋势和 Provider/模型分布；旧 Analytics 模型 Token 摘要也已改为 NULL 安全，并显示已知/未知记录数。
+- 自动化覆盖未登录拒绝、已知/未知 Token 语义、日期边界、状态校验及隐私边界。
+- PR #124 Core Service CI run `50045541668`：依赖审计、构建与测试、Docker 构建、容器启动和持久化 Smoke Test 全部成功。
+- **当前仅代码进入 PR，尚未合并或部署；生产 Core 仍未应用 schema v14，也没有 master key 配置、真实 Key 录入或模型调用。**
+
+后续：先完成代码合并与真实浏览器验收，再独立设计生产部署/迁移；之后再推进版本化价格目录与成本估算。没有可靠价格来源前不显示金额。
