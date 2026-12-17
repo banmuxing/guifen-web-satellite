@@ -20,7 +20,7 @@ main{max-width:1120px;margin:auto;padding:28px 18px 64px}.top{display:flex;justi
 </style></head>
 <body><div id="auth" class="auth"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1></div></div><p id="authHint" class="muted">正在检查管理入口……</p><form id="authForm" class="hidden"><label id="passwordLabel">管理员密码<input id="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><label id="confirmLabel" class="hidden">再次输入密码<input id="confirm" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label><button class="primary" id="authSubmit">登录</button></form><p id="authError" class="error"></p><p class="foot">仅限局域网访问。管理员会话在 Core 重启后自动失效。</p></div>
 <main id="app" class="hidden"><header class="top"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1><p class="sub">身份、记忆、设备权限与成长管理</p></div></div><button id="logout">退出管理</button></header>
-<div class="layout"><nav class="nav" aria-label="Core 管理导航"><button class="active" data-page="overview">总览</button><button data-page="devices">设备与配对</button><button data-page="identity">人格管理</button><button data-page="memory">记忆管理</button><details class="nav-group" id="growthNavGroup"><summary>成长管理</summary><div class="nav-group-items"><button data-page="analytics">成长数据</button><button data-page="timeline">成长时间线</button><button data-page="growth">成长事件</button></div></details><button data-page="events">审计记录</button></nav><section class="content">
+<div class="layout"><nav class="nav" aria-label="Core 管理导航"><button class="active" data-page="overview">总览</button><button data-page="devices">设备与配对</button><button data-page="identity">人格管理</button><button data-page="memory">记忆管理</button><details class="nav-group" id="growthNavGroup"><summary>成长管理</summary><div class="nav-group-items"><button data-page="analytics">成长数据</button><button data-page="timeline">成长时间线</button><button data-page="growth">成长事件</button></div></details><button data-page="events">审计记录</button><button data-page="model">模型中心</button></nav><section class="content">
 <div id="page-overview" class="page"><div class="panel"><div class="row"><h2>Core 运行状态</h2><button id="refresh">刷新</button></div><div class="grid"><div class="stat"><b id="health">—</b><span>服务状态</span></div><div class="stat"><b id="principalCount">—</b><span>Principal</span></div><div class="stat"><b id="deviceCount">—</b><span>设备总数</span></div></div><p id="healthDetail" class="muted">管理界面不会自动激活人格或创建记忆。</p></div><div class="panel"><h2>管理原则</h2><div class="notice">Core 是设备身份、权限、配对和审计的唯一权威。Satellite 只负责终端配对与交互，不拥有 Core 管理权限。</div><p class="muted">此管理中心统一管理身份、记忆、成长、设备与审计。打开页面不会自动激活人格、写入记忆、调用模型或执行工具。</p></div></div>
 <div id="page-devices" class="page hidden"><div class="panel"><div class="row"><h2>主体与设备</h2><button id="reloadDevices">刷新列表</button></div><div class="form"><label>选择 Principal<select id="principal"></select></label><label>新增 Principal<button id="createPrincipal" type="button">创建主体</button></label></div><div id="principalMeta" class="muted"></div><div class="table-wrap"><table><thead><tr><th>设备</th><th>状态</th><th>权限</th><th>最近活动</th><th>操作</th></tr></thead><tbody id="deviceRows"><tr><td colspan="5" class="muted">加载中……</td></tr></tbody></table></div></div>
 <div class="panel"><h2>生成一次性配对码</h2><p class="muted">在 Core 管理中心指定设备名称和权限；Satellite 页面只需输入配对码。配对码有效期 5 分钟、只能使用一次，生成后仅显示一次。</p><form id="pairForm" class="form"><label>设备名称<input id="deviceName" maxlength="80" required placeholder="例如：书房电脑"></label><div><span class="muted">授权范围</span><div class="checks"><label><input type="checkbox" checked disabled> 对话读取</label><label><input type="checkbox" checked disabled> 对话发送</label></div><div class="checks"><label><input id="memoryRead" type="checkbox"> 记忆读取</label><label><input id="memoryWrite" type="checkbox"> 记忆写入</label><label><input id="memoryDeleteScope" type="checkbox"> 记忆删除</label></div></div><div class="wide"><button class="primary" type="submit">生成配对码</button></div></form><div id="pairResult" class="hidden"><p class="success">配对码已生成。请立即复制到目标 Satellite，不要发送到聊天或写入日志。</p><div id="pairCode" class="code"></div><p id="pairExpiry" class="muted"></p><button id="copyCode">复制配对码</button></div></div></div>
@@ -53,6 +53,29 @@ main{max-width:1120px;margin:auto;padding:28px 18px 64px}.top{display:flex;justi
   <div class="panel"><div class="row"><h2>成长事件与证据核实</h2><button id="reloadGrowth">刷新</button></div><div id="growthRows"></div></div>
 </div>
 <div id="page-events" class="page hidden"><div class="panel"><div class="row"><h2>最近管理事件</h2><button id="reloadEvents">刷新</button></div><div class="table-wrap"><table><thead><tr><th>时间</th><th>事件</th><th>主体</th><th>设备</th><th>操作者</th><th>原因</th></tr></thead><tbody id="eventRows"><tr><td colspan="6" class="muted">加载中……</td></tr></tbody></table></div></div></div>
+<div id="page-model" class="page hidden">
+  <div class="panel">
+    <div class="row"><h2>模型供应商</h2><button id="reloadModelProviders" type="button">刷新状态</button></div>
+    <p class="muted">管理 Core 服务端保存的供应商凭据。当前仅接入 DeepSeek；本阶段只建立安全保管能力，尚未接入模型运行时。保存密钥不会触发模型调用，也不会改变正在使用的模型。</p>
+    <div id="modelMasterKeyNotice" class="notice">正在检查凭据加密状态……</div>
+  </div>
+  <div class="panel">
+    <div class="row"><h2>DeepSeek</h2><span id="deepseekCredentialState" class="pill">检查中</span></div>
+    <p id="deepseekCredentialMeta" class="muted">正在读取凭据状态……</p>
+    <form id="modelCredentialForm" class="form">
+      <label class="wide">API Key（仅在此处提交，保存后不会再次显示）
+        <input id="modelApiKey" type="password" minlength="1" maxlength="4096" autocomplete="new-password" placeholder="粘贴 DeepSeek API Key" required>
+      </label>
+      <p class="notice wide">密钥由 Core 服务端使用 AES-256-GCM 加密后写入本地数据库。浏览器不会保存或回显密钥；请求日志会对密钥字段脱敏。</p>
+      <div class="actions wide"><button id="saveModelCredential" class="primary" type="submit">加密保存 Key</button><button id="deleteModelCredential" class="danger" type="button" disabled>删除已保存 Key</button></div>
+      <p id="modelCredentialMessage" class="wide muted" aria-live="polite"></p>
+    </form>
+  </div>
+  <div class="panel">
+    <h2>当前阶段说明</h2>
+    <div class="notice">目前完成的是凭据安全保管，不是完整模型切换，也不会自动把已保存 Key 用于推理。下一步再接入运行时凭据读取、Provider 注册与模型选择；连通性测试、Token 用量、缓存命中/未命中、成本与预算分阶段实现。在对应账本和接口完成前，不显示推测数据。</div>
+  </div>
+</div>
 </section></div><p class="foot">桂芬儿 Core · 管理操作会写入审计记录 · 管理员会话仅保存在当前 Core 进程中</p></main>
 <script>
 const $=id=>document.getElementById(id);let setupRequired=false,authenticated=false,principals=[];
@@ -97,7 +120,63 @@ $('reloadGrowth').onclick=loadGrowth;
 const originalLoadPrincipals=loadPrincipals;
 loadPrincipals=async function(){await originalLoadPrincipals();for(const id of ['memoryPrincipal','analyticsPrincipal','timelinePrincipal','growthPrincipal']){const el=$(id),old=el.value;el.innerHTML='';if(id==='analyticsPrincipal'||id==='timelinePrincipal'){const all=document.createElement('option');all.value='';all.textContent='全部主体';el.append(all)}for(const p of principals){const o=document.createElement('option');o.value=p.id;o.textContent=p.id;el.append(o)}if([...el.options].some(x=>x.value===old))el.value=old}if(principals.length){await loadMemories();await loadGrowth()}};
 const originalShowPage=showPage;
-showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth()};
+showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model')loadModelProviders()};
 
+
+async function loadModelProviders(){
+  const state=$('deepseekCredentialState'),meta=$('deepseekCredentialMeta'),notice=$('modelMasterKeyNotice'),save=$('saveModelCredential'),remove=$('deleteModelCredential');
+  state.textContent='读取中';state.className='pill';
+  try{
+    const data=await api('/model/providers');
+    const provider=data.providers.find(x=>x.providerId==='deepseek');
+    if(!provider)throw new Error('Core 尚未注册 DeepSeek Provider');
+    if(!data.masterKeyAvailable){
+      notice.textContent='凭据主密钥尚未配置：当前不能保存或解密 API Key。请先完成 Core 的密钥文件配置；不会以明文方式降级。';
+      notice.className='notice error';
+    }else{
+      notice.textContent='凭据加密主密钥已加载。API Key 只在 Core 服务端解密使用，管理页面不会读取或展示明文。';
+      notice.className='notice success';
+    }
+    if(provider.configured){
+      state.textContent=provider.credentialAccessible?'已保存 · 主密钥已加载':'已保存 · 当前锁定';
+      state.className='pill '+(provider.credentialAccessible?'ok':'bad');
+      meta.textContent='创建时间：'+(provider.credentialCreatedAt?new Date(provider.credentialCreatedAt).toLocaleString():'未知')+' · 最近更新：'+(provider.credentialUpdatedAt?new Date(provider.credentialUpdatedAt).toLocaleString():'未知');
+    }else{
+      state.textContent='尚未配置';state.className='pill';
+      meta.textContent='尚未保存供应商凭据。';
+    }
+    save.disabled=!data.masterKeyAvailable;
+    remove.disabled=!provider.configured;
+  }catch(error){
+    state.textContent='读取失败';state.className='pill bad';meta.textContent=error.message;
+    notice.textContent='无法读取模型供应商状态。请确认管理员会话有效，并检查 Core 服务。';notice.className='notice error';
+    save.disabled=true;remove.disabled=true;
+  }
+}
+$('modelCredentialForm').onsubmit=async e=>{
+  e.preventDefault();
+  const apiKey=$('modelApiKey').value;
+  if(!apiKey.trim()){message($('modelCredentialMessage'),'请输入有效的 API Key。');return}
+  const button=$('saveModelCredential');button.disabled=true;
+  try{
+    await api('/model/providers/deepseek/credential',{method:'PUT',body:JSON.stringify({apiKey})});
+    $('modelApiKey').value='';
+    message($('modelCredentialMessage'),'Key 已加密保存。没有发起模型调用。','success');
+    await loadModelProviders();
+  }catch(error){$('modelApiKey').value='';message($('modelCredentialMessage'),error.message)}
+  finally{button.disabled=!$('modelMasterKeyNotice').classList.contains('success')}
+};
+$('deleteModelCredential').onclick=async()=>{
+  if(!confirm('确定删除 Core 中保存的 DeepSeek API Key？此操作不会影响供应商账户本身。'))return;
+  const confirmation=prompt('为确认删除，请原样输入：DELETE PROVIDER KEY');
+  if(confirmation!=='DELETE PROVIDER KEY')return;
+  const button=$('deleteModelCredential');button.disabled=true;
+  try{
+    await api('/model/providers/deepseek/credential',{method:'DELETE',body:JSON.stringify({confirmation})});
+    message($('modelCredentialMessage'),'已删除本地加密凭据。','success');
+    await loadModelProviders();
+  }catch(error){message($('modelCredentialMessage'),error.message);await loadModelProviders()}
+};
+$('reloadModelProviders').onclick=loadModelProviders;
 $('refresh').onclick=()=>loadAll();$('reloadDevices').onclick=()=>loadDevices();$('reloadEvents').onclick=()=>loadEvents();init();
 </script></body></html>`;

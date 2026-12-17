@@ -310,3 +310,12 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - DELETE /admin/api/model/providers/:providerId/credential：必须提交精确确认短语；删除密文并保留无秘密审计元数据。
 - 路由复用现有 LAN-only、管理员 Cookie、同源 Origin 检查和 no-store 防护；没有 master key 时拒绝写入。
 - 当前仅支持已实现的 DeepSeek Adapter。尚无模型中心 UI、连通性测试、Provider 切换或生产部署。
+
+
+### Model 中心 UI（代码已实现，尚未部署）
+
+- Core 管理中心新增“模型中心”一级入口，当前展示已注册的 DeepSeek Provider。
+- 支持输入、加密保存和明确确认删除 API Key；保存后清空输入框，不读取或回显密钥。
+- 显示主密钥可用状态、凭据是否已保存/可访问及创建/更新时间。
+- 未配置 master key 时禁用保存，不做明文降级；删除已存凭据仍可用。
+- 本页面不触发模型请求、不做连通性探测，也不提供 Provider 切换。生产部署和真实浏览器验收仍待进行。
