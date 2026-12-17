@@ -583,4 +583,66 @@ describe("CoreBackendAdapter", () => {
     adapter.dispose();
   });
 
+
+  it("fails closed when a pending recovery page contains an unsupported turn status", async () => {
+    const invalid = {
+      turn: {
+        id: "turn-invalid", conversationId: "conversation-1",
+        requestId: "request-invalid", status: "completed",
+        errorCode: null, createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z", completedAt: null,
+      },
+      userMessage: {
+        id: "message-invalid", conversationId: "conversation-1",
+        turnId: "turn-invalid", sequenceNo: 1, role: "user",
+        content: "不应被忽略", status: "accepted",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    };
+    let published = null;
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listPendingTurns: async () => ({ turns: [invalid], snapshot: 1, nextCursor: null }),
+      }),
+    });
+    const state = await connectWithPendingCallback(adapter, items => { published = items; });
+    assert.equal(state.connected, false);
+    assert.match(state.error.message, /CORE_PENDING_RECOVERY_RECORD_INVALID/);
+    assert.equal(published, null);
+    adapter.dispose();
+  });
+
+  it("fails closed when duplicate request IDs contain conflicting recovery content", async () => {
+    const makePending = (text) => ({
+      turn: {
+        id: "turn-duplicate", conversationId: "conversation-1",
+        requestId: "request-duplicate", status: "indeterminate",
+        errorCode: null, createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z", completedAt: null,
+      },
+      userMessage: {
+        id: "message-duplicate", conversationId: "conversation-1",
+        turnId: "turn-duplicate", sequenceNo: 1, role: "user",
+        content: text, status: "accepted",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+    let published = null;
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listPendingTurns: async () => ({
+          turns: [makePending("原始内容"), makePending("冲突内容")],
+          snapshot: 1, nextCursor: null,
+        }),
+      }),
+    });
+    const state = await connectWithPendingCallback(adapter, items => { published = items; });
+    assert.equal(state.connected, false);
+    assert.match(state.error.message, /CORE_PENDING_RECOVERY_DUPLICATE_CONFLICT/);
+    assert.equal(published, null);
+    adapter.dispose();
+  });
+
 });
