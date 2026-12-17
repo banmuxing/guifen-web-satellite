@@ -7,6 +7,8 @@ import {
   type ModelRuntimeConfig
 } from "./model/runtime-config.js";
 import { ModelService } from "./model/model.service.js";
+import type { ModelProvider } from "./model/model.provider.js";
+import type { ModelRequest } from "./model/model.types.js";
 import type { FetchLike } from "./model/deepseek.adapter.js";
 import { CognitionService } from "./cognition/cognition.service.js";
 import { MemoryRepository } from "./memory/memory.repository.js";
@@ -58,6 +60,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const modelService = new ModelService(modelProvider, runtimeModelConfig);
   const modelRuntimeSelection = modelRuntimeSettings.getSelection();
   modelService.setSelectedModelId(modelRuntimeSelection.modelId);
+  const modelProviderFacade: ModelProvider = {
+    get providerId() { return "deepseek"; },
+    generate: (request: ModelRequest) => modelService.generate({
+      requestId: request.requestId,
+      messages: request.messages,
+      ...(request.signal === undefined ? {} : { signal: request.signal })
+    }),
+    stream: (request: ModelRequest) => modelService.stream({
+      requestId: request.requestId,
+      messages: request.messages,
+      ...(request.signal === undefined ? {} : { signal: request.signal })
+    })
+  };
   const memoryRepository = new MemoryRepository(database, deletionLedger);
   const memoryService = new MemoryService(
     memoryRepository,
@@ -78,6 +93,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     bodyLimit: 64 * 1024
   });
 
+  app.decorate("modelProvider", modelProviderFacade);
   app.decorate("modelService", modelService);
   app.decorate("memoryService", memoryService);
   app.decorate("memoryRepository", memoryRepository);
