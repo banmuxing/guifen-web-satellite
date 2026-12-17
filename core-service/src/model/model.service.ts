@@ -74,8 +74,9 @@ export class ModelService {
       }
       throw error;
     }
+    const provider = this.provider;
     if (this.preflightGuard) await this.preflightGuard(request.model, request.requestId);
-    return this.provider.generate(request);
+    return provider.generate(request);
   }
 
   async *stream(input: ModelInvocation): AsyncIterable<ModelStreamEvent> {
@@ -100,6 +101,7 @@ export class ModelService {
       };
       return;
     }
+    const provider = this.provider;
     if (this.preflightGuard) {
       try {
         await this.preflightGuard(request.model, request.requestId);
@@ -113,6 +115,6 @@ export class ModelService {
         return;
       }
     }
-    yield* this.provider.stream(request);
+    yield* provider.stream(request);
   }
 }
