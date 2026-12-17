@@ -173,7 +173,8 @@ describe("Memory SQLite v4 schema", () => {
       "core_lan_admin_credentials",
       "growth_events_and_agent_memory_provenance",
       "growth_event_audits_principal_scoped_foreign_key",
-      "model_provider_credential_vault"
+      "model_provider_credential_vault",
+      "model_runtime_selection"
     ]);
     assert.deepEqual(database.pragma("foreign_key_check"), []);
   });
