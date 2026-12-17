@@ -2,6 +2,8 @@ import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { ModelProviderError } from "./model.error.js";
 import { DeepSeekAdapter, type FetchLike } from "./deepseek.adapter.js";
+import { OpenAICompatibleAdapter } from "./openai-compatible.adapter.js";
+import type { ModelProvider } from "./model.provider.js";
 import type { ModelReasoningMode } from "./model.types.js";
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
@@ -116,11 +118,16 @@ export function loadModelRuntimeConfig(env: Environment = process.env): ModelRun
 
 export function createConfiguredModelProvider(
   config: ModelRuntimeConfig,
-  fetchImpl?: FetchLike
-): DeepSeekAdapter {
-  return new DeepSeekAdapter({
-    apiKey: config.deepseekApiKey,
-    baseUrl: config.deepseekBaseUrl,
-    modelId: config.deepseekModelId
-  }, fetchImpl);
+  fetchImpl?: FetchLike,
+  providerId: "deepseek" | "openai" | "gemini" = "deepseek",
+  modelId: string = config.deepseekModelId,
+  apiKey: string | undefined = config.deepseekApiKey
+): ModelProvider {
+  if (providerId === "deepseek") {
+    return new DeepSeekAdapter({ apiKey, baseUrl: config.deepseekBaseUrl, modelId }, fetchImpl);
+  }
+  const baseUrl = providerId === "openai"
+    ? "https://api.openai.com/v1"
+    : "https://generativelanguage.googleapis.com/v1beta/openai";
+  return new OpenAICompatibleAdapter({ apiKey, baseUrl, modelId, providerId }, fetchImpl);
 }
