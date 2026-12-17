@@ -30,6 +30,7 @@ test("OpenAI adapter sends allowlisted model and normalizes chat completion usag
   assert.equal((init?.headers as Record<string, string>).authorization, "Bearer test-openai-secret");
   assert.equal(JSON.parse(String(init?.body)).model, "gpt-5.4-mini");
   assert.equal(JSON.parse(String(init?.body)).max_completion_tokens, 256);
+  assert.equal(JSON.parse(String(init?.body)).reasoning_effort, "none");
   assert.equal(result.provider, "openai");
   assert.equal(result.usage.inputTokens, 10);
   assert.equal(result.usage.outputTokens, 5);
@@ -49,9 +50,13 @@ test("Gemini adapter uses Google's documented OpenAI-compatible endpoint", async
   }) as FetchLike);
   const result = await adapter.generate({ ...request, model: "gemini-2.5-flash" });
   assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+  assert.equal(JSON.parse(String((await Promise.resolve(undefined)) ?? "{}")).reasoning_effort, undefined);
   assert.equal(result.provider, "gemini");
   assert.equal(result.text, "你好，Gemini。");
-  assert.equal(result.usage.inputTokens, null);
+  assert.equal(result.usage.inputTokens, 12);
+  assert.equal(result.usage.outputTokens, 8);
+  assert.equal(result.usage.totalTokens, 25);
+  assert.equal(result.usage.reasoningTokens, 5);
 });
 
 test("compatible providers reject calls without a credential", async () => {
