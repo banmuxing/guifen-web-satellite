@@ -123,6 +123,12 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
       <p id="modelCredentialMessage" class="wide muted" aria-live="polite"></p>
     </form>
   </div>
+  <div class="panel model-selection">
+    <div class="row"><h2>DeepSeek 账户余额</h2><button id="refreshDeepseekBalance" type="button">刷新余额</button></div>
+    <p class="muted">通过 DeepSeek 官方只读余额接口查询。不会发起模型生成请求，不会因查询余额产生 Token 消费。</p>
+    <div id="deepseekBalanceSummary" class="grid"><div class="notice">尚未查询余额。点击右上角按钮手动刷新。</div></div>
+    <p id="deepseekBalanceMessage" class="muted" aria-live="polite">余额查询不会自动轮询。</p>
+  </div>
   <div class="panel">
     <div class="row"><h2>真实 Token 用量</h2><button id="reloadModelUsage" type="button">刷新统计</button></div>
     <p class="muted">直接读取 Core 的模型调用账本，只读统计，不触发模型请求。统计范围按调用创建时间（UTC）筛选。</p>
@@ -307,6 +313,38 @@ $('deleteModelCredential').onclick=async()=>{
   }catch(error){message($('modelCredentialMessage'),error.message);await loadModelProviders()}
 };
 $('reloadModelProviders').onclick=()=>{loadModelProviders();loadModelCatalog()};
+function renderDeepSeekBalance(data){
+  const root=$('deepseekBalanceSummary');root.innerHTML='';
+  const status=document.createElement('div');status.className='notice wide';
+  status.textContent=(data.isAvailable?'账户当前可用于 API 调用':'账户当前不可用')+' · 查询时间：'+new Date(data.checkedAt).toLocaleString();
+  root.append(status);
+  for(const item of data.balances){
+    const group=document.createElement('div');group.className='stat';
+    addText(group,'b',item.totalBalance+' '+item.currency);
+    addText(group,'span','可用余额 · 总额');
+    root.append(group);
+    const granted=document.createElement('div');granted.className='stat';
+    addText(granted,'b',item.grantedBalance+' '+item.currency);
+    addText(granted,'span','赠金余额');
+    root.append(granted);
+    const topped=document.createElement('div');topped.className='stat';
+    addText(topped,'b',item.toppedUpBalance+' '+item.currency);
+    addText(topped,'span','充值余额');
+    root.append(topped);
+  }
+}
+$('refreshDeepseekBalance').onclick=async()=>{
+  const button=$('refreshDeepseekBalance');
+  if(!confirm('将使用当前可用的 DeepSeek API Key 查询官方账户余额。此操作不会发起模型生成请求，也不会产生 Token 消费。继续吗？'))return;
+  button.disabled=true;$('deepseekBalanceMessage').textContent='正在向 DeepSeek 官方余额接口查询……';
+  try{
+    const data=await api('/model/providers/deepseek/balance/refresh',{method:'POST',body:'{}'});
+    renderDeepSeekBalance(data);
+    $('deepseekBalanceMessage').textContent='数据来源：'+data.source+'。这是余额快照，不是消费账单。';
+  }catch(error){
+    $('deepseekBalanceMessage').textContent='余额查询失败：'+error.message+'。如果密钥刚刚保存，请确认 master key 可用。';
+  }finally{button.disabled=false}
+};
 function formatCount(value){return value===null||value===undefined?'未知':new Intl.NumberFormat('zh-CN').format(value)}
 function usageCard(label,field){const box=document.createElement('div');box.className='stat';addText(box,'b',formatCount(field.knownTotal));addText(box,'span',label+' · 已知 '+field.knownRecords+' 条 / 未知 '+field.unknownRecords+' 条');return box}
 function renderUsageRows(targetId,rows,columns,emptyText){const root=$(targetId);root.innerHTML='';if(!rows.length){const tr=document.createElement('tr');addText(tr,'td',emptyText,'muted');tr.firstChild.colSpan=columns.length;root.append(tr);return}for(const row of rows){const tr=document.createElement('tr');for(const col of columns)addText(tr,'td',col.format?col.format(row):formatCount(row[col.key]));root.append(tr)}}
