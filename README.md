@@ -352,3 +352,25 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - V3 内容 SHA-256 仍为 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`，与冻结基线一致。
 - A3 已完成。提交审核不等于激活；正式文字对话、模型调用、真实 Memory 写入和权限扩大仍需各自遵守明确授权边界。
 - PR #76 已补齐 Identity 回退草稿 API 的 HTTP 回归测试并通过 Core Service CI；Core 分支文档同步见 PR #77。
+
+
+
+---
+
+## 2026-12-17：A4 前置审查最新状态更正
+
+本节覆盖本 README 较早快照中的过时状态描述。
+
+- Identity V3 当前状态为 `review`，不是早期记录中的 `draft`；V3 内容哈希与冻结基线一致，当前 active identity 仍为 0，**V3 未激活**。
+- A4 前置代码审查已完成。Core 与 Satellite 的幂等、历史恢复、模型失败、重启恢复、FIFO 与容量保护实现/测试覆盖已核对；真实设备正式对话仍未验收。
+- PR #79 修复 Core 更早 `indeterminate` turn 未阻止后续轮次的 FIFO 缺口，Core Service CI run `49987497561` 全部成功，尚未合并。
+- PR #80 增加 Core 启动恢复到 HTTP 状态查询的集成测试，Core Service CI run `49987852542` 全部成功，尚未合并；该 PR 基于 #79，须先合并 #79。
+- Core 文档审查记录 PR #81，依赖 #79/#80 合并后同步。
+- 生产 Core/Satellite 镜像和 Unraid 配置均未因本轮工作改变；生产对话、messages、model invocations 仍为 0。未激活 V3、未调用模型、未写 Memory、未扩大设备 Scope，未修改 Caddy/Nginx。
+
+### 代码与真实验收边界
+
+- 自动化 CI 成功只证明相应代码分支构建、测试和容器 Smoke Test 通过，不代表生产部署或真实设备对话通过。
+- Satellite 历史恢复目前有 API/Adapter/Session 回调测试，但无完整浏览器 UI 渲染验收。
+- Core 重启后的 pending→indeterminate 现在有 PR #80 自动化集成测试；真实设备重启、断网、刷新和多轮对话仍需单独授权后验收。
+- 本地待处理容量仍为 8；超过容量整批 fail-closed，不擅自扩容。
