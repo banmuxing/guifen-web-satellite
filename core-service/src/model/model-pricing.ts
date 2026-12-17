@@ -1,4 +1,4 @@
-export const DEEPSEEK_PRICE_VERIFIED_AT = "2026-12-17T00:00:00.000Z";
+export const DEEPSEEK_PRICE_VERIFIED_AT = "2026-12-17";
 export const DEEPSEEK_PRICE_SOURCE = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/";
 
 interface ModelPrice {
