@@ -97,7 +97,7 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
 <div id="page-model" class="page hidden">
   <div class="panel">
     <div class="row"><h2>模型供应商</h2><button id="reloadModelProviders" type="button">刷新状态</button></div>
-    <p class="muted">管理 Core 服务端保存的供应商凭据。当前仅接入 DeepSeek；本阶段只建立安全保管能力，尚未接入模型运行时。保存密钥不会触发模型调用，也不会改变正在使用的模型。</p>
+    <p class="muted">管理 Core 服务端保存的供应商凭据。当前仅接入 DeepSeek；模型选择已接入运行时，保存或删除 Key 本身不会触发模型调用，也不会改变当前模型。</p>
     <div id="modelMasterKeyNotice" class="notice">正在检查凭据加密状态……</div>
   </div>
   <div class="panel model-selection">
@@ -157,7 +157,7 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
   </div>
   <div class="panel">
     <h2>当前阶段说明</h2>
-    <div class="notice">目前完成的是凭据安全保管，不是完整模型切换，也不会自动把已保存 Key 用于推理。下一步再接入运行时凭据读取、Provider 注册与模型选择；连通性测试、价格目录、成本与预算分阶段实现。真实 Token 用量已在下方提供只读统计。在对应账本和接口完成前，不显示推测数据。</div>
+    <div class="notice">目前已完成 DeepSeek allowlist 模型选择与运行时切换；但加密凭据库中的 Key 尚未接入推理链路，运行时仍沿用 Core 启动配置。下一步接入运行时凭据读取、连接测试、官方余额、价格目录、成本估算与预算。真实 Token 用量已在下方提供只读统计；没有可靠来源的数据不会伪装成真实账单。</div>
   </div>
 </div>
 </section></div><p class="foot">桂芬儿 Core · 管理操作会写入审计记录 · 管理员会话仅保存在当前 Core 进程中</p></main>
