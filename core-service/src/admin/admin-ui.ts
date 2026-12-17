@@ -275,6 +275,11 @@ $('modelSelection').onchange=renderSelectedModelDetails;
 $('saveModelSelection').onclick=async()=>{
   const modelId=$('modelSelection').value,providerId=$('modelProvider').value;
   if(!modelId)return;
+  const providerStatus=modelProviderStatuses.find(item=>item.providerId===providerId);
+  if(providerId!=='deepseek'&&(!providerStatus?.configured||!providerStatus.credentialAccessible)){
+    message($('modelSelectionMessage'),providerStatus?.configured?'凭据主密钥不可用，请先恢复 Core 凭据主密钥。':'请先在下方保存该供应商的 API Key，再切换模型。');
+    return;
+  }
   if(!confirm('确认将 Core 后续新请求切换到 '+providerId+' / '+modelId+'？当前正在执行的请求不会改变。'))return;
   const button=$('saveModelSelection');button.disabled=true;
   try{const result=await api('/model/selection',{method:'PUT',body:JSON.stringify({modelId})});message($('modelSelectionMessage'),'已保存并立即生效：'+result.selection.providerId+' / '+result.selection.modelId+'。','success');await loadModelCatalog()}
