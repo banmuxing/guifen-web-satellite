@@ -5,6 +5,7 @@ import type { MessageDeliverySnapshot, UserTurn, UserTurnTimerScheduler } from "
 import { ConversationController } from "../interaction/ConversationController.ts";
 import { ConversationDeliveryCoordinator } from "../interaction/ConversationDeliveryCoordinator.ts";
 import { CorrelatedConversationCoordinator } from "../interaction/CorrelatedConversationCoordinator.ts";
+import type { CorrelatedConversationHistoryMessage } from "../core/CorrelatedBackendAdapter.ts";
 
 export type BackendMode = "nestor" | "core";
 
