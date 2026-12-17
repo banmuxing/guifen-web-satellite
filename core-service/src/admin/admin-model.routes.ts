@@ -2,6 +2,8 @@ import type { FastifyInstance } from "fastify";
 import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
 import type { ModelService } from "../model/model.service.js";
 import { MODEL_CATALOG, ModelRuntimeSettingsRepository } from "../model/model-runtime-settings.repository.js";
+import { createConfiguredModelProvider, type ModelRuntimeConfig } from "../model/runtime-config.js";
+import type { FetchLike } from "../model/deepseek.adapter.js";
 
 const DELETE_CONFIRMATION = "DELETE PROVIDER KEY";
 
@@ -11,9 +13,11 @@ export function registerAdminModelRoutes(
     credentials: ModelCredentialRepository;
     settings: ModelRuntimeSettingsRepository;
     modelService: ModelService;
+    modelConfig: ModelRuntimeConfig;
+    modelFetch?: FetchLike;
   }
 ): void {
-  const { credentials, settings, modelService } = options;
+  const { credentials, settings, modelService, modelConfig, modelFetch } = options;
 
   app.get("/admin/api/model/providers", async () => ({
     masterKeyAvailable: credentials.masterKeyAvailable,
@@ -77,6 +81,9 @@ export function registerAdminModelRoutes(
         request.body.apiKey!,
         "lan-admin"
       );
+      const savedKey = credentials.getProviderSecret(request.params.providerId);
+      if (!savedKey) throw new Error("CORE_PROVIDER_SECRET_UNAVAILABLE");
+      modelService.setProvider(createConfiguredModelProvider({ ...modelConfig, deepseekApiKey: savedKey }, modelFetch));
       return reply.send({ provider });
     } catch (error) {
       if (error instanceof Error && error.message === "CORE_MODEL_PROVIDER_UNSUPPORTED") {
@@ -117,6 +124,7 @@ export function registerAdminModelRoutes(
     try {
       const deleted = credentials.deleteProviderSecret(request.params.providerId, "lan-admin");
       if (!deleted) return reply.code(404).send({ error: "CORE_MODEL_CREDENTIAL_NOT_FOUND" });
+      modelService.setProvider(createConfiguredModelProvider(modelConfig, modelFetch));
       return reply.code(204).send();
     } catch (error) {
       if (error instanceof Error && error.message === "CORE_MODEL_PROVIDER_UNSUPPORTED") {
