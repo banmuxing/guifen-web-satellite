@@ -1,18 +1,53 @@
 import type { FastifyInstance } from "fastify";
 import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
+import type { ModelService } from "../model/model.service.js";
+import { MODEL_CATALOG, ModelRuntimeSettingsRepository } from "../model/model-runtime-settings.repository.js";
 
 const DELETE_CONFIRMATION = "DELETE PROVIDER KEY";
 
 export function registerAdminModelRoutes(
   app: FastifyInstance,
-  options: { credentials: ModelCredentialRepository }
+  options: {
+    credentials: ModelCredentialRepository;
+    settings: ModelRuntimeSettingsRepository;
+    modelService: ModelService;
+  }
 ): void {
-  const { credentials } = options;
+  const { credentials, settings, modelService } = options;
 
   app.get("/admin/api/model/providers", async () => ({
     masterKeyAvailable: credentials.masterKeyAvailable,
     providers: credentials.listProviderStatuses()
   }));
+
+  app.get("/admin/api/model/catalog", async () => ({
+    models: MODEL_CATALOG,
+    selection: settings.getSelection()
+  }));
+
+  app.put<{
+    Body: { modelId?: string };
+  }>("/admin/api/model/selection", {
+    schema: {
+      body: {
+        type: "object",
+        additionalProperties: false,
+        required: ["modelId"],
+        properties: { modelId: { type: "string", minLength: 1, maxLength: 128 } }
+      }
+    }
+  }, async (request, reply) => {
+    try {
+      const selection = settings.setSelection(request.body.modelId!, "lan-admin");
+      modelService.setSelectedModelId(selection.modelId);
+      return reply.send({ selection });
+    } catch (error) {
+      if (error instanceof Error && error.message === "CORE_MODEL_UNSUPPORTED") {
+        return reply.code(400).send({ error: error.message });
+      }
+      throw error;
+    }
+  });
 
   app.put<{
     Params: { providerId: string };
