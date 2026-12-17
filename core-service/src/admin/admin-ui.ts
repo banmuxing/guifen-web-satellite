@@ -192,6 +192,19 @@ tbody tr:hover td{background:#eee8f8!important}
   #page-model .model-chart-grid>.chart-panel:not(:first-child) .chart-wrap{min-height:190px;padding:12px 8px 8px}
 }
 
+
+/* Model-center chart typography: improve readability at dashboard scale. */
+#page-model .model-chart-grid>.chart-panel h2{font-size:20px}
+#page-model .model-chart-grid .chart-wrap svg text{font-size:16px!important}
+#page-model .model-chart-grid .chart-legend{font-size:15px!important;gap:22px}
+#page-model .model-chart-grid .breakdown-item{font-size:16px!important;gap:14px}
+#page-model .model-chart-grid .chart-empty{font-size:15px}
+#page-model .model-chart-grid .chart-toolbar button{font-size:14px;padding:8px 13px}
+@media(max-width:600px){
+  #page-model .model-chart-grid .chart-wrap svg text{font-size:15px!important}
+  #page-model .model-chart-grid .chart-legend{font-size:14px!important}
+  #page-model .model-chart-grid .breakdown-item{font-size:15px!important}
+}
 </style></head>
 <body><div id="auth" class="auth"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1></div></div><p id="authHint" class="muted">正在检查管理入口……</p><form id="authForm" class="hidden"><label id="passwordLabel">管理员密码<input id="password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><label id="confirmLabel" class="hidden">再次输入密码<input id="confirm" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label><button class="primary" id="authSubmit">登录</button></form><p id="authError" class="error"></p><p class="foot">仅限局域网访问。管理员会话在 Core 重启后自动失效。</p></div>
 <main id="app" class="hidden"><header class="top"><div class="brand"><div class="mark">桂</div><div><div class="eyebrow">CORE CONTROL PLANE</div><h1 class="title">桂芬儿 Core 管理中心</h1><p class="sub">身份、记忆、设备权限与成长管理</p></div></div><button id="logout">退出管理</button></header>
