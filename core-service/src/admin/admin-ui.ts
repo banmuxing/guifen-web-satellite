@@ -337,7 +337,7 @@ tbody tr:hover td{background:#eee8f8!important}
   </div>
   <div class="panel">
     <h2>当前阶段说明</h2>
-    <div class="notice">目前已完成 DeepSeek allowlist 模型选择与运行时切换；但加密凭据库中的 Key 尚未接入推理链路，运行时仍沿用 Core 启动配置。下一步接入运行时凭据读取、连接测试、官方余额、价格目录、成本估算与预算。真实 Token 用量已在下方提供只读统计；没有可靠来源的数据不会伪装成真实账单。</div>
+    <div class="notice">当前已支持 DeepSeek API Key 的 AES-256-GCM 加密保存，并在保存后更新当前运行时 Provider；Core 重启时使用数据库密文与 Master Key 恢复凭据。官方余额需手动刷新；真实 Token 用量与费用估算基于 Core 调用账本。</div>
   </div>
 </div>
 </section></div><p class="foot">桂芬儿 Core · 管理操作会写入审计记录 · 管理员会话仅保存在当前 Core 进程中</p></main>
