@@ -1,0 +1,28 @@
+services:
+  data-init:
+    image: alpine:3.21
+    command: ["sh","-c","chown -R 1000:1000 /data && chmod 700 /data"]
+    volumes:
+      - model_center_data:/data
+    restart: "no"
+
+  core:
+    image: ghcr.io/banmuxing/guifen-core:sha-67d2b02
+    environment:
+      CORE_HOST: 0.0.0.0
+      CORE_PORT: "8788"
+      CORE_DATABASE_PATH: /app/data/core.sqlite
+      CORE_ALLOWED_ORIGIN: http://192.168.0.2:18788
+      CORE_MODEL_CENTER_BROWSER_TEST: "1"
+    ports:
+      - "192.168.0.2:18788:8788"
+    volumes:
+      - model_center_data:/app/data
+      - ./seed-model-usage.mjs:/app/seed-model-usage.mjs:ro
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+volumes:
+  model_center_data:
