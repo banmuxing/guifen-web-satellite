@@ -72,7 +72,6 @@ test("model catalog is protected and selection updates the actual runtime servic
     assert.equal(updated.json().selection.modelId, "deepseek-v4-pro");
     assert.equal(state.modelService.selectedModelId, "deepseek-v4-pro");
 
-    await state.app.close();
   } finally {
     await state.app.close();
   }
