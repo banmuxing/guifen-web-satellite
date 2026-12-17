@@ -58,14 +58,14 @@ function seedPrincipalsAndGrowthEvent(database: InstanceType<typeof Database>) {
   return now;
 }
 
-function insertAudit(database: InstanceType<typeof Database>, principalId: string, now: string) {
+function insertAudit(database: InstanceType<typeof Database>, principalId: string, now: string, auditId = "audit-a") {
   database.prepare(`
     INSERT INTO growth_event_audits (
       id, growth_event_id, principal_id, action,
       actor_type, actor_id, summary, recorded_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
-    "audit-a", "growth-event-a", principalId, "created",
+    auditId, "growth-event-a", principalId, "created",
     "user", "lan-admin", "管理员登记成长事件。", now
   );
 }
@@ -98,7 +98,7 @@ describe("Growth audit principal-scoped migration v13", () => {
       );
 
       assert.throws(
-        () => insertAudit(database, "principal-b", now),
+        () => insertAudit(database, "principal-b", now, "audit-b"),
         /FOREIGN KEY constraint failed/
       );
       assert.equal(
