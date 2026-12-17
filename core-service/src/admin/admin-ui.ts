@@ -156,7 +156,7 @@ table{border-collapse:separate;border-spacing:0;min-width:640px}th{background:#1
       <div class="actions wide"><button id="saveModelBudget" class="primary" type="button">保存预算设置</button></div>
       <p id="modelBudgetMessage" class="wide muted" aria-live="polite"></p>
     </div>
-    <p class="notice">硬预算使用估算上限判断。若有未定价模型、缺失 Token 或其他请求仍在执行，为避免超支，系统会暂时拒绝新请求。预算只阻止 Core 发起新的模型请求，不能撤销已发送给供应商的请求或保证取消后不计费。</p>
+    <p class="notice">硬预算使用估算上限判断。若有未定价模型、缺失 Token 或其他请求仍在执行，为避免超支，系统会暂时拒绝新请求。预算只阻止 Core 发起新的模型请求，无法预知下一次生成的 Token 数，因此单次请求仍可能跨过预算上限；也不能撤销已发送给供应商的请求或保证取消后不计费。</p>
   </div>
   <div class="panel chart-panel model-selection">
     <div class="row"><h2>费用估算</h2><span class="model-hero-tag">● Core 估算 · 非官方账单</span></div>
