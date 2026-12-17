@@ -319,8 +319,8 @@ export function registerAdminGrowthRoutes(
     if (!Number.isInteger(limit) || limit < 1 || limit > 200) return reply.code(400).send({ error: "TIMELINE_LIMIT_INVALID" });
     try {
       const events: Array<Record<string, unknown> & { occurredAt: string }> = [];
-      const add = (rows: Array<Record<string, unknown>>, domain: string, map: (row: Record<string, unknown>) => Record<string, unknown>) => {
-        for (const row of rows) events.push({ sourceDomain: domain, ...map(row) } as Record<string, unknown> & { occurredAt: string });
+      const add = (rows: Array<Record<string, unknown>>, domain: string, map: (row: Record<string, unknown>) => Record<string, unknown> & { occurredAt: string }) => {
+        for (const row of rows) events.push({ sourceDomain: domain, ...map(row) });
       };
       const identityRows = database.prepare("SELECT id, version_id, event_type, actor, summary, created_at FROM identity_events ORDER BY created_at DESC, id DESC LIMIT 200").all() as Array<Record<string, unknown>>;
       add(identityRows, "identity", row => ({ eventId: row.id, sourceRecordId: row.version_id, eventType: "identity." + row.event_type, principalId: null, actorType: "admin", actorId: row.actor, summary: row.summary, occurredAt: row.created_at, recordedAt: row.created_at }));
