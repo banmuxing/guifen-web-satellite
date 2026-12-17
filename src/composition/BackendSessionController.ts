@@ -145,7 +145,6 @@ export class BackendSessionController {
         this.options.state.paired = paired;
         this.options.callbacks.onPaired(paired);
       },
-      onHistory: (messages) => this.options.callbacks.onHistory?.(messages),
       onConnectionChange: (connected) => {
         this.options.state.connected = connected;
         this.legacyDelivery?.setConnectionState(connected);
@@ -185,6 +184,7 @@ export class BackendSessionController {
         if (!globalThis.crypto?.randomUUID) throw new Error("SECURE_REQUEST_ID_UNAVAILABLE");
         return globalThis.crypto.randomUUID();
       },
+      onHistory: (messages) => this.options.callbacks.onHistory?.(messages),
       onRequestUpdate: (request) => {
         if (request.status === "completed") {
           const text = request.outputs.map((output) => output.text).join("");
