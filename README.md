@@ -148,3 +148,28 @@ Satellite 在 Core 认证网络请求失败时，会额外调用不含敏感信�
 **只读代码审查发现：** `CoreBackendAdapter.initialize()` 在设备认证后若没有 active conversation 会自动创建空 conversation。它不发送消息或调用模型，但与“设备配对阶段不创建正式对话记录”的目标不够一致，列为下一项代码修正；本次没有修改运行代码。
 
 Correlated Core request recovery now uses complete, snapshot-based FIFO pagination with fail-closed local capacity handling. See [the recovery contract](docs/correlated-pending-fifo-recovery-2026-12-16.md).
+
+
+## 2026-12-17 A1 状态校准（覆盖旧待办，不删除历史记录）
+
+### 已完成并进入 Satellite 主线的 FIFO 恢复修复
+
+- Core 与 Satellite 配套修复 PR #48 / #49 / #50 已合并；当前 `satellite/main` HEAD 为 `d4e4a134e0c6ad05ade1c8733f1737c5a0621cfd`。
+- Satellite 已改为完整读取 Core pending-turn 固定快照分页，按原始 `requestId` 去重；游标异常、扫描上限、分页中断或本地恢复容量不足时整批 fail-closed，不静默截断、不部分恢复。
+- 对应发布镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-2615242`；Digest：`sha256:9a8e520beb6f5d5d0f1843d295f41b92c02acaad2828f7b81b775f481a2342`。
+- Core 当前本地待处理容量仍为 8。超过容量时会整批暂停并报告恢复不完整；这不是已支持任意数量恢复，不能为通过测试而静默丢弃请求。
+- **生产边界：** 本次未核实 Unraid 当前 Satellite 容器实际 Tag/Digest；镜像已发布不代表已部署。部署前需先只读核对当前容器。
+
+### Core 1.0 尚待处理的代码缺口（A2）
+
+1. `CoreBackendAdapter.initialize()` 在没有 active conversation 时会自动创建空 conversation；应改为用户首次主动发送时才创建。
+2. Satellite 刷新后尚未加载已保存的 Core 消息历史；需要分页读取、去重，并与 pending requests 正确合并。
+3. 提交阶段错误分类仍需补齐：401/403、422 等明确拒绝应终结当前 requestId；提交阶段 404 与恢复阶段 404 必须区别处理；网络超时/状态未知继续保持 uncertain，绝不自动重发。
+4. 主页面应显示可理解的 failure code/message，而不只显示通用“未被后台接受”。
+5. 对 FIFO 恢复容量 8 的行为增加明确压力验收；容量扩展必须独立评估，不与本次错误分类/历史加载混为一项。
+
+### 尚未通过的真实设备验收
+
+- 正式文字消息成功、多轮、历史恢复、Core 重启恢复、模型失败和不确定请求处理。
+- 文字链路通过后，才进行语音 FIFO、连续指令、ASR 乱序、TTS 打断及断网恢复验收。
+- 不激活 Identity V3、不扩大设备权限、不调用 MCP、不改变 Caddy 网络或外层反向代理。
