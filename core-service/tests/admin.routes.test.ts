@@ -756,7 +756,12 @@ describe("Core model provider credential administration", () => {
       headers, remoteAddress: "127.0.0.1",
       payload: { confirmation: "DELETE PROVIDER KEY" }
     });
-    assert.equal(deleted.statusCode, 204);
+    assert.equal(deleted.statusCode, 409);
+    assert.equal(deleted.json().error, "CORE_ACTIVE_PROVIDER_CREDENTIAL_REQUIRED");
+    const stillConfigured = await state.app.inject({
+      method: "GET", url: "/admin/api/model/providers", headers, remoteAddress: "127.0.0.1"
+    });
+    assert.equal(stillConfigured.json().providers[0].configured, true);
     await state.app.close();
   });
 
