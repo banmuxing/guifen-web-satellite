@@ -274,3 +274,31 @@ A4 前置代码审查与测试准备已完成；PR #79/#80 已合并；PR #79 �
 5. 继续完善删除账本哈希链/checkpoint 的独立只读审计，以及 Memory CRUD 的授权设备闭环设计。
 
 生产故障注入、Memory 真实写入/删除、额外模型调用、MCP/外部工具和权限扩大均不包含在本次授权内；需要另行明确授权。
+
+
+---
+
+## 2026-12-17：A4 与 FIFO 异常恢复专项最新状态校准
+> 本节为当前事实快照，覆盖本文较早日期快照中的 Identity、正式对话、生产镜像与重启状态；历史记录保留用于追溯。
+
+- **Identity V3 已正式激活**：生产 active version 为 3，ID `e74b6306-34c2-4174-9988-15e0591afc2d`，SHA-256 `07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`，激活时间 `2026-12-17T06:04:01.822Z`。V1 为 review，V2 为 draft。
+- **正式文字对话已完成三轮**：同一 conversation `868cacc0-6971-49d2-bde5-e6d0dffb53bd`；三条 turn、六条消息（sequence 1–6）和三次模型调用均 completed；用户确认刷新页面后历史完整显示。
+- **生产 Core 当前镜像**：`ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`，RepoDigest `sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e`。生产正常重启已由用户单独授权并完成；重启后 ready、Satellite connectivity、SQLite integrity 与外键检查均通过，V3 和三轮对话记录保持完整。
+- **生产 Satellite 当前镜像**：`ghcr.io/banmuxing/guifen-web-satellite:sha-0705c69`。本轮未升级任何生产镜像。
+- **生产重启边界**：重启前没有未完成 turn/model invocation。因此正常重启验收不能等同异常崩溃、断网或运行中请求中断验收。
+
+### FIFO 与恢复专项自动化（已合并）
+
+- Core PR #90（`2473c81cf00a706acc9f1e117b551a78d6fd1f2f)）：真实 SQLite + fake model transport + HTTP 集成测试，覆盖启动 pending→indeterminate、同 requestId 重放不重复调用模型、前序 indeterminate 阻止后续 accepted 请求；Core Service CI run `49999584487` 成功。
+- Satellite PR #91（`f8d69aceb5f3bea859dae251372ae512d54fa4c3)）：本地容量 8、恢复 9 条整批 fail-closed；Validate CI run `49999451272` 成功。
+- Satellite PR #92（`29ab1994d6492d69ba63e298aa9f3f6d316fa839)）：恢复快照非法状态、关联不一致、无效序号和重复 requestId 内容/状态冲突均 fail-closed；Validate CI run `49999737636` 成功。
+- 后续文档 PR #93–#95 已分别同步项目宪章、Core closure plan、Satellite 恢复记录；PR #95 CI run `50000075618` 成功。
+
+### 当前仍未验收
+
+- 隔离环境中的真实进程异常终止、运行中请求中断和网络断开/恢复演练。
+- 真实浏览器面对超过 8 条 backlog 时的完整 UI 表现。
+- 真实 Memory CRUD 与删除账本完整哈希链审计。
+- 声纹身份识别、MCP/外部工具和语音经 Core 完整闭环。
+
+生产异常故障注入不在此前正常重启授权范围内。后续优先建立独立临时 Core/Satellite 与临时 SQLite/fake model 环境；不在当前稳定生产会话制造故障。真实 Memory 写入/删除、模型调用、权限扩大、生产部署均继续遵守单独授权门槛。
