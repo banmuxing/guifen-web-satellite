@@ -436,9 +436,8 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
   }
 
   private isDefiniteSubmissionRejection(error: CoreApiError): boolean {
-    if (error.status < 400 || error.status >= 500) return false;
-    if (error.status !== 409) return true;
-    return error.code === "DIALOGUE_CONVERSATION_ARCHIVED";
+    if (error.status === 409) return error.code === "DIALOGUE_CONVERSATION_ARCHIVED";
+    return [400, 401, 403, 404, 405, 413, 415, 422, 429].includes(error.status);
   }
 
   private submissionRejectionMessage(error: CoreApiError): string {
