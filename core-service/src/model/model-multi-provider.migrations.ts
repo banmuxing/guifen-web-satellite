@@ -9,7 +9,7 @@ export const modelMultiProviderMigrationV17: CoreMigration = {
       CREATE TABLE model_runtime_settings_v17 (
         singleton_id INTEGER PRIMARY KEY CHECK(singleton_id = 1),
         provider_id TEXT NOT NULL CHECK(provider_id IN ('deepseek', 'openai', 'gemini')),
-        model_id TEXT NOT NULL CHECK(model_id IN ('deepseek-flash', 'deepseek-v4-pro', 'gpt-5.4-mini', 'gemini-2.5-flash')),
+        model_id TEXT NOT NULL CHECK(model_id IN ('deepseek-flash', 'deepseek-v4-pro', 'gpt-5.4-mini', 'gemini-3.8-flash')),
         updated_at TEXT NOT NULL,
         actor_id TEXT NOT NULL
       );
@@ -23,7 +23,7 @@ export const modelMultiProviderMigrationV17: CoreMigration = {
         previous_provider_id TEXT,
         previous_model_id TEXT,
         next_provider_id TEXT NOT NULL CHECK(next_provider_id IN ('deepseek', 'openai', 'gemini')),
-        next_model_id TEXT NOT NULL CHECK(next_model_id IN ('deepseek-flash', 'deepseek-v4-pro', 'gpt-5.4-mini', 'gemini-2.5-flash')),
+        next_model_id TEXT NOT NULL CHECK(next_model_id IN ('deepseek-flash', 'deepseek-v4-pro', 'gpt-5.4-mini', 'gemini-3.8-flash')),
         actor_id TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
