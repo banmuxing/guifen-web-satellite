@@ -84,19 +84,19 @@ export class ModelCredentialRepository {
   ): ModelProviderCredentialStatus {
     if (!isSupportedProvider(providerId)) throw new Error("CORE_MODEL_PROVIDER_UNSUPPORTED");
     validateActor(actorId);
-
-    const existing = this.database.prepare(
-      "SELECT credential_id FROM model_credentials WHERE provider_id = ?"
-    ).get(providerId) as { credential_id: string } | undefined;
-    const credentialId = existing?.credential_id ?? randomUUID();
     const now = new Date().toISOString();
-    const envelope = encryptProviderSecret(
-      plaintext,
-      { providerId, credentialId },
-      this.masterKey
-    );
 
     const save = this.database.transaction(() => {
+      const existing = this.database.prepare(
+        "SELECT credential_id, created_at FROM model_credentials WHERE provider_id = ?"
+      ).get(providerId) as { credential_id: string; created_at: string } | undefined;
+      const credentialId = existing?.credential_id ?? randomUUID();
+      const envelope = encryptProviderSecret(
+        plaintext,
+        { providerId, credentialId },
+        this.masterKey
+      );
+
       this.database.prepare(`
         INSERT INTO model_provider_configs (provider_id, display_name, created_at, updated_at)
         VALUES (?, ?, ?, ?)
@@ -121,10 +121,7 @@ export class ModelCredentialRepository {
       `).run(
         providerId, credentialId, envelope.version, envelope.algorithm,
         envelope.nonce, envelope.authTag, envelope.ciphertext,
-        existing ? (this.database.prepare(
-          "SELECT created_at FROM model_credentials WHERE provider_id = ?"
-        ).get(providerId) as { created_at: string }).created_at : now,
-        now
+        existing?.created_at ?? now, now
       );
 
       this.database.prepare(`
@@ -164,20 +161,23 @@ export class ModelCredentialRepository {
   deleteProviderSecret(providerId: string, actorId: string): boolean {
     if (!isSupportedProvider(providerId)) throw new Error("CORE_MODEL_PROVIDER_UNSUPPORTED");
     validateActor(actorId);
-    const existing = this.database.prepare(
-      "SELECT credential_id FROM model_credentials WHERE provider_id = ?"
-    ).get(providerId) as { credential_id: string } | undefined;
-    if (!existing) return false;
-
     const now = new Date().toISOString();
     const remove = this.database.transaction(() => {
+      const existing = this.database.prepare(
+        "SELECT credential_id FROM model_credentials WHERE provider_id = ?"
+      ).get(providerId) as { credential_id: string } | undefined;
+      if (!existing) return false;
       this.database.prepare("DELETE FROM model_credentials WHERE provider_id = ?").run(providerId);
       this.database.prepare(`
         INSERT INTO model_credential_audits (id, provider_id, credential_id, action, actor_id, created_at)
         VALUES (?, ?, ?, 'deleted', ?, ?)
       `).run(randomUUID(), providerId, existing.credential_id, actorId, now);
+      return true;
     });
-    remove.immediate();
-    return true;
+    return remove.immediate();
+  }
+
+  dispose(): void {
+    this.masterKey.fill(0);
   }
 }
