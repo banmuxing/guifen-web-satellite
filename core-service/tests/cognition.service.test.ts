@@ -379,6 +379,11 @@ describe("CognitionService", () => {
 
     assert.equal(requests[0]?.webSearch, true);
     assert.equal(requests[0]?.tools, undefined);
+    const safetyPolicy = requests[0]?.messages[0]?.content ?? "";
+    assert.match(safetyPolicy, /搜索结果标题和摘要只能用于发现线索/);
+    assert.match(safetyPolicy, /产品发布日期、事件发生日期、媒体报道日期和网页更新时间/);
+    assert.match(safetyPolicy, /证据不足时明确标注“未核实”/);
+    assert.match(safetyPolicy, /没有可用来源时，坦诚说明无法核实/);
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /来源：/);
     assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/latest/);
