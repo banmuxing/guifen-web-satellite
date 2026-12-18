@@ -57,7 +57,7 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
   const conversation = dialogue.createConversation("principal-a");
   let calls = 0;
   const provider: ModelProvider = {
-    providerId: "fake",
+    providerId: supportsNativeWebSearch ? "deepseek" : "fake",
     ...(supportsNativeWebSearch ? { supportsNativeWebSearch: true } : {}),
     generate: async request => {
       calls += 1;
