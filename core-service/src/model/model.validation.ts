@@ -1,6 +1,6 @@
-import type { ModelMessage, ModelRequest, ModelRole, ModelToolDefinition } from "./model.types.js";
+import type { ModelMessage, ModelRequest, ModelRole, ModelToolCall, ModelToolDefinition } from "./model.types.js";
 
-const VALID_ROLES = new Set<ModelRole>(["system", "user", "assistant"]);
+const VALID_ROLES = new Set<ModelRole>(["system", "user", "assistant", "tool"]);
 
 export class ModelRequestValidationError extends Error {
   constructor(message: string) {
@@ -20,10 +20,40 @@ function validateMessage(value: unknown, index: number): ModelMessage {
   if (typeof value.role !== "string" || !VALID_ROLES.has(value.role as ModelRole)) {
     throw new ModelRequestValidationError(`messages[${index}].role is invalid`);
   }
-  if (typeof value.content !== "string" || value.content.trim().length === 0) {
+  const role = value.role as ModelRole;
+  if (typeof value.content !== "string") {
+    throw new ModelRequestValidationError(`messages[${index}].content must be text`);
+  }
+  if (role === "tool") {
+    if (typeof value.toolCallId !== "string" || value.toolCallId.length < 1 || value.toolCallId.length > 128 ||
+        value.toolCalls !== undefined || value.content.length === 0) {
+      throw new ModelRequestValidationError(`messages[${index}] tool response is invalid`);
+    }
+    return { role, content: value.content, toolCallId: value.toolCallId };
+  }
+  if (value.toolCallId !== undefined) {
+    throw new ModelRequestValidationError(`messages[${index}].toolCallId is only valid for tool messages`);
+  }
+  if (value.toolCalls !== undefined) {
+    if (role !== "assistant" || !Array.isArray(value.toolCalls) || value.toolCalls.length < 1 || value.toolCalls.length > 16) {
+      throw new ModelRequestValidationError(`messages[${index}].toolCalls is invalid`);
+    }
+    const ids = new Set<string>();
+    const calls: ModelToolCall[] = value.toolCalls.map((call, callIndex) => {
+      if (!isRecord(call) || typeof call.id !== "string" || call.id.length < 1 || call.id.length > 128 ||
+          ids.has(call.id) || typeof call.name !== "string" || !/^[a-z][a-z0-9_]{1,63}$/.test(call.name) ||
+          typeof call.arguments !== "string" || call.arguments.length > 16_384) {
+        throw new ModelRequestValidationError(`messages[${index}].toolCalls[${callIndex}] is invalid`);
+      }
+      ids.add(call.id);
+      return { id: call.id, name: call.name, arguments: call.arguments };
+    });
+    return { role, content: value.content, toolCalls: calls };
+  }
+  if (value.content.trim().length === 0) {
     throw new ModelRequestValidationError(`messages[${index}].content must be non-empty text`);
   }
-  return { role: value.role as ModelRole, content: value.content };
+  return { role, content: value.content };
 }
 
 function validateTools(value: unknown): readonly ModelToolDefinition[] {
