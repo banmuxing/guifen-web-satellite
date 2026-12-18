@@ -63,8 +63,8 @@ export function buildResearchEvidenceAppendix(
   }
   lines.push("- **引用元数据匹配：** " + matched + "/" + renderedCitations + " 条有效引用 URL 匹配到本轮来源记录；这不是事实核验通过率。");
   lines.push("");
-  lines.push("**本轮供应商返回的来源记录（最多展示 12 条，共 " + sources.length + " 条）**");
-  for (const source of sources.slice(0, 12)) {
+  lines.push("**本轮供应商返回的来源记录（最多展示 24 条，共 " + sources.length + " 条）**");
+  for (const source of sources) {
     const safeUrl = safeCitationUrl(source.url);
     if (!safeUrl) continue;
     const title = source.title ?? source.siteName ?? safeUrl;
