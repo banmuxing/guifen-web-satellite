@@ -54,15 +54,15 @@ export interface CognitionResult {
 
 function extractExplicitWeatherLocation(text: string): string | null {
   const chinesePatterns = [
-    /(?:在|查询|查一下|查查|看看|帮我查一下|请问|请查询|帮我查询|我想查一下|我想知道)\\s*(?:(?:今天|明天|后天|现在|当前)\\s*)?([\\p{Script=Han}]{2,12}?(?:市|省|县|区)?)\\s*[，,]?\\s*(?:(?:今天|明天|后天|现在|当前)\\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u,
-    /(?:今天|明天|后天|现在|当前)?\\s*([\\p{Script=Han}]{2,12}?(?:市|省|县|区)?)\\s*(?:(?:今天|明天|后天|现在|当前)\\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u
+    /(?:在|查询|查一下|查查|看看|帮我查一下|请问|请查询|帮我查询|我想查一下|我想知道)\s*(?:(?:今天|明天|后天|现在|当前)\s*)?([\p{Script=Han}]{2,12}?(?:市|省|县|区)?)\s*[，,]?\s*(?:(?:今天|明天|后天|现在|当前)\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u,
+    /(?:今天|明天|后天|现在|当前)?\s*([\p{Script=Han}]{2,12}?(?:市|省|县|区)?)\s*(?:(?:今天|明天|后天|现在|当前)\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u
   ];
   for (const pattern of chinesePatterns) {
     const match = text.match(pattern);
     const candidate = match?.[1]?.trim();
     if (candidate && !/^(今天|明天|后天|今日|现在|当前|天)的?$/u.test(candidate)) return candidate;
   }
-  const englishMatch = text.match(/\\b(?:weather|forecast|temperature|rain|snow)\\s+(?:in|for)\\s+([A-Za-z][A-Za-z .'-]{1,50}?)(?:\\s+(?:today|tomorrow|now)|[?!.,]|$)/i);
+  const englishMatch = text.match(/\b(?:weather|forecast|temperature|rain|snow)\s+(?:in|for)\s+([A-Za-z][A-Za-z .'-]{1,50}?)(?:\s+(?:today|tomorrow|now)|[?!.,]|$)/i);
   return englishMatch?.[1]?.trim() ?? null;
 }
 
