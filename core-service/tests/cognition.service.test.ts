@@ -347,6 +347,7 @@ describe("CognitionService", () => {
     assert.equal(state.getCalls(), 2);
     assert.equal(executions, 1);
     assert.equal(requests[0]?.tools?.[0]?.function.name, "weather_lookup");
+    assert.equal(requests[0]?.webSearch, undefined);
     assert.equal(requests[1]?.messages.at(-2)?.role, "assistant");
     assert.equal(requests[1]?.messages.at(-1)?.role, "tool");
     assert.equal(requests[1]?.messages.at(-1)?.toolCallId, "call_weather_1");
