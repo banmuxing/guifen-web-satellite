@@ -111,3 +111,20 @@ test("reports caller cancellation separately from timeout", async () => {
   assert.equal(result.ok, false);
   assert.equal(result.error, "TOOL_CANCELLED");
 });
+
+
+test("reports unexpected tool exceptions as execution failures", async () => {
+  const registry = new ExternalToolRegistry();
+  registry.register({
+    id: "failing_tool",
+    description: "Simulate a provider failure",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
+    inputSchema: (value): value is null => value === null,
+    execute: async () => { throw new Error("private transport detail"); }
+  });
+  const result = await registry.execute("failing_tool", null, context, 0);
+  assert.equal(result.error, "TOOL_EXECUTION_FAILED");
+  assert.equal(JSON.stringify(result).includes("private transport detail"), false);
+});
