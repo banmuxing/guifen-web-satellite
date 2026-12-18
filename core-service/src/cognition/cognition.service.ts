@@ -76,13 +76,9 @@ function isWeatherFollowUpText(text: string): boolean {
 
 function extractPreviousWeatherLocation(messages: readonly ModelMessage[]): string | null {
   const userMessages = messages.filter(message => message.role === "user");
-  for (let index = userMessages.length - 2; index >= 0; index -= 1) {
-    const previous = userMessages[index]?.content ?? "";
-    if (!isWeatherIntentText(previous)) continue;
-    const location = extractExplicitWeatherLocation(previous);
-    if (location) return location;
-  }
-  return null;
+  const previous = userMessages.at(-2)?.content ?? "";
+  if (!isWeatherIntentText(previous)) return null;
+  return extractExplicitWeatherLocation(previous);
 }
 
 function projectionHash(systemContext: string): string {
