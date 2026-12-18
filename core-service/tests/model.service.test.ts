@@ -13,9 +13,10 @@ const config = {
   defaultTemperature: 0.3
 };
 
-function fakeProvider(onGenerate: (request: ModelRequest) => Promise<ModelResponse>, onStream: (request: ModelRequest) => AsyncIterable<ModelStreamEvent>): ModelProvider {
+function fakeProvider(onGenerate: (request: ModelRequest) => Promise<ModelResponse>, onStream: (request: ModelRequest) => AsyncIterable<ModelStreamEvent>, supportsNativeWebSearch = false): ModelProvider {
   return {
-    providerId: "fake",
+    providerId: supportsNativeWebSearch ? "deepseek" : "fake",
+    ...(supportsNativeWebSearch ? { supportsNativeWebSearch: true } : {}),
     generate: onGenerate,
     stream: onStream
   };
@@ -228,4 +229,24 @@ test("keeps the provider that was active when a streaming request entered prefli
   assert.equal(oldProviderCalled, true);
   assert.equal(newProviderCalled, false);
   assert.equal(events[0]?.type, "text_delta");
+});
+
+
+test("exposes native web search only for providers and models that support it", async () => {
+  let captured: ModelRequest | undefined;
+  const provider = fakeProvider(
+    async request => { captured = request; return response; },
+    async function* () {},
+    true
+  );
+  const service = new ModelService(provider, config);
+  assert.equal(service.supportsNativeWebSearch, true);
+  await service.generate({
+    requestId: "req-native-search",
+    messages: [{ role: "user", content: "Search the web" }],
+    webSearch: true
+  });
+  assert.equal(captured?.webSearch, true);
+  service.setSelectedModelId("deepseek-v4-pro");
+  assert.equal(service.supportsNativeWebSearch, false);
 });

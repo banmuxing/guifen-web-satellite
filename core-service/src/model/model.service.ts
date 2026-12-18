@@ -9,6 +9,7 @@ export interface ModelInvocation {
   readonly messages: readonly ModelMessage[];
   readonly signal?: AbortSignal;
   readonly tools?: readonly ModelToolDefinition[];
+  readonly webSearch?: boolean;
 }
 
 export class ModelService {
@@ -40,6 +41,10 @@ export class ModelService {
     return this.provider.providerId;
   }
 
+  get supportsNativeWebSearch(): boolean {
+    return this.provider.providerId === "deepseek" && this.provider.supportsNativeWebSearch === true && this.activeModelId === "deepseek-flash";
+  }
+
   get selectedModelId(): string {
     return this.activeModelId;
   }
@@ -62,7 +67,8 @@ export class ModelService {
       timeoutMs: this.config.defaultTimeoutMs,
       ...(this.config.defaultTemperature === undefined ? {} : { temperature: this.config.defaultTemperature }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
-      ...(input.tools === undefined ? {} : { tools: input.tools })
+      ...(input.tools === undefined ? {} : { tools: input.tools }),
+      ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch })
     });
   }
 

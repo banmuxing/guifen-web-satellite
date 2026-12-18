@@ -9,6 +9,11 @@ export interface ModelToolDefinition {
   };
 }
 
+export interface ModelCitation {
+  readonly url: string;
+  readonly title: string | null;
+}
+
 export interface ModelToolCall {
   readonly id: string;
   readonly name: string;
@@ -55,6 +60,7 @@ export interface ModelRequest {
   readonly temperature?: number;
   readonly signal?: AbortSignal;
   readonly tools?: readonly ModelToolDefinition[];
+  readonly webSearch?: boolean;
 }
 
 export interface ModelResponse {
@@ -67,6 +73,7 @@ export interface ModelResponse {
   readonly usage: ModelUsage;
   readonly durationMs: number;
   readonly toolCalls?: readonly ModelToolCall[];
+  readonly citations?: readonly ModelCitation[];
 }
 
 export type ModelStreamEvent =

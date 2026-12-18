@@ -76,13 +76,15 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       requestId: request.requestId,
       messages: request.messages,
       ...(request.signal === undefined ? {} : { signal: request.signal }),
-      ...(request.tools === undefined ? {} : { tools: request.tools })
+      ...(request.tools === undefined ? {} : { tools: request.tools }),
+      ...(request.webSearch === undefined ? {} : { webSearch: request.webSearch })
     }),
     stream: (request: ModelRequest) => modelService.stream({
       requestId: request.requestId,
       messages: request.messages,
       ...(request.signal === undefined ? {} : { signal: request.signal }),
-      ...(request.tools === undefined ? {} : { tools: request.tools })
+      ...(request.tools === undefined ? {} : { tools: request.tools }),
+      ...(request.webSearch === undefined ? {} : { webSearch: request.webSearch })
     })
   };
   const memoryRepository = new MemoryRepository(database, deletionLedger);

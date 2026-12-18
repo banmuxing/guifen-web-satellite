@@ -1,5 +1,5 @@
 import type { ModelProvider } from "./model.provider.js";
-import type { ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "./model.types.js";
+import type { ModelCitation, ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "./model.types.js";
 import { normalizeModelToolCalls, serializeModelMessages } from "./model.tool-calls.js";
 import { ModelProviderError } from "./model.error.js";
 import { ServerSentEventDecoder } from "./sse.decoder.js";
@@ -20,7 +20,7 @@ interface DeepSeekCompletion {
   id?: unknown;
   model?: unknown;
   choices?: Array<{
-    message?: { content?: unknown; tool_calls?: unknown };
+    message?: { content?: unknown; tool_calls?: unknown; annotations?: unknown; server_tool_calls?: unknown };
     delta?: { content?: unknown };
     finish_reason?: unknown;
   }>;
@@ -44,6 +44,29 @@ function emptyUsage(): ModelUsage {
     cacheMissInputTokens: null,
     reasoningTokens: null
   };
+}
+
+function normalizeCitations(value: unknown): readonly ModelCitation[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const citations: ModelCitation[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || item.type !== "url_citation" || !isRecord(item.url_citation) ||
+        typeof item.url_citation.url !== "string") continue;
+    try {
+      const url = new URL(item.url_citation.url);
+      if (url.protocol !== "https:" || url.username || url.password || seen.has(url.toString())) continue;
+      seen.add(url.toString());
+      citations.push({
+        url: url.toString(),
+        title: typeof item.url_citation.title === "string" ? item.url_citation.title.slice(0, 160) : null
+      });
+      if (citations.length >= 12) break;
+    } catch {
+      continue;
+    }
+  }
+  return citations;
 }
 
 function normalizeUsage(value: unknown): ModelUsage {
@@ -136,6 +159,7 @@ function failedEvent(requestId: string, error: unknown, timedOut: boolean, cance
 
 export class DeepSeekAdapter implements ModelProvider {
   readonly providerId = "deepseek";
+  readonly supportsNativeWebSearch = true;
   private readonly apiKey: string | undefined;
   private readonly endpoint: string;
   private readonly maxResponseBytes: number;
@@ -165,6 +189,12 @@ export class DeepSeekAdapter implements ModelProvider {
     if (request.signal?.aborted) {
       throw new ModelProviderError("cancelled", "Model request was cancelled");
     }
+    if (request.webSearch && request.model !== "deepseek-flash") {
+      throw new ModelProviderError("request_rejected", "DeepSeek native web search requires deepseek-flash");
+    }
+    if (request.webSearch && request.tools?.length) {
+      throw new ModelProviderError("request_rejected", "DeepSeek native web tools cannot be combined with client function tools");
+    }
 
     const startedAt = Date.now();
     const controller = new AbortController();
@@ -188,10 +218,18 @@ export class DeepSeekAdapter implements ModelProvider {
           body: JSON.stringify({
             model: request.model,
             messages: serializeModelMessages(request.messages),
-            ...(request.tools?.length ? { tools: request.tools, tool_choice: "auto" } : {}),
+            ...(request.webSearch
+              ? {
+                  tools: [
+                    { type: "deepseek_web_search" },
+                    { type: "deepseek_read_url" }
+                  ],
+                  safety_check: { level: "high" }
+                }
+              : request.tools?.length ? { tools: request.tools, tool_choice: "auto" } : {}),
             max_tokens: request.maxOutputTokens,
             stream: false,
-            thinking: { type: request.reasoning },
+            thinking: { type: request.webSearch ? "disabled" : request.reasoning },
             ...(request.temperature === undefined ? {} : { temperature: request.temperature })
           }),
           signal: controller.signal
@@ -228,6 +266,7 @@ export class DeepSeekAdapter implements ModelProvider {
       } catch {
         throw new ModelProviderError("response_invalid", "Model provider returned invalid tool calls");
       }
+      const citations = normalizeCitations(choice.message.annotations);
       const text = typeof choice.message.content === "string"
         ? choice.message.content
         : choice.message.content === null && toolCalls.length > 0 ? "" : null;
@@ -244,7 +283,8 @@ export class DeepSeekAdapter implements ModelProvider {
         finishReason: typeof choice.finish_reason === "string" ? choice.finish_reason : null,
         usage: normalizeUsage(completion.usage),
         durationMs: Date.now() - startedAt,
-        ...(toolCalls.length === 0 ? {} : { toolCalls })
+        ...(toolCalls.length === 0 ? {} : { toolCalls }),
+        ...(citations.length === 0 ? {} : { citations })
       };
     } catch (error) {
       if (error instanceof ModelProviderError) throw error;
@@ -262,8 +302,8 @@ export class DeepSeekAdapter implements ModelProvider {
       yield { type: "failed", requestId: request.requestId, kind: "request_rejected", message: "Streaming requires stream=true" };
       return;
     }
-    if (request.tools?.length) {
-      yield { type: "failed", requestId: request.requestId, kind: "request_rejected", message: "Tool calls require non-streaming generation" };
+    if (request.tools?.length || request.webSearch) {
+      yield { type: "failed", requestId: request.requestId, kind: "request_rejected", message: "Tool calls and native web search require non-streaming generation" };
       return;
     }
     if (!this.apiKey) {

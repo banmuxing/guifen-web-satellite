@@ -118,6 +118,9 @@ export function validateModelRequest(input: unknown): ModelRequest {
       (typeof input.temperature !== "number" || !Number.isFinite(input.temperature) || input.temperature < 0 || input.temperature > 2)) {
     throw new ModelRequestValidationError("temperature must be a finite number between 0 and 2");
   }
+  if (input.webSearch !== undefined && typeof input.webSearch !== "boolean") {
+    throw new ModelRequestValidationError("webSearch must be boolean");
+  }
   if (input.signal !== undefined &&
       (typeof input.signal !== "object" || input.signal === null || typeof (input.signal as AbortSignal).aborted !== "boolean")) {
     throw new ModelRequestValidationError("signal must be an AbortSignal");
@@ -153,6 +156,7 @@ export function validateModelRequest(input: unknown): ModelRequest {
     timeoutMs: input.timeoutMs as number,
     ...(input.temperature === undefined ? {} : { temperature: input.temperature as number }),
     ...(input.signal === undefined ? {} : { signal: input.signal as AbortSignal }),
-    ...(input.tools === undefined ? {} : { tools: validateTools(input.tools) })
+    ...(input.tools === undefined ? {} : { tools: validateTools(input.tools) }),
+    ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch })
   };
 }
