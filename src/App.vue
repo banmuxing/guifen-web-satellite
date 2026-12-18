@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, toRefs } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, toRefs, watch } from "vue";
 import { BackendSessionController, type BackendMode } from "./composition/BackendSessionController";
 import type { MessageDeliverySnapshot } from "./interaction/SpeechTurnContracts";
 import { getOrCreateDeviceId } from "./utils/deviceIdentity";
@@ -32,6 +32,7 @@ function loadBackendMode(): BackendMode {
 const backendMode = ref<BackendMode>(loadBackendMode());
 const backendModeLabel = computed(() => backendMode.value === "core" ? "Core" : "Nestor");
 const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
+const chatScrollElement = ref<HTMLElement | null>(null);
 const currentView = ref<"terminal" | "chat">("terminal");
 const conversations = ref<CoreConversation[]>([]);
 const activeConversationId = ref<string | null>(null);
@@ -277,6 +278,7 @@ async function openConversation(conversation: CoreConversation): Promise<void> {
       text: message.content,
     }));
     activeConversationId.value = conversation.id;
+    scrollChatToLatest(true);
     inputText.value = "";
     currentView.value = "chat";
   } catch (error) {
@@ -333,6 +335,7 @@ function initializeBackendSession(currentDeviceId: string): void {
           role: message.role === "user" ? "我" : "桂芬儿",
           text: message.content,
         }));
+        scrollChatToLatest(true);
       },
       onMessage: (text) => {
         addMessage("桂芬儿", text);
@@ -404,6 +407,36 @@ function initializeBackendSession(currentDeviceId: string): void {
   backendSession.connect();
 }
 
+function scrollChatToLatest(force = false): void {
+  void nextTick(() => {
+    const element = chatScrollElement.value;
+    if (!element) return;
+
+    const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+    // New incoming content follows the conversation only when the reader is
+    // already near the bottom. Explicit user sends and history restoration force it.
+    if (!force && distanceFromBottom > 120) return;
+    element.scrollTo({
+      top: element.scrollHeight,
+      behavior: force ? "smooth" : "auto",
+    });
+  });
+}
+
+watch(
+  () => currentView.value,
+  (view) => {
+    if (view === "chat") scrollChatToLatest(true);
+  },
+  { flush: "post" },
+);
+
+watch(
+  () => messages.value.length,
+  () => scrollChatToLatest(false),
+  { flush: "post" },
+);
+
 function addMessage(role: "桂芬儿" | "我", text: string) {
   messages.value.push({ role, text });
 }
@@ -453,6 +486,7 @@ async function sendRecognizedText(recognizedText: string, turnId?: string): Prom
   }
 
   addMessage("我", recognizedText);
+  scrollChatToLatest(true);
   if (deliverySnapshot.value.blockedByUncertainMessageId || deliverySnapshot.value.blockedByFailedMessageId) {
     audioController.setSpeechState("error");
     microphoneStatus.value = "语音指令已排队；前一条消息需要确认后才能继续";
@@ -516,6 +550,7 @@ function sendMessage() {
   }
 
   addMessage("我", text);
+  scrollChatToLatest(true);
   inputText.value = "";
   if (deliverySnapshot.value.blockedByUncertainMessageId || deliverySnapshot.value.blockedByFailedMessageId) {
     audioController.setSpeechState("error");
@@ -811,7 +846,7 @@ onUnmounted(() => {
           </span>
         </div>
       </header>
-      <div class="chat-scroll">
+      <div ref="chatScrollElement" class="chat-scroll">
     <section class="chat">
       <div v-if="messages.length === 0" class="welcome">
         <div class="welcome-icon">✦</div>
