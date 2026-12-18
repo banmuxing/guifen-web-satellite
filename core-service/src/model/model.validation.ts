@@ -42,13 +42,13 @@ function validateTools(value: unknown): readonly ModelToolDefinition[] {
         !isRecord(fn.parameters)) {
       throw new ModelRequestValidationError(`tools[${index}].function is invalid`);
     }
-    let schemaText: string;
+    let schemaText: string | undefined;
     try {
       schemaText = JSON.stringify(fn.parameters);
     } catch {
       throw new ModelRequestValidationError(`tools[${index}].function.parameters must be JSON serializable`);
     }
-    if (schemaText.length > 16_384 || (totalSchemaCharacters += schemaText.length) > 65_536) {
+    if (typeof schemaText !== "string" || schemaText.length > 16_384 || (totalSchemaCharacters += schemaText.length) > 65_536) {
       throw new ModelRequestValidationError("tool parameter schemas exceed the configured size limit");
     }
     names.add(fn.name);
