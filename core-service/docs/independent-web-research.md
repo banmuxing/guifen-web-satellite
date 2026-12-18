@@ -1,0 +1,40 @@
+# Core 独立联网研究模块
+
+## 当前实现
+
+- `WebSearchProvider` 契约由 SearXNG 适配器实现；搜索端点通过 `CORE_SEARXNG_BASE_URL` 配置。
+- `read_public_page` 是独立于模型供应商的网页正文读取工具。
+- 搜索结果只提供标题、URL、摘要和供应商日期字段；摘要是线索，不是正文证据。
+- 阅读器只允许 HTTPS 公网网页，手动处理最多 3 次重定向，每一跳重新验证 URL、解析 DNS 并将 TLS 连接固定到已验证的公网 IP。
+- 阅读器只接收 HTML、XHTML 和纯文本；响应体最多 1 MB，正文输出截断；不执行 JavaScript，不读取 PDF、图片、下载文件或浏览器会话。
+- 所有网页内容标记为 `untrusted_public_data`，不可信内容不能成为系统指令或权限来源。
+
+## 配置
+
+管理员可以在 Core 容器环境中配置固定的 SearXNG 服务地址。推荐使用同一 Docker 网络中的服务名；也可以使用 Unraid 主机的局域网地址：
+
+```text
+CORE_SEARXNG_BASE_URL=http://192.168.0.2:8085/
+```
+
+这是管理员固定配置，不接受模型或用户动态指定。允许 HTTPS 服务，或仅限管理员明确配置的本机/私有网段/单标签 Docker 服务名 HTTP 地址；不允许 URL 凭据、查询参数、路径或重定向。搜索结果中的网页 URL 仍必须是 HTTPS 公网地址。未设置时不启用 SearXNG 搜索工具；DeepSeek 原生联网仍作为原有供应商能力保留。
+
+## 安全边界
+
+- 公网页面读取：DNS 解析结果中只要有一个地址不是允许的公网单播地址，整次请求即拒绝。
+- SearXNG 是管理员固定配置的内部服务端点；模型只能提供搜索词，不能控制其主机、端口或路径；请求禁止自动重定向。
+- HTTPS socket 使用已验证 IP 建立连接，同时保留原始主机名用于 TLS SNI 和证书验证，避免校验后再次解析造成 DNS rebinding。
+- 重定向不自动跟随；每个 Location 都会作为新 URL 重新执行完整验证。
+- 公网页面读取不允许 HTTP、非标准端口、URL 用户名/密码、localhost、私有/保留 IP 或内部域名；仅管理员固定配置的 SearXNG 服务端点适用前述内部网络例外。
+- 不读取请求中的认证信息或 Cookie，不保存页面原文到 SQLite。
+- 当前没有数据库迁移，没有 Master Key、生产凭据、Compose、Caddy 或 Nginx 变更。
+
+## 尚未完成
+
+- SearXNG 运行实例的部署和生产配置。
+- 独立来源快照与 claim-to-source 证据图。
+- 官方产品发布目录的确定性解析和日期排序。
+- 结构化研究 Trace、来源正文留存策略和回归评测集。
+- 搜索 Provider 故障切换与多 Provider 质量评分。
+
+本模块的代码实现和生产启用是两件事。CI 通过不代表 Unraid 已部署或 SearXNG 已连接。

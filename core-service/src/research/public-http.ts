@@ -1,0 +1,155 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { request as httpsRequest } from "node:https";
+import type { LookupAddress } from "node:dns";
+import type { IncomingMessage } from "node:http";
+import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
+
+export interface PublicHttpResponse {
+  readonly statusCode: number;
+  readonly headers: IncomingMessage["headers"];
+  readonly body: Uint8Array;
+  readonly url: string;
+}
+
+export interface PublicHttpOptions {
+  readonly maxBytes: number;
+  readonly timeoutMs: number;
+  readonly accept: string;
+  readonly signal?: AbortSignal;
+}
+
+function ipv4Number(address: string): number | null {
+  const parts = address.split(".");
+  if (parts.length !== 4) return null;
+  const values = parts.map(Number);
+  if (values.some(value => !Number.isInteger(value) || value < 0 || value > 255)) return null;
+  return (((values[0]! * 256 + values[1]!) * 256 + values[2]!) * 256 + values[3]!) >>> 0;
+}
+
+function inIpv4Range(address: string, network: string, prefix: number): boolean {
+  const value = ipv4Number(address);
+  const base = ipv4Number(network);
+  if (value === null || base === null) return true;
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  return (value & mask) === (base & mask);
+}
+
+export function isPublicInternetAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 4) {
+    const blocked: ReadonlyArray<readonly [string, number]> = [
+      ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
+      ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24],
+      ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16],
+      ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24],
+      ["224.0.0.0", 4], ["240.0.0.0", 4]
+    ];
+    return !blocked.some(([network, prefix]) => inIpv4Range(address, network, prefix));
+  }
+  if (family === 6) {
+    const normalized = address.toLowerCase().split("%")[0] ?? "";
+    if (!/^[23]/.test(normalized)) return false;
+    if (/^2001:(?:0{0,3}[0-9a-f]|0[01][0-9a-f]{2}):/i.test(normalized) || /^2001:db8:/i.test(normalized) || /^2002:/i.test(normalized) || /^3fff:/i.test(normalized) || /^::ffff:/i.test(normalized)) return false;
+    return true;
+  }
+  return false;
+}
+
+async function resolvePinnedAddress(hostname: string): Promise<{ address: string; family: 4 | 6 }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let answers: LookupAddress[];
+  try {
+    answers = await Promise.race([
+      lookup(hostname, { all: true, verbatim: true }),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("PUBLIC_WEB_DNS_TIMEOUT")), 3_000);
+      })
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+  if (answers.length === 0 || answers.some(answer => !isPublicInternetAddress(answer.address))) {
+    throw new Error("PUBLIC_WEB_DESTINATION_NOT_ALLOWED");
+  }
+  const selected = answers[0]!;
+  const family = isIP(selected.address);
+  if (family !== 4 && family !== 6) throw new Error("PUBLIC_WEB_DNS_INVALID");
+  return { address: selected.address, family };
+}
+
+function readResponse(response: IncomingMessage, maxBytes: number): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    response.on("data", (chunk: Buffer | string) => {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buffer.byteLength;
+      if (total > maxBytes) {
+        response.destroy(new Error("PUBLIC_WEB_RESPONSE_TOO_LARGE"));
+        return;
+      }
+      chunks.push(buffer);
+    });
+    response.once("end", () => resolve(new Uint8Array(Buffer.concat(chunks, total))));
+    response.once("error", reject);
+  });
+}
+
+/** Performs one HTTPS request and pins the socket to an address checked immediately before connect. */
+export async function requestPublicHttps(
+  rawUrl: string,
+  options: PublicHttpOptions
+): Promise<PublicHttpResponse> {
+  const url = validatePublicHttpsUrl(rawUrl);
+  if ([...url.searchParams.keys()].some(key => /(?:^|[_-])(?:token|secret|key|auth|session|password|signature|credential|jwt|code)(?:$|[_-])/i.test(key))) {
+    throw new Error("PUBLIC_WEB_URL_CREDENTIALS_NOT_ALLOWED");
+  }
+  if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
+  const pinned = await resolvePinnedAddress(url.hostname);
+  if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
+  return await new Promise<PublicHttpResponse>((resolve, reject) => {
+    let settled = false;
+    const finishError = (error: Error): void => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+    const req = httpsRequest(url, {
+      method: "GET",
+      headers: { accept: options.accept, "accept-encoding": "identity", "user-agent": "GuifenCoreResearch/1.0" },
+      lookup: (hostname, _options, callback) => {
+        if (hostname.toLowerCase() !== url.hostname.toLowerCase()) {
+          callback(new Error("PUBLIC_WEB_DNS_PIN_MISMATCH") as NodeJS.ErrnoException, "", 0);
+          return;
+        }
+        callback(null, pinned.address, pinned.family);
+      },
+      servername: url.hostname,
+      rejectUnauthorized: true,
+      maxHeaderSize: 16 * 1024
+    }, response => {
+      void (async () => {
+        try {
+          const body = await readResponse(response, options.maxBytes);
+          if (settled) return;
+          settled = true;
+          resolve({
+            statusCode: response.statusCode ?? 0,
+            headers: response.headers,
+            body,
+            url: url.toString()
+          });
+        } catch (error) {
+          finishError(error instanceof Error ? error : new Error("PUBLIC_WEB_READ_FAILED"));
+        }
+      })();
+    });
+    const onAbort = (): void => { req.destroy(new Error("PUBLIC_WEB_REQUEST_CANCELLED")); };
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+    req.setTimeout(options.timeoutMs, () => req.destroy(new Error("PUBLIC_WEB_REQUEST_TIMEOUT")));
+    req.once("error", error => finishError(error));
+    req.once("close", () => options.signal?.removeEventListener("abort", onAbort));
+    req.end();
+  });
+}
