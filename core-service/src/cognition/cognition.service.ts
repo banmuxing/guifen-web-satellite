@@ -83,6 +83,39 @@ function classifyFailure(error: unknown): { status: "failed" | "indeterminate"; 
   };
 }
 
+function renderResearchEvidence(response: ModelResponse): string {
+  const citations = response.citations ?? [];
+  const evidence = response.researchEvidence;
+  if (!evidence) {
+    return citations.length > 0
+      ? "\\n\\n证据链检查：供应商返回了引用链接，但没有提供可供 Core 对照的本轮来源元数据；来源关联未核实。"
+      : "";
+  }
+  const sources = new Map(evidence.sources.map(source => [source.url, source]));
+  const linked = citations.filter(citation => sources.has(citation.url)).length;
+  const codePoints = Array.from(response.text);
+  const positioned = citations.filter(citation => citation.startIndex !== null && citation.endIndex !== null && citation.startIndex >= 0 && citation.endIndex > citation.startIndex && citation.endIndex <= codePoints.length).length;
+  const unmatched = citations.length - linked;
+  const invalidPositions = citations.length - positioned;
+  const lines = [
+    "", "", "证据链检查（程序核对）",
+    "- 本轮搜索 " + evidence.searchCount + " 次，网页打开/读取 " + evidence.fetchCount + " 次。",
+    "- 引用 " + citations.length + " 条；与本轮来源记录匹配 " + linked + " 条；未匹配 " + unmatched + " 条。",
+    "- 引用位置有效 " + positioned + " 条；位置缺失或异常 " + invalidPositions + " 条。",
+    "- 此检查只验证引用链接是否来自本轮工具返回、引用位置是否有效；不证明网页正文支持对应结论，也不代表 Core 已独立核实事实。"
+  ];
+  if (evidence.sources.length > 0) {
+    lines.push("", "本轮来源记录：");
+    for (const source of evidence.sources.slice(0, 8)) {
+      const label = source.title ?? source.siteName ?? source.url;
+      const date = source.publishedAt ? "（页面日期：" + source.publishedAt + "）" : "";
+      lines.push("- " + label + date + "：" + source.url);
+    }
+  }
+  if (unmatched > 0) lines.push("- 注意：存在没有对应本轮搜索/阅读记录的引用，不应视为已核实来源。");
+  if (invalidPositions > 0) lines.push("- 注意：部分引用缺少有效的正文位置标记，无法精确定位其对应的回答片段。");
+  return lines.join("\\n");
+}
 export class CognitionService {
   private readonly identity: IdentityService;
   private readonly dialogue: DialogueService;
@@ -202,7 +235,7 @@ export class CognitionService {
         ? "\n\n来源：\n" + finalResponse.citations.slice(0, 8).map(citation =>
           `- ${citation.url}`
         ).join("\n")
-        : ""),
+        : "") + renderResearchEvidence(finalResponse),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
