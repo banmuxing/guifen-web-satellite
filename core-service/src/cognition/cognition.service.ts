@@ -133,7 +133,8 @@ export class CognitionService {
           { requestId, signal: signal ?? new AbortController().signal },
           callCount
         );
-        let toolContent = JSON.stringify(result);
+        const serializedResult = JSON.stringify(result);
+        let toolContent = typeof serializedResult === "string" ? serializedResult : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}";
         if (toolResultCharacters + toolContent.length > 16_000) {
           toolContent = JSON.stringify({
             toolId: call.name,
