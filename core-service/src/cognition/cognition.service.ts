@@ -131,7 +131,7 @@ export class CognitionService {
     });
     const webSearch = !weatherIntent && !hasBlockedUrl && this.model.supportsNativeWebSearch;
     const weatherLocation = weatherIntent ? extractExplicitWeatherLocation(latestUserText) : null;
-    const definitions: ModelToolDefinition[] = this.tools.list()
+    const definitions: ModelToolDefinition[] = (weatherIntent ? [] : this.tools.list())
       .filter(tool => tool.id !== "weather_lookup")
       .map(tool => ({
         type: "function",
