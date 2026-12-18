@@ -398,6 +398,9 @@ describe("CognitionService", () => {
     assert.equal(state.getCalls(), 1);
     assert.equal(executions, 1);
     assert.equal(requests[0]?.tools, undefined);
+    assert.ok(requests[0]?.messages.some(message =>
+      message.role === "system" && message.content.includes("不得用模型记忆补写温度")
+    ));
     assert.equal(requests[0]?.messages.at(-2)?.role, "assistant");
     assert.equal(requests[0]?.messages.at(-2)?.toolCalls?.[0]?.name, "weather_lookup");
     assert.equal(JSON.parse(requests[0]?.messages.at(-2)?.toolCalls?.[0]?.arguments ?? "{}").location, "郑州");
