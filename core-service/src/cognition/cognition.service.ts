@@ -97,7 +97,7 @@ export class CognitionService {
     const startedAt = Date.now();
     const latestUserText = [...initialMessages].reverse().find(message => message.role === "user")?.content ?? "";
     const weatherIntent = /天气|气温|温度|多少度|几度|降雨|下雨|下雪|天气预报|带伞|穿什么|\bweather\b|\btemperature\b|\brain\b|\bsnow\b|\bforecast\b/i.test(latestUserText);
-    const suppliedUrls = latestUserText.match(/https?:\\/\\/[^\\s<>"']+/gi) ?? [];
+    const suppliedUrls = latestUserText.match(/https?:\/\/[^\s<>"']+/gi) ?? [];
     const hasBlockedUrl = suppliedUrls.some(raw => {
       try {
         validatePublicHttpsUrl(raw.replace(/[),.;]+$/, ""));
