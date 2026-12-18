@@ -174,3 +174,11 @@ test("rejects unmatched or incomplete tool call message sequences", () => {
     ]
   }), /does not match/);
 });
+
+
+test("requires native web search to be an explicit boolean", () => {
+  assert.throws(() => validateModelRequest({
+    ...validRequest,
+    webSearch: "yes"
+  }), /webSearch must be boolean/);
+});
