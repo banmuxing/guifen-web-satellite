@@ -59,7 +59,8 @@ function extractExplicitWeatherLocation(text: string): string | null {
   ];
   for (const pattern of chinesePatterns) {
     const match = text.match(pattern);
-    if (match?.[1]) return match[1].trim();
+    const candidate = match?.[1]?.trim();
+    if (candidate && !/^(今天|明天|后天|今日|现在|当前)$/u.test(candidate)) return candidate;
   }
   const englishMatch = text.match(/\b(?:weather|forecast|temperature|rain|snow)\s+(?:in|for)\s+([A-Za-z][A-Za-z .'-]{1,50}?)(?:\s+(?:today|tomorrow|now)|[?!.,]|$)/i);
   return englishMatch?.[1]?.trim() ?? null;
