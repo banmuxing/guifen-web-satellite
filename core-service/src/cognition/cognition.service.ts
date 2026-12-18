@@ -88,7 +88,7 @@ function renderResearchEvidence(response: ModelResponse): string {
   const evidence = response.researchEvidence;
   if (!evidence) {
     return citations.length > 0
-      ? "\\n\\n证据链检查：供应商返回了引用链接，但没有提供可供 Core 对照的本轮来源元数据；来源关联未核实。"
+      ? "\n\n证据链检查：供应商返回了引用链接，但没有提供可供 Core 对照的本轮来源元数据；来源关联未核实。"
       : "";
   }
   const sources = new Map(evidence.sources.map(source => [source.url, source]));
@@ -114,7 +114,7 @@ function renderResearchEvidence(response: ModelResponse): string {
   }
   if (unmatched > 0) lines.push("- 注意：存在没有对应本轮搜索/阅读记录的引用，不应视为已核实来源。");
   if (invalidPositions > 0) lines.push("- 注意：部分引用缺少有效的正文位置标记，无法精确定位其对应的回答片段。");
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 export class CognitionService {
   private readonly identity: IdentityService;
