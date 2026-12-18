@@ -13,7 +13,7 @@ const styleSource = readFileSync(
 );
 
 test("chat messages, delivery states and composer live in a dedicated panel", () => {
-  assert.match(appSource, /<section class="chat-panel">[\s\S]*?<div class="chat-scroll">[\s\S]*?<section class="chat">/);
+  assert.match(appSource, /<section class="chat-panel">[\s\S]*?<div ref="chatScrollElement" class="chat-scroll">[\s\S]*?<section class="chat">/);
   assert.match(appSource, /class="chat-panel-header"/);
   assert.match(appSource, /class="input-area"/);
   assert.match(styleSource, /\.chat-panel\s*\{[\s\S]*?overflow:\s*hidden/);
@@ -44,4 +44,13 @@ test("Core chat workspace creates and switches real persisted conversations", ()
   assert.match(appSource, /backendSession\.listConversations\(\)/);
   assert.match(appSource, /conversationSwitchBlocked/);
   assert.match(appSource, /还没有聊天/);
+});
+test("chat restores and follows the latest message without interrupting history reading", () => {
+  assert.match(appSource, /function scrollChatToLatest\\(force = false\\)/);
+  assert.match(appSource, /element\\.scrollTo\\(\\{/);
+  assert.match(appSource, /distanceFromBottom > 120/);
+  assert.match(appSource, /onHistory:[\\s\\S]*?scrollChatToLatest\\(true\\)/);
+  assert.match(appSource, /addMessage\\("我", text\\);\\s*scrollChatToLatest\\(true\\)/);
+  assert.match(appSource, /addMessage\\("我", recognizedText\\);\\s*scrollChatToLatest\\(true\\)/);
+  assert.match(appSource, /view === "chat"[\\s\\S]*?scrollChatToLatest\\(true\\)/);
 });
