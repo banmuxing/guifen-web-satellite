@@ -109,12 +109,30 @@ export function createWeatherTool(fetchImpl: FetchLike = fetch): ExternalToolDef
       if (!isRecord(geocoding) || !Array.isArray(geocoding.results) || geocoding.results.length === 0) {
         throw new Error("WEATHER_LOCATION_NOT_FOUND");
       }
-      const place = geocoding.results.find((item): item is GeocodingPlace =>
+      const places = geocoding.results.filter((item): item is GeocodingPlace =>
         isRecord(item) && typeof item.name === "string" &&
         typeof item.latitude === "number" && Number.isFinite(item.latitude) &&
         typeof item.longitude === "number" && Number.isFinite(item.longitude)
       );
-      if (!place) throw new Error("WEATHER_LOCATION_NOT_FOUND");
+      const uniquePlaces = places.filter((place, index, all) =>
+        all.findIndex(candidate => candidate.latitude === place.latitude &&
+          candidate.longitude === place.longitude) === index
+      );
+      if (uniquePlaces.length === 0) throw new Error("WEATHER_LOCATION_NOT_FOUND");
+      if (uniquePlaces.length > 1) {
+        return {
+          needsClarification: true,
+          requestedLocation: location,
+          candidates: uniquePlaces.slice(0, 5).map(place => ({
+            name: place.name,
+            ...(place.admin1 ? { region: place.admin1 } : {}),
+            ...(place.country ? { country: place.country } : {})
+          })),
+          source: "Open-Meteo",
+          sourceUrl: geocodingUrl.toString()
+        };
+      }
+      const place = uniquePlaces[0]!;
 
       const forecastUrl = new URL("https://api.open-meteo.com/v1/forecast");
       forecastUrl.search = new URLSearchParams({
