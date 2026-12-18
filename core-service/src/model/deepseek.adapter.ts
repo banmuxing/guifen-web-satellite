@@ -189,6 +189,9 @@ export class DeepSeekAdapter implements ModelProvider {
     if (request.signal?.aborted) {
       throw new ModelProviderError("cancelled", "Model request was cancelled");
     }
+    if (request.webSearch && request.model !== "deepseek-flash") {
+      throw new ModelProviderError("request_rejected", "DeepSeek native web search requires deepseek-flash");
+    }
     if (request.webSearch && request.tools?.length) {
       throw new ModelProviderError("request_rejected", "DeepSeek native web tools cannot be combined with client function tools");
     }
@@ -226,7 +229,7 @@ export class DeepSeekAdapter implements ModelProvider {
               : request.tools?.length ? { tools: request.tools, tool_choice: "auto" } : {}),
             max_tokens: request.maxOutputTokens,
             stream: false,
-            thinking: { type: request.reasoning },
+            thinking: { type: request.webSearch ? "disabled" : request.reasoning },
             ...(request.temperature === undefined ? {} : { temperature: request.temperature })
           }),
           signal: controller.signal
