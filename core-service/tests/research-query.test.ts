@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { extractExplicitSearchQuery, isSafeSearchQuery } from "../src/research/research-query.js";
 
-describe("explicit web search query extraction", () => {\n  it("rejects private context in model-generated search tool arguments", () => {\n    assert.equal(isSafeSearchQuery("my account balance"), false);\n    assert.equal(isSafeSearchQuery("my phone number"), false);\n    assert.equal(isSafeSearchQuery("OpenAI GPT-6.3 product release"), true);\n  });
+describe("explicit web search query extraction", () => {
+  it("rejects private context in model-generated search tool arguments", () => {\n    assert.equal(isSafeSearchQuery("my account balance"), false);\n    assert.equal(isSafeSearchQuery("my phone number"), false);\n    assert.equal(isSafeSearchQuery("OpenAI GPT-6.3 product release"), true);\n  });
   it("extracts only the research subject from an explicit search request", () => {
     assert.equal(
       extractExplicitSearchQuery("请联网搜索 OpenAI 最近发布的产品或模型消息，总结最重要的三条，并给出来源链接。"),
