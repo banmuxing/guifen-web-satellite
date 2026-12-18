@@ -16,7 +16,28 @@ const DEFAULT_POLICY: ExternalToolPolicy = {
 export class ExternalToolRegistry {
   private readonly tools = new Map<string, ExternalToolDefinition<unknown, unknown>>();
 
-  constructor(private readonly policy: ExternalToolPolicy = DEFAULT_POLICY) {}
+  private readonly policy: ExternalToolPolicy;
+
+  constructor(policy: ExternalToolPolicy = DEFAULT_POLICY) {
+    const positiveIntegers = [
+      policy.maxCallsPerTurn,
+      policy.defaultTimeoutMs,
+      policy.maxTimeoutMs,
+      policy.maxOutputCharacters
+    ];
+    if (positiveIntegers.some(value => !Number.isSafeInteger(value) || value <= 0)) {
+      throw new Error("EXTERNAL_TOOL_POLICY_INVALID");
+    }
+    if (policy.defaultTimeoutMs > policy.maxTimeoutMs ||
+      policy.allowedPermissions.size === 0 ||
+      [...policy.allowedPermissions].some(permission => permission !== "public_read")) {
+      throw new Error("EXTERNAL_TOOL_POLICY_INVALID");
+    }
+    this.policy = {
+      ...policy,
+      allowedPermissions: new Set(policy.allowedPermissions)
+    };
+  }
 
   register<TInput, TOutput>(tool: ExternalToolDefinition<TInput, TOutput>): void {
     if (!/^[a-z][a-z0-9_]{1,63}$/.test(tool.id)) {
@@ -58,8 +79,15 @@ export class ExternalToolRegistry {
     if (!tool.inputSchema(input)) return result(false, "TOOL_INPUT_INVALID");
     if (context.signal.aborted) return result(false, "TOOL_CANCELLED");
 
+    if (tool.timeoutMs !== undefined && (!Number.isSafeInteger(tool.timeoutMs) || tool.timeoutMs <= 0)) {
+      return result(false, "TOOL_EXECUTION_FAILED");
+    }
+    if (tool.maxOutputCharacters !== undefined &&
+      (!Number.isSafeInteger(tool.maxOutputCharacters) || tool.maxOutputCharacters <= 0)) {
+      return result(false, "TOOL_EXECUTION_FAILED");
+    }
     const timeoutMs = Math.min(
-      Math.max(1, tool.timeoutMs ?? this.policy.defaultTimeoutMs),
+      tool.timeoutMs ?? this.policy.defaultTimeoutMs,
       this.policy.maxTimeoutMs
     );
     const controller = new AbortController();
@@ -89,7 +117,7 @@ export class ExternalToolRegistry {
       } catch {
         return result(false, "TOOL_EXECUTION_FAILED");
       }
-      if (serialized === undefined || serialized.length > Math.min(
+      if (serialized === undefined || Buffer.byteLength(serialized, "utf8") > Math.min(
         tool.maxOutputCharacters ?? this.policy.maxOutputCharacters,
         this.policy.maxOutputCharacters
       )) return result(false, "TOOL_OUTPUT_TOO_LARGE");
