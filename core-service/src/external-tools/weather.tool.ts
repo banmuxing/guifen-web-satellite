@@ -151,8 +151,9 @@ export function createWeatherTool(fetchImpl: FetchLike = fetch): ExternalToolDef
       if (!isRecord(forecast) || !isRecord(forecast.current) || !isRecord(forecast.daily)) {
         throw new Error("WEATHER_RESPONSE_INVALID_SHAPE");
       }
-      const current = current;
-      const daily = daily;
+      const current = forecast.current;
+      const daily = forecast.daily;
+      const currentUnits = isRecord(forecast.current_units) ? forecast.current_units : {};
       const currentCode = current.weather_code;
       const dailyCodes = Array.isArray(daily.weather_code) ? daily.weather_code : [];
       return {
@@ -163,8 +164,8 @@ export function createWeatherTool(fetchImpl: FetchLike = fetch): ExternalToolDef
           timezone: typeof forecast.timezone === "string" ? forecast.timezone : (place.timezone ?? null)
         },
         units: {
-          temperature: isRecord(current_units) ? current_units.temperature_2m ?? "°C" : "°C",
-          windSpeed: isRecord(current_units) ? current_units.wind_speed_10m ?? "km/h" : "km/h"
+          temperature: currentUnits.temperature_2m ?? "°C",
+          windSpeed: currentUnits.wind_speed_10m ?? "km/h"
         },
         current: {
           temperature: current.temperature_2m ?? null,
