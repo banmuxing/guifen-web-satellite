@@ -193,7 +193,33 @@ tbody tr:hover td{background:#eee8f8!important}
 }
 
 
-/* Model-center chart typography: improve readability at dashboard scale. */
+/* Model-center chart typography: enforce readable foreground contrast on lavender panels. */
+#page-model .model-chart-grid>.chart-panel h2,
+#page-model .model-chart-grid>.chart-panel h3,
+#page-model .model-chart-grid>.chart-panel h2 *,
+#page-model .model-chart-grid>.chart-panel h3 *{
+  color:#29243a!important;
+  -webkit-text-fill-color:#29243a!important;
+  opacity:1!important;
+  text-shadow:none!important;
+}
+#page-model .model-chart-grid>.chart-panel .stat,
+#page-model .model-chart-grid>.chart-panel .stat b,
+#page-model .model-chart-grid>.chart-panel .stat strong{
+  color:#302744!important;
+  -webkit-text-fill-color:#302744!important;
+  opacity:1!important;
+  text-shadow:none!important;
+}
+#page-model .model-chart-grid>.chart-panel .stat span,
+#page-model .model-chart-grid>.chart-panel .small,
+#page-model .model-chart-grid>.chart-panel .muted,
+#page-model .model-chart-grid>.chart-panel .chart-legend{
+  color:#625875!important;
+  -webkit-text-fill-color:#625875!important;
+  opacity:1!important;
+}
+
 #page-model .model-chart-grid>.chart-panel h2{font-size:20px}
 #page-model .model-chart-grid .chart-wrap svg text{font-size:16px!important}
 #page-model .model-chart-grid .chart-legend{font-size:15px!important;gap:22px}
