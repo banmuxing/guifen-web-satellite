@@ -10,6 +10,7 @@ import { ExternalToolRegistry } from "../external-tools/external-tool.registry.j
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
+import { buildResearchQualityNotice, buildResearchTaskContext } from "../model/research-policy.js";
 import { CognitionRepository, type ModelInvocationRecord } from "./cognition.repository.js";
 import { MemoryService } from "../memory/memory.service.js";
 import { buildMemoryContext } from "./memory-context.js";
@@ -120,6 +121,11 @@ export class CognitionService {
       function: { name: tool.id, description: tool.description, parameters: tool.parameters }
     }));
     const messages: ModelMessage[] = [...initialMessages];
+    const researchTaskContext = buildResearchTaskContext(latestUserText);
+    if (researchTaskContext) {
+      const insertionIndex = Math.max(0, messages.length - 1);
+      messages.splice(insertionIndex, 0, { role: "system", content: researchTaskContext });
+    }
     const responses: ModelResponse[] = [];
     let toolCallsUsed = 0;
     let toolResultCharacters = 0;
@@ -202,9 +208,14 @@ export class CognitionService {
       finalResponse.citations,
       finalResponse.researchSources
     );
+    const researchQualityNotice = buildResearchQualityNotice(
+      latestUserText,
+      finalResponse.citations,
+      finalResponse.researchSources
+    );
     return {
       ...finalResponse,
-      text: finalResponse.text.trim() + researchAppendix,
+      text: finalResponse.text.trim() + researchAppendix + researchQualityNotice,
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),

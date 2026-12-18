@@ -396,13 +396,50 @@ describe("CognitionService", () => {
     assert.match(result.assistantMessage?.content ?? "", /来源：/);
     assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/latest/);
     assert.match(result.assistantMessage?.content ?? "", /联网检索记录/);
-    assert.match(result.assistantMessage?.content ?? "", /1\/1 条引用匹配/);
+    assert.match(result.assistantMessage?.content ?? "", /1\/1 条有效引用 URL 匹配/);
     assert.match(result.assistantMessage?.content ?? "", /这是供应商返回的搜索摘要/);
     assert.match(result.assistantMessage?.content ?? "", /不等于独立事实核验/);
     state.database.close();
   });
 
 
+
+  it("adds a deterministic warning when a recent OpenAI release list lacks the official release index", async () => {
+    let captured: ModelRequest | undefined;
+    const state = setup(async request => {
+      captured = request;
+      return {
+        ...response(request),
+        text: "OpenAI 最近发布的产品包括 GPT 系列。",
+        citations: [{ url: "https://openai.com/index/introducing-gpt-model/", title: "Model announcement" }],
+        researchSources: [{
+          url: "https://openai.com/index/introducing-gpt-model/",
+          title: "Model announcement",
+          sourceType: "page",
+          snippet: null,
+          siteName: "OpenAI",
+          publishedAt: "2026-12-18"
+        }]
+      };
+    }, undefined, true);
+
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "openai-release-index-gate-turn",
+      content: "请联网搜索 OpenAI 最近发布的三条产品消息。"
+    });
+
+    assert.equal(captured?.webSearch, true);
+    const policyMessage = captured?.messages.find(message =>
+      message.role === "system" && message.content.includes("官方发布目录")
+    );
+    assert.ok(policyMessage);
+    assert.match(policyMessage.content, /openai.com\/news\/product-releases/);
+    assert.match(result.assistantMessage?.content ?? "", /官方时间线检查：未通过/);
+    assert.match(result.assistantMessage?.content ?? "", /排序尚未得到官方时间线确认/);
+    state.database.close();
+  });
 
   it("does not send private or local URLs to provider-managed web reading", async () => {
     let captured: ModelRequest | undefined;

@@ -27,46 +27,55 @@ function answerExcerpt(text: string, citation: ModelCitation): string | null {
   return characters.slice(citation.startIndex, citation.endIndex).join("").slice(0, 320);
 }
 
-/**
- * Produces a user-visible provenance record from provider-returned annotations and
- * provider-returned search/page metadata. It deliberately does not claim that a
- * search snippet or citation proves the semantic truth of an answer.
- */
+/** Renders bounded provenance; URL matching never proves semantic support. */
 export function buildResearchEvidenceAppendix(
   answerText: string,
   citations: readonly ModelCitation[] = [],
   sources: readonly ModelResearchSource[] = []
 ): string {
-  if (citations.length === 0) return "";
+  if (citations.length === 0 && sources.length === 0) return "";
   const sourceByUrl = new Map(sources.map(source => [source.url, source]));
+  const citationUrls = new Set(citations.map(item => safeCitationUrl(item.url)).filter((url): url is string => url !== null));
   const lines = [
     "",
     "",
     "---",
-    "**联网检索记录（来源追踪，不等于独立事实核验）**"
+    "**联网检索记录（来源追踪，不等于独立事实核验）**",
+    "- **检索词：** 供应商响应未提供可审计的完整搜索词；此处不根据回答反推检索词。"
   ];
   let matched = 0;
+  let renderedCitations = 0;
   for (const citation of citations.slice(0, 8)) {
     const safeUrl = safeCitationUrl(citation.url);
     if (!safeUrl) continue;
+    renderedCitations += 1;
     const source = sourceByUrl.get(safeUrl);
     if (source) matched += 1;
     const excerpt = answerExcerpt(answerText, citation);
-    if (excerpt) lines.push(`- **对应回答片段：**“${escapeMarkdown(excerpt)}”`);
+    if (excerpt) lines.push("- **对应回答片段：**“" + escapeMarkdown(excerpt) + "”");
     const title = source?.title ?? citation.title ?? citation.url;
-    lines.push(`  - **来源：** [${escapeMarkdown(title)}](${safeUrl})`);
+    lines.push("  - **引用来源：** [" + escapeMarkdown(title) + "](" + safeUrl + ")");
     if (source) {
-      lines.push(`  - **来源记录：** ${source.sourceType === "search" ? "本轮搜索结果" : "本轮打开的网页"}${source.siteName ? ` · ${escapeMarkdown(source.siteName)}` : ""}${source.publishedAt ? ` · 页面日期：${escapeMarkdown(source.publishedAt)}` : ""}`);
-      if (source.snippet) {
-        lines.push(`  - **搜索摘要（仅线索，非网页全文）：** ${escapeMarkdown(source.snippet)}`);
-      } else if (source.sourceType === "page") {
-        lines.push("  - 页面正文未由供应商接口返回给 Core；这里只能确认网页标题和日期元数据。");
-      }
+      lines.push("  - **来源关联：** 已匹配本轮" + (source.sourceType === "search" ? "搜索结果" : "网页打开记录"));
     } else {
-      lines.push("  - 本轮响应包含此引用，但未返回可匹配的搜索结果卡片或网页元数据。");
+      lines.push("  - **来源关联：** 本轮未返回可匹配的来源元数据。");
     }
   }
-  lines.push(`- **来源关联：** ${matched}/${Math.min(citations.length, 8)} 条引用匹配到本轮搜索/网页元数据。`);
-  lines.push("- **核验边界：** 引用位置由供应商注释提供；搜索摘要不是来源正文，网页阅读正文也未以明文交给 Core。本记录不能证明引用内容支持整条结论。");
+  lines.push("- **引用元数据匹配：** " + matched + "/" + renderedCitations + " 条有效引用 URL 匹配到本轮来源记录；这不是事实核验通过率。");
+  lines.push("");
+  lines.push("**本轮供应商返回的来源记录（最多展示 24 条，共 " + sources.length + " 条）**");
+  for (const source of sources) {
+    const safeUrl = safeCitationUrl(source.url);
+    if (!safeUrl) continue;
+    const title = source.title ?? source.siteName ?? safeUrl;
+    lines.push("- [" + escapeMarkdown(title) + "](" + safeUrl + ")");
+    lines.push("  - 类型：" + (source.sourceType === "search" ? "搜索结果" : "打开网页") + "；引用状态：" + (citationUrls.has(safeUrl) ? "被回答引用" : "未出现在回答引用中"));
+    if (source.siteName) lines.push("  - 站点：" + escapeMarkdown(source.siteName));
+    if (source.publishedAt) lines.push("  - 供应商日期字段：" + escapeMarkdown(source.publishedAt) + "（语义未确认，不等同于产品发布日期）");
+    if (source.snippet) lines.push("  - 搜索摘要（仅线索，非网页全文）：" + escapeMarkdown(source.snippet));
+    else if (source.sourceType === "page") lines.push("  - 网页正文未以可审计明文返回给 Core；此处只有元数据。");
+  }
+  lines.push("");
+  lines.push("- **核验边界：** 引用位置由供应商注释提供；搜索摘要不是来源正文；供应商日期字段不自动等于产品发布日期；URL 匹配不代表来源内容支持对应结论，也不代表来源彼此独立。");
   return lines.join("\n");
 }
