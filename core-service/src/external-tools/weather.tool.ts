@@ -80,7 +80,7 @@ export function createWeatherTool(fetchImpl: FetchLike = fetch): ExternalToolDef
 > {
   return {
     id: "weather_lookup",
-    description: "查询用户明确指定城市或地点的实时天气和未来两天预报。没有明确地点时先询问，不得猜测用户位置。",
+    description: "查询用户明确指定城市或地点的实时天气和未来两天预报。没有明确地点时先询问，不得猜测用户位置；如果返回多个候选地点，必须先让用户确认，不得自行选择。",
     permission: "public_read",
     trust: "untrusted_public_data",
     parameters: {
