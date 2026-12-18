@@ -1,7 +1,7 @@
 import type { ModelCitation, ModelResearchSource } from "./model.types.js";
 
 function escapeMarkdown(value: string): string {
-  return value.replace(/[\\\\`*_{}\[\]()#+.!<>|]/g, character => `\\\\${character}`);
+  return value.replace(/[\\\\`*_{}\[\]()#+.!<>|]/g, character => `\\${character}`);
 }
 
 function answerExcerpt(text: string, citation: ModelCitation): string | null {
