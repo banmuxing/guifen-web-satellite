@@ -15,7 +15,7 @@ const config = {
 
 function fakeProvider(onGenerate: (request: ModelRequest) => Promise<ModelResponse>, onStream: (request: ModelRequest) => AsyncIterable<ModelStreamEvent>, supportsNativeWebSearch = false): ModelProvider {
   return {
-    providerId: "fake",
+    providerId: supportsNativeWebSearch ? "deepseek" : "fake",
     ...(supportsNativeWebSearch ? { supportsNativeWebSearch: true } : {}),
     generate: onGenerate,
     stream: onStream
