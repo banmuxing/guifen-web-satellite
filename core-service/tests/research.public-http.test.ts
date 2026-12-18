@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { isPublicInternetAddress } from "../src/research/public-http.js";
+import { readPublicPage } from "../src/research/page-reader.js";
+import { SearXNGSearchProvider } from "../src/research/searxng.provider.js";
+
+describe("public research network boundary", () => {
+  it("allows globally routable IPv4 and IPv6 addresses", () => {
+    assert.equal(isPublicInternetAddress("1.1.1.1"), true);
+    assert.equal(isPublicInternetAddress("8.8.8.8"), true);
+    assert.equal(isPublicInternetAddress("2606:4700:4700::1111"), true);
+    assert.equal(isPublicInternetAddress("2a00:1450:4001:820::200e"), true);
+  });
+
+  it("rejects private, loopback, link-local, documentation and reserved addresses", () => {
+    for (const address of [
+      "0.0.0.0", "10.0.0.1", "100.64.0.1", "127.0.0.1", "169.254.1.1",
+      "172.16.0.1", "192.0.2.1", "192.168.1.1", "198.18.0.1",
+      "198.51.100.1", "203.0.113.1", "224.0.0.1", "255.255.255.255",
+      "::", "::1", "fc00::1", "fd00::1", "fe80::1", "2001:db8::1", "2002::1"
+    ]) {
+      assert.equal(isPublicInternetAddress(address), false, address);
+    }
+  });
+
+  it("rejects non-HTTPS page URLs before making a network request", async () => {
+    await assert.rejects(() => readPublicPage("http://example.com/"), /EXTERNAL_URL_NOT_ALLOWED/);
+    await assert.rejects(() => readPublicPage("file:///etc/passwd/"), /EXTERNAL_URL_NOT_ALLOWED|EXTERNAL_URL_INVALID/);
+    await assert.rejects(() => readPublicPage("https://127.0.0.1/"), /EXTERNAL_URL_NOT_ALLOWED/);
+  });
+
+  it("requires a public HTTPS SearXNG endpoint", () => {
+    assert.throws(() => new SearXNGSearchProvider("http://search.example.com"));
+    assert.throws(() => new SearXNGSearchProvider("https://127.0.0.1"));
+    assert.throws(() => new SearXNGSearchProvider("https://search.example.com/private/path"));
+    assert.doesNotThrow(() => new SearXNGSearchProvider("https://search.example.com"));
+  });
+});
