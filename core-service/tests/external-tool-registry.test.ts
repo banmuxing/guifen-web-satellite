@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
+import { validatePublicHttpsUrl } from "../src/external-tools/public-url-policy.js";
+
+const context = { requestId: "tool-test-1", signal: new AbortController().signal };
+
+test("registers and executes only explicitly public-read tools", async () => {
+  const registry = new ExternalToolRegistry();
+  registry.register({
+    id: "public_lookup",
+    description: "Read public information",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    inputSchema: (value): value is { query: string } =>
+      typeof value === "object" && value !== null &&
+      "query" in value && typeof value.query === "string",
+    execute: async input => ({ result: input.query })
+  });
+  const result = await registry.execute("public_lookup", { query: "hello" }, context, 0);
+  assert.equal(result.ok, true);
+  assert.equal(result.trust, "untrusted_public_data");
+});
+
+test("rejects duplicate tool IDs and invalid input", async () => {
+  const registry = new ExternalToolRegistry();
+  const tool = {
+    id: "public_lookup",
+    description: "Read public information",
+    permission: "public_read" as const,
+    trust: "untrusted_public_data" as const,
+    inputSchema: (value: unknown): value is string => typeof value === "string",
+    execute: async (value: string) => value
+  };
+  registry.register(tool);
+  assert.throws(() => registry.register(tool), /EXTERNAL_TOOL_ALREADY_REGISTERED/);
+  assert.equal((await registry.execute("public_lookup", 7, context, 0)).error, "TOOL_INPUT_INVALID");
+});
+
+test("enforces per-turn call limits and bounds tool output", async () => {
+  const registry = new ExternalToolRegistry();
+  registry.register({
+    id: "oversized_output",
+    description: "Test bounded output",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    inputSchema: (value): value is null => value === null,
+    execute: async () => "x".repeat(13_000)
+  });
+  assert.equal((await registry.execute("oversized_output", null, context, 4)).error, "TOOL_PERMISSION_DENIED");
+  assert.equal((await registry.execute("oversized_output", null, context, 0)).error, "TOOL_OUTPUT_TOO_LARGE");
+});
+
+test("validates public HTTPS URLs and rejects local/private targets", () => {
+  assert.equal(validatePublicHttpsUrl("https://example.com/docs").hostname, "example.com");
+  for (const value of [
+    "http://example.com",
+    "https://localhost",
+    "https://printer.local",
+    "https://127.0.0.1",
+    "https://10.0.0.5",
+    "https://192.168.1.1",
+    "https://[::1]",
+    "https://user:pass@example.com",
+    "https://example.com:8443"
+  ]) assert.throws(() => validatePublicHttpsUrl(value), undefined, value);
+});
