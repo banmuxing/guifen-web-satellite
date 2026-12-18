@@ -97,6 +97,7 @@ export class CognitionService {
     const messages: ModelMessage[] = [...initialMessages];
     const responses: ModelResponse[] = [];
     let toolCallsUsed = 0;
+    let toolResultCharacters = 0;
     let finalResponse: ModelResponse | null = null;
 
     for (let round = 0; round < 3; round += 1) {
@@ -132,10 +133,21 @@ export class CognitionService {
           { requestId, signal: signal ?? new AbortController().signal },
           callCount
         );
+        let toolContent = JSON.stringify(result);
+        if (toolResultCharacters + toolContent.length > 16_000) {
+          toolContent = JSON.stringify({
+            toolId: call.name,
+            ok: false,
+            trust: "untrusted_public_data",
+            error: "TOOL_OUTPUT_TOO_LARGE",
+            durationMs: result.durationMs
+          });
+        }
+        toolResultCharacters += toolContent.length;
         messages.push({
           role: "tool",
           toolCallId: call.id,
-          content: JSON.stringify(result)
+          content: toolContent
         });
       }
     }
