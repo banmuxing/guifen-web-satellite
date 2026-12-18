@@ -316,14 +316,12 @@ export class CognitionService {
           { requestId, signal: signal ?? new AbortController().signal },
           callCount
         );
+        let addNativeFallbackContext = false;
         if (call.name === "web_search" && !result.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl && !nativeSearchFallbackActivated) {
           webSearch = true;
           definitions = [];
           nativeSearchFallbackActivated = true;
-          messages.push({
-            role: "system",
-            content: "Core 独立搜索服务本轮不可用；当前改用模型供应商自带的联网搜索后备能力。不得声称已通过 Core 网页阅读器核实正文。"
-          });
+          addNativeFallbackContext = true;
         }
         const serializedResult = JSON.stringify(result);
         let toolContent = typeof serializedResult === "string" ? serializedResult : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}";
@@ -342,6 +340,12 @@ export class CognitionService {
           toolCallId: call.id,
           content: toolContent
         });
+        if (addNativeFallbackContext) {
+          messages.push({
+            role: "system",
+            content: "Core 独立搜索服务本轮不可用；当前改用模型供应商自带的联网搜索后备能力。不得声称已通过 Core 网页阅读器核实正文。"
+          });
+        }
       }
     }
 
