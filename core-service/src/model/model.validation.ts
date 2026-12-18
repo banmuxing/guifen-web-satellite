@@ -123,10 +123,30 @@ export function validateModelRequest(input: unknown): ModelRequest {
     throw new ModelRequestValidationError("signal must be an AbortSignal");
   }
 
+  const messages = input.messages.map(validateMessage);
+  const pendingToolCalls = new Set<string>();
+  for (const message of messages) {
+    if (message.role === "assistant" && message.toolCalls) {
+      if (pendingToolCalls.size > 0) {
+        throw new ModelRequestValidationError("assistant tool calls cannot be nested before previous calls are answered");
+      }
+      for (const call of message.toolCalls) pendingToolCalls.add(call.id);
+    } else if (message.role === "tool") {
+      if (!message.toolCallId || !pendingToolCalls.delete(message.toolCallId)) {
+        throw new ModelRequestValidationError("tool result does not match a pending assistant tool call");
+      }
+    } else if (pendingToolCalls.size > 0) {
+      throw new ModelRequestValidationError("all assistant tool calls must be answered before continuing");
+    }
+  }
+  if (pendingToolCalls.size > 0) {
+    throw new ModelRequestValidationError("assistant tool calls are missing tool results");
+  }
+
   return {
     requestId: input.requestId,
     model: input.model,
-    messages: input.messages.map(validateMessage),
+    messages,
     maxOutputTokens: input.maxOutputTokens as number,
     reasoning: input.reasoning,
     stream: input.stream,
