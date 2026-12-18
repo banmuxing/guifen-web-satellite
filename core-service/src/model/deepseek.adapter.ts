@@ -1,5 +1,6 @@
 import type { ModelProvider } from "./model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "./model.types.js";
+import { normalizeModelToolCalls } from "./model.tool-calls.js";
 import { ModelProviderError } from "./model.error.js";
 import { ServerSentEventDecoder } from "./sse.decoder.js";
 
@@ -19,7 +20,7 @@ interface DeepSeekCompletion {
   id?: unknown;
   model?: unknown;
   choices?: Array<{
-    message?: { content?: unknown };
+    message?: { content?: unknown; tool_calls?: unknown };
     delta?: { content?: unknown };
     finish_reason?: unknown;
   }>;
@@ -187,6 +188,7 @@ export class DeepSeekAdapter implements ModelProvider {
           body: JSON.stringify({
             model: request.model,
             messages: request.messages,
+            ...(request.tools?.length ? { tools: request.tools, tool_choice: "auto" } : {}),
             max_tokens: request.maxOutputTokens,
             stream: false,
             thinking: { type: request.reasoning },
@@ -217,8 +219,20 @@ export class DeepSeekAdapter implements ModelProvider {
       }
       const completion = payload as DeepSeekCompletion;
       const choice = Array.isArray(completion.choices) ? completion.choices[0] : undefined;
-      if (!choice || !isRecord(choice.message) || typeof choice.message.content !== "string") {
-        throw new ModelProviderError("response_invalid", "Model provider response did not contain assistant text");
+      if (!choice || !isRecord(choice.message)) {
+        throw new ModelProviderError("response_invalid", "Model provider response did not contain an assistant message");
+      }
+      let toolCalls;
+      try {
+        toolCalls = normalizeModelToolCalls(choice.message.tool_calls);
+      } catch {
+        throw new ModelProviderError("response_invalid", "Model provider returned invalid tool calls");
+      }
+      const text = typeof choice.message.content === "string"
+        ? choice.message.content
+        : choice.message.content === null && toolCalls.length > 0 ? "" : null;
+      if (text === null || (!text.trim() && toolCalls.length === 0)) {
+        throw new ModelProviderError("response_invalid", "Model provider response did not contain assistant text or tool calls");
       }
 
       return {
@@ -226,10 +240,11 @@ export class DeepSeekAdapter implements ModelProvider {
         provider: this.providerId,
         model: typeof completion.model === "string" ? completion.model : request.model,
         providerResponseId: typeof completion.id === "string" ? completion.id : null,
-        text: choice.message.content,
+        text,
         finishReason: typeof choice.finish_reason === "string" ? choice.finish_reason : null,
         usage: normalizeUsage(completion.usage),
-        durationMs: Date.now() - startedAt
+        durationMs: Date.now() - startedAt,
+        ...(toolCalls.length === 0 ? {} : { toolCalls })
       };
     } catch (error) {
       if (error instanceof ModelProviderError) throw error;
