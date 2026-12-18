@@ -128,3 +128,51 @@ test("reports unexpected tool exceptions as execution failures", async () => {
   assert.equal(result.error, "TOOL_EXECUTION_FAILED");
   assert.equal(JSON.stringify(result).includes("private transport detail"), false);
 });
+
+
+test("copies the permission policy and rejects invalid policy limits", async () => {
+  const permissions = new Set<"public_read">(["public_read"]);
+  const policy = {
+    allowedPermissions: permissions,
+    maxCallsPerTurn: 2,
+    defaultTimeoutMs: 100,
+    maxTimeoutMs: 200,
+    maxOutputCharacters: 100
+  };
+  const registry = new ExternalToolRegistry(policy);
+  permissions.clear();
+  registry.register({
+    id: "policy_copy",
+    description: "Verify defensive policy copy",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
+    inputSchema: (value): value is null => value === null,
+    execute: async () => "ok"
+  });
+  assert.equal((await registry.execute("policy_copy", null, context, 0)).ok, true);
+  assert.throws(() => new ExternalToolRegistry({
+    ...policy,
+    maxTimeoutMs: 0
+  }), /EXTERNAL_TOOL_POLICY_INVALID/);
+});
+
+test("bounds serialized output by UTF-8 bytes rather than JavaScript characters", async () => {
+  const registry = new ExternalToolRegistry({
+    allowedPermissions: new Set(["public_read"]),
+    maxCallsPerTurn: 2,
+    defaultTimeoutMs: 100,
+    maxTimeoutMs: 200,
+    maxOutputCharacters: 8
+  });
+  registry.register({
+    id: "multibyte_output",
+    description: "Verify UTF-8 byte bound",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
+    inputSchema: (value): value is null => value === null,
+    execute: async () => "你好你好"
+  });
+  assert.equal((await registry.execute("multibyte_output", null, context, 0)).error, "TOOL_OUTPUT_TOO_LARGE");
+});
