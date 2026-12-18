@@ -189,3 +189,43 @@ test("rejects streaming requests on the non-streaming method", async () => {
     error instanceof ModelProviderError && error.kind === "request_rejected"
   );
 });
+
+test("sends function tools and normalizes DeepSeek tool-call responses", async () => {
+  let body: Record<string, unknown> | undefined;
+  const client = adapter(async (_input, init) => {
+    body = JSON.parse(String(init?.body));
+    return response({
+      id: "chatcmpl-tool",
+      model: "deepseek-flash",
+      choices: [{
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [{
+            id: "call_weather_1",
+            type: "function",
+            function: { name: "web_search", arguments: "{\"query\":\"weather today\"}" }
+          }]
+        },
+        finish_reason: "tool_calls"
+      }]
+    });
+  });
+  const tools = [{
+    type: "function" as const,
+    function: {
+      name: "web_search",
+      description: "Search public information",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] }
+    }
+  }];
+  const result = await client.generate({ ...request, tools });
+  assert.deepEqual(body?.tools, tools);
+  assert.equal(body?.tool_choice, "auto");
+  assert.equal(result.text, "");
+  assert.deepEqual(result.toolCalls, [{
+    id: "call_weather_1",
+    name: "web_search",
+    arguments: "{\"query\":\"weather today\"}"
+  }]);
+});
