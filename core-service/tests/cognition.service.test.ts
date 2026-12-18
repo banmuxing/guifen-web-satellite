@@ -46,7 +46,7 @@ function response(request: ModelRequest): ModelResponse {
   };
 }
 
-function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry) {
+function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false) {
   const { databasePath } = openTestDatabase();
   const database = openDatabase(databasePath);
   const identity = new IdentityService(database);
@@ -352,6 +352,34 @@ describe("CognitionService", () => {
     assert.equal(requests[1]?.messages.at(-1)?.toolCallId, "call_weather_1");
     assert.equal(result.assistantMessage?.content, "上海目前晴朗。");
     assert.equal(result.invocation?.usage.totalTokens, 54);
+    state.database.close();
+  });
+
+
+
+  it("uses provider-native web search for non-weather current questions and retains citations", async () => {
+    const requests: ModelRequest[] = [];
+    const state = setup(async request => {
+      requests.push(request);
+      return {
+        ...response(request),
+        text: "我查到了最新资料。",
+        citations: [{ url: "https://example.com/latest", title: "Latest source" }]
+      };
+    }, undefined, true);
+
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "native-search-turn-1",
+      content: "帮我查一下最近的科技新闻。"
+    });
+
+    assert.equal(requests[0]?.webSearch, true);
+    assert.equal(requests[0]?.tools, undefined);
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /来源：/);
+    assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/latest/);
     state.database.close();
   });
 
