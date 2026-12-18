@@ -19,7 +19,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isTrustedHttpEndpoint(hostname: string): boolean {
   const host = hostname.toLowerCase();
-  if (host === "metadata" || host === "metadata.google.internal") return false;\n  if (host === "localhost" || host.endsWith(".localhost") || !host.includes(".")) return true;
+  if (host === "metadata" || host === "metadata.google.internal") return false;
+  if (host === "localhost" || host.endsWith(".localhost") || !host.includes(".")) return true;
   if (isIP(host) === 4) {
     const [a, b] = host.split(".").map(Number);
     return a === 10 || a === 127 || (a === 172 && b! >= 16 && b! <= 31) ||
