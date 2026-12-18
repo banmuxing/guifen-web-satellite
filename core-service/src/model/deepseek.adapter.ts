@@ -3,6 +3,7 @@ import type { ModelCitation, ModelResearchSource, ModelRequest, ModelResponse, M
 import { normalizeModelToolCalls, serializeModelMessages } from "./model.tool-calls.js";
 import { ModelProviderError } from "./model.error.js";
 import { ServerSentEventDecoder } from "./sse.decoder.js";
+import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
 const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -55,8 +56,9 @@ function normalizeCitations(value: unknown, answerText: string): readonly ModelC
     if (!isRecord(item) || item.type !== "url_citation" || !isRecord(item.url_citation) ||
         typeof item.url_citation.url !== "string") continue;
     try {
-      const url = new URL(item.url_citation.url);
-      if (url.protocol !== "https:" || url.username || url.password || seen.has(url.toString())) continue;
+      if (item.url_citation.url.length > 2_048) continue;
+      const url = validatePublicHttpsUrl(item.url_citation.url);
+      if (seen.has(url.toString())) continue;
       seen.add(url.toString());
       const citation: ModelCitation = {
         url: url.toString(),
@@ -78,10 +80,9 @@ function normalizeCitations(value: unknown, answerText: string): readonly ModelC
 }
 
 function safeResearchUrl(value: unknown): string | null {
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string" || value.length > 2_048) return null;
   try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password ? url.toString() : null;
+    return validatePublicHttpsUrl(value).toString();
   } catch {
     return null;
   }
