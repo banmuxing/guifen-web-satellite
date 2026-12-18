@@ -58,6 +58,7 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
   let calls = 0;
   const provider: ModelProvider = {
     providerId: "fake",
+    ...(supportsNativeWebSearch ? { supportsNativeWebSearch: true } : {}),
     generate: async request => {
       calls += 1;
       return generate(request);
