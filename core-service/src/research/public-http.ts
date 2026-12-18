@@ -104,7 +104,8 @@ export async function requestPublicHttps(
 ): Promise<PublicHttpResponse> {
   const url = validatePublicHttpsUrl(rawUrl);
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
-  const pinned = await resolvePinnedAddress(url.hostname);\n  if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
+  const pinned = await resolvePinnedAddress(url.hostname);
+  if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
   const pinnedLookup = ((hostname: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
     if (hostname.toLowerCase() !== url.hostname.toLowerCase()) {
       callback(new Error("PUBLIC_WEB_DNS_PIN_MISMATCH") as NodeJS.ErrnoException, "", 0);
