@@ -229,3 +229,52 @@ test("sends function tools and normalizes DeepSeek tool-call responses", async (
     arguments: "{\"query\":\"weather today\"}"
   }]);
 });
+
+
+test("enables DeepSeek native web search and normalizes safe source citations", async () => {
+  let body: Record<string, unknown> | undefined;
+  const client = adapter(async (_input, init) => {
+    body = JSON.parse(String(init?.body));
+    return response({
+      id: "chatcmpl-web",
+      model: "deepseek-flash",
+      choices: [{
+        message: {
+          content: "最新信息已核实。",
+          annotations: [
+            { type: "url_citation", url_citation: { url: "https://example.com/report", title: "Example report" } },
+            { type: "url_citation", url_citation: { url: "http://insecure.example/report", title: "Insecure" } },
+            { type: "url_citation", url_citation: { url: "https://user:pass@example.com/private", title: "Credentials" } }
+          ],
+          server_tool_calls: [{ index: 0, calls: [{ type: "deepseek_web_search", kind: "search" }] }]
+        },
+        finish_reason: "stop"
+      }],
+      usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 }
+    });
+  });
+  const result = await client.generate({ ...request, webSearch: true });
+  assert.deepEqual(body?.tools, [
+    { type: "deepseek_web_search" },
+    { type: "deepseek_read_url" }
+  ]);
+  assert.deepEqual(body?.safety_check, { level: "high" });
+  assert.equal(result.text, "最新信息已核实。");
+  assert.deepEqual(result.citations, [{ url: "https://example.com/report", title: "Example report" }]);
+  assert.equal(client.supportsNativeWebSearch, true);
+});
+
+test("rejects combining DeepSeek native web tools with client function tools", async () => {
+  const client = adapter(async () => response({}));
+  await assert.rejects(
+    () => client.generate({
+      ...request,
+      webSearch: true,
+      tools: [{
+        type: "function",
+        function: { name: "weather_lookup", description: "Weather", parameters: { type: "object" } }
+      }]
+    }),
+    (error: unknown) => error instanceof ModelProviderError && error.kind === "request_rejected"
+  );
+});
