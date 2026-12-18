@@ -94,7 +94,7 @@ function renderResearchEvidence(response: ModelResponse): string {
   const sources = new Map(evidence.sources.map(source => [source.url, source]));
   const linked = citations.filter(citation => sources.has(citation.url)).length;
   const codePoints = Array.from(response.text);
-  const positioned = citations.filter(citation => citation.startIndex !== null && citation.endIndex !== null && citation.startIndex >= 0 && citation.endIndex > citation.startIndex && citation.endIndex <= codePoints.length).length;
+  const positioned = citations.filter(citation => typeof citation.startIndex === "number" && typeof citation.endIndex === "number" && citation.startIndex >= 0 && citation.endIndex > citation.startIndex && citation.endIndex <= codePoints.length).length;
   const unmatched = citations.length - linked;
   const invalidPositions = citations.length - positioned;
   const lines = [
