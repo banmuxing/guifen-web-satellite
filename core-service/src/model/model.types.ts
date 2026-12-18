@@ -9,6 +9,11 @@ export interface ModelToolDefinition {
   };
 }
 
+export interface ModelCitation {
+  readonly url: string;
+  readonly title: string | null;
+}
+
 export interface ModelToolCall {
   readonly id: string;
   readonly name: string;
@@ -20,6 +25,7 @@ export interface ModelMessage {
   readonly content: string;
   readonly toolCallId?: string;
   readonly toolCalls?: readonly ModelToolCall[];
+  readonly citations?: readonly ModelCitation[];
 }
 
 export type ModelReasoningMode = "disabled" | "enabled";
@@ -55,6 +61,7 @@ export interface ModelRequest {
   readonly temperature?: number;
   readonly signal?: AbortSignal;
   readonly tools?: readonly ModelToolDefinition[];
+  readonly webSearch?: boolean;
 }
 
 export interface ModelResponse {
