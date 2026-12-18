@@ -57,11 +57,13 @@ function normalizeCitations(value: unknown): readonly ModelCitation[] {
       const url = new URL(item.url_citation.url);
       if (url.protocol !== "https:" || url.username || url.password || seen.has(url.toString())) continue;
       seen.add(url.toString());
+      const startIndex = tokenCount(item.url_citation.start_index);
+      const endIndex = tokenCount(item.url_citation.end_index);
       citations.push({
         url: url.toString(),
         title: typeof item.url_citation.title === "string" ? item.url_citation.title.slice(0, 160) : null,
-        startIndex: tokenCount(item.url_citation.start_index),
-        endIndex: tokenCount(item.url_citation.end_index)
+        ...(startIndex === null ? {} : { startIndex }),
+        ...(endIndex === null ? {} : { endIndex })
       });
       if (citations.length >= 12) break;
     } catch {
@@ -121,14 +123,22 @@ function normalizeResearchEvidence(value: unknown): ModelResearchEvidence | unde
           const source = normalizeResearchSource(rawSource, "search_result");
           if (source) {
             sources.push(source);
-            allSources.set(source.url, source);
+            if (!allSources.has(source.url)) allSources.set(source.url, source);
           }
         }
       }
       const pageRaw = isRecord(rawCall.page) ? rawCall.page : null;
       const pageUrl = pageRaw ? safeResearchUrl(pageRaw.url) : null;
       const page = pageRaw && pageUrl ? normalizeResearchSource({ ...pageRaw, url: pageUrl }, action === "read_link" ? "read_link" : "opened_page") : null;
-      if (page) allSources.set(page.url, page);
+      if (page) {
+        const existing = allSources.get(page.url);
+        allSources.set(page.url, existing ? {
+          ...page,
+          siteName: existing.siteName,
+          snippet: existing.snippet,
+          publishedAt: page.publishedAt ?? existing.publishedAt
+        } : page);
+      }
       if (action === "search") searchCount += 1;
       if (action === "open_page" || action === "read_link" || action === "find_in_page") fetchCount += 1;
       calls.push({
