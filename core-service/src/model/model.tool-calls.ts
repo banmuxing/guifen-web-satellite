@@ -33,3 +33,27 @@ export function normalizeModelToolCalls(value: unknown): readonly ModelToolCall[
     };
   });
 }
+
+
+/** Convert normalized Core messages to the OpenAI-compatible wire shape. */
+export function serializeModelMessages(
+  messages: readonly import("./model.types.js").ModelMessage[]
+): ReadonlyArray<Record<string, unknown>> {
+  return messages.map(message => {
+    if (message.role === "tool") {
+      return { role: "tool", tool_call_id: message.toolCallId, content: message.content };
+    }
+    if (message.role === "assistant" && message.toolCalls?.length) {
+      return {
+        role: "assistant",
+        content: message.content || null,
+        tool_calls: message.toolCalls.map(call => ({
+          id: call.id,
+          type: "function",
+          function: { name: call.name, arguments: call.arguments }
+        }))
+      };
+    }
+    return { role: message.role, content: message.content };
+  });
+}
