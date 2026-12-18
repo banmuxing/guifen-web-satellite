@@ -5,7 +5,7 @@ import { buildResearchQualityNotice, buildResearchTaskContext } from "../src/mod
 test("adds an official release-index requirement for recent OpenAI product release questions", () => {
   const prompt = buildResearchTaskContext("请搜索 OpenAI 最近发布的三条产品消息");
   assert.ok(prompt);
-  assert.match(prompt, /openai\\.com\\/news\\/product-releases/);
+  assert.match(prompt, /openai\.com\/news\/product-releases/);
   assert.match(prompt, /实际产品发布日期/);
 });
 
