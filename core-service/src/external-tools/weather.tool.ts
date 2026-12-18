@@ -151,8 +151,10 @@ export function createWeatherTool(fetchImpl: FetchLike = fetch): ExternalToolDef
       if (!isRecord(forecast) || !isRecord(forecast.current) || !isRecord(forecast.daily)) {
         throw new Error("WEATHER_RESPONSE_INVALID_SHAPE");
       }
-      const currentCode = forecast.current.weather_code;
-      const dailyCodes = Array.isArray(forecast.daily.weather_code) ? forecast.daily.weather_code : [];
+      const current = current;
+      const daily = daily;
+      const currentCode = current.weather_code;
+      const dailyCodes = Array.isArray(daily.weather_code) ? daily.weather_code : [];
       return {
         location: {
           name: place.name,
@@ -161,28 +163,28 @@ export function createWeatherTool(fetchImpl: FetchLike = fetch): ExternalToolDef
           timezone: typeof forecast.timezone === "string" ? forecast.timezone : (place.timezone ?? null)
         },
         units: {
-          temperature: isRecord(forecast.current_units) ? forecast.current_units.temperature_2m ?? "°C" : "°C",
-          windSpeed: isRecord(forecast.current_units) ? forecast.current_units.wind_speed_10m ?? "km/h" : "km/h"
+          temperature: isRecord(current_units) ? current_units.temperature_2m ?? "°C" : "°C",
+          windSpeed: isRecord(current_units) ? current_units.wind_speed_10m ?? "km/h" : "km/h"
         },
         current: {
-          temperature: forecast.current.temperature_2m ?? null,
-          feelsLike: forecast.current.apparent_temperature ?? null,
-          humidity: forecast.current.relative_humidity_2m ?? null,
-          precipitation: forecast.current.precipitation ?? null,
-          windSpeed: forecast.current.wind_speed_10m ?? null,
+          temperature: current.temperature_2m ?? null,
+          feelsLike: current.apparent_temperature ?? null,
+          humidity: current.relative_humidity_2m ?? null,
+          precipitation: current.precipitation ?? null,
+          windSpeed: current.wind_speed_10m ?? null,
           weatherCode: typeof currentCode === "number" ? currentCode : null,
           condition: typeof currentCode === "number" ? weatherLabel(currentCode) : "天气状况未知",
-          observedAt: forecast.current.time ?? null
+          observedAt: current.time ?? null
         },
         daily: dailyCodes.slice(0, 2).map((code, index) => ({
-          date: Array.isArray(forecast.daily.time) ? forecast.daily.time[index] ?? null : null,
+          date: Array.isArray(daily.time) ? daily.time[index] ?? null : null,
           condition: typeof code === "number" ? weatherLabel(code) : "天气状况未知",
           weatherCode: code,
-          temperatureMax: Array.isArray(forecast.daily.temperature_2m_max) ? forecast.daily.temperature_2m_max[index] ?? null : null,
-          temperatureMin: Array.isArray(forecast.daily.temperature_2m_min) ? forecast.daily.temperature_2m_min[index] ?? null : null,
-          precipitationProbabilityMax: Array.isArray(forecast.daily.precipitation_probability_max) ? forecast.daily.precipitation_probability_max[index] ?? null : null,
-          sunrise: Array.isArray(forecast.daily.sunrise) ? forecast.daily.sunrise[index] ?? null : null,
-          sunset: Array.isArray(forecast.daily.sunset) ? forecast.daily.sunset[index] ?? null : null
+          temperatureMax: Array.isArray(daily.temperature_2m_max) ? daily.temperature_2m_max[index] ?? null : null,
+          temperatureMin: Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[index] ?? null : null,
+          precipitationProbabilityMax: Array.isArray(daily.precipitation_probability_max) ? daily.precipitation_probability_max[index] ?? null : null,
+          sunrise: Array.isArray(daily.sunrise) ? daily.sunrise[index] ?? null : null,
+          sunset: Array.isArray(daily.sunset) ? daily.sunset[index] ?? null : null
         })),
         source: "Open-Meteo",
         sourceUrls: [geocodingUrl.toString(), forecastUrl.toString()],
