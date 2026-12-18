@@ -282,6 +282,10 @@ export class OpenAICompatibleAdapter implements ModelProvider {
       yield { type: "failed", requestId: request.requestId, kind: "request_rejected", message: "Streaming requires stream=true" };
       return;
     }
+    if (request.tools?.length) {
+      yield { type: "failed", requestId: request.requestId, kind: "request_rejected", message: "Tool calls require non-streaming generation" };
+      return;
+    }
     if (!this.apiKey) {
       yield { type: "failed", requestId: request.requestId, kind: "configuration_error", message: "OpenAI-compatible provider API key is not configured" };
       return;
