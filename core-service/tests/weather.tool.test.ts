@@ -81,3 +81,31 @@ test("returns location choices instead of guessing an ambiguous city", async () 
   assert.equal(result.needsClarification, true);
   assert.equal((result.candidates as unknown[]).length, 2);
 });
+
+
+test("prefers one exact place-name match over fuzzy geocoding alternatives", async () => {
+  const urls: string[] = [];
+  const tool = createWeatherTool(async input => {
+    urls.push(String(input));
+    if (String(input).includes("geocoding-api.open-meteo.com")) {
+      return new Response(JSON.stringify({
+        results: [
+          { name: "郑州", latitude: 34.75, longitude: 113.62, country: "中国", admin1: "河南省" },
+          { name: "郑州新区", latitude: 34.80, longitude: 113.70, country: "中国", admin1: "河南省" }
+        ]
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({
+      timezone: "Asia/Shanghai",
+      current: { time: "2026-12-18T10:00", temperature_2m: 0, apparent_temperature: -2, relative_humidity_2m: 50, precipitation: 0, wind_speed_10m: 5, weather_code: 3 },
+      current_units: { temperature_2m: "°C", wind_speed_10m: "km/h" },
+      daily: { time: ["2026-12-18", "2026-12-19"], weather_code: [3, 3], temperature_2m_max: [2, 3], temperature_2m_min: [-3, -2], precipitation_probability_max: [10, 5], sunrise: ["07:20", "07:20"], sunset: ["17:20", "17:21"] }
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  });
+  const result = await tool.execute(
+    { location: "郑州" },
+    { requestId: "weather-exact-match-1", signal: new AbortController().signal }
+  );
+  assert.equal(urls.length, 2);
+  assert.equal((result.location as Record<string, unknown>).name, "郑州");
+});

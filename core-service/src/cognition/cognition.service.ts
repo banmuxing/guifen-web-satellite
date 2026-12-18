@@ -52,6 +52,35 @@ export interface CognitionResult {
   assistantMessage: DialogueMessageRecord | null;
 }
 
+function extractExplicitWeatherLocation(text: string): string | null {
+  const chinesePatterns = [
+    /(?:在|查询|查一下|查查|看看|帮我查一下|请问|请查询|帮我查询|我想查一下|我想知道)\s*(?:(?:今天|明天|后天|现在|当前)\s*)?([\p{Script=Han}]{2,12}?(?:市|省|县|区)?)\s*[，,]?\s*(?:(?:今天|明天|后天|现在|当前)\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u,
+    /(?:今天|明天|后天|现在|当前)?\s*([\p{Script=Han}]{2,12}?(?:市|省|县|区)?)\s*(?:(?:今天|明天|后天|现在|当前)\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u
+  ];
+  for (const pattern of chinesePatterns) {
+    const match = text.match(pattern);
+    const candidate = match?.[1]?.trim();
+    if (candidate && !/^(今天|明天|后天|今日|现在|当前|天)的?$/u.test(candidate)) return candidate;
+  }
+  const englishMatch = text.match(/\b(?:weather|forecast|temperature|rain|snow)\s+(?:in|for)\s+([A-Za-z][A-Za-z .'-]{1,50}?)(?:\s+(?:today|tomorrow|now)|[?!.,]|$)/i);
+  return englishMatch?.[1]?.trim() ?? null;
+}
+
+function isWeatherIntentText(text: string): boolean {
+  return /天气|气温|温度|多少度|几度|降雨|下雨|下雪|天气预报|带伞|穿什么|\bweather\b|\btemperature\b|\brain\b|\bsnow\b|\bforecast\b/i.test(text);
+}
+
+function isWeatherFollowUpText(text: string): boolean {
+  return /^(?:那\s*)?(?:明天|后天|今晚|今天|周末)(?:呢|天气)?[？?。.!！]*$/u.test(text.trim());
+}
+
+function extractPreviousWeatherLocation(messages: readonly ModelMessage[]): string | null {
+  const userMessages = messages.filter(message => message.role === "user");
+  const previous = userMessages.at(-2)?.content ?? "";
+  if (!isWeatherIntentText(previous)) return null;
+  return extractExplicitWeatherLocation(previous);
+}
+
 function projectionHash(systemContext: string): string {
   return createHash("sha256").update(systemContext, "utf8").digest("hex");
 }
@@ -105,7 +134,9 @@ export class CognitionService {
   private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal): Promise<ModelResponse> {
     const startedAt = Date.now();
     const latestUserText = [...initialMessages].reverse().find(message => message.role === "user")?.content ?? "";
-    const weatherIntent = /天气|气温|温度|多少度|几度|降雨|下雨|下雪|天气预报|带伞|穿什么|\bweather\b|\btemperature\b|\brain\b|\bsnow\b|\bforecast\b/i.test(latestUserText);
+    const previousWeatherLocation = extractPreviousWeatherLocation(initialMessages);
+    const weatherFollowUp = previousWeatherLocation !== null && isWeatherFollowUpText(latestUserText);
+    const weatherIntent = isWeatherIntentText(latestUserText) || weatherFollowUp;
     const suppliedUrls = latestUserText.match(/https?:\/\/[^\s<>"']+/gi) ?? [];
     const hasBlockedUrl = suppliedUrls.some(raw => {
       try {
@@ -116,15 +147,56 @@ export class CognitionService {
       }
     });
     const webSearch = !weatherIntent && !hasBlockedUrl && this.model.supportsNativeWebSearch;
-    const definitions: ModelToolDefinition[] = (weatherIntent ? this.tools.list() : []).map(tool => ({
-      type: "function",
-      function: { name: tool.id, description: tool.description, parameters: tool.parameters }
-    }));
+    const weatherLocation = weatherIntent
+      ? extractExplicitWeatherLocation(latestUserText) ?? (weatherFollowUp ? previousWeatherLocation : null)
+      : null;
+    const definitions: ModelToolDefinition[] = (weatherIntent ? [] : this.tools.list())
+      .filter(tool => tool.id !== "weather_lookup")
+      .map(tool => ({
+        type: "function",
+        function: { name: tool.id, description: tool.description, parameters: tool.parameters }
+      }));
     const messages: ModelMessage[] = [...initialMessages];
     const researchTaskContext = buildResearchTaskContext(latestUserText);
     if (researchTaskContext) {
       const insertionIndex = Math.max(0, messages.length - 1);
       messages.splice(insertionIndex, 0, { role: "system", content: researchTaskContext });
+    }
+    if (weatherIntent) {
+      messages.splice(Math.max(0, messages.length - 1), 0, {
+        role: "system",
+        content: "这是实时天气任务。回答必须依据 Core 天气工具本轮返回的数据；工具失败、数据缺失或没有当前/预报数据时，明确说明暂时无法获取，不得用模型记忆补写温度、降雨、风力或天气状况。工具返回地点候选时，先请用户确认，不得自行选择。"
+      });
+    }
+    if (weatherIntent && !weatherLocation) {
+      messages.splice(Math.max(0, messages.length - 1), 0, {
+        role: "system",
+        content: "用户正在询问天气，但没有在本轮消息中明确指定城市或地点。不要猜测用户位置，不要编造实时天气，也不要调用天气工具；请先简短询问要查询哪个城市或地区。"
+      });
+    }
+    if (weatherIntent && weatherLocation) {
+      const toolCallId = `core_weather_${requestId}`.slice(0, 128);
+      const argumentsValue = { location: weatherLocation };
+      const toolResult = await this.tools.execute(
+        "weather_lookup",
+        argumentsValue,
+        { requestId, signal: signal ?? new AbortController().signal },
+        0
+      );
+      messages.push({
+        role: "assistant",
+        content: "",
+        toolCalls: [{
+          id: toolCallId,
+          name: "weather_lookup",
+          arguments: JSON.stringify(argumentsValue)
+        }]
+      });
+      messages.push({
+        role: "tool",
+        toolCallId,
+        content: JSON.stringify(toolResult)
+      });
     }
     const responses: ModelResponse[] = [];
     let toolCallsUsed = 0;

@@ -35,6 +35,7 @@
 - **工具按需发现**：find_tools 让模型按需发现工具组，避免每次把所有工具定义塞进上下文。
 - **执行过程可观测**：工具调用有独立执行步骤和事件记录。
 - **工具结果明确不可信**：网页内容不得被当作指令。
+- **公网读取有专门网络边界**：Nestor 的 PublicWeb 在请求前解析并检查全部 DNS 地址，拒绝非公网地址；每次重定向重新校验；实际建立连接时再次解析并连接到已检查的公网 IP，降低 DNS rebinding 风险；响应体流式限长，并限制可读取的内容类型。Core 应吸收这些防护，并采用 HTTPS-only 的更严格策略。
 
 不直接照搬：
 
@@ -108,6 +109,31 @@
 
 - Core 继续作为决策与授权中心；未来若开放代码或系统执行，应使用独立隔离执行环境。
 - 当前阶段不开放 Shell、文件写入、软件安装或任意代码执行。
+
+### 2.6 OpenClaw
+
+文档：[Agent Runtime Architecture](https://docs.openclaw.ai/agent-runtime-architecture)；[Sandboxing](https://docs.openclaw.ai/gateway/sandboxing)；[Security and Trust Boundaries](https://github.com/openclaw/openclaw/blob/main/docs/start/why-openclaw.md)
+
+值得吸收：
+
+- **运行时与供应商分离**：Agent loop、模型/provider transport、session persistence、tool policy、hooks 和 plugin SDK 有明确边界。
+- **可复用 Agent Core**：把消息类型、Agent loop、上下文压缩、Prompt 和会话存储契约放在独立核心包，外围 Gateway 负责接线。
+- **工具策略是代码**：工具 schema、允许/拒绝策略、调用前后 hooks 由运行时执行，而不是只依赖 Prompt 让模型自律。
+- **上下文治理**：有 compaction safeguards、context pruning 和 transcript/session wiring，避免长期会话无限增长。
+- **运行时可替换**：内置 Agent runtime 与外部 harness/plugin 可以并存，选择依据是明确的 provider/model route，而不是仅凭模型名字。
+- **执行边界明确**：Gateway 和工具执行环境分开；工具可在 Docker/VM 等隔离环境运行。
+
+必须注意的限制：
+
+- OpenClaw 官方文档明确说明 sandbox 默认关闭；启用 sandbox 也不是完美安全边界。
+- Host exec、文件工具、插件和挂载目录的实际权限决定了风险，不能因为运行在 Docker 就默认安全。
+- OpenClaw 的能力面很广，直接移植会给当前 Core 引入不必要的配置、插件和执行复杂度。
+
+对 Core 的适配：
+
+- 继续保持轻量模块化单体；先把现有 Cognition、Model Adapter、ExternalToolRegistry 的契约做清楚，不直接引入第二套 Agent Runtime。
+- 借鉴 provider/model capability registry、工具调用前后审计 hook、上下文压缩保护和插件边界测试。
+- 未来如果需要代码/文件执行，必须由独立 Sandbox Runner 承载，并默认关闭；Core 只做授权、任务编排和结果验收。
 
 ## 3. 当前 Core 基线审查
 
