@@ -97,7 +97,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const externalTools = new ExternalToolRegistry();
   externalTools.register(createWeatherTool());
   const searxngBaseUrl = process.env.CORE_SEARXNG_BASE_URL?.trim();
-  const searchProvider = searxngBaseUrl ? new SearXNGSearchProvider(searxngBaseUrl, 4) : undefined;
+  const searchProvider = searxngBaseUrl ? new SearXNGSearchProvider(searxngBaseUrl, 3) : undefined;
   for (const researchTool of createResearchTools(searchProvider)) externalTools.register(researchTool);
   const cognitionService = new CognitionService(database, modelService, memoryService, externalTools);
   const deviceService = new DeviceService(database);
