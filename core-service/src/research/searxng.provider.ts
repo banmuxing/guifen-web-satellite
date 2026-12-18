@@ -119,9 +119,9 @@ export class SearXNGSearchProvider implements WebSearchProvider {
           if (seen.has(safeUrl) || safeUrl.length > 500) continue;
           seen.add(safeUrl);
           results.push({
-            title: item.title.replace(/\\s+/g, " ").trim().slice(0, 100),
+            title: item.title.replace(/\s+/g, " ").trim().slice(0, 100),
             url: safeUrl,
-            snippet: typeof item.content === "string" ? item.content.replace(/\\s+/g, " ").trim().slice(0, 140) : "",
+            snippet: typeof item.content === "string" ? item.content.replace(/\s+/g, " ").trim().slice(0, 140) : "",
             publishedAt: typeof item.publishedDate === "string" ? item.publishedDate.slice(0, 40) : null,
             engine: typeof item.engine === "string" ? item.engine.slice(0, 40) : null
           });
