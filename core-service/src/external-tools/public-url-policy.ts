@@ -34,7 +34,7 @@ export function validatePublicHttpsUrl(raw: string): URL {
   if (url.protocol !== "https:" || url.username || url.password ||
       (url.port && url.port !== "443")) throw new Error("EXTERNAL_URL_NOT_ALLOWED");
 
-  const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (!hostname || BLOCKED_HOSTS.has(hostname) ||
       BLOCKED_SUFFIXES.some(suffix => hostname.endsWith(suffix))) {
     throw new Error("EXTERNAL_URL_NOT_ALLOWED");
