@@ -143,6 +143,12 @@ export class CognitionService {
       const insertionIndex = Math.max(0, messages.length - 1);
       messages.splice(insertionIndex, 0, { role: "system", content: researchTaskContext });
     }
+    if (weatherIntent) {
+      messages.splice(Math.max(0, messages.length - 1), 0, {
+        role: "system",
+        content: "这是实时天气任务。回答必须依据 Core 天气工具本轮返回的数据；工具失败、数据缺失或没有当前/预报数据时，明确说明暂时无法获取，不得用模型记忆补写温度、降雨、风力或天气状况。工具返回地点候选时，先请用户确认，不得自行选择。"
+      });
+    }
     if (weatherIntent && !weatherLocation) {
       messages.splice(Math.max(0, messages.length - 1), 0, {
         role: "system",
