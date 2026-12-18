@@ -54,8 +54,8 @@ export interface CognitionResult {
 
 function extractExplicitWeatherLocation(text: string): string | null {
   const chinesePatterns = [
-    /(?:今天|明天|后天|现在|当前)?\s*([\p{Script=Han}]{2,12}(?:市|省|县|区)?)\s*(?:(?:今天|明天|后天|现在|当前)\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u,
-    /(?:在|查询|查一下|查查|看看|帮我查一下)\s*([\p{Script=Han}]{2,12}(?:市|省|县|区)?)\s*[，,]?\s*(?:(?:今天|明天|后天|现在|当前)\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u
+    /(?:今天|明天|后天|现在|当前)?\s*([\p{Script=Han}]{2,12}?(?:市|省|县|区)?)\s*(?:(?:今天|明天|后天|现在|当前)\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u,
+    /(?:在|查询|查一下|查查|看看|帮我查一下)\s*([\p{Script=Han}]{2,12}?(?:市|省|县|区)?)\s*[，,]?\s*(?:(?:今天|明天|后天|现在|当前)\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u
   ];
   for (const pattern of chinesePatterns) {
     const match = text.match(pattern);
