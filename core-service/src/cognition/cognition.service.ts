@@ -229,7 +229,7 @@ export class CognitionService {
         }]
       });
       const serializedResult = JSON.stringify(toolResult);
-      const toolContent = typeof serializedResult === "string" ? serializedResult : "{\\"ok\\":false,\\"error\\":\\"TOOL_RESULT_INVALID\\"}";
+      const toolContent = typeof serializedResult === "string" ? serializedResult : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}";
       toolResultCharacters = toolContent.length;
       messages.push({ role: "tool", toolCallId, content: toolContent });
     }
