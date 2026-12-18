@@ -16,7 +16,7 @@ function isReadInput(value: unknown): value is ReadInput {
   return typeof value === "object" && value !== null &&
     typeof (value as { url?: unknown }).url === "string" &&
     (value as { url: string }).url.length > 0 &&
-    (value as { url: string }).url.length <= 2_048;
+    (value as { url: string }).url.length <= 1_024;
 }
 
 export function createResearchTools(searchProvider?: WebSearchProvider): ExternalToolDefinition[] {
@@ -29,7 +29,7 @@ export function createResearchTools(searchProvider?: WebSearchProvider): Externa
       type: "object",
       additionalProperties: false,
       required: ["url"],
-      properties: { url: { type: "string", minLength: 1, maxLength: 2048 } }
+      properties: { url: { type: "string", minLength: 1, maxLength: 1024 } }
     },
     inputSchema: isReadInput,
     timeoutMs: 12_000,
@@ -43,7 +43,7 @@ export function createResearchTools(searchProvider?: WebSearchProvider): Externa
         title: page.title,
         contentType: page.contentType,
         fetchedAt: page.fetchedAt,
-        text: page.text.slice(0, 2_500)
+        text: page.text.slice(0, 1_800)
       };
     }
   }];
