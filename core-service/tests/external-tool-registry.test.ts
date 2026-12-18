@@ -30,6 +30,7 @@ test("rejects duplicate tool IDs and invalid input", async () => {
     description: "Read public information",
     permission: "public_read" as const,
     trust: "untrusted_public_data" as const,
+    parameters: { type: "string" },
     inputSchema: (value: unknown): value is string => typeof value === "string",
     execute: async (value: string) => value
   };
