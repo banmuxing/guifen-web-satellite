@@ -90,6 +90,7 @@ export class CognitionService {
   }
 
   private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal): Promise<ModelResponse> {
+    const startedAt = Date.now();
     const definitions: ModelToolDefinition[] = this.tools.list().map(tool => ({
       type: "function",
       function: { name: tool.id, description: tool.description, parameters: tool.parameters }
@@ -181,7 +182,7 @@ export class CognitionService {
         cacheMissInputTokens: aggregate("cacheMissInputTokens"),
         reasoningTokens: aggregate("reasoningTokens")
       },
-      durationMs: responses.reduce((sum, item) => sum + item.durationMs, 0)
+      durationMs: Math.max(0, Date.now() - startedAt)
     };
   }
 
