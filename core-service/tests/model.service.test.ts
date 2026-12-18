@@ -229,3 +229,23 @@ test("keeps the provider that was active when a streaming request entered prefli
   assert.equal(newProviderCalled, false);
   assert.equal(events[0]?.type, "text_delta");
 });
+
+
+test("exposes native web search only for providers and models that support it", async () => {
+  let captured: ModelRequest | undefined;
+  const provider = fakeProvider(
+    async request => { captured = request; return response; },
+    async function* () {},
+    true
+  );
+  const service = new ModelService(provider, config);
+  assert.equal(service.supportsNativeWebSearch, true);
+  await service.generate({
+    requestId: "req-native-search",
+    messages: [{ role: "user", content: "Search the web" }],
+    webSearch: true
+  });
+  assert.equal(captured?.webSearch, true);
+  service.setSelectedModelId("deepseek-v4-pro");
+  assert.equal(service.supportsNativeWebSearch, false);
+});
