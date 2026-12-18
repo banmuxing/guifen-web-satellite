@@ -7,6 +7,7 @@ import { openDatabase } from "../src/database.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { IdentityService } from "../src/identity/identity.service.js";
 import { CognitionService } from "../src/cognition/cognition.service.js";
+import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 import { ModelProviderError } from "../src/model/model.error.js";
 import { ModelService } from "../src/model/model.service.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
@@ -45,7 +46,7 @@ function response(request: ModelRequest): ModelResponse {
   };
 }
 
-function setup(generate: (request: ModelRequest) => Promise<ModelResponse>) {
+function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry) {
   const { databasePath } = openTestDatabase();
   const database = openDatabase(databasePath);
   const identity = new IdentityService(database);
@@ -64,7 +65,7 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>) {
     stream: async function* (): AsyncIterable<ModelStreamEvent> {}
   };
   const model = new ModelService(provider, config);
-  const cognition = new CognitionService(database, model);
+  const cognition = new CognitionService(database, model, undefined, tools);
   return { database, databasePath, dialogue, conversation, cognition, model, getCalls: () => calls };
 }
 
@@ -294,5 +295,65 @@ describe("CognitionService", () => {
     assert.equal(state.getCalls(), 1);
     reopenedDatabase.close();
   });
+
+
+  it("executes bounded model tool calls and returns tool results as untrusted tool messages", async () => {
+    const tools = new ExternalToolRegistry();
+    let executions = 0;
+    tools.register({
+      id: "weather_lookup",
+      description: "Read weather for an explicit location",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: {
+        type: "object",
+        properties: { location: { type: "string" } },
+        required: ["location"],
+        additionalProperties: false
+      },
+      inputSchema: (value): value is { location: string } =>
+        typeof value === "object" && value !== null &&
+        "location" in value && typeof value.location === "string",
+      execute: async input => {
+        executions += 1;
+        return { location: input.location, condition: "晴朗" };
+      }
+    });
+    const requests: ModelRequest[] = [];
+    const state = setup(async request => {
+      requests.push(request);
+      if (requests.length === 1) {
+        return {
+          ...response(request),
+          text: "",
+          toolCalls: [{
+            id: "call_weather_1",
+            name: "weather_lookup",
+            arguments: "{\"location\":\"上海\"}"
+          }]
+        };
+      }
+      return { ...response(request), text: "上海目前晴朗。" };
+    }, tools);
+
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "tool-loop-turn-1",
+      content: "上海现在天气怎么样？"
+    });
+
+    assert.equal(result.status, "completed");
+    assert.equal(state.getCalls(), 2);
+    assert.equal(executions, 1);
+    assert.equal(requests[0]?.tools?.[0]?.function.name, "weather_lookup");
+    assert.equal(requests[1]?.messages.at(-2)?.role, "assistant");
+    assert.equal(requests[1]?.messages.at(-1)?.role, "tool");
+    assert.equal(requests[1]?.messages.at(-1)?.toolCallId, "call_weather_1");
+    assert.equal(result.assistantMessage?.content, "上海目前晴朗。");
+    assert.equal(result.invocation?.usage.totalTokens, 54);
+    state.database.close();
+  });
+
 
 });
