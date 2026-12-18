@@ -334,7 +334,7 @@ export class DeepSeekAdapter implements ModelProvider {
         },
         body: JSON.stringify({
           model: request.model,
-          messages: request.messages,
+          messages: serializeModelMessages(request.messages),
           max_tokens: request.maxOutputTokens,
           stream: true,
           stream_options: { include_usage: true },
