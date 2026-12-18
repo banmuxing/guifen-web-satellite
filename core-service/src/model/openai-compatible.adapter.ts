@@ -1,6 +1,6 @@
 import type { ModelProvider } from "./model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "./model.types.js";
-import { normalizeModelToolCalls } from "./model.tool-calls.js";
+import { normalizeModelToolCalls, serializeModelMessages } from "./model.tool-calls.js";
 import { ModelProviderError } from "./model.error.js";
 import { ServerSentEventDecoder } from "./sse.decoder.js";
 
@@ -206,7 +206,7 @@ export class OpenAICompatibleAdapter implements ModelProvider {
           },
           body: JSON.stringify({
             model: request.model,
-            messages: request.messages,
+            messages: serializeModelMessages(request.messages),
             ...(request.tools?.length ? { tools: request.tools, tool_choice: "auto" } : {}),
             reasoning_effort: request.reasoning === "disabled" ? "none" : "medium",
             ...(this.providerId === "openai" ? { max_completion_tokens: request.maxOutputTokens } : { max_tokens: request.maxOutputTokens }),
@@ -354,7 +354,7 @@ export class OpenAICompatibleAdapter implements ModelProvider {
         },
         body: JSON.stringify({
           model: request.model,
-          messages: request.messages,
+          messages: serializeModelMessages(request.messages),
           reasoning_effort: request.reasoning === "disabled" ? "none" : "medium",
           ...(this.providerId === "openai" ? { max_completion_tokens: request.maxOutputTokens } : { max_tokens: request.maxOutputTokens }),
           stream: true,

@@ -26,3 +26,24 @@ test("rejects malformed, duplicate, oversized and excessive tool calls", () => {
     id: String(index), type: "function", function: { name: "web_search", arguments: "{}" }
   }))));
 });
+
+
+test("serializes assistant tool calls and tool results for compatible providers", async () => {
+  const { serializeModelMessages } = await import("../src/model/model.tool-calls.js");
+  const messages = serializeModelMessages([
+    { role: "assistant", content: "", toolCalls: [{ id: "call_1", name: "weather_lookup", arguments: "{\"location\":\"Shanghai\"}" }] },
+    { role: "tool", toolCallId: "call_1", content: "{\"ok\":true}" }
+  ]);
+  assert.deepEqual(messages, [
+    {
+      role: "assistant",
+      content: null,
+      tool_calls: [{
+        id: "call_1",
+        type: "function",
+        function: { name: "weather_lookup", arguments: "{\"location\":\"Shanghai\"}" }
+      }]
+    },
+    { role: "tool", tool_call_id: "call_1", content: "{\"ok\":true}" }
+  ]);
+});

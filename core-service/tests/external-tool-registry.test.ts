@@ -12,6 +12,7 @@ test("registers and executes only explicitly public-read tools", async () => {
     description: "Read public information",
     permission: "public_read",
     trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
     inputSchema: (value): value is { query: string } =>
       typeof value === "object" && value !== null &&
       "query" in value && typeof value.query === "string",
@@ -29,6 +30,7 @@ test("rejects duplicate tool IDs and invalid input", async () => {
     description: "Read public information",
     permission: "public_read" as const,
     trust: "untrusted_public_data" as const,
+    parameters: { type: "string" },
     inputSchema: (value: unknown): value is string => typeof value === "string",
     execute: async (value: string) => value
   };
@@ -44,6 +46,7 @@ test("enforces per-turn call limits and bounds tool output", async () => {
     description: "Test bounded output",
     permission: "public_read",
     trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
     inputSchema: (value): value is null => value === null,
     execute: async () => "x".repeat(13_000)
   });
@@ -79,6 +82,7 @@ test("enforces a hard deadline even when a tool ignores cancellation", async () 
     description: "Simulate a hung tool",
     permission: "public_read",
     trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
     inputSchema: (value): value is null => value === null,
     execute: async () => new Promise<string>(() => undefined)
   });
@@ -95,6 +99,7 @@ test("reports caller cancellation separately from timeout", async () => {
     description: "Wait until cancelled",
     permission: "public_read",
     trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
     inputSchema: (value): value is null => value === null,
     execute: async (_input, executionContext) => new Promise<string>((_resolve, reject) => {
       executionContext.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
@@ -105,4 +110,21 @@ test("reports caller cancellation separately from timeout", async () => {
   const result = await pending;
   assert.equal(result.ok, false);
   assert.equal(result.error, "TOOL_CANCELLED");
+});
+
+
+test("reports unexpected tool exceptions as execution failures", async () => {
+  const registry = new ExternalToolRegistry();
+  registry.register({
+    id: "failing_tool",
+    description: "Simulate a provider failure",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
+    inputSchema: (value): value is null => value === null,
+    execute: async () => { throw new Error("private transport detail"); }
+  });
+  const result = await registry.execute("failing_tool", null, context, 0);
+  assert.equal(result.error, "TOOL_EXECUTION_FAILED");
+  assert.equal(JSON.stringify(result).includes("private transport detail"), false);
 });

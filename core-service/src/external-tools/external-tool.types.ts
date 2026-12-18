@@ -6,6 +6,7 @@ export interface ExternalToolDefinition<TInput = unknown, TOutput = unknown> {
   readonly description: string;
   readonly permission: ExternalToolPermission;
   readonly trust: ExternalToolTrust;
+  readonly parameters: Readonly<Record<string, unknown>>;
   readonly inputSchema: (value: unknown) => value is TInput;
   readonly execute: (input: TInput, context: ExternalToolExecutionContext) => Promise<TOutput>;
   readonly timeoutMs?: number;

@@ -27,6 +27,8 @@ import { ModelCredentialRepository } from "./model/model-credential.repository.j
 import { ModelRuntimeSettingsRepository } from "./model/model-runtime-settings.repository.js";
 import { ModelBudgetRepository } from "./model/model-budget.repository.js";
 import { ModelBudgetGuard } from "./model/model-budget.guard.js";
+import { ExternalToolRegistry } from "./external-tools/external-tool.registry.js";
+import { createWeatherTool } from "./external-tools/weather.tool.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -88,7 +90,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     memoryRepository,
     new CoreInternalMemoryReadAuthorization()
   );
-  const cognitionService = new CognitionService(database, modelService, memoryService);
+  const externalTools = new ExternalToolRegistry();
+  externalTools.register(createWeatherTool());
+  const cognitionService = new CognitionService(database, modelService, memoryService, externalTools);
   const deviceService = new DeviceService(database);
   const dialogueService = new DialogueService(database);
   const identityService = new IdentityService(database);

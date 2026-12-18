@@ -1,4 +1,4 @@
-export type ModelRole = "system" | "user" | "assistant";
+export type ModelRole = "system" | "user" | "assistant" | "tool";
 
 export interface ModelToolDefinition {
   readonly type: "function";
@@ -18,6 +18,8 @@ export interface ModelToolCall {
 export interface ModelMessage {
   readonly role: ModelRole;
   readonly content: string;
+  readonly toolCallId?: string;
+  readonly toolCalls?: readonly ModelToolCall[];
 }
 
 export type ModelReasoningMode = "disabled" | "enabled";

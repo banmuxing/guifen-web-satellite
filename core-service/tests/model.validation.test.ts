@@ -38,7 +38,7 @@ test("rejects unsupported message roles", () => {
   assert.throws(
     () => validateModelRequest({
       ...validRequest,
-      messages: [{ role: "tool", content: "result" }]
+      messages: [{ role: "developer", content: "result" }]
     }),
     /messages\[0\]\.role is invalid/
   );
@@ -121,4 +121,56 @@ test("validates provider-neutral function tool definitions", () => {
     timeoutMs: 1_000,
     tools: [{ ...tool, function: { ...tool.function, name: "Invalid Name" } }]
   }));
+});
+
+
+test("validates assistant tool-call and tool-result messages", () => {
+  const base = {
+    requestId: "tool-message-1",
+    model: "deepseek-flash",
+    maxOutputTokens: 128,
+    reasoning: "disabled" as const,
+    stream: false,
+    timeoutMs: 1_000
+  };
+  const result = validateModelRequest({
+    ...base,
+    messages: [
+      { role: "assistant", content: "", toolCalls: [{ id: "call_1", name: "weather_lookup", arguments: "{\"location\":\"Shanghai\"}" }] },
+      { role: "tool", toolCallId: "call_1", content: "{\"ok\":true}" }
+    ]
+  });
+  assert.equal(result.messages[0]?.toolCalls?.[0]?.name, "weather_lookup");
+  assert.equal(result.messages[1]?.toolCallId, "call_1");
+  assert.throws(() => validateModelRequest({
+    ...base,
+    messages: [{ role: "tool", content: "result" }]
+  }));
+});
+
+test("rejects unmatched or incomplete tool call message sequences", () => {
+  const base = {
+    requestId: "tool-message-sequence-1",
+    model: "deepseek-flash",
+    maxOutputTokens: 128,
+    reasoning: "disabled" as const,
+    stream: false,
+    timeoutMs: 1_000
+  };
+  const call = {
+    role: "assistant",
+    content: "",
+    toolCalls: [{ id: "call_expected", name: "weather_lookup", arguments: "{}" }]
+  };
+  assert.throws(() => validateModelRequest({
+    ...base,
+    messages: [call]
+  }), /missing tool results/);
+  assert.throws(() => validateModelRequest({
+    ...base,
+    messages: [
+      call,
+      { role: "tool", toolCallId: "call_other", content: "{\"ok\":true}" }
+    ]
+  }), /does not match/);
 });
