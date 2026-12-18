@@ -52,8 +52,11 @@ export class ExternalToolRegistry {
 
     if (!tool) return result(false, "TOOL_NOT_FOUND");
     if (!this.policy.allowedPermissions.has(tool.permission)) return result(false, "TOOL_PERMISSION_DENIED");
-    if (callCount >= this.policy.maxCallsPerTurn) return result(false, "TOOL_PERMISSION_DENIED");
+    if (!Number.isInteger(callCount) || callCount < 0 || callCount >= this.policy.maxCallsPerTurn) {
+      return result(false, "TOOL_PERMISSION_DENIED");
+    }
     if (!tool.inputSchema(input)) return result(false, "TOOL_INPUT_INVALID");
+    if (context.signal.aborted) return result(false, "TOOL_CANCELLED");
 
     const timeoutMs = Math.min(
       Math.max(1, tool.timeoutMs ?? this.policy.defaultTimeoutMs),
@@ -61,29 +64,25 @@ export class ExternalToolRegistry {
     );
     const controller = new AbortController();
     const abort = () => controller.abort(context.signal.reason);
-    if (context.signal.aborted) controller.abort(context.signal.reason);
-    else context.signal.addEventListener("abort", abort, { once: true });
+    context.signal.addEventListener("abort", abort, { once: true });
 
     let timeout: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
     try {
       const execution = Promise.resolve().then(() =>
         tool.execute(input, { ...context, signal: controller.signal })
       );
       const deadline = new Promise<never>((_resolve, reject) => {
         timeout = setTimeout(() => {
+          timedOut = true;
           controller.abort(new Error("TOOL_TIMEOUT"));
           reject(new Error("TOOL_TIMEOUT"));
         }, timeoutMs);
       });
       const cancellation = new Promise<never>((_resolve, reject) => {
-        if (controller.signal.aborted) {
-          reject(new Error("TOOL_CANCELLED"));
-          return;
-        }
         controller.signal.addEventListener("abort", () => reject(new Error("TOOL_CANCELLED")), { once: true });
       });
       const data = await Promise.race([execution, deadline, cancellation]);
-      if (controller.signal.aborted) return result(false, "TOOL_TIMEOUT");
       let serialized: string;
       try {
         serialized = JSON.stringify(data);
@@ -96,7 +95,7 @@ export class ExternalToolRegistry {
       )) return result(false, "TOOL_OUTPUT_TOO_LARGE");
       return result(true, undefined, data);
     } catch {
-      return result(false, controller.signal.aborted ? "TOOL_TIMEOUT" : "TOOL_EXECUTION_FAILED");
+      return result(false, timedOut ? "TOOL_TIMEOUT" : "TOOL_CANCELLED");
     } finally {
       if (timeout !== undefined) clearTimeout(timeout);
       context.signal.removeEventListener("abort", abort);

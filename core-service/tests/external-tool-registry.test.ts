@@ -63,7 +63,7 @@ test("validates public HTTPS URLs and rejects local/private targets", () => {
     "https://[::1]",
     "https://user:pass@example.com",
     "https://example.com:8443"
-  ]) assert.throws(() => validatePublicHttpsUrl(value), undefined, value);
+  ]) assert.throws(() => validatePublicHttpsUrl(value), value);
 });
 
 test("enforces a hard deadline even when a tool ignores cancellation", async () => {
@@ -85,4 +85,24 @@ test("enforces a hard deadline even when a tool ignores cancellation", async () 
   const result = await registry.execute("never_finishes", null, context, 0);
   assert.equal(result.ok, false);
   assert.equal(result.error, "TOOL_TIMEOUT");
+});
+
+test("reports caller cancellation separately from timeout", async () => {
+  const registry = new ExternalToolRegistry();
+  const abort = new AbortController();
+  registry.register({
+    id: "cancelled_tool",
+    description: "Wait until cancelled",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    inputSchema: (value): value is null => value === null,
+    execute: async (_input, executionContext) => new Promise<string>((_resolve, reject) => {
+      executionContext.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    })
+  });
+  const pending = registry.execute("cancelled_tool", null, { requestId: "cancel-test", signal: abort.signal }, 0);
+  abort.abort();
+  const result = await pending;
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "TOOL_CANCELLED");
 });

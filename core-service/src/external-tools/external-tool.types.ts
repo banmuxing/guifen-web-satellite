@@ -23,7 +23,7 @@ export interface ExternalToolResult {
   readonly trust: ExternalToolTrust;
   readonly data?: unknown;
   readonly error?: "TOOL_NOT_FOUND" | "TOOL_PERMISSION_DENIED" | "TOOL_INPUT_INVALID" |
-    "TOOL_TIMEOUT" | "TOOL_EXECUTION_FAILED" | "TOOL_OUTPUT_TOO_LARGE";
+    "TOOL_TIMEOUT" | "TOOL_CANCELLED" | "TOOL_EXECUTION_FAILED" | "TOOL_OUTPUT_TOO_LARGE";
   readonly durationMs: number;
 }
 
