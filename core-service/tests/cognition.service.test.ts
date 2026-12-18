@@ -366,7 +366,15 @@ describe("CognitionService", () => {
       return {
         ...response(request),
         text: "我查到了最新资料。",
-        citations: [{ url: "https://example.com/latest", title: "Latest source" }]
+        citations: [{ url: "https://example.com/latest", title: "Latest source", startIndex: 0, endIndex: 8 }],
+        researchSources: [{
+          url: "https://example.com/latest",
+          title: "Latest source",
+          sourceType: "search",
+          snippet: "这是供应商返回的搜索摘要。",
+          siteName: "Example",
+          publishedAt: "2026-12-18"
+        }]
       };
     }, undefined, true);
 
@@ -387,6 +395,10 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /来源：/);
     assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/latest/);
+    assert.match(result.assistantMessage?.content ?? "", /联网检索记录/);
+    assert.match(result.assistantMessage?.content ?? "", /来源关联： 1\/1/);
+    assert.match(result.assistantMessage?.content ?? "", /这是供应商返回的搜索摘要/);
+    assert.match(result.assistantMessage?.content ?? "", /不等于独立事实核验/);
     state.database.close();
   });
 
