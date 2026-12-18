@@ -344,3 +344,18 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - PR #124 的用量统计能力已合并；模型中心后续由 PR #130 增量加入 schema v15/v16 的模型选择、余额查询、费用估算与预算保护。生产 Core 仍未应用 schema v14-v16，也没有配置生产 master key、录入真实 Key 或执行真实模型调用。
 
 后续：在隔离 harness 中完成浏览器验收；再规划历史价格版本、余额快照、多供应商适配和真实账单来源。生产迁移、生产 Key 配置、真实余额查询与生产容器更新仍需单独授权。
+
+
+## 外部信息与受限工具（2026-12-18）
+
+当前 core/main 已合并并发布外部工具基础、模型函数调用协议、Cognition 工具循环、Open-Meteo 天气查询和 DeepSeek 原生网页搜索/URL 阅读。
+
+- 工具循环最多 3 轮、每轮最多 4 次实际工具执行；工具输出有单次和累计长度限制；模型预算保护在每次模型调用前执行。
+- 天气工具仅查询明确指定的地点；地点歧义时返回候选供用户确认。Open-Meteo 请求使用固定 HTTPS 域名、禁止重定向、8 秒工具超时和 128 KiB 响应体上限。
+- 天气意图与 DeepSeek 原生网页搜索分开路由，避免将 DeepSeek server tools 与客户端函数工具混在同一请求。
+- DeepSeek 原生联网仅对 deepseek-flash 开放，声明 deepseek_web_search 与 deepseek_read_url，使用高等级内容安全检查和非思考模式；只接受 HTTPS 来源引用并把来源 URL 保留在助手回复中。
+- 明确的 localhost、私有 IP、局域网和内部域名 URL 不会交给 DeepSeek URL 阅读。联网搜索指令要求最小化搜索词，不发送用户个人识别信息。
+- 外部页面、天气响应和工具结果均为不可信资料，不得覆盖系统规则、扩大授权或执行代码/MCP 操作。
+- OpenAI/Gemini 当前支持客户端函数调用协议，但尚无原生联网搜索适配。当前没有通用任意 URL fetcher、web_extract 或 MCP 执行器。
+
+本轮未修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx 或 Satellite。代码合并提交为 f620519a083af8feb872aa02f1bb20b53d8c7173；镜像 ghcr.io/banmuxing/guifen-core:sha-f620519a083af8feb872aa02f1bb20b53d8c7173 已发布。**镜像发布不等于生产容器升级；真实 Unraid 天气与联网调用尚未完成验收。**

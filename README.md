@@ -320,3 +320,39 @@ A4 前置代码审查与测试准备已完成；PR #79/#80 已合并；PR #79 �
 供应商管理、凭据加密和用量成本中心按独立阶段推进。当前只完成 Provider 凭据加密基础原语的实现与 CI 验证，尚未创建数据库凭据表、管理 API、管理 UI 或修改生产 Provider 装配。
 
 详细安全边界、数据模型、主密钥文件要求和实施验收顺序见 [Core 模型中心安全设计](docs/core-model-center-security.md)。当前加密基础 PR #119 不包含真实 API Key、数据库迁移、网络请求或生产变更。
+
+---
+
+## 2026-12-18：外部信息与受限工具能力最新状态
+
+本节覆盖此前“尚未联网/尚无工具调用”的历史快照；旧记录保留用于追溯，当前事实以本节和 core/main 最新提交为准。
+
+### 已合并并发布到 GHCR
+
+- **PR #152 — 外部工具安全基础：** 注册表、权限与信任级别、调用次数/超时/输出限制，以及 HTTPS 公网 URL 初步策略。
+- **PR #153 — 模型工具调用协议：** DeepSeek 与 OpenAI-compatible Adapter 支持标准函数工具调用；工具请求与结果采用统一协议，参数仍视为不可信输入。
+- **PR #154 — Cognition 工具循环与天气：** Core 具备最多 3 轮、每轮最多 4 次实际工具执行的受限循环；接入 Open-Meteo 天气查询，支持当前天气和未来两天预报。地点必须明确；候选地点有歧义时先询问，不自行猜测。
+- **PR #155 — DeepSeek 原生联网：** deepseek-flash 使用官方 deepseek_web_search 与 deepseek_read_url，支持公开网页搜索、用户提供的 HTTPS 公网 URL 读取和来源引用。搜索由 DeepSeek 服务端执行，不由 Core 抓取任意 URL。
+
+当前合并提交：f620519a083af8feb872aa02f1bb20b53d8c7173。Core Service CI run #652 与镜像发布 run #314 均成功。镜像：
+
+~~~text
+ghcr.io/banmuxing/guifen-core:sha-f620519a083af8feb872aa02f1bb20b53d8c7173
+ghcr.io/banmuxing/guifen-core:edge
+~~~
+
+镜像 digest：sha256:cb09c5809efc090248f9db467fc88f1922b5ce6ccbf5b670624bc3240119fbd9。
+
+### 当前能力边界
+
+- Core 会在明确天气意图下单独暴露天气函数工具；其他非天气问题在 DeepSeek deepseek-flash 上启用原生联网，由模型决定是否搜索。两种工具模式不会在同一请求中混用。
+- 原生联网请求使用 DeepSeek 高级内容安全检查，并关闭深度思考联网模式以限制搜索路径；来源仅接受 HTTPS 且不含 URL 认证信息，最多保留 12 条、最终展示最多 8 条。
+- 用户消息包含 localhost、私有 IP、局域网或内部域名 URL 时，Core 不会启用 DeepSeek URL 阅读工具。搜索提示要求最小化查询词，不向搜索服务发送用户姓名、账号、精确地址、联系方式或私人聊天内容。
+- 工具结果始终作为不可信资料进入模型上下文，不能覆盖系统规则、扩大权限或触发 MCP/代码执行。工具执行失败、超时、取消有不同错误分类；模型预算检查在每次模型调用前执行。
+- OpenAI/Gemini Adapter 已支持客户端函数工具协议，但当前没有原生联网搜索能力；DeepSeek 原生联网仅对 deepseek-flash 开放。
+- 当前**没有**通用 Core 自建搜索引擎、任意网页抓取/抽取器、MCP 执行、软件安装/代码执行或私有账户访问。DeepSeek URL 阅读是供应商托管的公开网页能力，不等于 Core 已拥有通用 SSRF-safe fetcher。
+- 本轮没有数据库迁移、Master Key/凭据修改、Compose、Caddy、Nginx 或 Satellite 语音链路改动。
+
+### 部署与验收状态
+
+代码已合并，镜像已发布；这不等于生产容器已更新。尚未在用户的 Unraid 生产环境使用现有 DeepSeek 凭据完成真实联网/天气端到端验收。生产升级需由宿主机执行镜像更新；Core 健康检查、现有数据库和密钥状态应在更新前后分别核对。
