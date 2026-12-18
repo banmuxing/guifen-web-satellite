@@ -1,4 +1,5 @@
 import type { ModelCitation, ModelResearchSource } from "./model.types.js";
+import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 
 function escapeMarkdown(value: string): string {
   const normalized = value.replace(/[\r\n\t]+/g, " ");
@@ -9,9 +10,9 @@ function escapeMarkdown(value: string): string {
 }
 
 function safeCitationUrl(value: string): string | null {
+  if (value.length > 2_048) return null;
   try {
-    const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password ? url.toString() : null;
+    return validatePublicHttpsUrl(value).toString();
   } catch {
     return null;
   }
