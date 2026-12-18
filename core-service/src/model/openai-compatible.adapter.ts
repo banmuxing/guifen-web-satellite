@@ -354,7 +354,7 @@ export class OpenAICompatibleAdapter implements ModelProvider {
         },
         body: JSON.stringify({
           model: request.model,
-          messages: request.messages,
+          messages: serializeModelMessages(request.messages),
           reasoning_effort: request.reasoning === "disabled" ? "none" : "medium",
           ...(this.providerId === "openai" ? { max_completion_tokens: request.maxOutputTokens } : { max_tokens: request.maxOutputTokens }),
           stream: true,
