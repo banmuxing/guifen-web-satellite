@@ -58,10 +58,18 @@ export function isPublicInternetAddress(address: string): boolean {
 }
 
 async function resolvePinnedAddress(hostname: string): Promise<{ address: string; family: 4 | 6 }> {
-  const answers = await Promise.race([
-    lookup(hostname, { all: true, verbatim: true }),
-    new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error("PUBLIC_WEB_DNS_TIMEOUT")), 3_000))
-  ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let answers: Awaited<ReturnType<typeof lookup>>;
+  try {
+    answers = await Promise.race([
+      lookup(hostname, { all: true, verbatim: true }),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("PUBLIC_WEB_DNS_TIMEOUT")), 3_000);
+      })
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
   if (answers.length === 0 || answers.some(answer => !isPublicInternetAddress(answer.address))) {
     throw new Error("PUBLIC_WEB_DESTINATION_NOT_ALLOWED");
   }
