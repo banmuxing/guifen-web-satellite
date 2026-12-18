@@ -12,6 +12,7 @@ test("registers and executes only explicitly public-read tools", async () => {
     description: "Read public information",
     permission: "public_read",
     trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
     inputSchema: (value): value is { query: string } =>
       typeof value === "object" && value !== null &&
       "query" in value && typeof value.query === "string",
@@ -44,6 +45,7 @@ test("enforces per-turn call limits and bounds tool output", async () => {
     description: "Test bounded output",
     permission: "public_read",
     trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
     inputSchema: (value): value is null => value === null,
     execute: async () => "x".repeat(13_000)
   });
@@ -79,6 +81,7 @@ test("enforces a hard deadline even when a tool ignores cancellation", async () 
     description: "Simulate a hung tool",
     permission: "public_read",
     trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
     inputSchema: (value): value is null => value === null,
     execute: async () => new Promise<string>(() => undefined)
   });
@@ -95,6 +98,7 @@ test("reports caller cancellation separately from timeout", async () => {
     description: "Wait until cancelled",
     permission: "public_read",
     trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
     inputSchema: (value): value is null => value === null,
     execute: async (_input, executionContext) => new Promise<string>((_resolve, reject) => {
       executionContext.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
