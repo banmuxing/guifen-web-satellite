@@ -12,8 +12,8 @@ export interface ModelToolDefinition {
 export interface ModelCitation {
   readonly url: string;
   readonly title: string | null;
-  readonly startIndex: number | null;
-  readonly endIndex: number | null;
+  readonly startIndex?: number | null;
+  readonly endIndex?: number | null;
 }
 
 export interface ModelResearchSource {
