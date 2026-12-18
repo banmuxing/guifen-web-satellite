@@ -95,7 +95,9 @@ export class ExternalToolRegistry {
       )) return result(false, "TOOL_OUTPUT_TOO_LARGE");
       return result(true, undefined, data);
     } catch {
-      return result(false, timedOut ? "TOOL_TIMEOUT" : "TOOL_CANCELLED");
+      if (timedOut) return result(false, "TOOL_TIMEOUT");
+      if (context.signal.aborted) return result(false, "TOOL_CANCELLED");
+      return result(false, "TOOL_EXECUTION_FAILED");
     } finally {
       if (timeout !== undefined) clearTimeout(timeout);
       context.signal.removeEventListener("abort", abort);
