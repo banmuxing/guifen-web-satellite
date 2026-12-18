@@ -1,7 +1,20 @@
 import type { ModelCitation, ModelResearchSource } from "./model.types.js";
 
 function escapeMarkdown(value: string): string {
-  return value.replace(/[\\\\`*_{}\[\]()#+.!<>|]/g, character => `\\${character}`);
+  const normalized = value.replace(/[\r\n\t]+/g, " ");
+  const markdownCharacters = "\\\\\x60*_{}[]()#+.!<>|";
+  return Array.from(normalized, character =>
+    markdownCharacters.includes(character) ? "\\" + character : character
+  ).join("");
+}
+
+function safeCitationUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 function answerExcerpt(text: string, citation: ModelCitation): string | null {
@@ -33,12 +46,14 @@ export function buildResearchEvidenceAppendix(
   ];
   let matched = 0;
   for (const citation of citations.slice(0, 8)) {
-    const source = sourceByUrl.get(citation.url);
+    const safeUrl = safeCitationUrl(citation.url);
+    if (!safeUrl) continue;
+    const source = sourceByUrl.get(safeUrl);
     if (source) matched += 1;
     const excerpt = answerExcerpt(answerText, citation);
     if (excerpt) lines.push(`- **对应回答片段：**“${escapeMarkdown(excerpt)}”`);
     const title = source?.title ?? citation.title ?? citation.url;
-    lines.push(`  - **来源：** [${escapeMarkdown(title)}](${citation.url})`);
+    lines.push(`  - **来源：** [${escapeMarkdown(title)}](${safeUrl})`);
     if (source) {
       lines.push(`  - **来源记录：** ${source.sourceType === "search" ? "本轮搜索结果" : "本轮打开的网页"}${source.siteName ? ` · ${escapeMarkdown(source.siteName)}` : ""}${source.publishedAt ? ` · 页面日期：${escapeMarkdown(source.publishedAt)}` : ""}`);
       if (source.snippet) {
