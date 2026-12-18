@@ -1,4 +1,4 @@
-import type { ModelMessage, ModelRequest, ModelRole } from "./model.types.js";
+import type { ModelMessage, ModelRequest, ModelRole, ModelToolDefinition } from "./model.types.js";
 
 const VALID_ROLES = new Set<ModelRole>(["system", "user", "assistant"]);
 
@@ -24,6 +24,39 @@ function validateMessage(value: unknown, index: number): ModelMessage {
     throw new ModelRequestValidationError(`messages[${index}].content must be non-empty text`);
   }
   return { role: value.role as ModelRole, content: value.content };
+}
+
+function validateTools(value: unknown): readonly ModelToolDefinition[] {
+  if (!Array.isArray(value) || value.length > 32) {
+    throw new ModelRequestValidationError("tools must be an array with at most 32 definitions");
+  }
+  const names = new Set<string>();
+  let totalSchemaCharacters = 0;
+  return value.map((item, index) => {
+    if (!isRecord(item) || item.type !== "function" || !isRecord(item.function)) {
+      throw new ModelRequestValidationError(`tools[${index}] is invalid`);
+    }
+    const fn = item.function;
+    if (typeof fn.name !== "string" || !/^[a-z][a-z0-9_]{1,63}$/.test(fn.name) ||
+        names.has(fn.name) || typeof fn.description !== "string" || fn.description.length > 2000 ||
+        !isRecord(fn.parameters)) {
+      throw new ModelRequestValidationError(`tools[${index}].function is invalid`);
+    }
+    let schemaText: string | undefined;
+    try {
+      schemaText = JSON.stringify(fn.parameters);
+    } catch {
+      throw new ModelRequestValidationError(`tools[${index}].function.parameters must be JSON serializable`);
+    }
+    if (typeof schemaText !== "string" || schemaText.length > 16_384 || (totalSchemaCharacters += schemaText.length) > 65_536) {
+      throw new ModelRequestValidationError("tool parameter schemas exceed the configured size limit");
+    }
+    names.add(fn.name);
+    return {
+      type: "function" as const,
+      function: { name: fn.name, description: fn.description, parameters: fn.parameters }
+    };
+  });
 }
 
 export function validateModelRequest(input: unknown): ModelRequest {
@@ -69,6 +102,7 @@ export function validateModelRequest(input: unknown): ModelRequest {
     stream: input.stream,
     timeoutMs: input.timeoutMs as number,
     ...(input.temperature === undefined ? {} : { temperature: input.temperature as number }),
-    ...(input.signal === undefined ? {} : { signal: input.signal as AbortSignal })
+    ...(input.signal === undefined ? {} : { signal: input.signal as AbortSignal }),
+    ...(input.tools === undefined ? {} : { tools: validateTools(input.tools) })
   };
 }

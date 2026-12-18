@@ -1,5 +1,20 @@
 export type ModelRole = "system" | "user" | "assistant";
 
+export interface ModelToolDefinition {
+  readonly type: "function";
+  readonly function: {
+    readonly name: string;
+    readonly description: string;
+    readonly parameters: Readonly<Record<string, unknown>>;
+  };
+}
+
+export interface ModelToolCall {
+  readonly id: string;
+  readonly name: string;
+  readonly arguments: string;
+}
+
 export interface ModelMessage {
   readonly role: ModelRole;
   readonly content: string;
@@ -37,6 +52,7 @@ export interface ModelRequest {
   readonly timeoutMs: number;
   readonly temperature?: number;
   readonly signal?: AbortSignal;
+  readonly tools?: readonly ModelToolDefinition[];
 }
 
 export interface ModelResponse {
@@ -48,6 +64,7 @@ export interface ModelResponse {
   readonly finishReason: string | null;
   readonly usage: ModelUsage;
   readonly durationMs: number;
+  readonly toolCalls?: readonly ModelToolCall[];
 }
 
 export type ModelStreamEvent =

@@ -1,13 +1,14 @@
 import { ModelProviderError } from "./model.error.js";
 import type { ModelProvider } from "./model.provider.js";
 import { ModelRequestValidationError, validateModelRequest } from "./model.validation.js";
-import type { ModelMessage, ModelResponse, ModelStreamEvent } from "./model.types.js";
+import type { ModelMessage, ModelResponse, ModelStreamEvent, ModelToolDefinition } from "./model.types.js";
 import type { ModelRuntimeConfig } from "./runtime-config.js";
 
 export interface ModelInvocation {
   readonly requestId: string;
   readonly messages: readonly ModelMessage[];
   readonly signal?: AbortSignal;
+  readonly tools?: readonly ModelToolDefinition[];
 }
 
 export class ModelService {
@@ -60,7 +61,8 @@ export class ModelService {
       stream,
       timeoutMs: this.config.defaultTimeoutMs,
       ...(this.config.defaultTemperature === undefined ? {} : { temperature: this.config.defaultTemperature }),
-      ...(input.signal === undefined ? {} : { signal: input.signal })
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+      ...(input.tools === undefined ? {} : { tools: input.tools })
     });
   }
 

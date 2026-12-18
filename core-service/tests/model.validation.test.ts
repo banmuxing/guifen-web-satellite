@@ -90,3 +90,35 @@ test("rejects oversized identifiers and message collections", () => {
     /messages must contain/
   );
 });
+
+test("validates provider-neutral function tool definitions", () => {
+  const tool = {
+    type: "function" as const,
+    function: {
+      name: "web_search",
+      description: "Search public information",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] }
+    }
+  };
+  const result = validateModelRequest({
+    requestId: "tool-validation-1",
+    model: "deepseek-flash",
+    messages: [{ role: "user", content: "Search" }],
+    maxOutputTokens: 128,
+    reasoning: "disabled",
+    stream: false,
+    timeoutMs: 1_000,
+    tools: [tool]
+  });
+  assert.deepEqual(result.tools, [tool]);
+  assert.throws(() => validateModelRequest({
+    requestId: "tool-validation-2",
+    model: "deepseek-flash",
+    messages: [{ role: "user", content: "Search" }],
+    maxOutputTokens: 128,
+    reasoning: "disabled",
+    stream: false,
+    timeoutMs: 1_000,
+    tools: [{ ...tool, function: { ...tool.function, name: "Invalid Name" } }]
+  }));
+});
