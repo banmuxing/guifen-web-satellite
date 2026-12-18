@@ -46,11 +46,11 @@ test("Core chat workspace creates and switches real persisted conversations", ()
   assert.match(appSource, /还没有聊天/);
 });
 test("chat restores and follows the latest message without interrupting history reading", () => {
-  assert.match(appSource, /function scrollChatToLatest\\(force = false\\)/);
-  assert.match(appSource, /element\\.scrollTo\\(\\{/);
+  assert.match(appSource, /function scrollChatToLatest\(force = false\)/);
+  assert.match(appSource, /element\.scrollTo\(\{/);
   assert.match(appSource, /distanceFromBottom > 120/);
-  assert.match(appSource, /onHistory:[\\s\\S]*?scrollChatToLatest\\(true\\)/);
-  assert.match(appSource, /addMessage\\("我", text\\);\\s*scrollChatToLatest\\(true\\)/);
-  assert.match(appSource, /addMessage\\("我", recognizedText\\);\\s*scrollChatToLatest\\(true\\)/);
-  assert.match(appSource, /view === "chat"[\\s\\S]*?scrollChatToLatest\\(true\\)/);
+  assert.match(appSource, /onHistory:[\s\S]*?scrollChatToLatest\(true\)/);
+  assert.match(appSource, /addMessage\("我", text\);\s*scrollChatToLatest\(true\)/);
+  assert.match(appSource, /addMessage\("我", recognizedText\);\s*scrollChatToLatest\(true\)/);
+  assert.match(appSource, /view === "chat"[\s\S]*?scrollChatToLatest\(true\)/);
 });
