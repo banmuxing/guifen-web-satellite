@@ -16,7 +16,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isLocationInput(value: unknown): value is { location: string } {
-  return isRecord(value) && typeof value.location === "string" &&
+  return isRecord(value) && Object.keys(value).length === 1 &&
+    typeof value.location === "string" &&
     value.location.trim().length >= 2 && value.location.trim().length <= 100;
 }
 
