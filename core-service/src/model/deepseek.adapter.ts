@@ -1,5 +1,5 @@
 import type { ModelProvider } from "./model.provider.js";
-import type { ModelCitation, ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "./model.types.js";
+import type { ModelCitation, ModelResearchCall, ModelResearchEvidence, ModelResearchSource, ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "./model.types.js";
 import { normalizeModelToolCalls, serializeModelMessages } from "./model.tool-calls.js";
 import { ModelProviderError } from "./model.error.js";
 import { ServerSentEventDecoder } from "./sse.decoder.js";
@@ -59,7 +59,9 @@ function normalizeCitations(value: unknown): readonly ModelCitation[] {
       seen.add(url.toString());
       citations.push({
         url: url.toString(),
-        title: typeof item.url_citation.title === "string" ? item.url_citation.title.slice(0, 160) : null
+        title: typeof item.url_citation.title === "string" ? item.url_citation.title.slice(0, 160) : null,
+        startIndex: tokenCount(item.url_citation.start_index),
+        endIndex: tokenCount(item.url_citation.end_index)
       });
       if (citations.length >= 12) break;
     } catch {
@@ -67,6 +69,81 @@ function normalizeCitations(value: unknown): readonly ModelCitation[] {
     }
   }
   return citations;
+}
+
+function safeResearchUrl(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function normalizeResearchSource(value: unknown, kind: ModelResearchSource["kind"]): ModelResearchSource | null {
+  if (!isRecord(value)) return null;
+  const url = safeResearchUrl(value.url);
+  if (!url) return null;
+  return {
+    url,
+    title: typeof value.title === "string" ? value.title.slice(0, 160) : null,
+    siteName: typeof value.site_name === "string" ? value.site_name.slice(0, 120) : null,
+    snippet: typeof value.snippet === "string" ? value.snippet.slice(0, 1200) : null,
+    publishedAt: typeof value.published_at === "string" ? value.published_at.slice(0, 80) : null,
+    kind
+  };
+}
+
+function normalizeResearchEvidence(value: unknown): ModelResearchEvidence | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const calls: ModelResearchCall[] = [];
+  const allSources = new Map<string, ModelResearchSource>();
+  let searchCount = 0;
+  let fetchCount = 0;
+  for (const step of value) {
+    if (!isRecord(step) || !Array.isArray(step.calls)) continue;
+    for (const rawCall of step.calls) {
+      if (!isRecord(rawCall)) continue;
+      const kind = typeof rawCall.kind === "string" ? rawCall.kind.slice(0, 40) : "unknown";
+      const action = isRecord(rawCall.action) && typeof rawCall.action.type === "string"
+        ? rawCall.action.type.slice(0, 40) : "unknown";
+      const status = rawCall.status === "completed" || rawCall.status === "failed" ? rawCall.status : "unknown";
+      const rawAction = isRecord(rawCall.action) ? rawCall.action : {};
+      const url = safeResearchUrl(rawAction.url);
+      const queries = Array.isArray(rawAction.queries)
+        ? rawAction.queries.filter((item): item is string => typeof item === "string").slice(0, 8).map(item => item.slice(0, 240))
+        : [];
+      const sources: ModelResearchSource[] = [];
+      if (Array.isArray(rawCall.sources)) {
+        for (const rawSource of rawCall.sources.slice(0, 20)) {
+          const source = normalizeResearchSource(rawSource, "search_result");
+          if (source) {
+            sources.push(source);
+            allSources.set(source.url, source);
+          }
+        }
+      }
+      const pageRaw = isRecord(rawCall.page) ? rawCall.page : null;
+      const pageUrl = pageRaw ? safeResearchUrl(pageRaw.url) : null;
+      const page = pageRaw && pageUrl ? normalizeResearchSource({ ...pageRaw, url: pageUrl }, action === "read_link" ? "read_link" : "opened_page") : null;
+      if (page) allSources.set(page.url, page);
+      if (action === "search") searchCount += 1;
+      if (action === "open_page" || action === "read_link" || action === "find_in_page") fetchCount += 1;
+      calls.push({
+        kind, action, status, url, queries, sources, page,
+        errorCode: isRecord(rawCall.error) && typeof rawCall.error.code === "string"
+          ? rawCall.error.code.slice(0, 80) : null
+      });
+    }
+  }
+  return {
+    calls: calls.slice(0, 40),
+    sources: [...allSources.values()].slice(0, 80),
+    searchCount,
+    fetchCount
+  };
 }
 
 function normalizeUsage(value: unknown): ModelUsage {
@@ -267,6 +344,7 @@ export class DeepSeekAdapter implements ModelProvider {
         throw new ModelProviderError("response_invalid", "Model provider returned invalid tool calls");
       }
       const citations = normalizeCitations(choice.message.annotations);
+      const researchEvidence = normalizeResearchEvidence(choice.message.server_tool_calls);
       const text = typeof choice.message.content === "string"
         ? choice.message.content
         : choice.message.content === null && toolCalls.length > 0 ? "" : null;
@@ -284,7 +362,8 @@ export class DeepSeekAdapter implements ModelProvider {
         usage: normalizeUsage(completion.usage),
         durationMs: Date.now() - startedAt,
         ...(toolCalls.length === 0 ? {} : { toolCalls }),
-        ...(citations.length === 0 ? {} : { citations })
+        ...(citations.length === 0 ? {} : { citations }),
+        ...(researchEvidence === undefined ? {} : { researchEvidence })
       };
     } catch (error) {
       if (error instanceof ModelProviderError) throw error;
