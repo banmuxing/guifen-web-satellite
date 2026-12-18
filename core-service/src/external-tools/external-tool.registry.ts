@@ -64,9 +64,18 @@ export class ExternalToolRegistry {
     if (context.signal.aborted) controller.abort(context.signal.reason);
     else context.signal.addEventListener("abort", abort, { once: true });
 
-    const timeout = setTimeout(() => controller.abort(new Error("TOOL_TIMEOUT")), timeoutMs);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      const data = await tool.execute(input, { ...context, signal: controller.signal });
+      const execution = Promise.resolve().then(() =>
+        tool.execute(input, { ...context, signal: controller.signal })
+      );
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => {
+          controller.abort(new Error("TOOL_TIMEOUT"));
+          reject(new Error("TOOL_TIMEOUT"));
+        }, timeoutMs);
+      });
+      const data = await Promise.race([execution, deadline]);
       if (controller.signal.aborted) return result(false, "TOOL_TIMEOUT");
       let serialized: string;
       try {
@@ -82,7 +91,7 @@ export class ExternalToolRegistry {
     } catch {
       return result(false, controller.signal.aborted ? "TOOL_TIMEOUT" : "TOOL_EXECUTION_FAILED");
     } finally {
-      clearTimeout(timeout);
+      if (timeout !== undefined) clearTimeout(timeout);
       context.signal.removeEventListener("abort", abort);
     }
   }
