@@ -120,11 +120,17 @@ export function createWeatherTool(fetchImpl: FetchLike = fetch): ExternalToolDef
           candidate.longitude === place.longitude) === index
       );
       if (uniquePlaces.length === 0) throw new Error("WEATHER_LOCATION_NOT_FOUND");
-      if (uniquePlaces.length > 1) {
+      const normalizePlaceName = (value: string): string =>
+        value.trim().toLocaleLowerCase().replace(/[市省县区]$/u, "");
+      const exactMatches = uniquePlaces.filter(place =>
+        normalizePlaceName(place.name) === normalizePlaceName(location)
+      );
+      const candidates = exactMatches.length > 0 ? exactMatches : uniquePlaces;
+      if (candidates.length > 1) {
         return {
           needsClarification: true,
           requestedLocation: location,
-          candidates: uniquePlaces.slice(0, 5).map(place => ({
+          candidates: candidates.slice(0, 5).map(place => ({
             name: place.name,
             ...(place.admin1 ? { region: place.admin1 } : {}),
             ...(place.country ? { country: place.country } : {})
@@ -133,7 +139,7 @@ export function createWeatherTool(fetchImpl: FetchLike = fetch): ExternalToolDef
           sourceUrl: geocodingUrl.toString()
         };
       }
-      const place = uniquePlaces[0]!;
+      const place = candidates[0]!;
 
       const forecastUrl = new URL("https://api.open-meteo.com/v1/forecast");
       forecastUrl.search = new URLSearchParams({
