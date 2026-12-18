@@ -29,6 +29,8 @@ import { ModelBudgetRepository } from "./model/model-budget.repository.js";
 import { ModelBudgetGuard } from "./model/model-budget.guard.js";
 import { ExternalToolRegistry } from "./external-tools/external-tool.registry.js";
 import { createWeatherTool } from "./external-tools/weather.tool.js";
+import { SearXNGSearchProvider } from "./research/searxng.provider.js";
+import { createResearchTools } from "./research/research.tools.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -94,6 +96,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   );
   const externalTools = new ExternalToolRegistry();
   externalTools.register(createWeatherTool());
+  const searxngBaseUrl = process.env.CORE_SEARXNG_BASE_URL?.trim();
+  const searchProvider = searxngBaseUrl ? new SearXNGSearchProvider(searxngBaseUrl, 4) : undefined;
+  for (const researchTool of createResearchTools(searchProvider)) externalTools.register(researchTool);
   const cognitionService = new CognitionService(database, modelService, memoryService, externalTools);
   const deviceService = new DeviceService(database);
   const dialogueService = new DialogueService(database);
