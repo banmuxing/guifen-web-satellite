@@ -1,6 +1,7 @@
 import type { ExternalToolDefinition } from "../external-tools/external-tool.types.js";
 import { readPublicPage } from "./page-reader.js";
 import type { WebSearchProvider } from "./searxng.provider.js";
+import { isSafeSearchQuery } from "./research-query.js";
 
 interface SearchInput { query: string }
 interface ReadInput { url: string }
@@ -9,7 +10,7 @@ function isSearchInput(value: unknown): value is SearchInput {
   return typeof value === "object" && value !== null &&
     typeof (value as { query?: unknown }).query === "string" &&
     (value as { query: string }).query.trim().length > 0 &&
-    (value as { query: string }).query.length <= 300;
+    isSafeSearchQuery((value as { query: string }).query);
 }
 
 function isReadInput(value: unknown): value is ReadInput {
