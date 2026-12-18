@@ -70,7 +70,7 @@ export class SearXNGSearchProvider implements WebSearchProvider {
       if (!isRecord(item) || typeof item.url !== "string" || typeof item.title !== "string") continue;
       try {
         const safeUrl = validatePublicHttpsUrl(item.url).toString();
-        if (seen.has(safeUrl)) continue;
+        if (seen.has(safeUrl) || safeUrl.length > 500) continue;
         seen.add(safeUrl);
         results.push({
           title: item.title.replace(/\s+/g, " ").trim().slice(0, 200),
