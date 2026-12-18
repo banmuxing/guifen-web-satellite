@@ -38,7 +38,7 @@ test("rejects unsupported message roles", () => {
   assert.throws(
     () => validateModelRequest({
       ...validRequest,
-      messages: [{ role: "tool", content: "result" }]
+      messages: [{ role: "developer", content: "result" }]
     }),
     /messages\[0\]\.role is invalid/
   );
