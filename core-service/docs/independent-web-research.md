@@ -11,17 +11,17 @@
 
 ## 配置
 
-当管理员部署了可通过公网 HTTPS 访问的 SearXNG 实例后，可在 Core 容器环境中设置：
+管理员可以在 Core 容器环境中配置固定的 SearXNG 服务地址。推荐使用同一 Docker 网络中的服务名；也可以使用 Unraid 主机的局域网地址：
 
 ```text
-CORE_SEARXNG_BASE_URL=https://search.example.net/
+CORE_SEARXNG_BASE_URL=http://192.168.0.2:8085/
 ```
 
-配置值必须是 HTTPS 公网主机，不允许 URL 凭据、查询参数或路径。未设置时不启用 SearXNG 搜索工具；DeepSeek 原生联网仍作为原有供应商能力保留。公开网页阅读工具仍可用于用户提供的公开 HTTPS URL，以及非原生联网 Provider 的研究流程。
+这是管理员固定配置，不接受模型或用户动态指定。允许 HTTPS 服务，或仅限管理员明确配置的本机/私有网段/单标签 Docker 服务名 HTTP 地址；不允许 URL 凭据、查询参数、路径或重定向。搜索结果中的网页 URL 仍必须是 HTTPS 公网地址。未设置时不启用 SearXNG 搜索工具；DeepSeek 原生联网仍作为原有供应商能力保留。
 
 ## 安全边界
 
-- DNS 解析结果中只要有一个地址不是允许的公网单播地址，整次请求即拒绝。
+- 公网页面读取：DNS 解析结果中只要有一个地址不是允许的公网单播地址，整次请求即拒绝。\n- SearXNG 是管理员固定配置的内部服务端点；模型只能提供搜索词，不能控制其主机、端口或路径；请求禁止自动重定向。
 - HTTPS socket 使用已验证 IP 建立连接，同时保留原始主机名用于 TLS SNI 和证书验证，避免校验后再次解析造成 DNS rebinding。
 - 重定向不自动跟随；每个 Location 都会作为新 URL 重新执行完整验证。
 - 不允许 HTTP、非标准端口、URL 用户名/密码、localhost、私有/保留 IP、内部域名。
