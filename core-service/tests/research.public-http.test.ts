@@ -31,6 +31,8 @@ describe("public research network boundary", () => {
 
   it("requires a fixed trusted SearXNG endpoint", () => {
     assert.throws(() => new SearXNGSearchProvider("http://search.example.com"));
+    assert.throws(() => new SearXNGSearchProvider("http://169.254.169.254"));
+    assert.throws(() => new SearXNGSearchProvider("http://metadata.google.internal"));
     assert.doesNotThrow(() => new SearXNGSearchProvider("https://127.0.0.1"));
     assert.throws(() => new SearXNGSearchProvider("https://search.example.com/private/path"));
     assert.doesNotThrow(() => new SearXNGSearchProvider("https://search.example.com"));
