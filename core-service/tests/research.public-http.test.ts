@@ -29,10 +29,12 @@ describe("public research network boundary", () => {
     await assert.rejects(() => readPublicPage("https://127.0.0.1/"), /EXTERNAL_URL_NOT_ALLOWED/);
   });
 
-  it("requires a public HTTPS SearXNG endpoint", () => {
+  it("requires a fixed trusted SearXNG endpoint", () => {
     assert.throws(() => new SearXNGSearchProvider("http://search.example.com"));
-    assert.throws(() => new SearXNGSearchProvider("https://127.0.0.1"));
+    assert.doesNotThrow(() => new SearXNGSearchProvider("https://127.0.0.1"));
     assert.throws(() => new SearXNGSearchProvider("https://search.example.com/private/path"));
-    assert.doesNotThrow(() => new SearXNGSearchProvider("https://search.example.com"));\n    assert.doesNotThrow(() => new SearXNGSearchProvider("http://searxng:8080/"));\n    assert.doesNotThrow(() => new SearXNGSearchProvider("http://192.168.0.2:8085/"));
+    assert.doesNotThrow(() => new SearXNGSearchProvider("https://search.example.com"));
+    assert.doesNotThrow(() => new SearXNGSearchProvider("http://searxng:8080/"));
+    assert.doesNotThrow(() => new SearXNGSearchProvider("http://192.168.0.2:8085/"));
   });
 });
