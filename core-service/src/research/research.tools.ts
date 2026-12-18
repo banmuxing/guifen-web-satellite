@@ -40,10 +40,10 @@ export function createResearchTools(searchProvider?: WebSearchProvider): Array<E
         ok: true,
         trust: "untrusted_public_data",
         url: page.url,
-        title: page.title,
+        title: page.title?.slice(0, 100) ?? null,
         contentType: page.contentType,
         fetchedAt: page.fetchedAt,
-        text: page.text.slice(0, 650)
+        text: page.text.slice(0, 600)
       };
     }
   };
