@@ -29,9 +29,9 @@ export class ExternalToolRegistry {
     this.tools.set(tool.id, tool as ExternalToolDefinition<unknown, unknown>);
   }
 
-  list(): ReadonlyArray<Pick<ExternalToolDefinition, "id" | "description" | "permission" | "trust">> {
-    return [...this.tools.values()].map(({ id, description, permission, trust }) => ({
-      id, description, permission, trust
+  list(): ReadonlyArray<Pick<ExternalToolDefinition, "id" | "description" | "permission" | "trust" | "parameters">> {
+    return [...this.tools.values()].map(({ id, description, permission, trust, parameters }) => ({
+      id, description, permission, trust, parameters
     }));
   }
 
