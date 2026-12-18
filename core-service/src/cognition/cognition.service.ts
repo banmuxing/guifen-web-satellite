@@ -149,11 +149,11 @@ export class CognitionService {
     });
     const hasExternalSearch = this.tools.list().some(tool => tool.id === "web_search");
     const explicitSearchQuery = hasExternalSearch ? extractExplicitSearchQuery(latestUserText) : null;
-    const webSearch = !weatherIntent && !hasBlockedUrl && this.model.supportsNativeWebSearch && !hasExternalSearch;
+    let webSearch = !weatherIntent && !hasBlockedUrl && this.model.supportsNativeWebSearch && !hasExternalSearch;
     const weatherLocation = weatherIntent
       ? extractExplicitWeatherLocation(latestUserText) ?? (weatherFollowUp ? previousWeatherLocation : null)
       : null;
-    const definitions: ModelToolDefinition[] = (weatherIntent || webSearch ? [] : this.tools.list())
+    let definitions: ModelToolDefinition[] = (weatherIntent || webSearch ? [] : this.tools.list())
       .filter(tool => tool.id !== "weather_lookup")
       .map(tool => ({
         type: "function",
@@ -209,6 +209,7 @@ export class CognitionService {
     }
     let toolCallsUsed = 0;
     let toolResultCharacters = 0;
+    let nativeSearchFallbackActivated = false;
     if (explicitSearchQuery && !weatherIntent) {
       const toolCallId = ("core_web_search_" + requestId).slice(0, 128);
       const argumentsValue = { query: explicitSearchQuery };
@@ -219,6 +220,15 @@ export class CognitionService {
         0
       );
       toolCallsUsed = 1;
+      if (!toolResult.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl) {
+        webSearch = true;
+        definitions = [];
+        nativeSearchFallbackActivated = true;
+        messages.splice(Math.max(0, messages.length - 1), 0, {
+          role: "system",
+          content: "Core 独立搜索服务本轮不可用；当前改用模型供应商自带的联网搜索后备能力。不得声称已通过 Core 网页阅读器核实正文。"
+        });
+      }
       messages.push({
         role: "assistant",
         content: "",
@@ -306,6 +316,15 @@ export class CognitionService {
           { requestId, signal: signal ?? new AbortController().signal },
           callCount
         );
+        if (call.name === "web_search" && !result.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl && !nativeSearchFallbackActivated) {
+          webSearch = true;
+          definitions = [];
+          nativeSearchFallbackActivated = true;
+          messages.push({
+            role: "system",
+            content: "Core 独立搜索服务本轮不可用；当前改用模型供应商自带的联网搜索后备能力。不得声称已通过 Core 网页阅读器核实正文。"
+          });
+        }
         const serializedResult = JSON.stringify(result);
         let toolContent = typeof serializedResult === "string" ? serializedResult : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}";
         if (toolResultCharacters + toolContent.length > 16_000) {
