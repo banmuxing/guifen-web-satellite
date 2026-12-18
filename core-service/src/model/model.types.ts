@@ -25,7 +25,6 @@ export interface ModelMessage {
   readonly content: string;
   readonly toolCallId?: string;
   readonly toolCalls?: readonly ModelToolCall[];
-  readonly citations?: readonly ModelCitation[];
 }
 
 export type ModelReasoningMode = "disabled" | "enabled";
@@ -74,6 +73,7 @@ export interface ModelResponse {
   readonly usage: ModelUsage;
   readonly durationMs: number;
   readonly toolCalls?: readonly ModelToolCall[];
+  readonly citations?: readonly ModelCitation[];
 }
 
 export type ModelStreamEvent =
