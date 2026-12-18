@@ -58,7 +58,10 @@ export function isPublicInternetAddress(address: string): boolean {
 }
 
 async function resolvePinnedAddress(hostname: string): Promise<{ address: string; family: 4 | 6 }> {
-  const answers = await lookup(hostname, { all: true, verbatim: true });
+  const answers = await Promise.race([
+    lookup(hostname, { all: true, verbatim: true }),
+    new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error("PUBLIC_WEB_DNS_TIMEOUT")), 3_000))
+  ]);
   if (answers.length === 0 || answers.some(answer => !isPublicInternetAddress(answer.address))) {
     throw new Error("PUBLIC_WEB_DESTINATION_NOT_ALLOWED");
   }
@@ -93,7 +96,7 @@ export async function requestPublicHttps(
 ): Promise<PublicHttpResponse> {
   const url = validatePublicHttpsUrl(rawUrl);
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
-  const pinned = await resolvePinnedAddress(url.hostname);
+  const pinned = await resolvePinnedAddress(url.hostname);\n  if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
   const pinnedLookup = ((hostname: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
     if (hostname.toLowerCase() !== url.hostname.toLowerCase()) {
       callback(new Error("PUBLIC_WEB_DNS_PIN_MISMATCH") as NodeJS.ErrnoException, "", 0);
