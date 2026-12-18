@@ -75,7 +75,14 @@ export class ExternalToolRegistry {
           reject(new Error("TOOL_TIMEOUT"));
         }, timeoutMs);
       });
-      const data = await Promise.race([execution, deadline]);
+      const cancellation = new Promise<never>((_resolve, reject) => {
+        if (controller.signal.aborted) {
+          reject(new Error("TOOL_CANCELLED"));
+          return;
+        }
+        controller.signal.addEventListener("abort", () => reject(new Error("TOOL_CANCELLED")), { once: true });
+      });
+      const data = await Promise.race([execution, deadline, cancellation]);
       if (controller.signal.aborted) return result(false, "TOOL_TIMEOUT");
       let serialized: string;
       try {
