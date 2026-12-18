@@ -298,7 +298,64 @@ describe("CognitionService", () => {
   });
 
 
-  it("executes bounded model tool calls and returns tool results as untrusted tool messages", async () => {
+  it("executes generic bounded model tool calls and returns untrusted tool messages", async () => {
+    const tools = new ExternalToolRegistry();
+    let executions = 0;
+    tools.register({
+      id: "public_data_lookup",
+      description: "Read a bounded public data record",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false
+      },
+      inputSchema: (value): value is Record<string, never> =>
+        typeof value === "object" && value !== null && !Array.isArray(value) && Object.keys(value).length === 0,
+      execute: async () => {
+        executions += 1;
+        return { status: "ready" };
+      }
+    });
+    const requests: ModelRequest[] = [];
+    const state = setup(async request => {
+      requests.push(request);
+      if (requests.length === 1) {
+        return {
+          ...response(request),
+          text: "",
+          toolCalls: [{
+            id: "call_public_data_1",
+            name: "public_data_lookup",
+            arguments: "{}"
+          }]
+        };
+      }
+      return { ...response(request), text: "公开资料读取成功。" };
+    }, tools);
+
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "tool-loop-turn-1",
+      content: "请读取一份公开资料"
+    });
+
+    assert.equal(result.status, "completed");
+    assert.equal(state.getCalls(), 2);
+    assert.equal(executions, 1);
+    assert.equal(requests[0]?.tools?.[0]?.function.name, "public_data_lookup");
+    assert.equal(requests[0]?.webSearch, undefined);
+    assert.equal(requests[1]?.messages.at(-2)?.role, "assistant");
+    assert.equal(requests[1]?.messages.at(-1)?.role, "tool");
+    assert.equal(requests[1]?.messages.at(-1)?.toolCallId, "call_public_data_1");
+    assert.equal(result.assistantMessage?.content, "公开资料读取成功。");
+    assert.equal(result.invocation?.usage.totalTokens, 54);
+    state.database.close();
+  });
+
+  it("performs an explicit weather lookup before asking the model to answer", async () => {
     const tools = new ExternalToolRegistry();
     let executions = 0;
     tools.register({
@@ -313,50 +370,86 @@ describe("CognitionService", () => {
         additionalProperties: false
       },
       inputSchema: (value): value is { location: string } =>
-        typeof value === "object" && value !== null &&
+        typeof value === "object" && value !== null && !Array.isArray(value) &&
         "location" in value && typeof value.location === "string",
       execute: async input => {
         executions += 1;
-        return { location: input.location, condition: "晴朗" };
+        return {
+          location: { name: input.location },
+          current: { temperature: -1, condition: "小雪" },
+          source: "Open-Meteo"
+        };
       }
     });
     const requests: ModelRequest[] = [];
     const state = setup(async request => {
       requests.push(request);
-      if (requests.length === 1) {
-        return {
-          ...response(request),
-          text: "",
-          toolCalls: [{
-            id: "call_weather_1",
-            name: "weather_lookup",
-            arguments: "{\"location\":\"上海\"}"
-          }]
-        };
-      }
-      return { ...response(request), text: "上海目前晴朗。" };
+      return { ...response(request), text: "郑州当前约 -1℃，有小雪。" };
     }, tools);
 
     const result = await state.cognition.respond({
       principalId: "principal-a",
       conversationId: state.conversation.id,
-      requestId: "tool-loop-turn-1",
-      content: "上海现在天气怎么样？"
+      requestId: "weather-deterministic-turn-1",
+      content: "今天郑州天气如何？"
     });
 
     assert.equal(result.status, "completed");
-    assert.equal(state.getCalls(), 2);
+    assert.equal(state.getCalls(), 1);
     assert.equal(executions, 1);
-    assert.equal(requests[0]?.tools?.[0]?.function.name, "weather_lookup");
-    assert.equal(requests[0]?.webSearch, undefined);
-    assert.equal(requests[1]?.messages.at(-2)?.role, "assistant");
-    assert.equal(requests[1]?.messages.at(-1)?.role, "tool");
-    assert.equal(requests[1]?.messages.at(-1)?.toolCallId, "call_weather_1");
-    assert.equal(result.assistantMessage?.content, "上海目前晴朗。");
-    assert.equal(result.invocation?.usage.totalTokens, 54);
+    assert.equal(requests[0]?.tools, undefined);
+    assert.equal(requests[0]?.messages.at(-2)?.role, "assistant");
+    assert.equal(requests[0]?.messages.at(-2)?.toolCalls?.[0]?.name, "weather_lookup");
+    assert.equal(requests[0]?.messages.at(-1)?.role, "tool");
+    assert.match(requests[0]?.messages.at(-1)?.content ?? "", /Open-Meteo/);
+    assert.equal(result.assistantMessage?.content, "郑州当前约 -1℃，有小雪。");
     state.database.close();
   });
 
+  it("asks for a location instead of guessing when a weather request has no explicit place", async () => {
+    const tools = new ExternalToolRegistry();
+    let executions = 0;
+    tools.register({
+      id: "weather_lookup",
+      description: "Read weather for an explicit location",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: {
+        type: "object",
+        properties: { location: { type: "string" } },
+        required: ["location"],
+        additionalProperties: false
+      },
+      inputSchema: (value): value is { location: string } =>
+        typeof value === "object" && value !== null && "location" in value &&
+        typeof value.location === "string",
+      execute: async () => {
+        executions += 1;
+        return { source: "Open-Meteo" };
+      }
+    });
+    let captured: ModelRequest | undefined;
+    const state = setup(async request => {
+      captured = request;
+      return { ...response(request), text: "你想查询哪个城市的天气？" };
+    }, tools);
+
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "weather-location-required-turn-1",
+      content: "今天天气如何？"
+    });
+
+    assert.equal(result.status, "completed");
+    assert.equal(executions, 0);
+    assert.equal(captured?.tools, undefined);
+    assert.ok(captured?.messages.some(message =>
+      message.role === "system" && message.content.includes("不要猜测用户位置")
+    ));
+    assert.equal(result.assistantMessage?.content, "你想查询哪个城市的天气？");
+    state.database.close();
+  });
 
 
   it("uses provider-native web search for non-weather current questions and retains citations", async () => {
