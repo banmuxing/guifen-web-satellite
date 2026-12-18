@@ -93,7 +93,7 @@ export function createWeatherTool(fetchImpl: FetchLike = fetch): ExternalToolDef
     },
     inputSchema: isLocationInput,
     timeoutMs: 8_000,
-    maxOutputCharacters: 8_000,
+    maxOutputCharacters: 3_500,
     execute: async (input, context) => {
       const location = input.location.trim();
       const geocodingUrl = new URL("https://geocoding-api.open-meteo.com/v1/search");
