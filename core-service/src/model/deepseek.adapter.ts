@@ -262,6 +262,10 @@ export class DeepSeekAdapter implements ModelProvider {
       yield { type: "failed", requestId: request.requestId, kind: "request_rejected", message: "Streaming requires stream=true" };
       return;
     }
+    if (request.tools?.length) {
+      yield { type: "failed", requestId: request.requestId, kind: "request_rejected", message: "Tool calls require non-streaming generation" };
+      return;
+    }
     if (!this.apiKey) {
       yield { type: "failed", requestId: request.requestId, kind: "configuration_error", message: "DeepSeek API key is not configured" };
       return;
