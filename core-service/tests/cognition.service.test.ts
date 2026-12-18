@@ -400,9 +400,20 @@ describe("CognitionService", () => {
     assert.equal(requests[0]?.tools, undefined);
     assert.equal(requests[0]?.messages.at(-2)?.role, "assistant");
     assert.equal(requests[0]?.messages.at(-2)?.toolCalls?.[0]?.name, "weather_lookup");
+    assert.equal(JSON.parse(requests[0]?.messages.at(-2)?.toolCalls?.[0]?.arguments ?? "{}").location, "郑州");
     assert.equal(requests[0]?.messages.at(-1)?.role, "tool");
     assert.match(requests[0]?.messages.at(-1)?.content ?? "", /Open-Meteo/);
     assert.equal(result.assistantMessage?.content, "郑州当前约 -1℃，有小雪。");
+
+    const second = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "weather-deterministic-turn-2",
+      content: "郑州今天天气如何？"
+    });
+    assert.equal(second.status, "completed");
+    assert.equal(executions, 2);
+    assert.equal(JSON.parse(requests[1]?.messages.at(-2)?.toolCalls?.[0]?.arguments ?? "{}").location, "郑州");
     state.database.close();
   });
 
