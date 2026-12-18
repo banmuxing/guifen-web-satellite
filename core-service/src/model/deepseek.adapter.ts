@@ -189,6 +189,9 @@ export class DeepSeekAdapter implements ModelProvider {
     if (request.signal?.aborted) {
       throw new ModelProviderError("cancelled", "Model request was cancelled");
     }
+    if (request.webSearch && request.tools?.length) {
+      throw new ModelProviderError("request_rejected", "DeepSeek native web tools cannot be combined with client function tools");
+    }
 
     const startedAt = Date.now();
     const controller = new AbortController();
