@@ -366,7 +366,25 @@ describe("CognitionService", () => {
       return {
         ...response(request),
         text: "我查到了最新资料。",
-        citations: [{ url: "https://example.com/latest", title: "Latest source" }]
+        citations: [{
+          url: "https://example.com/latest",
+          title: "Latest source",
+          startIndex: 0,
+          endIndex: 8
+        }],
+        researchEvidence: {
+          calls: [],
+          sources: [{
+            url: "https://example.com/latest",
+            title: "Latest source",
+            siteName: "Example",
+            snippet: "A source summary.",
+            publishedAt: "2026-12-18",
+            kind: "search_result"
+          }],
+          searchCount: 1,
+          fetchCount: 0
+        }
       };
     }, undefined, true);
 
@@ -387,6 +405,9 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /来源：/);
     assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/latest/);
+    assert.match(result.assistantMessage?.content ?? "", /证据链检查（程序核对）/);
+    assert.match(result.assistantMessage?.content ?? "", /与本轮来源记录匹配 1 条/);
+    assert.match(result.assistantMessage?.content ?? "", /不证明网页正文支持对应结论/);
     state.database.close();
   });
 
