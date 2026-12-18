@@ -39,7 +39,7 @@ test("does not invent source metadata when a citation has no matching provider r
   );
   assert.match(appendix, /本轮响应包含此引用/);
   assert.match(appendix, /0\/1 条引用匹配/);
-  assert.doesNotMatch(appendix, /\\*\\*搜索摘要/);
+  assert.doesNotMatch(appendix, /搜索摘要（仅线索/);
 });
 
 test("does not render untrusted source titles or snippets as active Markdown", () => {
