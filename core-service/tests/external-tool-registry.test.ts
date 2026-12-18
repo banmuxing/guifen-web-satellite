@@ -65,3 +65,24 @@ test("validates public HTTPS URLs and rejects local/private targets", () => {
     "https://example.com:8443"
   ]) assert.throws(() => validatePublicHttpsUrl(value), undefined, value);
 });
+
+test("enforces a hard deadline even when a tool ignores cancellation", async () => {
+  const registry = new ExternalToolRegistry({
+    allowedPermissions: new Set(["public_read"]),
+    maxCallsPerTurn: 2,
+    defaultTimeoutMs: 5,
+    maxTimeoutMs: 5,
+    maxOutputCharacters: 100
+  });
+  registry.register({
+    id: "never_finishes",
+    description: "Simulate a hung tool",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    inputSchema: (value): value is null => value === null,
+    execute: async () => new Promise<string>(() => undefined)
+  });
+  const result = await registry.execute("never_finishes", null, context, 0);
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "TOOL_TIMEOUT");
+});
