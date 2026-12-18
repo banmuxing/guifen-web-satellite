@@ -14,6 +14,7 @@ import { buildResearchQualityNotice, buildResearchTaskContext } from "../model/r
 import { CognitionRepository, type ModelInvocationRecord } from "./cognition.repository.js";
 import { MemoryService } from "../memory/memory.service.js";
 import { buildMemoryContext } from "./memory-context.js";
+import { extractExplicitSearchQuery } from "../research/research-query.js";
 
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_HISTORY_CHARACTERS = 16_000;
@@ -147,6 +148,7 @@ export class CognitionService {
       }
     });
     const hasExternalSearch = this.tools.list().some(tool => tool.id === "web_search");
+    const explicitSearchQuery = hasExternalSearch ? extractExplicitSearchQuery(latestUserText) : null;
     const webSearch = !weatherIntent && !hasBlockedUrl && this.model.supportsNativeWebSearch && !hasExternalSearch;
     const weatherLocation = weatherIntent
       ? extractExplicitWeatherLocation(latestUserText) ?? (weatherFollowUp ? previousWeatherLocation : null)
@@ -205,9 +207,33 @@ export class CognitionService {
         content: JSON.stringify(toolResult)
       });
     }
-    const responses: ModelResponse[] = [];
     let toolCallsUsed = 0;
     let toolResultCharacters = 0;
+    if (explicitSearchQuery && !weatherIntent) {
+      const toolCallId = ("core_web_search_" + requestId).slice(0, 128);
+      const argumentsValue = { query: explicitSearchQuery };
+      const toolResult = await this.tools.execute(
+        "web_search",
+        argumentsValue,
+        { requestId, signal: signal ?? new AbortController().signal },
+        0
+      );
+      toolCallsUsed = 1;
+      messages.push({
+        role: "assistant",
+        content: "",
+        toolCalls: [{
+          id: toolCallId,
+          name: "web_search",
+          arguments: JSON.stringify(argumentsValue)
+        }]
+      });
+      const serializedResult = JSON.stringify(toolResult);
+      const toolContent = typeof serializedResult === "string" ? serializedResult : "{\\"ok\\":false,\\"error\\":\\"TOOL_RESULT_INVALID\\"}";
+      toolResultCharacters = toolContent.length;
+      messages.push({ role: "tool", toolCallId, content: toolContent });
+    }
+    const responses: ModelResponse[] = [];
     let finalResponse: ModelResponse | null = null;
 
     for (let round = 0; round < 3; round += 1) {
