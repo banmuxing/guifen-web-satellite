@@ -102,6 +102,9 @@ export async function requestPublicHttps(
   options: PublicHttpOptions
 ): Promise<PublicHttpResponse> {
   const url = validatePublicHttpsUrl(rawUrl);
+  if ([...url.searchParams.keys()].some(key => /(?:^|[_-])(?:token|secret|key|auth|session|password|signature|credential|jwt|code)(?:$|[_-])/i.test(key))) {
+    throw new Error("PUBLIC_WEB_URL_CREDENTIALS_NOT_ALLOWED");
+  }
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
   const pinned = await resolvePinnedAddress(url.hostname);
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
