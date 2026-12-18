@@ -13,6 +13,7 @@ describe("explicit web search query extraction", () => {
 
   it("does not send messages containing personal or sensitive context to search", () => {
     assert.equal(extractExplicitSearchQuery("请联网搜索我的账号余额"), null);
+    assert.equal(extractExplicitSearchQuery("请联网搜索我在郑州附近的诊所"), null);
     assert.equal(extractExplicitSearchQuery("搜索这个邮箱 test@example.com 的资料"), null);
     assert.equal(extractExplicitSearchQuery("搜索 +1 555 123 4567"), null);
   });
