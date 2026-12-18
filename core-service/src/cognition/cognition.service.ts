@@ -232,6 +232,42 @@ export class CognitionService {
       const toolContent = typeof serializedResult === "string" ? serializedResult : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}";
       toolResultCharacters = toolContent.length;
       messages.push({ role: "tool", toolCallId, content: toolContent });
+      const searchData = typeof toolResult.data === "object" && toolResult.data !== null
+        ? (toolResult.data as { results?: unknown }).results
+        : undefined;
+      const pageUrls = Array.isArray(searchData)
+        ? searchData.flatMap(item => typeof item === "object" && item !== null &&
+            typeof (item as { url?: unknown }).url === "string"
+            ? [(item as { url: string }).url]
+            : []).slice(0, 2)
+        : [];
+      for (const [index, url] of pageUrls.entries()) {
+        const readToolCallId = ("core_read_page_" + requestId + "_" + index).slice(0, 128);
+        const readArguments = { url };
+        const readResult = await this.tools.execute(
+          "read_public_page",
+          readArguments,
+          { requestId, signal: signal ?? new AbortController().signal },
+          toolCallsUsed
+        );
+        toolCallsUsed += 1;
+        messages.push({
+          role: "assistant",
+          content: "",
+          toolCalls: [{
+            id: readToolCallId,
+            name: "read_public_page",
+            arguments: JSON.stringify(readArguments)
+          }]
+        });
+        const serializedReadResult = JSON.stringify(readResult);
+        let readContent = typeof serializedReadResult === "string" ? serializedReadResult : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}";
+        if (toolResultCharacters + readContent.length > 16_000) {
+          readContent = JSON.stringify({ toolId: "read_public_page", ok: false, trust: "untrusted_public_data", error: "TOOL_OUTPUT_TOO_LARGE" });
+        }
+        toolResultCharacters += readContent.length;
+        messages.push({ role: "tool", toolCallId: readToolCallId, content: readContent });
+      }
     }
     const responses: ModelResponse[] = [];
     let finalResponse: ModelResponse | null = null;
