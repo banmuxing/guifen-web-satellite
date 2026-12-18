@@ -31,6 +31,7 @@ function validateTools(value: unknown): readonly ModelToolDefinition[] {
     throw new ModelRequestValidationError("tools must be an array with at most 32 definitions");
   }
   const names = new Set<string>();
+  let totalSchemaCharacters = 0;
   return value.map((item, index) => {
     if (!isRecord(item) || item.type !== "function" || !isRecord(item.function)) {
       throw new ModelRequestValidationError(`tools[${index}] is invalid`);
@@ -40,6 +41,15 @@ function validateTools(value: unknown): readonly ModelToolDefinition[] {
         names.has(fn.name) || typeof fn.description !== "string" || fn.description.length > 2000 ||
         !isRecord(fn.parameters)) {
       throw new ModelRequestValidationError(`tools[${index}].function is invalid`);
+    }
+    let schemaText: string;
+    try {
+      schemaText = JSON.stringify(fn.parameters);
+    } catch {
+      throw new ModelRequestValidationError(`tools[${index}].function.parameters must be JSON serializable`);
+    }
+    if (schemaText.length > 16_384 || (totalSchemaCharacters += schemaText.length) > 65_536) {
+      throw new ModelRequestValidationError("tool parameter schemas exceed the configured size limit");
     }
     names.add(fn.name);
     return {
