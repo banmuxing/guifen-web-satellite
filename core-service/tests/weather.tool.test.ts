@@ -61,3 +61,23 @@ test("rejects empty or invalid location input before network access", async () =
   assert.equal(tool.inputSchema({ location: "A" }), false);
   assert.equal(calls, 0);
 });
+
+test("returns location choices instead of guessing an ambiguous city", async () => {
+  let calls = 0;
+  const tool = createWeatherTool(async () => {
+    calls += 1;
+    return new Response(JSON.stringify({
+      results: [
+        { name: "Springfield", latitude: 39.78, longitude: -89.64, country: "United States", admin1: "Illinois" },
+        { name: "Springfield", latitude: 42.10, longitude: -72.59, country: "United States", admin1: "Massachusetts" }
+      ]
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  });
+  const result = await tool.execute(
+    { location: "Springfield" },
+    { requestId: "weather-ambiguous-1", signal: new AbortController().signal }
+  );
+  assert.equal(calls, 1);
+  assert.equal(result.needsClarification, true);
+  assert.equal((result.candidates as unknown[]).length, 2);
+});
