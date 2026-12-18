@@ -439,9 +439,9 @@ describe("CognitionService", () => {
         return { source: "Open-Meteo" };
       }
     });
-    let captured: ModelRequest | undefined;
+    const capturedRequests: ModelRequest[] = [];
     const state = setup(async request => {
-      captured = request;
+      capturedRequests.push(request);
       return { ...response(request), text: "你想查询哪个城市的天气？" };
     }, tools);
 
@@ -454,11 +454,23 @@ describe("CognitionService", () => {
 
     assert.equal(result.status, "completed");
     assert.equal(executions, 0);
-    assert.equal(captured?.tools, undefined);
-    assert.ok(captured?.messages.some(message =>
+    assert.equal(capturedRequests[0]?.tools, undefined);
+    assert.ok(capturedRequests[0]?.messages.some(message =>
       message.role === "system" && message.content.includes("不要猜测用户位置")
     ));
     assert.equal(result.assistantMessage?.content, "你想查询哪个城市的天气？");
+
+    const second = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "weather-location-required-turn-2",
+      content: "今天的天气如何？"
+    });
+    assert.equal(second.status, "completed");
+    assert.equal(executions, 0);
+    assert.ok(capturedRequests[1]?.messages.some(message =>
+      message.role === "system" && message.content.includes("不要猜测用户位置")
+    ));
     state.database.close();
   });
 
