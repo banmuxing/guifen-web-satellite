@@ -66,6 +66,25 @@ function extractExplicitWeatherLocation(text: string): string | null {
   return englishMatch?.[1]?.trim() ?? null;
 }
 
+function isWeatherIntentText(text: string): boolean {
+  return /天气|气温|温度|多少度|几度|降雨|下雨|下雪|天气预报|带伞|穿什么|\bweather\b|\btemperature\b|\brain\b|\bsnow\b|\bforecast\b/i.test(text);
+}
+
+function isWeatherFollowUpText(text: string): boolean {
+  return /^(?:那\s*)?(?:明天|后天|今晚|今天|周末)(?:呢|天气)?[？?。.!！]*$/u.test(text.trim());
+}
+
+function extractPreviousWeatherLocation(messages: readonly ModelMessage[]): string | null {
+  const userMessages = messages.filter(message => message.role === "user");
+  for (let index = userMessages.length - 2; index >= 0; index -= 1) {
+    const previous = userMessages[index]?.content ?? "";
+    if (!isWeatherIntentText(previous)) continue;
+    const location = extractExplicitWeatherLocation(previous);
+    if (location) return location;
+  }
+  return null;
+}
+
 function projectionHash(systemContext: string): string {
   return createHash("sha256").update(systemContext, "utf8").digest("hex");
 }
@@ -119,7 +138,9 @@ export class CognitionService {
   private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal): Promise<ModelResponse> {
     const startedAt = Date.now();
     const latestUserText = [...initialMessages].reverse().find(message => message.role === "user")?.content ?? "";
-    const weatherIntent = /天气|气温|温度|多少度|几度|降雨|下雨|下雪|天气预报|带伞|穿什么|\bweather\b|\btemperature\b|\brain\b|\bsnow\b|\bforecast\b/i.test(latestUserText);
+    const previousWeatherLocation = extractPreviousWeatherLocation(initialMessages);
+    const weatherFollowUp = previousWeatherLocation !== null && isWeatherFollowUpText(latestUserText);
+    const weatherIntent = isWeatherIntentText(latestUserText) || weatherFollowUp;
     const suppliedUrls = latestUserText.match(/https?:\/\/[^\s<>"']+/gi) ?? [];
     const hasBlockedUrl = suppliedUrls.some(raw => {
       try {
@@ -130,7 +151,9 @@ export class CognitionService {
       }
     });
     const webSearch = !weatherIntent && !hasBlockedUrl && this.model.supportsNativeWebSearch;
-    const weatherLocation = weatherIntent ? extractExplicitWeatherLocation(latestUserText) : null;
+    const weatherLocation = weatherIntent
+      ? extractExplicitWeatherLocation(latestUserText) ?? (weatherFollowUp ? previousWeatherLocation : null)
+      : null;
     const definitions: ModelToolDefinition[] = (weatherIntent ? [] : this.tools.list())
       .filter(tool => tool.id !== "weather_lookup")
       .map(tool => ({
