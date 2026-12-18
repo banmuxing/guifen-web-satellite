@@ -359,3 +359,11 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - OpenAI/Gemini 当前支持客户端函数调用协议，但尚无原生联网搜索适配。当前没有通用任意 URL fetcher、web_extract 或 MCP 执行器。
 
 本轮未修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx 或 Satellite。代码合并提交为 f620519a083af8feb872aa02f1bb20b53d8c7173；镜像 ghcr.io/banmuxing/guifen-core:sha-f620519a083af8feb872aa02f1bb20b53d8c7173 已发布。**镜像发布不等于生产容器升级；真实 Unraid 天气与联网调用尚未完成验收。**
+
+## 联网研究来源追踪（2026-12-18）
+
+DeepSeek 原生联网响应现在会解析 `server_tool_calls` 中本轮实际返回的搜索来源与网页元数据，并将回答引用区间与来源 URL 建立可追溯关联。回答末尾会显示来源记录、可用的搜索摘要和来源关联数量。
+
+这只是**来源追踪**，不是独立事实核查：搜索摘要不是网页全文；DeepSeek Chat Completions 的网页阅读正文以加密 signature 形式返回，Core 不保存 signature，也拿不到可审计的明文正文；引用区间对应回答片段而不是来源原文。Core 不会因引用成功匹配就声称日期、数字或结论已被核实。
+
+详细证据等级、隐私边界和验收标准见 `docs/core-web-research-quality.md`。
