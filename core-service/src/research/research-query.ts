@@ -1,4 +1,4 @@
-const PRIVATE_CONTEXT_MARKERS = /(?:我的|我家|本人|姓名|账号|帳號|密码|密碼|手机号|手機號|电话号码|電話號碼|住址|家庭地址|银行卡|銀行卡|病历|病歷|检查报告|檢查報告|私人聊天|私密信息|社会安全号|身份证号)/iu;
+const PRIVATE_CONTEXT_MARKERS = /(?:我的|我家|本人|姓名|账号|帳號|密码|密碼|手机号|手機號|电话号码|電話號碼|住址|家庭地址|银行卡|銀行卡|病历|病歷|检查报告|檢查報告|私人聊天|私密信息|社会安全号|身份证号|我在|住在|我的位置|我家附近|my address|my location|my account|near me)/iu;
 const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/iu;
 const PHONE_PATTERN = /(?:\+?\d[\d ()-]{7,}\d)/u;
 
