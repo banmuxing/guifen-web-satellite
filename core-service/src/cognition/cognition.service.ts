@@ -181,7 +181,7 @@ export class CognitionService {
       ...finalResponse,
       text: finalResponse.text.trim() + (finalResponse.citations?.length
         ? "\n\n来源：\n" + finalResponse.citations.slice(0, 8).map(citation =>
-          `- ${(citation.title ?? "网页来源").replace(/[\r\n]/g, " ").slice(0, 160)}：${citation.url}`
+          `- ${citation.url}`
         ).join("\n")
         : ""),
       usage: {
