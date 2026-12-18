@@ -1,7 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { request as httpsRequest } from "node:https";
-import type { LookupFunction } from "node:dns";
+import type { LookupAddress, LookupFunction } from "node:dns";
 import type { IncomingMessage } from "node:http";
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 
@@ -59,7 +59,7 @@ export function isPublicInternetAddress(address: string): boolean {
 
 async function resolvePinnedAddress(hostname: string): Promise<{ address: string; family: 4 | 6 }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let answers: Awaited<ReturnType<typeof lookup>>;
+  let answers: LookupAddress[];
   try {
     answers = await Promise.race([
       lookup(hostname, { all: true, verbatim: true }),
