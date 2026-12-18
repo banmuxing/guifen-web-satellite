@@ -414,6 +414,16 @@ describe("CognitionService", () => {
     assert.equal(second.status, "completed");
     assert.equal(executions, 2);
     assert.equal(JSON.parse(requests[1]?.messages.at(-2)?.toolCalls?.[0]?.arguments ?? "{}").location, "郑州");
+
+    const third = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "weather-deterministic-turn-3",
+      content: "帮我查一下郑州天气"
+    });
+    assert.equal(third.status, "completed");
+    assert.equal(executions, 3);
+    assert.equal(JSON.parse(requests[2]?.messages.at(-2)?.toolCalls?.[0]?.arguments ?? "{}").location, "郑州");
     state.database.close();
   });
 
