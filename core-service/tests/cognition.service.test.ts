@@ -396,7 +396,7 @@ describe("CognitionService", () => {
     assert.match(result.assistantMessage?.content ?? "", /来源：/);
     assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/latest/);
     assert.match(result.assistantMessage?.content ?? "", /联网检索记录/);
-    assert.match(result.assistantMessage?.content ?? "", /来源关联： 1\/1/);
+    assert.match(result.assistantMessage?.content ?? "", /1\/1 条引用匹配/);
     assert.match(result.assistantMessage?.content ?? "", /这是供应商返回的搜索摘要/);
     assert.match(result.assistantMessage?.content ?? "", /不等于独立事实核验/);
     state.database.close();
