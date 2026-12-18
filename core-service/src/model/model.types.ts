@@ -12,6 +12,35 @@ export interface ModelToolDefinition {
 export interface ModelCitation {
   readonly url: string;
   readonly title: string | null;
+  readonly startIndex: number | null;
+  readonly endIndex: number | null;
+}
+
+export interface ModelResearchSource {
+  readonly url: string;
+  readonly title: string | null;
+  readonly siteName: string | null;
+  readonly snippet: string | null;
+  readonly publishedAt: string | null;
+  readonly kind: "search_result" | "opened_page" | "read_link";
+}
+
+export interface ModelResearchCall {
+  readonly kind: string;
+  readonly action: string;
+  readonly status: string;
+  readonly url: string | null;
+  readonly queries: readonly string[];
+  readonly sources: readonly ModelResearchSource[];
+  readonly page: ModelResearchSource | null;
+  readonly errorCode: string | null;
+}
+
+export interface ModelResearchEvidence {
+  readonly calls: readonly ModelResearchCall[];
+  readonly sources: readonly ModelResearchSource[];
+  readonly searchCount: number;
+  readonly fetchCount: number;
 }
 
 export interface ModelToolCall {
@@ -74,6 +103,7 @@ export interface ModelResponse {
   readonly durationMs: number;
   readonly toolCalls?: readonly ModelToolCall[];
   readonly citations?: readonly ModelCitation[];
+  readonly researchEvidence?: ModelResearchEvidence;
 }
 
 export type ModelStreamEvent =
