@@ -264,6 +264,75 @@ test("enables DeepSeek native web search and normalizes safe source citations", 
   assert.equal(client.supportsNativeWebSearch, true);
 });
 
+
+test("preserves structured search and page metadata for deterministic evidence checks", async () => {
+  const client = adapter(async () => response({
+    choices: [{
+      message: {
+        content: "官方公告确认了这项更新。",
+        annotations: [{
+          type: "url_citation",
+          url_citation: {
+            url: "https://example.com/official",
+            title: "Official announcement",
+            start_index: 0,
+            end_index: 12
+          }
+        }],
+        server_tool_calls: [{
+          index: 0,
+          calls: [
+            {
+              index: 0,
+              id: "search-1",
+              type: "deepseek_web_search",
+              kind: "search",
+              action: { type: "search", queries: ["official announcement"] },
+              status: "completed",
+              sources: [{
+                type: "url",
+                url: "https://example.com/official",
+                title: "Official announcement",
+                snippet: "The product update was announced.",
+                site_name: "Example",
+                published_at: "2026-12-18T08:00:00Z"
+              }]
+            },
+            {
+              index: 1,
+              id: "open-1",
+              type: "deepseek_web_search",
+              kind: "deep_search",
+              action: { type: "open_page", url: "https://example.com/official" },
+              status: "completed",
+              page: {
+                url: "https://example.com/official",
+                title: "Official announcement",
+                published_at: "2026-12-18"
+              }
+            }
+          ]
+        }]
+      },
+      finish_reason: "stop"
+    }]
+  }));
+  const result = await client.generate({ ...request, webSearch: true });
+  assert.deepEqual(result.citations, [{
+    url: "https://example.com/official",
+    title: "Official announcement",
+    startIndex: 0,
+    endIndex: 12
+  }]);
+  assert.equal(result.researchEvidence?.searchCount, 1);
+  assert.equal(result.researchEvidence?.fetchCount, 1);
+  assert.equal(result.researchEvidence?.calls.length, 2);
+  assert.equal(result.researchEvidence?.sources.length, 1);
+  assert.equal(result.researchEvidence?.sources[0]?.snippet, "The product update was announced.");
+  assert.equal(result.researchEvidence?.sources[0]?.publishedAt, "2026-12-18T08:00:00Z");
+  assert.equal(result.researchEvidence?.calls[1]?.page?.kind, "opened_page");
+});
+
 test("rejects combining DeepSeek native web tools with client function tools", async () => {
   const client = adapter(async () => response({}));
   await assert.rejects(
