@@ -9,6 +9,7 @@ import type { ModelMessage, ModelResponse, ModelToolDefinition, ModelUsage } fro
 import { ExternalToolRegistry } from "../external-tools/external-tool.registry.js";
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
+import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
 import { CognitionRepository, type ModelInvocationRecord } from "./cognition.repository.js";
 import { MemoryService } from "../memory/memory.service.js";
 import { buildMemoryContext } from "./memory-context.js";
@@ -196,13 +197,14 @@ export class CognitionService {
       if (values.some(value => value === null)) return null;
       return (values as number[]).reduce((sum, value) => sum + value, 0);
     };
+    const researchAppendix = buildResearchEvidenceAppendix(
+      finalResponse.text,
+      finalResponse.citations,
+      finalResponse.researchSources
+    );
     return {
       ...finalResponse,
-      text: finalResponse.text.trim() + (finalResponse.citations?.length
-        ? "\n\n来源：\n" + finalResponse.citations.slice(0, 8).map(citation =>
-          `- ${citation.url}`
-        ).join("\n")
-        : ""),
+      text: finalResponse.text.trim() + researchAppendix,
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),

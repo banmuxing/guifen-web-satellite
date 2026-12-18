@@ -278,3 +278,88 @@ test("rejects combining DeepSeek native web tools with client function tools", a
     (error: unknown) => error instanceof ModelProviderError && error.kind === "request_rejected"
   );
 });
+
+
+test("captures provider-returned search sources and page metadata without retaining encrypted page bodies", async () => {
+  const answer = "官方公告日期为 2026 年 12 月 11 日。";
+  const characters = Array.from(answer);
+  const start = characters.join("").indexOf("2026 年 12 月 11 日");
+  const client = adapter(async () => response({
+    id: "chatcmpl-research",
+    model: "deepseek-flash",
+    choices: [{
+      message: {
+        content: answer,
+        annotations: [{
+          type: "url_citation",
+          url_citation: {
+            url: "https://openai.com/news/product-releases/",
+            title: "OpenAI Product Releases",
+            start_index: start,
+            end_index: start + Array.from("2026 年 12 月 11 日").length
+          }
+        }],
+        server_tool_calls: [{
+          index: 0,
+          calls: [
+            {
+              id: "search-1",
+              type: "deepseek_web_search",
+              kind: "search",
+              status: "completed",
+              sources: [{
+                type: "url",
+                url: "https://openai.com/news/product-releases/",
+                title: "Product releases",
+                snippet: "Dec 11, 2026 Introducing GPT-6.3 Astra",
+                site_name: "OpenAI",
+                published_at: "2026-12-11T00:00:00Z"
+              }, {
+                type: "url",
+                url: "http://insecure.example/article",
+                title: "Must be ignored",
+                snippet: "unsafe"
+              }]
+            },
+            {
+              id: "read-1",
+              type: "deepseek_read_url",
+              kind: "read_link",
+              status: "completed",
+              page: {
+                url: "https://openai.com/index/introducing-gpt-6-3-astra/",
+                title: "Introducing GPT-6.3 Astra",
+                published_at: "2026-12-11"
+              },
+              signature: "must-not-be-retained"
+            }
+          ]
+        }]
+      },
+      finish_reason: "stop"
+    }]
+  }));
+  const result = await client.generate({ ...request, webSearch: true });
+  assert.deepEqual(result.citations, [{
+    url: "https://openai.com/news/product-releases/",
+    title: "OpenAI Product Releases",
+    startIndex: start,
+    endIndex: start + Array.from("2026 年 12 月 11 日").length
+  }]);
+  assert.deepEqual(result.researchSources, [{
+    url: "https://openai.com/news/product-releases/",
+    title: "Product releases",
+    sourceType: "search",
+    snippet: "Dec 11, 2026 Introducing GPT-6.3 Astra",
+    siteName: "OpenAI",
+    publishedAt: "2026-12-11T00:00:00Z"
+  }, {
+    url: "https://openai.com/index/introducing-gpt-6-3-astra/",
+    title: "Introducing GPT-6.3 Astra",
+    sourceType: "page",
+    snippet: null,
+    siteName: null,
+    publishedAt: "2026-12-11"
+  }]);
+  assert.equal(JSON.stringify(result.researchSources).includes("must-not-be-retained"), false);
+});

@@ -1,8 +1,9 @@
 import type { ModelProvider } from "./model.provider.js";
-import type { ModelCitation, ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "./model.types.js";
+import type { ModelCitation, ModelResearchSource, ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "./model.types.js";
 import { normalizeModelToolCalls, serializeModelMessages } from "./model.tool-calls.js";
 import { ModelProviderError } from "./model.error.js";
 import { ServerSentEventDecoder } from "./sse.decoder.js";
+import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
 const DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -46,27 +47,90 @@ function emptyUsage(): ModelUsage {
   };
 }
 
-function normalizeCitations(value: unknown): readonly ModelCitation[] {
+function normalizeCitations(value: unknown, answerText: string): readonly ModelCitation[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const citations: ModelCitation[] = [];
+  const answerLength = Array.from(answerText).length;
   for (const item of value) {
     if (!isRecord(item) || item.type !== "url_citation" || !isRecord(item.url_citation) ||
         typeof item.url_citation.url !== "string") continue;
     try {
-      const url = new URL(item.url_citation.url);
-      if (url.protocol !== "https:" || url.username || url.password || seen.has(url.toString())) continue;
+      if (item.url_citation.url.length > 2_048) continue;
+      const url = validatePublicHttpsUrl(item.url_citation.url);
+      if (seen.has(url.toString())) continue;
       seen.add(url.toString());
-      citations.push({
+      const citation: ModelCitation = {
         url: url.toString(),
-        title: typeof item.url_citation.title === "string" ? item.url_citation.title.slice(0, 160) : null
-      });
+        title: typeof item.url_citation.title === "string" ? item.url_citation.title.slice(0, 160) : null,
+        ...(Number.isSafeInteger(item.url_citation.start_index) && Number.isSafeInteger(item.url_citation.end_index) &&
+          (item.url_citation.start_index as number) >= 0 &&
+          (item.url_citation.end_index as number) > (item.url_citation.start_index as number) &&
+          (item.url_citation.end_index as number) <= answerLength
+          ? { startIndex: item.url_citation.start_index as number, endIndex: item.url_citation.end_index as number }
+          : {})
+      };
+      citations.push(citation);
       if (citations.length >= 12) break;
     } catch {
       continue;
     }
   }
   return citations;
+}
+
+function safeResearchUrl(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2_048) return null;
+  try {
+    return validatePublicHttpsUrl(value).toString();
+  } catch {
+    return null;
+  }
+}
+
+function normalizeResearchSources(value: unknown): readonly ModelResearchSource[] {
+  if (!Array.isArray(value)) return [];
+  const sources = new Map<string, ModelResearchSource>();
+  for (const step of value) {
+    if (!isRecord(step) || !Array.isArray(step.calls)) continue;
+    for (const rawCall of step.calls) {
+      if (!isRecord(rawCall) || rawCall.status !== "completed") continue;
+      if (Array.isArray(rawCall.sources)) {
+        for (const rawSource of rawCall.sources) {
+          if (!isRecord(rawSource)) continue;
+          const url = safeResearchUrl(rawSource.url);
+          if (!url || sources.has(url)) continue;
+          sources.set(url, {
+            url,
+            title: typeof rawSource.title === "string" ? rawSource.title.slice(0, 200) : null,
+            sourceType: "search",
+            snippet: typeof rawSource.snippet === "string" ? rawSource.snippet.slice(0, 600) : null,
+            siteName: typeof rawSource.site_name === "string" ? rawSource.site_name.slice(0, 120) : null,
+            publishedAt: typeof rawSource.published_at === "string"
+              ? rawSource.published_at.slice(0, 80)
+              : typeof rawSource.page_age === "string" ? rawSource.page_age.slice(0, 80) : null
+          });
+          if (sources.size >= 24) break;
+        }
+      }
+      if (sources.size < 24 && isRecord(rawCall.page)) {
+        const url = safeResearchUrl(rawCall.page.url);
+        if (url && !sources.has(url)) {
+          sources.set(url, {
+            url,
+            title: typeof rawCall.page.title === "string" ? rawCall.page.title.slice(0, 200) : null,
+            sourceType: "page",
+            snippet: null,
+            siteName: null,
+            publishedAt: typeof rawCall.page.published_at === "string" ? rawCall.page.published_at.slice(0, 80) : null
+          });
+        }
+      }
+      if (sources.size >= 24) break;
+    }
+    if (sources.size >= 24) break;
+  }
+  return [...sources.values()];
 }
 
 function normalizeUsage(value: unknown): ModelUsage {
@@ -266,10 +330,11 @@ export class DeepSeekAdapter implements ModelProvider {
       } catch {
         throw new ModelProviderError("response_invalid", "Model provider returned invalid tool calls");
       }
-      const citations = normalizeCitations(choice.message.annotations);
       const text = typeof choice.message.content === "string"
         ? choice.message.content
         : choice.message.content === null && toolCalls.length > 0 ? "" : null;
+      const citations = normalizeCitations(choice.message.annotations, text ?? "");
+      const researchSources = normalizeResearchSources(choice.message.server_tool_calls);
       if (text === null || (!text.trim() && toolCalls.length === 0)) {
         throw new ModelProviderError("response_invalid", "Model provider response did not contain assistant text or tool calls");
       }
@@ -284,7 +349,8 @@ export class DeepSeekAdapter implements ModelProvider {
         usage: normalizeUsage(completion.usage),
         durationMs: Date.now() - startedAt,
         ...(toolCalls.length === 0 ? {} : { toolCalls }),
-        ...(citations.length === 0 ? {} : { citations })
+        ...(citations.length === 0 ? {} : { citations }),
+        ...(researchSources.length === 0 ? {} : { researchSources })
       };
     } catch (error) {
       if (error instanceof ModelProviderError) throw error;
