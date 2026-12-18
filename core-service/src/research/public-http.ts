@@ -1,7 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { request as httpsRequest } from "node:https";
-import type { LookupAddress, LookupFunction } from "node:dns";
+import type { LookupAddress } from "node:dns";
 import type { IncomingMessage } from "node:http";
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 
@@ -108,14 +108,6 @@ export async function requestPublicHttps(
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
   const pinned = await resolvePinnedAddress(url.hostname);
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
-  const pinnedLookup = ((hostname: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
-    if (hostname.toLowerCase() !== url.hostname.toLowerCase()) {
-      callback(new Error("PUBLIC_WEB_DNS_PIN_MISMATCH") as NodeJS.ErrnoException, "", 0);
-      return;
-    }
-    callback(null, pinned.address, pinned.family);
-  }) as LookupFunction;
-
   return await new Promise<PublicHttpResponse>((resolve, reject) => {
     let settled = false;
     const finishError = (error: Error): void => {
@@ -126,7 +118,13 @@ export async function requestPublicHttps(
     const req = httpsRequest(url, {
       method: "GET",
       headers: { accept: options.accept, "accept-encoding": "identity", "user-agent": "GuifenCoreResearch/1.0" },
-      lookup: pinnedLookup,
+      lookup: (hostname, _options, callback) => {
+        if (hostname.toLowerCase() !== url.hostname.toLowerCase()) {
+          callback(new Error("PUBLIC_WEB_DNS_PIN_MISMATCH") as NodeJS.ErrnoException, "", 0);
+          return;
+        }
+        callback(null, pinned.address, pinned.family);
+      },
       servername: url.hostname,
       rejectUnauthorized: true,
       maxHeaderSize: 16 * 1024
@@ -147,7 +145,7 @@ export async function requestPublicHttps(
         }
       })();
     });
-    const onAbort = (): void => req.destroy(new Error("PUBLIC_WEB_REQUEST_CANCELLED"));
+    const onAbort = (): void => { req.destroy(new Error("PUBLIC_WEB_REQUEST_CANCELLED")); };
     options.signal?.addEventListener("abort", onAbort, { once: true });
     req.setTimeout(options.timeoutMs, () => req.destroy(new Error("PUBLIC_WEB_REQUEST_TIMEOUT")));
     req.once("error", error => finishError(error));
