@@ -386,4 +386,25 @@ describe("CognitionService", () => {
   });
 
 
+
+  it("does not send private or local URLs to provider-managed web reading", async () => {
+    let captured: ModelRequest | undefined;
+    const state = setup(async request => {
+      captured = request;
+      return response(request);
+    }, undefined, true);
+
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "blocked-private-url-turn",
+      content: "请读取这个地址：https://192.168.0.2/admin"
+    });
+
+    assert.equal(captured?.webSearch, undefined);
+    assert.equal(result.status, "completed");
+    state.database.close();
+  });
+
+
 });
