@@ -93,7 +93,7 @@ export class CognitionService {
   private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal): Promise<ModelResponse> {
     const startedAt = Date.now();
     const latestUserText = [...initialMessages].reverse().find(message => message.role === "user")?.content ?? "";
-    const weatherIntent = /天气|气温|温度|多少度|几度|降雨|下雨|下雪|天气预报|带伞|穿什么|\bweather in\b|\bcurrent weather\b|\btemperature in\b|\bforecast\b|\bwill it rain\b/i.test(latestUserText);
+    const weatherIntent = /天气|气温|温度|多少度|几度|降雨|下雨|下雪|天气预报|带伞|穿什么|\bweather\b|\btemperature\b|\brain\b|\bsnow\b|\bforecast\b/i.test(latestUserText);
     const webSearch = !weatherIntent && this.model.supportsNativeWebSearch;
     const definitions: ModelToolDefinition[] = (weatherIntent ? this.tools.list() : []).map(tool => ({
       type: "function",
