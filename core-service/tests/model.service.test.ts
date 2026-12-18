@@ -13,9 +13,10 @@ const config = {
   defaultTemperature: 0.3
 };
 
-function fakeProvider(onGenerate: (request: ModelRequest) => Promise<ModelResponse>, onStream: (request: ModelRequest) => AsyncIterable<ModelStreamEvent>): ModelProvider {
+function fakeProvider(onGenerate: (request: ModelRequest) => Promise<ModelResponse>, onStream: (request: ModelRequest) => AsyncIterable<ModelStreamEvent>, supportsNativeWebSearch = false): ModelProvider {
   return {
     providerId: "fake",
+    ...(supportsNativeWebSearch ? { supportsNativeWebSearch: true } : {}),
     generate: onGenerate,
     stream: onStream
   };
