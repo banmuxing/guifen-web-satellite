@@ -27,6 +27,7 @@ describe("public research network boundary", () => {
     await assert.rejects(() => readPublicPage("http://example.com/"), /EXTERNAL_URL_NOT_ALLOWED/);
     await assert.rejects(() => readPublicPage("file:///etc/passwd/"), /EXTERNAL_URL_NOT_ALLOWED|EXTERNAL_URL_INVALID/);
     await assert.rejects(() => readPublicPage("https://127.0.0.1/"), /EXTERNAL_URL_NOT_ALLOWED/);
+    await assert.rejects(() => readPublicPage("https://example.com/?access_token=secret"), /PUBLIC_WEB_URL_CREDENTIALS_NOT_ALLOWED/);
   });
 
   it("requires a fixed trusted SearXNG endpoint", () => {
