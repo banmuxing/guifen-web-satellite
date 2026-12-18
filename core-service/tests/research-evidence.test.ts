@@ -27,7 +27,7 @@ test("maps provider citation offsets to returned search metadata without oversta
   assert.match(appendix, /12 月 11 日发布/);
   assert.match(appendix, /本轮搜索结果/);
   assert.match(appendix, /搜索摘要（仅线索，非网页全文）/);
-  assert.match(appendix, /来源关联： 1\/1/);
+  assert.match(appendix, /1\/1 条引用匹配/);
   assert.match(appendix, /不等于独立事实核验/);
 });
 
@@ -38,7 +38,7 @@ test("does not invent source metadata when a citation has no matching provider r
     []
   );
   assert.match(appendix, /本轮响应包含此引用/);
-  assert.match(appendix, /来源关联： 0\/1/);
+  assert.match(appendix, /0\/1 条引用匹配/);
   assert.doesNotMatch(appendix, /搜索摘要/);
 });
 
