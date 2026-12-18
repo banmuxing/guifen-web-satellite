@@ -42,7 +42,7 @@ export class ModelService {
   }
 
   get supportsNativeWebSearch(): boolean {
-    return this.provider.supportsNativeWebSearch === true;
+    return this.provider.supportsNativeWebSearch === true && this.activeModelId === "deepseek-flash";
   }
 
   get selectedModelId(): string {
