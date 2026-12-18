@@ -74,3 +74,39 @@ test("compatible adapter rejects non-HTTPS or credential-bearing provider endpoi
     providerId: "openai", modelId: "gpt-5.4-mini", baseUrl: "http://api.openai.com/v1"
   }), (error: unknown) => error instanceof ModelProviderError && error.kind === "configuration_error");
 });
+
+test("normalizes OpenAI-compatible function tool calls", async () => {
+  let body: Record<string, unknown> | undefined;
+  const adapter = new OpenAICompatibleAdapter({
+    providerId: "openai", apiKey: "test-openai-secret",
+    baseUrl: "https://api.openai.com/v1", modelId: "gpt-5.4-mini"
+  }, (async (_input, init) => {
+    body = JSON.parse(String(init?.body));
+    return json({
+      choices: [{
+        message: {
+          content: null,
+          tool_calls: [{
+            id: "call_search_1",
+            type: "function",
+            function: { name: "web_search", arguments: "{\"query\":\"latest news\"}" }
+          }]
+        },
+        finish_reason: "tool_calls"
+      }]
+    });
+  }) as FetchLike);
+  const tools = [{
+    type: "function" as const,
+    function: {
+      name: "web_search",
+      description: "Search public information",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] }
+    }
+  }];
+  const result = await adapter.generate({ ...request, tools });
+  assert.deepEqual(body?.tools, tools);
+  assert.equal(body?.tool_choice, "auto");
+  assert.equal(result.text, "");
+  assert.equal(result.toolCalls?.[0]?.name, "web_search");
+});
