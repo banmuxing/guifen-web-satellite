@@ -147,3 +147,30 @@ test("validates assistant tool-call and tool-result messages", () => {
     messages: [{ role: "tool", content: "result" }]
   }));
 });
+
+test("rejects unmatched or incomplete tool call message sequences", () => {
+  const base = {
+    requestId: "tool-message-sequence-1",
+    model: "deepseek-flash",
+    maxOutputTokens: 128,
+    reasoning: "disabled" as const,
+    stream: false,
+    timeoutMs: 1_000
+  };
+  const call = {
+    role: "assistant",
+    content: "",
+    toolCalls: [{ id: "call_expected", name: "weather_lookup", arguments: "{}" }]
+  };
+  assert.throws(() => validateModelRequest({
+    ...base,
+    messages: [call]
+  }), /missing tool results/);
+  assert.throws(() => validateModelRequest({
+    ...base,
+    messages: [
+      call,
+      { role: "tool", toolCallId: "call_other", content: "{\"ok\":true}" }
+    ]
+  }), /does not match/);
+});
