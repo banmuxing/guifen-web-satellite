@@ -548,8 +548,8 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       payload: { action: "abandon_delivery", reason: "用户决定继续新对话" }
     });
     assert.equal(response.statusCode, 200);
-    assert.equal(response.json().disposition.action, "abandon_delivery");
-    assert.equal(response.json().disposition.reason, "用户决定继续新对话");
+    assert.equal(response.json().deliveryDisposition.action, "abandon_delivery");
+    assert.equal(response.json().deliveryDisposition.reason, "用户决定继续新对话");
     assert.deepEqual(response.json().semantics, {
       turnStatusChanged: false, executionCancelled: false, requestResubmitted: false
     });
@@ -561,7 +561,7 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       payload: { action: "abandon_delivery" }
     });
     assert.equal(replay.statusCode, 200);
-    assert.equal(replay.json().disposition.id, response.json().disposition.id);
+    assert.equal(replay.json().disposition.id, response.json().deliveryDisposition.id);
 
     const request = await state.app.inject({
       method: "GET",
@@ -570,6 +570,7 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     });
     assert.equal(request.statusCode, 200);
     assert.equal(request.json().turn.status, "indeterminate");
+    assert.equal(request.json().deliveryDisposition.action, "abandon_delivery");
     const pending = await state.app.inject({
       method: "GET", url: "/core/v1/turns", headers: { cookie: cookie(state.tokenA) }
     });
