@@ -7,7 +7,7 @@ export interface ResearchIntent {
   readonly requiredGitHubApiUrls: string[];
 }
 
-const URL_PATTERN = /https:\/\/[^\s<>"']+/giu;
+const URL_PATTERN = /https?:\/\/[^\s<>"']+/giu;
 const SEARCH_PROHIBITION_PATTERN = /不要搜索|不需要搜索|无需搜索|禁止搜索|别搜索|不搜索|不进行搜索|不要进行搜索|不要联网搜索|禁止联网搜索|只做网页读取|只读取|仅读取|只读网页|只读页面|no\s+search|no\s+web\s+search|do not search|do not use web search|don't search|don't use web search|only read the page/iu;
 const PAGE_READ_PATTERN = /读取|阅读|打开|访问|查看|读一下|read|open|visit|fetch/iu;
 const API_CHECK_PATTERN = /GitHub.{0,24}(?:官方)?(?:Releases|发布|API)|Releases.{0,12}API|官方 API/iu;
