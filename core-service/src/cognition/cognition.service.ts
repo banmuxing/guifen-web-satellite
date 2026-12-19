@@ -120,12 +120,23 @@ function classifyFailure(error: unknown): { status: "failed" | "indeterminate"; 
   };
 }
 
-type ResearchExecutionRecord = { readonly toolId: string; readonly result: ExternalToolResult };
+type ResearchExecutionRecord = { readonly toolId: string; readonly result: ExternalToolResult; readonly requestedUrl?: string };
 
 function safeResearchLabel(value: unknown, maxLength = 160): string {
-  return typeof value === "string"
-    ? value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, maxLength).replaceAll(String.fromCharCode(96), "'")
-    : "";
+  if (typeof value !== "string") return "";
+  const normalized = value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
+  const markdown = new Set(["\\", String.fromCharCode(96), "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", ".", "!", "<", ">", "|"]);
+  return Array.from(normalized, character => markdown.has(character) ? " " : character)
+    .join("").replace(/\s+/g, " ").trim().slice(0, maxLength);
+}
+
+function safeResearchUrl(value: unknown): string {
+  if (typeof value !== "string" || value.length > 2_048) return "";
+  try {
+    return validatePublicHttpsUrl(value).toString().slice(0, 500);
+  } catch {
+    return "";
+  }
 }
 
 /** Deterministic execution trace: it records what Core actually ran, not what the model claims it ran. */
@@ -137,6 +148,8 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
     const result = record.result;
     if (!result.ok) {
       lines.push("- **" + toolId + "：执行失败**（" + (result.error ?? "TOOL_EXECUTION_FAILED") + "；耗时 " + result.durationMs + " ms）");
+      const failedUrl = safeResearchUrl(record.requestedUrl);
+      if (failedUrl) lines.push("  - 失败的读取地址：" + failedUrl);
       continue;
     }
     const data = typeof result.data === "object" && result.data !== null
@@ -150,11 +163,11 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
         if (typeof item !== "object" || item === null) continue;
         const entry = item as Record<string, unknown>;
         const title = safeResearchLabel(entry.title, 120) || "未提供标题";
-        const url = safeResearchLabel(entry.url, 500);
+        const url = safeResearchUrl(entry.url);
         if (url) lines.push("  - 搜索线索：" + title + "（" + url + "）");
       }
     } else if (toolId === "read_public_page") {
-      const url = safeResearchLabel(data.url, 500);
+      const url = safeResearchUrl(data.url);
       const title = safeResearchLabel(data.title, 120) || "未提供标题";
       const count = typeof data.contentCharacters === "number" && Number.isFinite(data.contentCharacters)
         ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
@@ -314,7 +327,7 @@ export class CognitionService {
           { requestId, signal: signal ?? new AbortController().signal },
           toolCallsUsed
         );
-        researchExecutions.push({ toolId: "read_public_page", result: readResult });
+        researchExecutions.push({ toolId: "read_public_page", result: readResult, requestedUrl: url });
         toolCallsUsed += 1;
         messages.push({
           role: "assistant",
@@ -372,7 +385,9 @@ export class CognitionService {
           callCount
         );
         if (call.name === "web_search" || call.name === "read_public_page") {
-          researchExecutions.push({ toolId: call.name, result });
+          const requestedUrl = call.name === "read_public_page" && typeof argumentsValue === "object" && argumentsValue !== null &&
+            "url" in argumentsValue && typeof argumentsValue.url === "string" ? argumentsValue.url : undefined;
+          researchExecutions.push({ toolId: call.name, result, ...(requestedUrl === undefined ? {} : { requestedUrl }) });
         }
         let addNativeFallbackContext = false;
         if (call.name === "web_search" && !result.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl && !nativeSearchFallbackActivated) {
