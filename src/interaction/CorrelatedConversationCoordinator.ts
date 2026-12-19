@@ -47,6 +47,9 @@ export class CorrelatedConversationCoordinator {
       submit: (request) => this.adapter.submit(request),
       recoverRequest: (requestId, afterStreamCursor) =>
         this.adapter.recoverRequest(requestId, afterStreamCursor),
+      ...(this.adapter.abandonDelivery ? {
+        abandonDelivery: (requestId, reason) => this.adapter.abandonDelivery!(requestId, reason),
+      } : {}),
     });
   }
 
