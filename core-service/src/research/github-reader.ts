@@ -279,7 +279,7 @@ export async function readGitHubResource(
     }
   } else if (isCommitPage) {
     const commitValue = await requestJson(
-      apiUrl(owner, repo, `commits/${encodeURIComponent(detail!)}`), signal, request
+      apiUrl(owner, repo, `commits/${encodeURIComponent(detail!)}`), signal, request, apiRequests
     );
     if (!isRecord(commitValue) || !isRecord(commitValue.commit)) throw new Error("GITHUB_API_RESPONSE_INVALID");
     const commit = commitValue.commit;
