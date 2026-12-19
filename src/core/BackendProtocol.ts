@@ -13,6 +13,8 @@ export type BackendRequest =
       readonly requestId: string;
       readonly kind: "user-message";
       readonly text: string;
+      /** Local Core routing identity; not sent as a separate HTTP body field. */
+      readonly conversationId?: string;
     }
   | {
       readonly type: "notification.wake";
@@ -95,7 +97,8 @@ export function isBackendRequest(value: unknown): value is BackendRequest {
   if (value.type === "request.submit") {
     return isNonEmptyString(value.requestId)
       && value.kind === "user-message"
-      && isNonEmptyString(value.text);
+      && isNonEmptyString(value.text)
+      && (value.conversationId === undefined || isNonEmptyString(value.conversationId));
   }
 
   if (value.type === "notification.wake") {

@@ -87,3 +87,21 @@ The limit is deliberately finite to bound browser memory and UI state. The resto
 - 修正原则：状态查询必须严格只读。`accepted` 只表示 Core 已接收、尚未得到终态，必须继续保持 FIFO 阻塞；查询不得自动重提、重发或执行。
 - 独立的显式续接能力暂不实现；未来必须设计单独的用户授权入口，并保留原 requestId、原始内容及 Core 幂等约束。
 - 本修正不激活人格、不改 Core 数据库/权限、不触碰生产容器，也不自动推进这 9 条隔离请求。
+
+
+## 2026-12-20：跨会话恢复防串线
+
+Core pending records now preserve `conversationId/turnId/sequenceNo`, and conversation history preserves the stable Core message ID. The adapter chooses the sole conversation that owns unresolved pending requests before loading history.
+
+At this point the manager still uses one global FIFO, but the adapter now preserves each request's original conversationId through submission and reply delivery. Multiple conversations can therefore be restored serially without routing a request into the currently selected chat. This is not a substitute for independent per-conversation parallel queues.
+
+No blind retry, replacement requestId, or mutation of Core turn status is introduced. The persistent local Outbox and explicit backend disposition operation remain unimplemented and must be designed separately.
+
+
+## 2026-12-20：跨会话恢复按原始 conversationId 路由
+
+- Pending recovery records retain `conversationId/turnId/sequenceNo`; history retains stable message ID and turn identity.
+- A single bounded global FIFO can now restore requests from multiple conversations. Every restored request is submitted with its original conversationId; the adapter no longer relies on the currently selected conversation for restored work.
+- Completed replies carry their conversation identity back to the host. The UI never appends or speaks a reply belonging to another open chat; Core remains the source of truth and the reply appears when that conversation history is opened.
+- If a restored turn's assistant message already exists in the loaded history snapshot, its turnId prevents duplicate rendering.
+- The queue remains globally serial, not per-conversation parallel. The persistent browser Outbox and explicit Core delivery-disposition API are not yet implemented; no indeterminate turn is automatically retried or mutated.

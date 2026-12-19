@@ -16,7 +16,7 @@ export interface CorrelatedMessageDeliveryOptions extends CorrelatedBackendTrans
   readonly scheduler: UserTurnTimerScheduler;
   readonly createRequestId: () => string;
   /** Full ordered request snapshot; consumers replace the rendered reply for this requestId. */
-  readonly onRequestUpdate?: (request: TrackedBackendRequest) => void;
+  readonly onRequestUpdate?: (request: TrackedBackendRequest, message?: DeliveryMessage) => void;
   readonly onUnsolicited?: (event: Extract<BackendEvent, { type: "assistant.unsolicited" }>) => void;
   readonly onNotificationAccepted?: (notificationId: string) => void;
   readonly onFault?: (fault: { readonly code: string; readonly message: string; readonly requestId?: string }) => void;
@@ -68,7 +68,9 @@ export class CorrelatedMessageDeliveryManager {
       maxTrackedRequests: options.maxTrackedRequests,
       maxSeenEventIds: options.maxSeenEventIds,
       onRequestUpdate: (request) => {
-        try { options.onRequestUpdate?.(request); }
+        const messageId = this.requestToMessage.get(request.requestId);
+        const message = messageId ? this.find(messageId) : undefined;
+        try { options.onRequestUpdate?.(request, message); }
         catch { this.reportFault({ code: "delivery.output-observer-failed", message: "助手回复观察器发生异常" }); }
         this.onRequestUpdate(request);
       },
@@ -100,6 +102,7 @@ export class CorrelatedMessageDeliveryManager {
       messageId: this.createMessageId(),
       source: message.source,
       ...("turnId" in message && message.turnId ? { turnId: message.turnId } : {}),
+      ...("conversationId" in message && message.conversationId ? { conversationId: message.conversationId } : {}),
       text,
       state: "queued" as const,
       createdAt: this.options.now(),
@@ -116,7 +119,10 @@ export class CorrelatedMessageDeliveryManager {
     const unique = new Map<string, CorrelatedPendingRequest>();
     for (const request of requests) {
       if (!request || typeof request.requestId !== "string" || !request.requestId.trim()
-        || typeof request.text !== "string" || !request.text.trim()) {
+        || typeof request.text !== "string" || !request.text.trim()
+        || (request.conversationId !== undefined && !request.conversationId.trim())
+        || (request.turnId !== undefined && !request.turnId.trim())
+        || (request.sequenceNo !== undefined && (!Number.isSafeInteger(request.sequenceNo) || request.sequenceNo <= 0))) {
         this.recoveryIncomplete = true;
         this.reportFault({ code: "delivery.pending-recovery-invalid", message: "后台待恢复请求数据无效；为避免漏发，已暂停发送" });
         this.emit();
@@ -175,6 +181,8 @@ export class CorrelatedMessageDeliveryManager {
         source: "user-text" as const,
         text: request.text,
         requestId: request.requestId,
+        ...(request.conversationId ? { conversationId: request.conversationId } : {}),
+        ...(request.turnId ? { turnId: request.turnId } : {}),
         state: "uncertain" as const,
         createdAt: now,
         attemptedAt: now,
@@ -360,6 +368,7 @@ export class CorrelatedMessageDeliveryManager {
       requestId,
       kind: "user-message",
       text: queued.text,
+      ...("conversationId" in queued && queued.conversationId ? { conversationId: queued.conversationId } : {}),
     };
     if (!this.tracker.registerRequest(requestId)) {
       this.reportFault({ code: "delivery.tracker-capacity", message: "请求关联器容量不足，消息仍保留在队列中", requestId });

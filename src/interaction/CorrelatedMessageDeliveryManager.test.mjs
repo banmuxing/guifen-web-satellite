@@ -95,6 +95,14 @@ test("submits each FIFO message with its own requestId and waits for matching co
   h.manager.dispose();
 });
 
+test("preserves the Core conversation routing identity through enqueue and submit", () => {
+  const h = createHarness();
+  h.manager.setConnectionState(true);
+  h.manager.enqueue({ source: "user-text", text: "发给旧会话", conversationId: "conversation-old" });
+  assert.equal(h.submitted[0].conversationId, "conversation-old");
+  h.manager.dispose();
+});
+
 test("plain legacy text cannot complete a request in strict correlation mode", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);
