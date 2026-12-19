@@ -63,6 +63,7 @@ export function createResearchTools(searchProvider?: WebSearchProvider): Array<E
         contentType: page.contentType,
         fetchedAt: page.fetchedAt,
         contentCharacters: page.text.length,
+        ...( "apiRequests" in page ? { apiRequests: page.apiRequests } : {}),
         text: truncateUtf8(page.text, 2_100)
       };
     }
