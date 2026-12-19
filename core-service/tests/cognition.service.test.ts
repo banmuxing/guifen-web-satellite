@@ -601,6 +601,60 @@ describe("CognitionService", () => {
 
 
 
+  it("deterministically searches when the user asks to research a project", async () => {
+    const tools = new ExternalToolRegistry();
+    let searchQuery = "";
+    let pageReads = 0;
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async input => {
+        searchQuery = input.query;
+        return { results: [{ title: "Official Releases", url: "https://github.com/searxng/searxng/releases" }] };
+      }
+    });
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => {
+        pageReads += 1;
+        return { url: input.url, title: "Official Releases", contentCharacters: 80, text: "There are no formal releases." };
+      }
+    });
+    const requests: ModelRequest[] = [];
+    const state = setup(async request => {
+      requests.push(request);
+      return { ...response(request), text: "官方页面没有正式 Release。" };
+    }, tools);
+
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-intent-route",
+      content: "请联网研究 SearXNG 项目的最新正式 Release。"
+    });
+
+    assert.equal(result.status, "completed");
+    assert.equal(searchQuery, "SearXNG 项目的最新正式 Release");
+    assert.equal(pageReads, 1);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]?.messages.at(-2)?.toolCalls?.[0]?.name, "web_search");
+    assert.equal(requests[0]?.messages.at(-1)?.role, "tool");
+    assert.match(result.assistantMessage?.content ?? "", /web_search：执行成功/);
+    assert.match(result.assistantMessage?.content ?? "", /正文读取成功/);
+    state.database.close();
+  });
+
   it("reports deterministic search and page-read execution outcomes from Core", async () => {
     const tools = new ExternalToolRegistry();
     tools.register({
