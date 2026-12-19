@@ -63,7 +63,7 @@ describe("Core Memory HTTP API", () => {
     const cookie = await pair(state);
     const denied = await state.app.inject({
       method: "GET",
-      url: "/core/v1/memories",
+      url: "/core/v1/memories?limit=1",
       headers: { cookie }
     });
     assert.equal(denied.statusCode, 403);
@@ -101,7 +101,7 @@ describe("Core Memory HTTP API", () => {
 
     const searched = await full.app.inject({
       method: "GET",
-      url: "/core/v1/memories/search?q=" + encodeURIComponent("中文交流"),
+      url: "/core/v1/memories/search?q=" + encodeURIComponent("中文交流") + "&limit=1",
       headers: { cookie: fullCookie }
     });
     assert.equal(searched.statusCode, 200);
