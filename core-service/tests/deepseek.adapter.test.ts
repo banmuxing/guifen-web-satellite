@@ -395,6 +395,35 @@ test("parses DeepSeek DSML tool calls from assistant message content", async () 
   }]);
 });
 
+test("parses DSML after a natural-language lead-in without exposing protocol text", async () => {
+  const dsml = [
+    "我先把这轮的检索直接做完，再给结论。",
+    "<｜｜DSML｜｜ calls>",
+    '<｜｜DSML｜｜ invoke name="web_search">',
+    '<｜｜DSML｜｜ parameter name="query" string="true">SearXNG official GitHub Releases</｜｜DSML｜｜ parameter>',
+    "</｜｜DSML｜｜ invoke>",
+    "</｜｜DSML｜｜ calls>"
+  ].join("\n");
+  const client = adapter(async () => response({
+    choices: [{ message: { role: "assistant", content: dsml }, finish_reason: "stop" }]
+  }));
+  const tools = [{
+    type: "function" as const,
+    function: {
+      name: "web_search",
+      description: "Search public information",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] }
+    }
+  }];
+  const result = await client.generate({ ...request, tools });
+  assert.equal(result.text, "我先把这轮的检索直接做完，再给结论。");
+  assert.equal(result.toolCalls?.[0]?.name, "web_search");
+  assert.deepEqual(JSON.parse(result.toolCalls?.[0]?.arguments ?? "{}"), {
+    query: "SearXNG official GitHub Releases"
+  });
+  assert.doesNotMatch(result.text, /DSML/);
+});
+
 test("rejects DSML calls to tools not exposed in the current request", async () => {
   const dsml = '<｜DSML｜ calls><｜DSML｜ invoke name="shell_exec"></｜DSML｜ invoke></｜DSML｜ calls>';
   const client = adapter(async () => response({
