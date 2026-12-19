@@ -46,8 +46,9 @@ Pending recovery records now retain Core `conversationId`, `turnId` and original
 The current correlated delivery manager is still a single-conversation FIFO. During startup recovery:
 
 - If unresolved requests belong to one conversation, that conversation is selected for history restoration.
-- If the snapshot contains unresolved requests from multiple conversations, initialization fails closed before publishing any partial recovery batch.
-- If the pending conversation is missing or not active in the conversation list, initialization also fails closed.
+- Multiple conversations may be restored into the bounded global FIFO, but every request retains its original conversationId and is submitted to that conversation.
+- A completed reply is rendered/spoken only when its conversation matches the open chat; other replies remain in Core history for that conversation.
+- If a pending conversation is missing or not active in the conversation list, initialization fails closed.
 - No request is re-created, no requestId is changed, and indeterminate requests are not re-submitted.
 
 This is a containment fix for cross-conversation misdelivery, not implementation of independent concurrent queues per conversation. Persistent browser Outbox and an explicit Core delivery-disposition API remain separate work items; do not infer that local unsent messages are durable or that an indeterminate backend invocation has been cancelled.

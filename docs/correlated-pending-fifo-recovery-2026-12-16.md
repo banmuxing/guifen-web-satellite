@@ -93,7 +93,7 @@ The limit is deliberately finite to bound browser memory and UI state. The resto
 
 Core pending records now preserve `conversationId/turnId/sequenceNo`, and conversation history preserves the stable Core message ID. The adapter chooses the sole conversation that owns unresolved pending requests before loading history.
 
-Because the current delivery manager still has one global FIFO, a startup snapshot spanning multiple conversations is rejected atomically. This prevents a recovered reply from being appended to another conversation, but it temporarily blocks Core session initialization until the mixed pending state is resolved. It is not a substitute for per-conversation queues.
+At this point the manager still uses one global FIFO, but the adapter now preserves each request's original conversationId through submission and reply delivery. Multiple conversations can therefore be restored serially without routing a request into the currently selected chat. This is not a substitute for independent per-conversation parallel queues.
 
 No blind retry, replacement requestId, or mutation of Core turn status is introduced. The persistent local Outbox and explicit backend disposition operation remain unimplemented and must be designed separately.
 
