@@ -215,6 +215,24 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("stores a safe specific diagnostic code for malformed provider JSON", async () => {
+    const state = setup(async () => {
+      throw new ModelProviderError("response_invalid", "Model provider returned invalid JSON");
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "turn-invalid-provider-json-diagnostic",
+      content: "请回答"
+    });
+
+    assert.equal(result.status, "indeterminate");
+    assert.equal(result.invocation?.errorKind, "response_invalid");
+    assert.equal(result.invocation?.errorCode, "MODEL_RESPONSE_INVALID_JSON");
+    assert.equal(state.getCalls(), 1);
+    state.database.close();
+  });
+
   it("rejects a current message larger than the context budget before creating an invocation", async () => {
     const state = setup(async request => response(request));
     const result = await state.cognition.respond({
@@ -644,6 +662,66 @@ describe("CognitionService", () => {
       message.role === "assistant" ? (message.toolCalls ?? []).map(call => call.name) : []
     ) ?? [];
     assert.deepEqual(exposedCalls, []);
+    state.database.close();
+  });
+
+  it("never executes model tool calls after four mandatory reads and still completes with an evidence-bounded answer", async () => {
+    const tools = new ExternalToolRegistry();
+    let pageReads = 0;
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => {
+        pageReads += 1;
+        return {
+          url: input.url, title: "Page", contentCharacters: 50,
+          text: "Actual page body returned by the test reader."
+        };
+      }
+    });
+
+    let modelCalls = 0;
+    const state = setup(async request => {
+      modelCalls += 1;
+      assert.equal(request.tools, undefined, "no tool definitions may be exposed after the four-call budget is spent");
+      return {
+        ...response(request),
+        text: "",
+        toolCalls: [{
+          id: "stale-tool-call-" + modelCalls,
+          name: "read_public_page",
+          arguments: JSON.stringify({ url: "https://example.com/not-authorized-by-budget" })
+        }]
+      };
+    }, tools);
+
+    const urls = [
+      "https://example.com/one",
+      "https://example.com/two",
+      "https://example.com/three",
+      "https://example.com/four"
+    ];
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-budget-exhausted-tool-call",
+      content: "请读取这些官方页面，不要搜索：" + urls.join(" ")
+    });
+
+    assert.equal(result.status, "completed");
+    assert.equal(pageReads, 4, "only the four explicitly required reads may execute");
+    assert.equal(modelCalls, 4, "three bounded tool rounds plus one final response attempt");
+    const executions = state.database.prepare(
+      "SELECT COUNT(*) AS count FROM research_tool_executions"
+    ).get() as { count: number };
+    assert.equal(executions.count, 4, "stale model calls must not create additional research executions");
+    assert.match(result.assistantMessage?.content ?? "", /研究工具预算耗尽/);
+    assert.match(result.assistantMessage?.content ?? "", /不同证据类型不能相互替代|研究证据未达到用户要求|本轮 Core 成功读取了网页正文/);
     state.database.close();
   });
 

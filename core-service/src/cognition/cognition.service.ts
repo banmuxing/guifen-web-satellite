@@ -110,10 +110,28 @@ function classifyFailure(error: unknown): { status: "failed" | "indeterminate"; 
     kind === "authentication_error" ||
     kind === "rate_limited" ||
     kind === "request_rejected";
+  const responseDiagnostics = new Map<string, string>([
+    ["Model provider response exceeded the configured size limit", "MODEL_RESPONSE_TOO_LARGE"],
+    ["Model provider returned invalid JSON", "MODEL_RESPONSE_INVALID_JSON"],
+    ["Model provider response has an invalid shape", "MODEL_RESPONSE_SHAPE_INVALID"],
+    ["Model provider response did not contain an assistant message", "MODEL_RESPONSE_MISSING_ASSISTANT_MESSAGE"],
+    ["Model provider returned invalid tool calls", "MODEL_TOOL_CALLS_INVALID"],
+    ["Model provider response did not contain assistant text or tool calls", "MODEL_RESPONSE_EMPTY"],
+    ["Model provider returned invalid SSE JSON", "MODEL_SSE_INVALID_JSON"],
+    ["Model provider returned an invalid SSE event", "MODEL_SSE_INVALID_EVENT"],
+    ["Model provider returned an empty stream", "MODEL_STREAM_EMPTY"],
+    ["Model provider stream ended without a [DONE] marker", "MODEL_STREAM_INCOMPLETE"],
+    ["Model provider returned empty assistant text", "MODEL_RESPONSE_EMPTY"],
+    ["Model returned tool calls when Core exposed no tools", "MODEL_TOOL_CALLS_NOT_ALLOWED"],
+    ["Model exceeded the Core tool round limit", "MODEL_TOOL_ROUND_LIMIT_EXCEEDED"]
+  ]);
+  const diagnosticCode = error instanceof ModelProviderError
+    ? responseDiagnostics.get(error.message)
+    : undefined;
   return {
     status: definite ? "failed" : "indeterminate",
     kind,
-    code: `MODEL_${kind.toUpperCase()}`
+    code: diagnosticCode ?? `MODEL_${kind.toUpperCase()}`
   };
 }
 
@@ -345,6 +363,7 @@ export class CognitionService {
     const researchExecutions: ResearchExecutionRecord[] = [];
     const researchResultCache = new Map<string, ExternalToolResult>();
     let requiredSourceBudgetExceeded = false;
+    let ignoredToolCallsAfterBudget = false;
     const researchCacheKey = (toolId: string, input: unknown): string => {
       if ((toolId === "read_public_page" || toolId === "read_github_releases") &&
           typeof input === "object" && input !== null && "url" in input && typeof input.url === "string") {
@@ -410,6 +429,11 @@ export class CognitionService {
         toolCallsUsed += 1;
       }
     }
+    // The four-call budget includes mandatory reads. Once exhausted, remove the
+    // definitions as well as withholding them from the provider request. Keeping
+    // stale definitions here would let an unsolicited model tool call enter the
+    // execution loop even though no tools were offered.
+    if (toolCallsUsed >= 4) definitions = [];
     if (explicitSearchQuery && !weatherIntent && (requiredSourceBudgetExceeded || toolCallsUsed >= 4)) {
       messages.splice(Math.max(0, messages.length - 1), 0, {
         role: "system",
@@ -499,12 +523,49 @@ export class CognitionService {
         finalResponse = response;
         break;
       }
+      if (toolCallsUsed >= 4) {
+        ignoredToolCallsAfterBudget = true;
+        // Providers can occasionally emit a stale function call even when the
+        // request contains no tool definitions. Never execute it. Return a
+        // synthetic tool error to the model so it can still produce a bounded
+        // final answer from evidence already collected.
+        messages.push({ role: "assistant", content: response.text, toolCalls: calls });
+        for (const call of calls) {
+          messages.push({
+            role: "tool",
+            toolCallId: call.id,
+            content: JSON.stringify({
+              toolId: call.name,
+              ok: false,
+              trust: "untrusted_public_data",
+              error: "TOOL_BUDGET_EXHAUSTED",
+              durationMs: 0
+            })
+          });
+        }
+        continue;
+      }
       if (definitions.length === 0) {
         throw new ModelProviderError("response_invalid", "Model returned tool calls when Core exposed no tools");
       }
 
       messages.push({ role: "assistant", content: response.text, toolCalls: calls });
       for (const call of calls) {
+        if (toolCallsUsed >= 4) {
+          ignoredToolCallsAfterBudget = true;
+          messages.push({
+            role: "tool",
+            toolCallId: call.id,
+            content: JSON.stringify({
+              toolId: call.name,
+              ok: false,
+              trust: "untrusted_public_data",
+              error: "TOOL_BUDGET_EXHAUSTED",
+              durationMs: 0
+            })
+          });
+          continue;
+        }
         let argumentsValue: unknown;
         try {
           argumentsValue = JSON.parse(call.arguments) as unknown;
@@ -562,6 +623,7 @@ export class CognitionService {
           });
         }
       }
+      if (toolCallsUsed >= 4) definitions = [];
     }
 
     if (!finalResponse) {
@@ -572,9 +634,22 @@ export class CognitionService {
       });
       responses.push(response);
       if (response.toolCalls?.length) {
-        throw new ModelProviderError("response_invalid", "Model exceeded the Core tool round limit");
+        if (toolCallsUsed >= 4) {
+          ignoredToolCallsAfterBudget = true;
+          finalResponse = {
+            ...response,
+            text: [
+              response.text.trim(),
+              "Core 本轮研究工具预算已耗尽；模型随后提出的工具调用均未执行。以上内容仅限于已取得的证据。"
+            ].filter(Boolean).join("\n\n"),
+            toolCalls: []
+          };
+        } else {
+          throw new ModelProviderError("response_invalid", "Model exceeded the Core tool round limit");
+        }
+      } else {
+        finalResponse = response;
       }
-      finalResponse = response;
     }
 
     const aggregate = (key: keyof ModelUsage): number | null => {
@@ -629,9 +704,12 @@ export class CognitionService {
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
           ? "本轮 Core 成功读取了网页正文，但模型没有返回结构化引用注释。下方列出实际读取地址；正文读取成功不等于答案中的每项结论都已逐项核验。"
           : "";
-    const answerText = researchEvidenceGateNotice
-      ? researchEvidenceGateNotice
-      : finalResponse.text.trim();
+    const toolBudgetNotice = ignoredToolCallsAfterBudget
+      ? "Core 已阻止模型在本轮研究工具预算耗尽后提出的额外工具调用；这些调用没有执行。"
+      : "";
+    const answerText = [researchEvidenceGateNotice || finalResponse.text.trim(), toolBudgetNotice]
+      .filter(Boolean)
+      .join("\n\n");
     return {
       ...finalResponse,
       text: answerText + researchAppendix + researchQualityNotice + buildResearchExecutionAppendix(researchExecutions),

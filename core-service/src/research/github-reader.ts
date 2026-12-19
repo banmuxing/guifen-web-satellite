@@ -79,7 +79,9 @@ async function requestJson(
   trace: GitHubApiRequestTrace[]
 ): Promise<unknown> {
   const response = await request(url, {
-    maxBytes: 512_000,
+    // Release collections include full Markdown bodies. Keep the transfer
+    // strictly bounded, but allow a realistic page of ten official releases.
+    maxBytes: 2 * 1024 * 1024,
     timeoutMs: 5_000,
     accept: "application/vnd.github+json",
     ...(signal === undefined ? {} : { signal })
