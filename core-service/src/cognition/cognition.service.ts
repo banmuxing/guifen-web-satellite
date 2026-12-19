@@ -584,12 +584,13 @@ export class CognitionService {
     const missingRequiredPage = researchIntent.requiredPageUrls.length > 0 && !researchIntent.requiredPageUrls.every(url =>
       researchExecutions.some(record => record.toolId === "read_public_page" && record.result.ok &&
         typeof record.result.data === "object" && record.result.data !== null &&
-        (record.result.data as Record<string, unknown>).url === url &&
+        record.requestedUrl === url &&
         typeof (record.result.data as Record<string, unknown>).contentCharacters === "number" &&
         Number((record.result.data as Record<string, unknown>).contentCharacters) > 0));
     const missingRequiredApi = researchIntent.requiredGitHubApiUrls.length > 0 && !researchIntent.requiredGitHubApiUrls.every(url =>
       researchExecutions.some(record => record.toolId === "read_github_releases" && record.result.ok &&
         typeof record.result.data === "object" && record.result.data !== null &&
+        record.requestedUrl === url &&
         (record.result.data as Record<string, unknown>).sourceType === "github_api" &&
         Array.isArray((record.result.data as Record<string, unknown>).apiRequests) &&
         ((record.result.data as Record<string, unknown>).apiRequests as unknown[]).length > 0));
