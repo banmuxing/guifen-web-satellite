@@ -14,7 +14,7 @@ Core 目前保持轻量模块化单体：Node.js 22、TypeScript、Fastify、SQL
 
 主要安全基础已经存在：设备 Token 哈希存储、Scope 分离、管理员 LAN 限制与会话保护、AES-256-GCM Provider 凭据加密、独立 Memory 删除抑制账本、外部工具参数/权限/超时/输出限制，以及公网读取的 DNS 检查、连接 IP pinning、TLS 主机名验证和逐跳重定向校验。
 
-本轮修复三个功能性问题，并加固一项 IPv6 网络边界；另记录三项未在本轮擅自改变的运维风险，以及联网证据能力的明确边界。
+本轮修复四个功能性问题，并加固一项 IPv6 网络边界；另记录三项未在本轮擅自改变的运维风险，以及联网证据能力的明确边界。
 
 ## 额外网络边界加固
 
@@ -44,6 +44,14 @@ Core 目前保持轻量模块化单体：Node.js 22、TypeScript、Fastify、SQL
 - 执行记录明确标注复用结果，避免把缓存命中误报为新的网络请求。
 
 **回归测试：** 模型连续两轮分别请求 GitHub Releases 浏览器 URL 与对应 API URL，断言底层工具只执行一次，并在执行记录中显示复用。
+
+### 4. GitHub Pre-release 与稳定 Release 混淆
+
+**问题：** 当 /releases/latest 返回 404 时，集合 API 可能仍包含已发布的 prerelease。旧逻辑只排除 draft，可能把 prerelease 当成正式稳定 Release。
+
+**修复：** 集合读取优先选择非 draft 且非 prerelease 的稳定 Release；如果只有 prerelease，则明确报告没有稳定 Release，并单独列出预发布 tag。指定 tag 读取仍可读取预发布内容，并在记录类型中明确标注 pre-release。
+
+**回归测试：** prerelease-only 集合不得被报告为存在稳定 Release。
 
 ### 3. Memory API pagination limit 正则错误
 
