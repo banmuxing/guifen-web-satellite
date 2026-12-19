@@ -345,6 +345,7 @@ export class CognitionService {
     const researchExecutions: ResearchExecutionRecord[] = [];
     const researchResultCache = new Map<string, ExternalToolResult>();
     let requiredSourceBudgetExceeded = false;
+    let ignoredToolCallsAfterBudget = false;
     const researchCacheKey = (toolId: string, input: unknown): string => {
       if ((toolId === "read_public_page" || toolId === "read_github_releases") &&
           typeof input === "object" && input !== null && "url" in input && typeof input.url === "string") {
@@ -505,6 +506,7 @@ export class CognitionService {
         break;
       }
       if (toolCallsUsed >= 4) {
+        ignoredToolCallsAfterBudget = true;
         // Providers can occasionally emit a stale function call even when the
         // request contains no tool definitions. Never execute it. Return a
         // synthetic tool error to the model so it can still produce a bounded
@@ -532,6 +534,7 @@ export class CognitionService {
       messages.push({ role: "assistant", content: response.text, toolCalls: calls });
       for (const call of calls) {
         if (toolCallsUsed >= 4) {
+          ignoredToolCallsAfterBudget = true;
           messages.push({
             role: "tool",
             toolCallId: call.id,
@@ -614,6 +617,7 @@ export class CognitionService {
       responses.push(response);
       if (response.toolCalls?.length) {
         if (toolCallsUsed >= 4) {
+          ignoredToolCallsAfterBudget = true;
           finalResponse = {
             ...response,
             text: [
@@ -682,9 +686,12 @@ export class CognitionService {
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
           ? "本轮 Core 成功读取了网页正文，但模型没有返回结构化引用注释。下方列出实际读取地址；正文读取成功不等于答案中的每项结论都已逐项核验。"
           : "";
-    const answerText = researchEvidenceGateNotice
-      ? researchEvidenceGateNotice
-      : finalResponse.text.trim();
+    const toolBudgetNotice = ignoredToolCallsAfterBudget
+      ? "Core 已阻止模型在本轮研究工具预算耗尽后提出的额外工具调用；这些调用没有执行。"
+      : "";
+    const answerText = [researchEvidenceGateNotice || finalResponse.text.trim(), toolBudgetNotice]
+      .filter(Boolean)
+      .join("\n\n");
     return {
       ...finalResponse,
       text: answerText + researchAppendix + researchQualityNotice + buildResearchExecutionAppendix(researchExecutions),
