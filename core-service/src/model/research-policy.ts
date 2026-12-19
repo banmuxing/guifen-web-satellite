@@ -17,7 +17,7 @@ function cleanResearchUrl(value: string): string {
 }
 
 export function classifyResearchIntent(userText: string): ResearchIntent {
-  const urls = [...userText.matchAll(URL_PATTERN)].map(match => cleanResearchUrl(match[0]));
+  const urls = [...new Set([...userText.matchAll(URL_PATTERN)].map(match => cleanResearchUrl(match[0])))];
   const noSearch = SEARCH_PROHIBITION_PATTERN.test(userText);
   const githubApiReleaseUrls = urls.filter(url =>
     /^https:\/\/api\.github\.com\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases(?:\?[^#]*)?$/iu.test(url)
