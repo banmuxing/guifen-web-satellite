@@ -93,13 +93,13 @@ describe("research tools keep page and GitHub API sources separate", () => {
     assert.equal(apiTool.inputSchema({ url: "https://api.github.com/repos/example/project/releases?access_token=secret" }), false);
     const exactApiUrl = "https://api.github.com/repos/example/project/releases?per_page=10";
     await apiTool.execute({ url: exactApiUrl }, context);
-    assert.equal(apiCalls[1], exactApiUrl);
+    assert.equal(apiCalls[0], exactApiUrl);
     const result = await apiTool.execute({ url: "https://github.com/example/project/releases" }, context) as Record<string, unknown>;
 
     assert.equal(result.sourceType, "github_api");
     assert.equal(result.text, "GitHub API returned []");
     assert.ok(Array.isArray(result.apiRequests));
-    assert.deepEqual(apiCalls, ["https://github.com/example/project/releases"]);
+    assert.deepEqual(apiCalls, [exactApiUrl, "https://github.com/example/project/releases"]);
     assert.deepEqual(pageCalls, []);
   });
 });
