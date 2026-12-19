@@ -73,6 +73,29 @@ describe("GitHub official API research reader", () => {
     assert.match(page.text, /all entries are drafts/);
   });
 
+  it("does not count pre-release-only repositories as having a stable Release", async () => {
+    const request: MockRequest = async url => {
+      if (url.endsWith("/releases/latest")) return jsonResponse({ message: "Not Found" }, 404);
+      if (url.endsWith("/releases?per_page=100")) return jsonResponse([
+        {
+          draft: false,
+          prerelease: true,
+          tag_name: "v0.9.0-rc1",
+          published_at: "2026-12-18T12:00:00Z",
+          html_url: "https://github.com/example/project/releases/tag/v0.9.0-rc1"
+        }
+      ]);
+      throw new Error("Unexpected GitHub API URL: " + url);
+    };
+
+    const page = await readGitHubResource("https://github.com/example/project/releases", undefined, request);
+    assert.ok(page);
+    assert.equal(page.title, "example/project · no stable GitHub Releases");
+    assert.match(page.text, /Formal stable GitHub Releases: none/);
+    assert.match(page.text, /Published pre-releases: v0.9.0-rc1/);
+    assert.match(page.text, /not stable Releases/);
+  });
+
   it("routes direct GitHub Releases API URLs through the JSON reader", async () => {
     const calls: Array<{ url: string; accept: string }> = [];
     const request: MockRequest = async (url, options) => {
