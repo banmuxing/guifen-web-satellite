@@ -402,6 +402,10 @@ function initializeBackendSession(currentDeviceId: string): void {
       onRequestFailed: (failure) => {
         statusText.value = failure.message || failure.code;
       },
+      onRequestAbandoned: (message) => {
+        statusText.value = message;
+        audioController.setSpeechState("idle");
+      },
     },
   });
 

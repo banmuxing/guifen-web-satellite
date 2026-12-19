@@ -272,7 +272,7 @@ export class CorrelatedMessageDeliveryManager {
     if (this.disposed || this.failedMessageId !== messageId) return false;
     const failed = this.find(messageId);
     if (failed) this.replace(messageId, { ...failed, state: "skipped" } as DeliveryMessage);
-    this.failedMessageId = null;
+    this.failedMessageId = this.messages.find((item) => item.state === "failed")?.messageId ?? null;
     this.blockedMessageId = this.messages.find((item) => item.state === "uncertain")?.messageId ?? null;
     this.pruneTerminalHistory();
     if (!this.persistOutbox()) return false;

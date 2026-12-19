@@ -665,3 +665,21 @@ test("explicitly abandons an uncertain request and continues with the next queue
   h.manager.dispose();
 });
 
+
+test("refuses to reuse an Outbox after its authenticated Core device identity changes", () => {
+  const outbox = {
+    owner: null,
+    bindOwner(owner) {
+      if (this.owner && this.owner !== owner) throw new Error("CORE_OUTBOX_OWNER_CHANGED");
+      this.owner = owner;
+    },
+    load: () => ({ status: "ok", messages: [] }),
+    save: () => undefined,
+  };
+  const h = createHarness({ outbox });
+  h.manager.bindOutboxOwner("core-device-a");
+  h.manager.bindOutboxOwner("core-device-b");
+  assert.equal(h.manager.getSnapshot().recoveryIncomplete, true);
+  assert.equal(h.submitted.length, 0);
+  h.manager.dispose();
+});

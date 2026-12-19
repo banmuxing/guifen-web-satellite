@@ -24,6 +24,7 @@ export interface BackendSessionCallbacks {
   readonly onConnectionChange: (connected: boolean) => void;
   readonly onError: (error: unknown) => void;
   readonly onRequestFailed: (failure: { code: string; message: string }) => void;
+  readonly onRequestAbandoned?: (message: string) => void;
 }
 
 export interface BackendSessionOptions {
@@ -217,6 +218,8 @@ export class BackendSessionController {
         if (request.status === "completed") {
           const text = request.outputs.map((output) => output.text).join("");
           if (text) this.options.callbacks.onMessage(text, message?.conversationId, message?.turnId);
+        } else if (request.status === "abandoned") {
+          this.options.callbacks.onRequestAbandoned?.("已记录放弃等待。原 Core 请求仍保持不确定状态，可能已经执行或仍在处理；后续消息可以继续。");
         } else if (request.status === "failed" && request.failure) {
           this.options.callbacks.onRequestFailed({
             code: request.failure.code,
