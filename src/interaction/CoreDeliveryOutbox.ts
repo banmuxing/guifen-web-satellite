@@ -55,8 +55,10 @@ function validMessage(value: unknown): value is DeliveryMessage {
  */
 export class BrowserCoreDeliveryOutbox implements CoreDeliveryOutboxStore {
   private coreDeviceId: string | null = null;
+  private readonly storage: OutboxStorage;
 
-  constructor(private readonly storage: OutboxStorage, deviceId: string) {
+  constructor(storage: OutboxStorage, deviceId: string) {
+    this.storage = storage;
     if (typeof deviceId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(deviceId)) {
       throw new Error("CORE_OUTBOX_DEVICE_ID_INVALID");
     }
