@@ -89,7 +89,8 @@ describe("research tools keep page and GitHub API sources separate", () => {
     const apiTool = tools.find(tool => tool.id === "read_github_releases");
     assert.ok(apiTool);
     assert.equal(apiTool.inputSchema({ url: "https://github.com/example/project/releases" }), true);
-    assert.equal(apiTool.inputSchema({ url: "https://api.github.com/repos/example/project/releases" }), false);
+    assert.equal(apiTool.inputSchema({ url: "https://api.github.com/repos/example/project/releases?per_page=10" }), true);
+    assert.equal(apiTool.inputSchema({ url: "https://api.github.com/repos/example/project/releases?access_token=secret" }), false);
     const result = await apiTool.execute({ url: "https://github.com/example/project/releases" }, context) as Record<string, unknown>;
 
     assert.equal(result.sourceType, "github_api");

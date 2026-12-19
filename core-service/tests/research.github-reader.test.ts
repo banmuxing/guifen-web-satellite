@@ -243,6 +243,22 @@ describe("GitHub official API research reader", () => {
     );
   });
 
+  it("requests the exact GitHub Releases API URL including its allowed pagination query", async () => {
+    const requested: string[] = [];
+    const request: MockRequest = async url => {
+      requested.push(url);
+      return jsonResponse([{ tag_name: "v1.2.3", name: "v1.2.3", published_at: "2026-12-19T00:00:00Z", html_url: "https://github.com/example/project/releases/tag/v1.2.3", body: "Notes" }]);
+    };
+    const exactUrl = "https://api.github.com/repos/example/project/releases?per_page=10&page=2";
+    const page = await readGitHubResource(exactUrl, undefined, request);
+    assert.ok(page);
+    assert.equal(page.url, exactUrl);
+    assert.match(page.text, /Entries returned by this exact request: 1/);
+    assert.match(page.text, /v1.2.3/);
+    assert.deepEqual(requested, [exactUrl]);
+    assert.equal(page.apiRequests[0]?.url, exactUrl);
+  });
+
   it("rejects malformed API responses instead of claiming a successful read", async () => {
     const invalid: MockRequest = async () => ({
       statusCode: 200,

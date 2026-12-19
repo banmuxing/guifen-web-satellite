@@ -19,13 +19,17 @@ function cleanResearchUrl(value: string): string {
 export function classifyResearchIntent(userText: string): ResearchIntent {
   const urls = [...userText.matchAll(URL_PATTERN)].map(match => cleanResearchUrl(match[0]));
   const noSearch = SEARCH_PROHIBITION_PATTERN.test(userText);
+  const githubApiReleaseUrls = urls.filter(url =>
+    /^https:\/\/api\.github\.com\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases(?:\?[^#]*)?$/iu.test(url)
+  );
+  const pageUrls = urls.filter(url => !githubApiReleaseUrls.includes(url));
   const explicitPageLanguage = /网页|页面|正文|网址|链接|webpage|page|URL/iu.test(userText);
-  const pageRequested = urls.length > 0 && PAGE_READ_PATTERN.test(userText) &&
+  const pageRequested = pageUrls.length > 0 && PAGE_READ_PATTERN.test(userText) &&
     (explicitPageLanguage || !API_CHECK_PATTERN.test(userText));
-  const githubReleaseUrls = urls.filter(url =>
+  const githubReleaseUrls = pageUrls.filter(url =>
     /^https?:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(url)
   );
-  const apiRequested = githubReleaseUrls.length > 0 && API_CHECK_PATTERN.test(userText);
+  const apiRequested = (githubReleaseUrls.length > 0 || githubApiReleaseUrls.length > 0) && API_CHECK_PATTERN.test(userText);
   const explicitResearch = /研究|核实|查证|检索|搜索|查一下|查询|查找|research|verify|investigate|look up/iu.test(userText);
   const recentResearch = /最新|最近|近期|latest|recent|newest/iu.test(userText) && /新闻|版本|公告|更新|价格|政策|发布|release|news|version|updates/iu.test(userText);
   const allowSearch = !noSearch && (/搜索|搜一下|查一下|查询|查找|检索|联网|网上|上网|研究|调查|调研|了解|research|search|look up/iu.test(userText) || recentResearch) &&
@@ -33,8 +37,8 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
   return {
     required: pageRequested || apiRequested || allowSearch || (noSearch && explicitResearch),
     allowSearch,
-    requiredPageUrls: pageRequested ? urls : [],
-    requiredGitHubApiUrls: apiRequested ? githubReleaseUrls : []
+    requiredPageUrls: pageRequested ? pageUrls : [],
+    requiredGitHubApiUrls: apiRequested ? [...githubReleaseUrls, ...githubApiReleaseUrls] : []
   };
 }
 

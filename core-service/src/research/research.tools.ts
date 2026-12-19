@@ -25,10 +25,21 @@ function isGitHubReleasesInput(value: unknown): value is ReadInput {
   if (!isReadInput(value)) return false;
   try {
     const url = new URL(value.url);
+    if (url.protocol !== "https:" || url.username || url.password || url.hash) return false;
     const segments = url.pathname.split("/").filter(Boolean);
-    return url.protocol === "https:" && url.hostname.toLowerCase() === "github.com" &&
-      !url.username && !url.password && !url.search && !url.hash &&
-      segments.length === 3 && segments[2] === "releases";
+    if (url.hostname.toLowerCase() === "github.com") {
+      return !url.search && segments.length === 3 && segments[2] === "releases";
+    }
+    if (url.hostname.toLowerCase() !== "api.github.com" || segments.length !== 4 ||
+        segments[0] !== "repos" || segments[3] !== "releases") return false;
+    const seen = new Set<string>();
+    for (const [key, entry] of url.searchParams.entries()) {
+      if ((key !== "per_page" && key !== "page") || seen.has(key) || !/^[1-9]\\d{0,2}$/.test(entry)) return false;
+      const number = Number(entry);
+      if (!Number.isSafeInteger(number) || (key === "per_page" && number > 100) || (key === "page" && number > 1_000_000)) return false;
+      seen.add(key);
+    }
+    return true;
   } catch {
     return false;
   }

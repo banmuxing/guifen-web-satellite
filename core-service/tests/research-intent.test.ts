@@ -56,3 +56,13 @@ test("does not require GitHub API evidence for a page-only Releases request", ()
   assert.deepEqual(intent.requiredPageUrls, [url]);
   assert.deepEqual(intent.requiredGitHubApiUrls, []);
 });
+
+
+test("classifies an exact GitHub Releases API URL as API evidence, not an HTML page", () => {
+  const url = "https://api.github.com/repos/searxng/searxng/releases?per_page=10";
+  const intent = classifyResearchIntent("请读取这个官方 API URL，只核实 GitHub Releases API，不要搜索：" + url);
+  assert.equal(intent.required, true);
+  assert.equal(intent.allowSearch, false);
+  assert.deepEqual(intent.requiredPageUrls, []);
+  assert.deepEqual(intent.requiredGitHubApiUrls, [url]);
+});
