@@ -1,0 +1,240 @@
+import { requestPublicHttps, type PublicHttpOptions, type PublicHttpResponse } from "./public-http.js";
+import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
+
+export interface GitHubPage {
+  readonly url: string;
+  readonly title: string;
+  readonly contentType: string;
+  readonly text: string;
+  readonly fetchedAt: string;
+  readonly sourceType: "github_api";
+}
+
+type JsonRequest = (
+  url: string,
+  options: PublicHttpOptions
+) => Promise<PublicHttpResponse>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function textValue(value: unknown, maxLength = 500): string {
+  return typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim().slice(0, maxLength) : "";
+}
+
+function decodeJson(response: PublicHttpResponse): unknown {
+  if (response.statusCode === 403) throw new Error("GITHUB_API_RATE_LIMITED");
+  if (response.statusCode === 404) throw new Error("GITHUB_API_RESOURCE_NOT_FOUND");
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    throw new Error("GITHUB_API_UPSTREAM_ERROR");
+  }
+  const rawType = response.headers["content-type"];
+  const contentType = (Array.isArray(rawType) ? rawType[0] : rawType ?? "").toLowerCase();
+  if (!contentType.includes("application/json")) throw new Error("GITHUB_API_RESPONSE_TYPE_INVALID");
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(response.body)) as unknown;
+  } catch {
+    throw new Error("GITHUB_API_RESPONSE_INVALID");
+  }
+}
+
+function repositoryFromUrl(rawUrl: string): { url: URL; owner: string; repo: string; route: string[] } | null {
+  const url = validatePublicHttpsUrl(rawUrl);
+  if (url.hostname.toLowerCase() !== "github.com" || url.search || url.hash) return null;
+  const route = url.pathname.split("/").filter(Boolean).map(segment => {
+    try { return decodeURIComponent(segment); } catch { return ""; }
+  });
+  if (route.length < 3) return null;
+  const [owner, repo] = route;
+  if (!owner || !repo || !/^[A-Za-z0-9_.-]{1,100}$/.test(owner) ||
+      !/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) return null;
+  return { url, owner, repo, route: route.slice(2) };
+}
+
+function apiUrl(owner: string, repo: string, suffix: string): string {
+  return `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${suffix}`;
+}
+
+async function requestJson(
+  url: string,
+  signal: AbortSignal | undefined,
+  request: JsonRequest
+): Promise<unknown> {
+  const response = await request(url, {
+    maxBytes: 512_000,
+    timeoutMs: 5_000,
+    accept: "application/vnd.github+json",
+    ...(signal === undefined ? {} : { signal })
+  });
+  return decodeJson(response);
+}
+
+function formatRelease(owner: string, repo: string, value: unknown): string {
+  if (!isRecord(value)) throw new Error("GITHUB_API_RESPONSE_INVALID");
+  const tag = textValue(value.tag_name, 120);
+  const title = textValue(value.name, 200) || tag;
+  const publishedAt = textValue(value.published_at, 80);
+  const htmlUrl = textValue(value.html_url, 500);
+  const body = textValue(value.body, 2_200);
+  if (!tag || !publishedAt || !htmlUrl) throw new Error("GITHUB_API_RELEASE_METADATA_INCOMPLETE");
+  return [
+    `Repository: ${owner}/${repo}`,
+    "Record type: official GitHub Release",
+    `Latest release: ${tag}`,
+    `Title: ${title}`,
+    `Published at: ${publishedAt}`,
+    "Release notes:",
+    body || "(The release has no published release-note body.)",
+    `Official source: ${htmlUrl}`
+  ].join("\n");
+}
+
+async function readTagFallback(
+  owner: string,
+  repo: string,
+  sourceUrl: string,
+  signal: AbortSignal | undefined,
+  request: JsonRequest,
+  preferredTag?: string
+): Promise<{ title: string; text: string }> {
+  const tagsValue = await requestJson(apiUrl(owner, repo, "tags?per_page=5"), signal, request);
+  if (!Array.isArray(tagsValue)) throw new Error("GITHUB_API_RESPONSE_INVALID");
+  const tag = preferredTag
+    ? tagsValue.find(item => isRecord(item) && item.name === preferredTag)
+    : tagsValue.find(isRecord);
+  if (preferredTag && !tag) throw new Error("GITHUB_API_TAG_NOT_FOUND");
+  if (tag && typeof tag.name === "string" && isRecord(tag.commit) && typeof tag.commit.sha === "string") {
+    const tagName = textValue(tag.name, 120);
+    const sha = textValue(tag.commit.sha, 80);
+    if (!tagName || !sha) throw new Error("GITHUB_API_RESPONSE_INVALID");
+    const commitValue = await requestJson(apiUrl(owner, repo, `commits/${encodeURIComponent(sha)}`), signal, request);
+    if (!isRecord(commitValue) || !isRecord(commitValue.commit)) throw new Error("GITHUB_API_RESPONSE_INVALID");
+    const commit = commitValue.commit;
+    const committer = isRecord(commit.committer) ? commit.committer : {};
+    const author = isRecord(commit.author) ? commit.author : {};
+    const date = textValue(committer.date ?? author.date, 80);
+    const message = textValue(commit.message, 1_600);
+    const commitUrl = textValue(commitValue.html_url, 500);
+    return {
+      title: `${owner}/${repo} · Git tag ${tagName}`,
+      text: [
+        `Repository: ${owner}/${repo}`,
+        "Record type: Git tag returned by GitHub API (not a formal GitHub Release; tag order is not independently verified)",
+        `Git tag: ${tagName}`,
+        `Tag commit: ${sha}`,
+        `Commit date: ${date || "not provided by GitHub API"}`,
+        "Commit message:",
+        message || "(No commit message returned.)",
+        `Tag source: https://github.com/${owner}/${repo}/tree/${encodeURIComponent(tagName)}`,
+        `Commit source: ${commitUrl || sourceUrl}`,
+        "Release notes: No formal release notes were found in the GitHub Releases API."
+      ].join("\n")
+    };
+  }
+
+  const commitsValue = await requestJson(apiUrl(owner, repo, "commits?per_page=1"), signal, request);
+  if (!Array.isArray(commitsValue) || !isRecord(commitsValue[0]) || !isRecord(commitsValue[0].commit)) {
+    throw new Error("GITHUB_API_NO_RELEASE_OR_TAG_DATA");
+  }
+  const latest = commitsValue[0];
+  const commit = latest.commit as Record<string, unknown>;
+  const committer = isRecord(commit.committer) ? commit.committer : {};
+  const author = isRecord(commit.author) ? commit.author : {};
+  const date = textValue(committer.date ?? author.date, 80);
+  const message = textValue(commit.message, 1_600);
+  const commitUrl = textValue(latest.html_url, 500);
+  return {
+    title: `${owner}/${repo} · latest commit`,
+    text: [
+      `Repository: ${owner}/${repo}`,
+      "Record type: latest Git commit (no release version confirmed)",
+      `Commit: ${textValue(latest.sha, 80)}`,
+      `Commit date: ${date || "not provided by GitHub API"}`,
+      "Commit message:",
+      message || "(No commit message returned.)",
+      `Official source: ${commitUrl || sourceUrl}`,
+      "Release notes: No formal GitHub Release or Git tag was returned."
+    ].join("\n")
+  };
+}
+
+export async function readGitHubResource(
+  rawUrl: string,
+  signal?: AbortSignal,
+  request: JsonRequest = requestPublicHttps
+): Promise<GitHubPage | null> {
+  const parsed = repositoryFromUrl(rawUrl);
+  if (!parsed) return null;
+  const { url, owner, repo, route } = parsed;
+  const [section, detail, value] = route;
+  const isReleaseList = section === "releases" && (detail === undefined || detail === "latest");
+  const isReleaseTag = section === "releases" && detail === "tag" && Boolean(value);
+  const isTagsPage = section === "tags" && detail === undefined;
+  const isCommitPage = (section === "commit" || section === "commits") && Boolean(detail);
+  if (!isReleaseList && !isReleaseTag && !isTagsPage && !isCommitPage) return null;
+
+  let title: string;
+  let text: string;
+  if (isReleaseTag) {
+    const tagName = value!;
+    try {
+      const release = await requestJson(
+        apiUrl(owner, repo, `releases/tags/${encodeURIComponent(tagName)}`), signal, request
+      );
+      title = `${owner}/${repo} · release ${tagName}`;
+      text = formatRelease(owner, repo, release);
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== "GITHUB_API_RESOURCE_NOT_FOUND") throw error;
+      const fallback = await readTagFallback(owner, repo, url.toString(), signal, request, tagName);
+      title = fallback.title;
+      text = fallback.text;
+    }
+  } else if (isCommitPage) {
+    const commitValue = await requestJson(
+      apiUrl(owner, repo, `commits/${encodeURIComponent(detail!)}`), signal, request
+    );
+    if (!isRecord(commitValue) || !isRecord(commitValue.commit)) throw new Error("GITHUB_API_RESPONSE_INVALID");
+    const commit = commitValue.commit;
+    const committer = isRecord(commit.committer) ? commit.committer : {};
+    const author = isRecord(commit.author) ? commit.author : {};
+    const date = textValue(committer.date ?? author.date, 80);
+    const commitUrl = textValue(commitValue.html_url, 500);
+    title = `${owner}/${repo} · commit ${textValue(commitValue.sha, 12)}`;
+    text = [
+      `Repository: ${owner}/${repo}`,
+      "Record type: Git commit",
+      `Commit: ${textValue(commitValue.sha, 80)}`,
+      `Commit date: ${date || "not provided by GitHub API"}`,
+      "Commit message:",
+      textValue(commit.message, 2_000) || "(No commit message returned.)",
+      `Official source: ${commitUrl || url.toString()}`
+    ].join("\n");
+  } else {
+    let latestRelease: unknown = null;
+    if (isReleaseList) {
+      try {
+        latestRelease = await requestJson(apiUrl(owner, repo, "releases/latest"), signal, request);
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== "GITHUB_API_RESOURCE_NOT_FOUND") throw error;
+      }
+    }
+    if (latestRelease !== null) {
+      title = `${owner}/${repo} · latest official release`;
+      text = formatRelease(owner, repo, latestRelease);
+    } else {
+      const fallback = await readTagFallback(owner, repo, url.toString(), signal, request);
+      title = fallback.title;
+      text = fallback.text;
+    }
+  }
+
+  return {
+    url: url.toString(),
+    title,
+    contentType: "application/vnd.github+json",
+    text: text.slice(0, 2_700),
+    fetchedAt: new Date().toISOString(),
+    sourceType: "github_api"
+  };
+}

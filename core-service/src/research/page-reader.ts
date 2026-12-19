@@ -47,6 +47,17 @@ function htmlToText(html: string): { title: string | null; text: string } {
   };
 }
 
+function isGitHubNavigationShell(url: string, text: string): boolean {
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return false; }
+  if (parsed.hostname.toLowerCase() !== "github.com" ||
+      parsed.pathname.split("/").filter(Boolean).length < 3) return false;
+  const hasGlobalNavigation = /Sign in/i.test(text) && /Products/i.test(text) &&
+    /Platform/i.test(text) && /Copilot/i.test(text);
+  const hasRepositoryContent = /Release notes|No releases published|README|Files changed|Commits on|Latest commit|Issues\s+\d|Pull requests\s+\d/i.test(text);
+  return hasGlobalNavigation && !hasRepositoryContent && text.length < 3_000;
+}
+
 export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Promise<PublicPage> {
   let currentUrl = rawUrl;
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
@@ -78,6 +89,9 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
       : htmlToText(source);
     const text = extracted.text.slice(0, 24_000);
     if (!text) throw new Error("PUBLIC_WEB_CONTENT_EMPTY");
+    if (isGitHubNavigationShell(response.url, text)) {
+      throw new Error("PUBLIC_WEB_CONTENT_INCOMPLETE");
+    }
     return {
       url: response.url,
       title: extracted.title,
