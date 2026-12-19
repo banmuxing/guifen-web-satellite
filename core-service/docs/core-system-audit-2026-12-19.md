@@ -116,5 +116,5 @@ Core 使用普通 SQLite/WAL 文件；Provider API Key 由独立 AES-256-GCM 机
 
 ## 验证状态
 
-PR #176 已 squash 合并，Core CI run 50475360135 通过：381/381 测试成功、npm audit、Dockerfile/Compose healthcheck parity、Docker build 和持久化 smoke test 全部成功。镜像发布 run 50475479607 仍在执行；生产容器仍为 PR #175，尚未完成 PR #176 生产部署与端到端验收。
+PR #176 已 squash 合并，Core CI run 50475360135 通过：381/381 测试成功、npm audit、Dockerfile/Compose healthcheck parity、Docker build 和持久化 smoke test 全部成功。镜像发布 run 50475479607 已成功，镜像标签为 ghcr.io/banmuxing/guifen-core:sha-8fb03a7d4b2a1b51543892adf2b064e44cae2897，Digest 为 sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae。生产容器仍为 PR #175，尚未完成 PR #176 生产部署与端到端验收。
 
