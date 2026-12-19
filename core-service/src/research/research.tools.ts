@@ -21,6 +21,18 @@ function isReadInput(value: unknown): value is ReadInput {
     (value as { url: string }).url.length <= 500;
 }
 
+function truncateUtf8(value: string, maxBytes: number): string {
+  let output = "";
+  let bytes = 0;
+  for (const character of value) {
+    const size = Buffer.byteLength(character, "utf8");
+    if (bytes + size > maxBytes) break;
+    output += character;
+    bytes += size;
+  }
+  return output;
+}
+
 export function createResearchTools(searchProvider?: WebSearchProvider): Array<ExternalToolDefinition<any, any>> {
   const readTool: ExternalToolDefinition<ReadInput, unknown> = {
     id: "read_public_page",
@@ -48,7 +60,7 @@ export function createResearchTools(searchProvider?: WebSearchProvider): Array<E
         contentType: page.contentType,
         fetchedAt: page.fetchedAt,
         contentCharacters: page.text.length,
-        text: page.text.slice(0, 2_700)
+        text: truncateUtf8(page.text, 2_100)
       };
     }
   };
