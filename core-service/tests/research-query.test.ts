@@ -16,6 +16,21 @@ describe("explicit web search query extraction", () => {
     assert.equal(extractExplicitSearchQuery("帮我查找 TypeScript 5.9 release notes"), "TypeScript 5.9 release notes");
   });
 
+  it("recognizes explicit research and investigation requests", () => {
+    assert.equal(
+      extractExplicitSearchQuery("请联网研究 SearXNG 项目的最新正式 Release。"),
+      "SearXNG 项目的最新正式 Release"
+    );
+    assert.equal(
+      extractExplicitSearchQuery("请帮我调查 TypeScript 5.9 release notes"),
+      "TypeScript 5.9 release notes"
+    );
+    assert.equal(
+      extractExplicitSearchQuery("Please research SearXNG releases"),
+      "SearXNG releases"
+    );
+  });
+
   it("does not send messages containing personal or sensitive context to search", () => {
     assert.equal(extractExplicitSearchQuery("请联网搜索我的账号余额"), null);
     assert.equal(extractExplicitSearchQuery("请联网搜索我在郑州附近的诊所"), null);
