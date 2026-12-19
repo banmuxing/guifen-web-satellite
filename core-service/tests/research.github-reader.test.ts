@@ -96,6 +96,27 @@ describe("GitHub official API research reader", () => {
     assert.match(page.text, /not stable Releases/);
   });
 
+  it("labels a specifically requested pre-release as a pre-release", async () => {
+    const request: MockRequest = async url => {
+      if (url.endsWith("/releases/tags/v0.9.0-rc1")) {
+        return jsonResponse({
+          tag_name: "v0.9.0-rc1",
+          name: "Release candidate",
+          prerelease: true,
+          published_at: "2026-12-18T12:00:00Z",
+          body: "Release candidate notes.",
+          html_url: "https://github.com/example/project/releases/tag/v0.9.0-rc1"
+        });
+      }
+      throw new Error("Unexpected GitHub API URL: " + url);
+    };
+    const page = await readGitHubResource(
+      "https://github.com/example/project/releases/tag/v0.9.0-rc1", undefined, request
+    );
+    assert.ok(page);
+    assert.match(page.text, /GitHub pre-release \(not a stable Release\)/);
+  });
+
   it("routes direct GitHub Releases API URLs through the JSON reader", async () => {
     const calls: Array<{ url: string; accept: string }> = [];
     const request: MockRequest = async (url, options) => {
