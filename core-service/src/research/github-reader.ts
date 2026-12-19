@@ -295,7 +295,7 @@ async function readExactGitHubReleasesApiUrl(
     url: parsed.url.toString(),
     title: `${parsed.owner}/${parsed.repo} · exact GitHub Releases API response`,
     contentType: "application/vnd.github+json",
-    text: lines.join("\\n").slice(0, 2_700),
+    text: lines.join("\n").slice(0, 2_700),
     fetchedAt: new Date().toISOString(),
     sourceType: "github_api",
     apiRequests
