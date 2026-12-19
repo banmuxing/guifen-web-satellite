@@ -164,11 +164,52 @@ async function readTagFallback(
   };
 }
 
+function githubApiReleaseBrowserUrl(rawUrl: string): string | null {
+  let url: URL;
+  try {
+    url = validatePublicHttpsUrl(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.hostname.toLowerCase() !== "api.github.com" || url.hash) return null;
+  const segments = url.pathname.split("/").filter(Boolean).map(segment => {
+    try { return decodeURIComponent(segment); } catch { return ""; }
+  });
+  if (segments.length < 4 || segments[0] !== "repos") return null;
+  const owner = segments[1];
+  const repo = segments[2];
+  if (!owner || !repo || !/^[A-Za-z0-9_.-]{1,100}$/.test(owner) ||
+      !/^[A-Za-z0-9_.-]{1,100}$/.test(repo) || segments[3] !== "releases") return null;
+
+  let releasePath = "/releases";
+  if (segments.length === 5 && segments[4] === "latest") {
+    releasePath = "/releases";
+  } else if (segments.length === 6 && segments[4] === "tags" && segments[5]) {
+    releasePath = "/releases/tag/" + encodeURIComponent(segments[5]);
+  } else if (segments.length !== 4) {
+    return null;
+  }
+
+  const query = [...url.searchParams.entries()];
+  if (query.length > 0 &&
+      !(segments.length === 4 && query.length === 1 && query[0]?.[0] === "per_page" && query[0]?.[1] === "100")) {
+    return null;
+  }
+  return "https://github.com/" + owner + "/" + repo + releasePath;
+}
+
 export async function readGitHubResource(
   rawUrl: string,
   signal?: AbortSignal,
   request: JsonRequest = requestPublicHttps
 ): Promise<GitHubPage | null> {
+  const apiBrowserUrl = githubApiReleaseBrowserUrl(rawUrl);
+  if (apiBrowserUrl) {
+    const page = await readGitHubResource(apiBrowserUrl, signal, request);
+    if (!page) throw new Error("GITHUB_API_ENDPOINT_NOT_SUPPORTED");
+    return { ...page, url: validatePublicHttpsUrl(rawUrl).toString() };
+  }
+
   const parsed = repositoryFromUrl(rawUrl);
   if (!parsed) return null;
   const { url, owner, repo, route } = parsed;
