@@ -228,8 +228,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       lines.push("- **GitHub Releases API：执行成功**，" + title + "；API 结果字符数 " + count + "；耗时 " + result.durationMs + " ms。");
       if (record.reused) lines.push("  - 重复调用：复用本轮已有 API 结果，未再次请求上游。");
       if (url) lines.push("  - API 对应仓库页面：" + url);
-      const apiContentType = safeResearchLabel(data.contentType, 120);
-      if (apiContentType) lines.push("  - API 数据 Content-Type：" + apiContentType);
+      lines.push("  - API 输出类型：GitHub Releases 结构化 API 记录。");
       const excerpt = safeResearchExcerpt(data.text, 1_000);
       if (excerpt) lines.push("  - API 结构化结果摘要（非网页正文）： " + excerpt);
       appendGitHubApiRequestTrace(lines, data);
