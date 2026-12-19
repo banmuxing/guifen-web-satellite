@@ -17,6 +17,8 @@ export interface CorrelatedBackendTransport {
    * still advancing the global recovery cursor.
    */
   recoverRequest(requestId: string, afterStreamCursor: string | null): Promise<readonly BackendEvent[]>;
+  /** Explicit user-authorized disposition; it never cancels the remote execution. */
+  abandonDelivery?(requestId: string, reason: string | null): Promise<BackendEvent>;
 }
 
 export interface CorrelatedConversationHistoryMessage {

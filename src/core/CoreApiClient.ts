@@ -39,10 +39,19 @@ export interface CoreDialogueTurn {
   readonly completedAt: string | null;
 }
 
+export interface CoreDeliveryDisposition {
+  readonly id: string;
+  readonly turnId: string;
+  readonly action: "abandon_delivery";
+  readonly reason: string | null;
+  readonly createdAt: string;
+}
+
 export interface CoreMessageResult {
   readonly turn: CoreDialogueTurn;
   readonly userMessage?: CoreDialogueMessage;
   readonly assistantMessage: CoreDialogueMessage | null;
+  readonly deliveryDisposition?: CoreDeliveryDisposition | null;
 }
 
 export interface CoreConversationList {
@@ -198,6 +207,12 @@ export class CoreApiClient {
 
   async getRequest(requestId: string): Promise<CoreMessageResult> {
     return this.request(`/core/v1/requests/${encodeURIComponent(requestId)}`, { method: "GET" });
+  }
+
+  async abandonDelivery(requestId: string, reason: string | null = null): Promise<{ deliveryDisposition: CoreDeliveryDisposition }> {
+    return this.request(`/core/v1/requests/${encodeURIComponent(requestId)}/disposition`, {
+      method: "POST", body: JSON.stringify({ action: "abandon_delivery", reason })
+    });
   }
 
   async listPendingTurns(

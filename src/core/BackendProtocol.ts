@@ -48,6 +48,13 @@ export type BackendEvent =
       readonly finalSequence: number;
     })
   | (BackendEventBase & {
+      readonly type: "request.delivery-abandoned";
+      readonly requestId: string;
+      readonly action: "abandon_delivery";
+      readonly reason: string | null;
+      readonly createdAt: string;
+    })
+  | (BackendEventBase & {
       readonly type: "request.failed";
       readonly requestId: string;
       readonly code: string;
@@ -127,6 +134,12 @@ export function isBackendEvent(value: unknown): value is BackendEvent {
       return isNonEmptyString(value.requestId)
         && Number.isSafeInteger(value.finalSequence)
         && (value.finalSequence as number) >= -1;
+
+    case "request.delivery-abandoned":
+      return isNonEmptyString(value.requestId)
+        && value.action === "abandon_delivery"
+        && (value.reason === null || typeof value.reason === "string")
+        && isNonEmptyString(value.createdAt);
 
     case "request.failed":
       return isNonEmptyString(value.requestId)

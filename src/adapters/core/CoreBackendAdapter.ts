@@ -71,6 +71,17 @@ function makeEventId(requestId: string, suffix: string): string {
 
 function resultToEvents(result: CoreMessageResult): BackendEvent[] {
   const { turn, assistantMessage } = result;
+  if (result.deliveryDisposition?.action === "abandon_delivery") {
+    return [{
+      protocolVersion: 1,
+      eventId: `core:${turn.requestId}:delivery-abandoned:${result.deliveryDisposition.id}`,
+      type: "request.delivery-abandoned",
+      requestId: turn.requestId,
+      action: "abandon_delivery",
+      reason: result.deliveryDisposition.reason,
+      createdAt: result.deliveryDisposition.createdAt,
+    }];
+  }
   if (turn.status === "completed") {
     if (!assistantMessage || assistantMessage.role !== "assistant") {
       throw new Error("CORE_COMPLETED_WITHOUT_ASSISTANT_MESSAGE");
@@ -305,6 +316,22 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
         && error.code === "DIALOGUE_RESOURCE_NOT_FOUND") return [];
       throw error;
     }
+  }
+
+  async abandonDelivery(requestId: string, reason: string | null): Promise<BackendEvent> {
+    if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
+    const result = await this.api.abandonDelivery(requestId, reason);
+    const disposition = result.deliveryDisposition;
+    if (!disposition || disposition.action !== "abandon_delivery") throw new Error("CORE_DISPOSITION_RESPONSE_INVALID");
+    return {
+      protocolVersion: 1,
+      eventId: `core:${requestId}:delivery-abandoned:${disposition.id}`,
+      type: "request.delivery-abandoned",
+      requestId,
+      action: disposition.action,
+      reason: disposition.reason,
+      createdAt: disposition.createdAt,
+    };
   }
 
   notifyWake(_notificationId: string): boolean {

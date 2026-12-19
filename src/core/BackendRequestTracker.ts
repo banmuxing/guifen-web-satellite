@@ -5,7 +5,8 @@ export type TrackedBackendRequestStatus =
   | "accepted"
   | "awaiting-output"
   | "completed"
-  | "failed";
+  | "failed"
+  | "abandoned";
 
 export interface TrackedBackendRequest {
   readonly requestId: string;
@@ -119,7 +120,7 @@ export class BackendRequestTracker {
       this.rememberEvent(event.eventId, event.streamCursor);
       return "unknown-request";
     }
-    if (request.status === "completed" || request.status === "failed") {
+    if (request.status === "completed" || request.status === "failed" || request.status === "abandoned") {
       this.rememberEvent(event.eventId, event.streamCursor);
       return "terminal-request";
     }
@@ -174,6 +175,14 @@ export class BackendRequestTracker {
         return "applied";
       }
 
+      case "request.delivery-abandoned": {
+        this.rememberEvent(event.eventId, event.streamCursor);
+        request.status = "abandoned";
+        request.failure = null;
+        this.emit(request);
+        return "applied";
+      }
+
       case "request.failed": {
         if (request.finalSequence !== null) {
           this.fault("conflicting-terminal-event", "Request failed after a completion boundary was declared", request.requestId);
@@ -216,7 +225,7 @@ export class BackendRequestTracker {
   /** Release only a terminal record; request IDs must never be reused. */
   releaseRequest(requestId: string): boolean {
     const request = this.requests.get(requestId);
-    if (!request || (request.status !== "completed" && request.status !== "failed")) return false;
+    if (!request || (request.status !== "completed" && request.status !== "failed" && request.status !== "abandoned")) return false;
     this.requests.delete(requestId);
     return true;
   }
