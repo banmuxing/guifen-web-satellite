@@ -69,6 +69,22 @@ test("rejects unexposed tools, duplicate parameters, malformed JSON and trailing
   ));
 });
 
+test("parses DSML after a natural-language lead-in", () => {
+  const content = [
+    "我先把这轮的检索直接做完，再给结论。",
+    '<｜｜DSML｜｜ calls>',
+    '<｜｜DSML｜｜ invoke name="web_search">',
+    '<｜｜DSML｜｜ parameter name="query" string="true">SearXNG official GitHub Releases</｜｜DSML｜｜ parameter>',
+    "</｜｜DSML｜｜ invoke>",
+    "</｜｜DSML｜｜ calls>"
+  ].join("\n");
+  const calls = normalizeDeepSeekDsmlToolCalls(content, new Set(["web_search"]), "lead-in");
+  assert.equal(calls?.[0]?.name, "web_search");
+  assert.deepEqual(JSON.parse(calls?.[0]?.arguments ?? "{}"), {
+    query: "SearXNG official GitHub Releases"
+  });
+});
+
 test("returns null for ordinary assistant prose", () => {
   assert.equal(normalizeDeepSeekDsmlToolCalls("我可以使用 read_public_page 工具。", new Set(["read_public_page"]), "plain"), null);
 });
