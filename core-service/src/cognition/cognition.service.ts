@@ -401,10 +401,11 @@ export class CognitionService {
     if (explicitSearchQuery && !weatherIntent) {
       const toolCallId = ("core_web_search_" + requestId).slice(0, 128);
       const argumentsValue = { query: explicitSearchQuery };
-      const executedSearch = await executeResearchTool("web_search", argumentsValue, 0);
+      const searchCallCount = toolCallsUsed;
+      const executedSearch = await executeResearchTool("web_search", argumentsValue, searchCallCount);
       const toolResult = executedSearch.result;
       researchExecutions.push({ toolId: "web_search", result: toolResult, reused: executedSearch.reused });
-      toolCallsUsed = 1;
+      toolCallsUsed = searchCallCount + 1;
       if (!toolResult.ok && researchIntent.allowSearch && this.model.supportsNativeWebSearch && !hasBlockedUrl) {
         webSearch = true;
         definitions = [];
