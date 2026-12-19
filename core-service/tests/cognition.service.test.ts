@@ -21,7 +21,99 @@ function openTestDatabase() {
 }
 afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
-Message?.id);
+});
+
+const config = {
+  deepseekModelId: "deepseek-flash",
+  defaultTimeoutMs: 10_000,
+  defaultMaxOutputTokens: 256,
+  defaultReasoning: "disabled" as const
+};
+
+function response(request: ModelRequest): ModelResponse {
+  return {
+    requestId: request.requestId,
+    provider: "fake",
+    model: "fake-model",
+    providerResponseId: "fake-response",
+    text: "你好，我是桂芬儿。",
+    finishReason: "stop",
+    usage: {
+      inputTokens: 18, outputTokens: 9, totalTokens: 27,
+      cacheHitInputTokens: 0, cacheMissInputTokens: 18, reasoningTokens: 0
+    },
+    durationMs: 15
+  };
+}
+
+function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false) {
+  const { databasePath } = openTestDatabase();
+  const database = openDatabase(databasePath);
+  const identity = new IdentityService(database);
+  identity.submitForReview(1, "test-admin");
+  identity.activate(1, "test-admin");
+  const dialogue = new DialogueService(database);
+  dialogue.provisionPrincipal("principal-a");
+  const conversation = dialogue.createConversation("principal-a");
+  let calls = 0;
+  const provider: ModelProvider = {
+    providerId: supportsNativeWebSearch ? "deepseek" : "fake",
+    ...(supportsNativeWebSearch ? { supportsNativeWebSearch: true } : {}),
+    generate: async request => {
+      calls += 1;
+      return generate(request);
+    },
+    stream: async function* (): AsyncIterable<ModelStreamEvent> {}
+  };
+  const model = new ModelService(provider, config);
+  const cognition = new CognitionService(database, model, undefined, tools);
+  return { database, databasePath, dialogue, conversation, cognition, model, getCalls: () => calls };
+}
+
+describe("CognitionService", () => {
+  it("refuses to accept a message or call the model without an active identity", async () => {
+    const { databasePath } = openTestDatabase();
+    const database = openDatabase(databasePath);
+    const dialogue = new DialogueService(database);
+    dialogue.provisionPrincipal("principal-a");
+    const conversation = dialogue.createConversation("principal-a");
+    let calls = 0;
+    const provider: ModelProvider = {
+      providerId: "fake",
+      generate: async request => { calls += 1; return response(request); },
+      stream: async function* (): AsyncIterable<ModelStreamEvent> {}
+    };
+    const cognition = new CognitionService(database, new ModelService(provider, config));
+
+    await assert.rejects(
+      cognition.respond({
+        principalId: "principal-a", conversationId: conversation.id,
+        requestId: "no-identity-1", content: "你好"
+      }),
+      /COGNITION_ACTIVE_IDENTITY_REQUIRED/
+    );
+    assert.equal(calls, 0);
+    assert.equal(dialogue.getHistory("principal-a", conversation.id).length, 0);
+    database.close();
+  });
+
+  it("completes one turn, records usage and replays without a second model call", async () => {
+    const state = setup(async request => response(request));
+    const input = {
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "turn-success-1", content: "你好，桂芬儿"
+    };
+
+    const first = await state.cognition.respond(input);
+    const replay = await state.cognition.respond(input);
+
+    assert.equal(first.status, "completed");
+    assert.equal(first.assistantMessage?.content, "你好，我是桂芬儿。");
+    assert.equal(first.invocation?.usage.totalTokens, 27);
+    assert.equal(first.invocation?.identityVersion, 1);
+    assert.equal(replay.status, "completed");
+    assert.equal(replay.duplicate, true);
+    assert.equal(replay.assistantMessage?.id, first.assistantMessage?.id);
     assert.equal(state.getCalls(), 1);
     state.database.close();
   });
@@ -703,7 +795,7 @@ Message?.id);
   });
 
 
-  it("reuses an identical page-read result when the model requests the same URL again", async () => {
+  it("reuses a GitHub Releases read result across browser and API URLs in one turn", async () => {
     const tools = new ExternalToolRegistry();
     let reads = 0;
     tools.register({
@@ -758,7 +850,7 @@ Message?.id);
       principalId: "principal-a",
       conversationId: state.conversation.id,
       requestId: "research-read-dedup-turn",
-      content: "请读取这个官方页面：https://example.com/releases"
+      content: "请读取这个官方页面：https://github.com/example/project/releases"
     });
 
     assert.equal(result.status, "completed");
@@ -768,97 +860,5 @@ Message?.id);
     state.database.close();
   });
 
-});
 
-const config = {
-  deepseekModelId: "deepseek-flash",
-  defaultTimeoutMs: 10_000,
-  defaultMaxOutputTokens: 256,
-  defaultReasoning: "disabled" as const
-};
-
-function response(request: ModelRequest): ModelResponse {
-  return {
-    requestId: request.requestId,
-    provider: "fake",
-    model: "fake-model",
-    providerResponseId: "fake-response",
-    text: "你好，我是桂芬儿。",
-    finishReason: "stop",
-    usage: {
-      inputTokens: 18, outputTokens: 9, totalTokens: 27,
-      cacheHitInputTokens: 0, cacheMissInputTokens: 18, reasoningTokens: 0
-    },
-    durationMs: 15
-  };
-}
-
-function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false) {
-  const { databasePath } = openTestDatabase();
-  const database = openDatabase(databasePath);
-  const identity = new IdentityService(database);
-  identity.submitForReview(1, "test-admin");
-  identity.activate(1, "test-admin");
-  const dialogue = new DialogueService(database);
-  dialogue.provisionPrincipal("principal-a");
-  const conversation = dialogue.createConversation("principal-a");
-  let calls = 0;
-  const provider: ModelProvider = {
-    providerId: supportsNativeWebSearch ? "deepseek" : "fake",
-    ...(supportsNativeWebSearch ? { supportsNativeWebSearch: true } : {}),
-    generate: async request => {
-      calls += 1;
-      return generate(request);
-    },
-    stream: async function* (): AsyncIterable<ModelStreamEvent> {}
-  };
-  const model = new ModelService(provider, config);
-  const cognition = new CognitionService(database, model, undefined, tools);
-  return { database, databasePath, dialogue, conversation, cognition, model, getCalls: () => calls };
-}
-
-describe("CognitionService", () => {
-  it("refuses to accept a message or call the model without an active identity", async () => {
-    const { databasePath } = openTestDatabase();
-    const database = openDatabase(databasePath);
-    const dialogue = new DialogueService(database);
-    dialogue.provisionPrincipal("principal-a");
-    const conversation = dialogue.createConversation("principal-a");
-    let calls = 0;
-    const provider: ModelProvider = {
-      providerId: "fake",
-      generate: async request => { calls += 1; return response(request); },
-      stream: async function* (): AsyncIterable<ModelStreamEvent> {}
-    };
-    const cognition = new CognitionService(database, new ModelService(provider, config));
-
-    await assert.rejects(
-      cognition.respond({
-        principalId: "principal-a", conversationId: conversation.id,
-        requestId: "no-identity-1", content: "你好"
-      }),
-      /COGNITION_ACTIVE_IDENTITY_REQUIRED/
-    );
-    assert.equal(calls, 0);
-    assert.equal(dialogue.getHistory("principal-a", conversation.id).length, 0);
-    database.close();
-  });
-
-  it("completes one turn, records usage and replays without a second model call", async () => {
-    const state = setup(async request => response(request));
-    const input = {
-      principalId: "principal-a", conversationId: state.conversation.id,
-      requestId: "turn-success-1", content: "你好，桂芬儿"
-    };
-
-    const first = await state.cognition.respond(input);
-    const replay = await state.cognition.respond(input);
-
-    assert.equal(first.status, "completed");
-    assert.equal(first.assistantMessage?.content, "你好，我是桂芬儿。");
-    assert.equal(first.invocation?.usage.totalTokens, 27);
-    assert.equal(first.invocation?.identityVersion, 1);
-    assert.equal(replay.status, "completed");
-    assert.equal(replay.duplicate, true);
-    assert.equal(replay.assistantMessage?.id, first.assistant
 });
