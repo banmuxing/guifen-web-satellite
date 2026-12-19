@@ -91,3 +91,28 @@ PR #181 修正职责边界：
 - 启动时将遗留 pending 工具执行标记为 `indeterminate`，不自动重放。
 
 **状态：开发分支实现与 CI 验证中。** 未合并前不代表 `core/main` 已包含这些改动；未发布/部署前不代表生产已启用 migration v18。生产验收必须覆盖禁止搜索、只读网页、API-only、网页/API双证据、任一证据失败以及进程中断恢复。
+
+
+### 工具执行账本只读核查
+
+部署并应用 migration v18 后，可在 Core SQLite 数据库中查看最近执行记录：
+
+```sql
+SELECT
+  invocation_id,
+  sequence_no,
+  tool_id,
+  status,
+  reused,
+  target_url,
+  duration_ms,
+  error_code,
+  result_summary_json,
+  started_at,
+  completed_at
+FROM research_tool_executions
+ORDER BY started_at DESC, sequence_no DESC
+LIMIT 50;
+```
+
+`input_sha256` 和 `result_sha256` 用于比对输入/输出是否变化；摘要只保留受限元数据。搜索原文和网页正文不进入此表。若 Core 在执行期间退出，重启时遗留的 `pending` 会变为 `indeterminate`，需要结合 invocation 状态调查，不自动重放。
