@@ -261,6 +261,28 @@ describe("GitHub official API research reader", () => {
     assert.equal(page.apiRequests[0]?.url, exactUrl);
   });
 
+  it("reads a ten-entry Releases API page larger than the former 512 KB cap within a bounded 2 MB limit", async () => {
+    let requestedMaxBytes = 0;
+    const releases = Array.from({ length: 10 }, (_, index) => ({
+      tag_name: "v" + (10 - index) + ".0.0",
+      name: "Release " + index,
+      published_at: "2026-12-19T00:00:00Z",
+      html_url: "https://github.com/example/project/releases/tag/v" + (10 - index) + ".0.0",
+      body: "Release notes detail. ".repeat(3_500)
+    }));
+    const request: MockRequest = async (url, options) => {
+      requestedMaxBytes = options.maxBytes;
+      return { ...jsonResponse(releases), url };
+    };
+    const exactUrl = "https://api.github.com/repos/example/project/releases?per_page=10";
+    const page = await readGitHubResource(exactUrl, undefined, request);
+    assert.ok(page);
+    assert.equal(requestedMaxBytes, 2 * 1024 * 1024);
+    assert.match(page.text, /Entries returned by this exact request: 10/);
+    assert.match(page.text, /Entry 10:/);
+    assert.ok(page.text.length < 12_000, "large upstream bodies must be summarized before model context");
+  });
+
   it("rejects malformed API responses instead of claiming a successful read", async () => {
     const invalid: MockRequest = async () => ({
       statusCode: 200,
