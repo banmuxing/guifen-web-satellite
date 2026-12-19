@@ -4,7 +4,8 @@
 
 - 仓库：banmuxing/guifen-web-satellite
 - 审查分支：core/main
-- 基线提交：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）
+- 审查基线提交：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）
+- 修复合并提交：8fb03a7d4b2a1b51543892adf2b064e44cae2897（PR #176）
 - 审查范围：Core 模块化架构、HTTP/API、设备认证与 Scope、Identity、Dialogue/Cognition、Memory 与删除抑制账本、Model Provider/预算/凭据、外部工具、联网研究、Docker/CI、部署文档。
 - 本轮没有访问 Unraid 文件系统、数据库文件或容器内部；生产状态只采用用户在 2026-12-19 提供的只读检查结果。
 
@@ -45,7 +46,7 @@ Core 目前保持轻量模块化单体：Node.js 22、TypeScript、Fastify、SQL
 
 **回归测试：** 模型连续两轮分别请求 GitHub Releases 浏览器 URL 与对应 API URL，断言底层工具只执行一次，并在执行记录中显示复用。
 
-### 4. GitHub Pre-release 与稳定 Release 混淆
+### 3. GitHub Pre-release 与稳定 Release 混淆
 
 **问题：** 当 /releases/latest 返回 404 时，集合 API 可能仍包含已发布的 prerelease。旧逻辑只排除 draft，可能把 prerelease 当成正式稳定 Release。
 
@@ -53,7 +54,7 @@ Core 目前保持轻量模块化单体：Node.js 22、TypeScript、Fastify、SQL
 
 **回归测试：** prerelease-only 集合不得被报告为存在稳定 Release。
 
-### 3. Memory API pagination limit 正则错误
+### 4. Memory API pagination limit 正则错误
 
 **问题：** Memory HTTP API 的 limit 校验正则误用了双反斜杠，导致显式数字 limit（例如 limit=1）不能按预期通过校验；未传 limit 时默认值路径不受影响。
 
@@ -115,5 +116,5 @@ Core 使用普通 SQLite/WAL 文件；Provider API Key 由独立 AES-256-GCM 机
 
 ## 验证状态
 
-本审查分支增加了 GitHub API reader、研究调用去重和 Memory pagination 的回归测试。合并前以 Core CI 的 build/test、npm audit、Docker build、健康检查和持久化 smoke test 为准；CI 通过后仍需单独记录镜像发布、Unraid 部署和功能验收。
+PR #176 已 squash 合并，Core CI run 50475360135 通过：381/381 测试成功、npm audit、Dockerfile/Compose healthcheck parity、Docker build 和持久化 smoke test 全部成功。镜像发布 run 50475479607 已成功，镜像标签为 ghcr.io/banmuxing/guifen-core:sha-8fb03a7d4b2a1b51543892adf2b064e44cae2897，Digest 为 sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae。生产容器仍为 PR #175，尚未完成 PR #176 生产部署与端到端验收。
 
