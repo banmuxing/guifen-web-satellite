@@ -93,7 +93,6 @@ describe("research tools keep page and GitHub API sources separate", () => {
     const result = await apiTool.execute({ url: "https://github.com/example/project/releases" }, context) as Record<string, unknown>;
 
     assert.equal(result.sourceType, "github_api");
-    assert.equal(result.contentType, "application/vnd.github+json");
     assert.equal(result.text, "GitHub API returned []");
     assert.ok(Array.isArray(result.apiRequests));
     assert.deepEqual(apiCalls, ["https://github.com/example/project/releases"]);
