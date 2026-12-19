@@ -11,6 +11,7 @@ test("persists bounded research tool execution metadata without raw query or pag
     secretQuery: "private user content"
   });
   repository.complete(id, {
+    toolId: "read_public_page",
     ok: true,
     trust: "untrusted_public_data",
     data: { sourceType: "html", contentCharacters: 42, text: "private page body" },
