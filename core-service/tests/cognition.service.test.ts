@@ -61,7 +61,11 @@ afterEach(() => {
           toolCalls: [{
             id: "read-page-" + modelCalls,
             name: "read_public_page",
-            arguments: JSON.stringify({ url: "https://example.com/releases" })
+            arguments: JSON.stringify({
+              url: modelCalls === 1
+                ? "https://github.com/example/project/releases"
+                : "https://api.github.com/repos/example/project/releases"
+            })
           }]
         };
       }
