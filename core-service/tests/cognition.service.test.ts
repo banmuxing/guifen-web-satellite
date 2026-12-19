@@ -600,4 +600,141 @@ describe("CognitionService", () => {
   });
 
 
+
+  it("reports deterministic search and page-read execution outcomes from Core", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => ({ results: [{ title: "Official release notes", url: "https://example.com/releases" }] })
+    });
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({
+        url: input.url, title: "Official release notes", contentCharacters: 72,
+        text: "The release notes state the supported release information."
+      })
+    });
+    const state = setup(async request => response(request), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-trace-success",
+      content: "请联网搜索 Example 官方发布说明"
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /本轮联网工具执行记录/);
+    assert.match(result.assistantMessage?.content ?? "", /web_search：执行成功/);
+    assert.match(result.assistantMessage?.content ?? "", /返回 1 条有效搜索结果/);
+    assert.match(result.assistantMessage?.content ?? "", /正文读取成功/);
+    assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/releases/);
+    state.database.close();
+  });
+
+  it("shows a safe, specific page-reader failure instead of a generic tool failure", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => ({ results: [{ title: "GitHub release page", url: "https://github.com/example/project/releases" }] })
+    });
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async () => { throw new Error("PUBLIC_WEB_CONTENT_INCOMPLETE"); }
+    });
+    const state = setup(async request => response(request), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-trace-failure",
+      content: "请联网搜索 Example 官方发布说明"
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /read_public_page：执行失败/);
+    assert.match(result.assistantMessage?.content ?? "", /PUBLIC_WEB_CONTENT_INCOMPLETE/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /TOOL_EXECUTION_FAILED/);
+    assert.match(result.assistantMessage?.content ?? "", /暂时不能提供未经核实的研究结论/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /你好，我是桂芬儿/);
+    state.database.close();
+  });
+
+
+  it("does not let the model invent a research answer when search returns no results", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => ({ results: [] })
+    });
+    const state = setup(async request => ({
+      ...response(request),
+      text: "我查到最新版本是 99.99，请放心使用。"
+    }), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-empty-results-gate",
+      content: "请联网搜索 Example 项目的最新正式版本"
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用来源正文或供应商引用/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /99\.99/);
+    assert.match(result.assistantMessage?.content ?? "", /返回 0 条有效搜索结果/);
+    state.database.close();
+  });
+
+
+  it("requires citation annotations before accepting a native-search research answer", async () => {
+    const state = setup(async request => ({
+      ...response(request),
+      text: "未经引用的模型声称：最新产品已经正式发布。",
+      researchSources: [{
+        url: "https://example.com/search-result",
+        title: "Search result metadata only",
+        sourceType: "search" as const,
+        snippet: "This is only a search snippet.",
+        siteName: "Example",
+        publishedAt: null
+      }]
+    }), undefined, true);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "native-search-no-citation-gate",
+      content: "请联网搜索最近的产品发布"
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用来源正文或供应商引用/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /未经引用的模型声称/);
+    assert.match(result.assistantMessage?.content ?? "", /搜索摘要（仅线索/);
+    state.database.close();
+  });
+
 });

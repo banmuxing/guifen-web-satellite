@@ -7,6 +7,7 @@ import { projectIdentity } from "../identity/identity.projection.js";
 import { ModelProviderError } from "../model/model.error.js";
 import type { ModelMessage, ModelResponse, ModelToolDefinition, ModelUsage } from "../model/model.types.js";
 import { ExternalToolRegistry } from "../external-tools/external-tool.registry.js";
+import type { ExternalToolResult } from "../external-tools/external-tool.types.js";
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
@@ -82,6 +83,10 @@ function extractPreviousWeatherLocation(messages: readonly ModelMessage[]): stri
   return extractExplicitWeatherLocation(previous);
 }
 
+function isExplicitResearchIntent(text: string): boolean {
+  return /(?:联网|网上|上网|web|internet).{0,10}(?:搜索|查|找|检索|研究|读取|阅读)|(?:搜索|搜一下|查一下|查询|查找|检索).{0,16}(?:新闻|公告|发布|版本|更新|资料|信息|来源)|(?:最新|最近|近期).{0,12}(?:新闻|产品|发布|版本|公告|更新|政策|价格)/iu.test(text);
+}
+
 function projectionHash(systemContext: string): string {
   return createHash("sha256").update(systemContext, "utf8").digest("hex");
 }
@@ -113,6 +118,66 @@ function classifyFailure(error: unknown): { status: "failed" | "indeterminate"; 
     kind,
     code: `MODEL_${kind.toUpperCase()}`
   };
+}
+
+type ResearchExecutionRecord = { readonly toolId: string; readonly result: ExternalToolResult; readonly requestedUrl?: string };
+
+function safeResearchLabel(value: unknown, maxLength = 160): string {
+  if (typeof value !== "string") return "";
+  const normalized = value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
+  const markdown = new Set(["\\", String.fromCharCode(96), "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", ".", "!", "<", ">", "|"]);
+  return Array.from(normalized, character => markdown.has(character) ? " " : character)
+    .join("").replace(/\s+/g, " ").trim().slice(0, maxLength);
+}
+
+function safeResearchUrl(value: unknown): string {
+  if (typeof value !== "string" || value.length > 2_048) return "";
+  try {
+    return validatePublicHttpsUrl(value).toString().slice(0, 500);
+  } catch {
+    return "";
+  }
+}
+
+/** Deterministic execution trace: it records what Core actually ran, not what the model claims it ran. */
+function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecord[]): string {
+  if (records.length === 0) return "";
+  const lines = ["", "", "---", "**本轮联网工具执行记录（由 Core 实际执行状态生成）**"];
+  for (const record of records.slice(0, 8)) {
+    const toolId = record.toolId;
+    const result = record.result;
+    if (!result.ok) {
+      lines.push("- **" + toolId + "：执行失败**（" + (result.error ?? "TOOL_EXECUTION_FAILED") + "；耗时 " + result.durationMs + " ms）");
+      const failedUrl = safeResearchUrl(record.requestedUrl);
+      if (failedUrl) lines.push("  - 失败的读取地址：" + failedUrl);
+      continue;
+    }
+    const data = typeof result.data === "object" && result.data !== null
+      ? result.data as Record<string, unknown>
+      : {};
+    if (toolId === "web_search") {
+      const results = Array.isArray(data.results) ? data.results : [];
+      lines.push("- **web_search：执行成功**，返回 " + results.length + " 条有效搜索结果（耗时 " + result.durationMs + " ms）。");
+      if (results.length === 0) lines.push("  - 搜索服务没有返回有效结果；本轮不能据此声称已找到来源。");
+      for (const item of results.slice(0, 3)) {
+        if (typeof item !== "object" || item === null) continue;
+        const entry = item as Record<string, unknown>;
+        const title = safeResearchLabel(entry.title, 120) || "未提供标题";
+        const url = safeResearchUrl(entry.url);
+        if (url) lines.push("  - 搜索线索：" + title + "（" + url + "）");
+      }
+    } else if (toolId === "read_public_page") {
+      const url = safeResearchUrl(data.url);
+      const title = safeResearchLabel(data.title, 120) || "未提供标题";
+      const count = typeof data.contentCharacters === "number" && Number.isFinite(data.contentCharacters)
+        ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
+      lines.push("- **read_public_page：正文读取成功**，" + title + "；正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
+      if (url) lines.push("  - 实际读取地址：" + url);
+      if (count === 0) lines.push("  - 警告：读取结果没有可用正文。");
+    }
+  }
+  lines.push("- **证据边界：** 搜索结果只是发现线索；正文读取成功只证明 Core 获得了页面文本，不自动证明答案中的每项事实都受该页面支持。");
+  return lines.join("\n");
 }
 
 export class CognitionService {
@@ -210,6 +275,7 @@ export class CognitionService {
     let toolCallsUsed = 0;
     let toolResultCharacters = 0;
     let nativeSearchFallbackActivated = false;
+    const researchExecutions: ResearchExecutionRecord[] = [];
     if (explicitSearchQuery && !weatherIntent) {
       const toolCallId = ("core_web_search_" + requestId).slice(0, 128);
       const argumentsValue = { query: explicitSearchQuery };
@@ -219,6 +285,7 @@ export class CognitionService {
         { requestId, signal: signal ?? new AbortController().signal },
         0
       );
+      researchExecutions.push({ toolId: "web_search", result: toolResult });
       toolCallsUsed = 1;
       if (!toolResult.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl) {
         webSearch = true;
@@ -260,6 +327,7 @@ export class CognitionService {
           { requestId, signal: signal ?? new AbortController().signal },
           toolCallsUsed
         );
+        researchExecutions.push({ toolId: "read_public_page", result: readResult, requestedUrl: url });
         toolCallsUsed += 1;
         messages.push({
           role: "assistant",
@@ -316,6 +384,11 @@ export class CognitionService {
           { requestId, signal: signal ?? new AbortController().signal },
           callCount
         );
+        if (call.name === "web_search" || call.name === "read_public_page") {
+          const requestedUrl = call.name === "read_public_page" && typeof argumentsValue === "object" && argumentsValue !== null &&
+            "url" in argumentsValue && typeof argumentsValue.url === "string" ? argumentsValue.url : undefined;
+          researchExecutions.push({ toolId: call.name, result, ...(requestedUrl === undefined ? {} : { requestedUrl }) });
+        }
         let addNativeFallbackContext = false;
         if (call.name === "web_search" && !result.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl && !nativeSearchFallbackActivated) {
           webSearch = true;
@@ -377,9 +450,25 @@ export class CognitionService {
       finalResponse.citations,
       finalResponse.researchSources
     );
+    const hasSuccessfulPageRead = researchExecutions.some(record => {
+      if (record.toolId !== "read_public_page" || !record.result.ok ||
+          typeof record.result.data !== "object" || record.result.data === null) return false;
+      const data = record.result.data as Record<string, unknown>;
+      return typeof data.contentCharacters === "number" && data.contentCharacters > 0;
+    });
+    const hasProviderCitation = (finalResponse.citations?.length ?? 0) > 0;
+    const researchWasAttempted = researchExecutions.length > 0 || (isExplicitResearchIntent(latestUserText) && webSearch);
+    const researchEvidenceGateNotice = researchWasAttempted && !hasSuccessfulPageRead && !hasProviderCitation
+      ? "本轮确实尝试了联网工具，但没有成功取得可用来源正文或供应商引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
+      : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
+        ? "本轮 Core 成功读取了网页正文，但模型没有返回结构化引用注释。下方列出实际读取地址；正文读取成功不等于答案中的每项结论都已逐项核验。"
+        : "";
+    const answerText = researchEvidenceGateNotice
+      ? researchEvidenceGateNotice
+      : finalResponse.text.trim();
     return {
       ...finalResponse,
-      text: finalResponse.text.trim() + researchAppendix + researchQualityNotice,
+      text: answerText + researchAppendix + researchQualityNotice + buildResearchExecutionAppendix(researchExecutions),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),

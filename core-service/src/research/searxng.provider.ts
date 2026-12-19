@@ -93,7 +93,8 @@ export class SearXNGSearchProvider implements WebSearchProvider {
     const controller = new AbortController();
     const onAbort = (): void => controller.abort(signal?.reason);
     signal?.addEventListener("abort", onAbort, { once: true });
-    const timeout = setTimeout(() => controller.abort(new Error("WEB_SEARCH_TIMEOUT")), 8_000);
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; controller.abort(new Error("WEB_SEARCH_TIMEOUT")); }, 8_000);
     try {
       const response = await fetch(url, {
         method: "GET",
@@ -101,7 +102,7 @@ export class SearXNGSearchProvider implements WebSearchProvider {
         redirect: "error",
         signal: controller.signal
       });
-      if (!response.ok) throw new Error("WEB_SEARCH_UPSTREAM_HTTP_ERROR");
+      if (!response.ok) throw new Error(`WEB_SEARCH_UPSTREAM_HTTP_ERROR_${response.status}`);
       const contentType = response.headers.get("content-type") ?? "";
       if (!contentType.toLowerCase().includes("application/json")) {
         throw new Error("WEB_SEARCH_RESPONSE_TYPE_INVALID");
@@ -131,6 +132,10 @@ export class SearXNGSearchProvider implements WebSearchProvider {
         }
       }
       return results;
+    } catch (error) {
+      if (timedOut) throw new Error("WEB_SEARCH_TIMEOUT");
+      if (signal?.aborted) throw new Error("WEB_SEARCH_CANCELLED");
+      throw error;
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener("abort", onAbort);

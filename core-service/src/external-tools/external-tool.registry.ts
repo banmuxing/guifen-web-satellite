@@ -13,6 +13,44 @@ const DEFAULT_POLICY: ExternalToolPolicy = {
   maxOutputCharacters: 3_500
 };
 
+const SAFE_DIAGNOSTIC_CODES = new Set([
+  "EXTERNAL_URL_INVALID", "EXTERNAL_URL_NOT_ALLOWED",
+  "PUBLIC_WEB_DNS_TIMEOUT", "PUBLIC_WEB_DNS_INVALID", "PUBLIC_WEB_DNS_LOOKUP_FAILED",
+  "PUBLIC_WEB_DNS_PIN_MISMATCH", "PUBLIC_WEB_DESTINATION_NOT_ALLOWED",
+  "PUBLIC_WEB_REQUEST_CANCELLED", "PUBLIC_WEB_REQUEST_TIMEOUT", "PUBLIC_WEB_TLS_FAILED",
+  "PUBLIC_WEB_CONNECTION_FAILED", "PUBLIC_WEB_RESPONSE_TOO_LARGE",
+  "PUBLIC_WEB_REDIRECT_NOT_ALLOWED", "PUBLIC_WEB_REDIRECT_INVALID", "PUBLIC_WEB_UPSTREAM_HTTP_ERROR",
+  "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED", "PUBLIC_WEB_CONTENT_EMPTY",
+  "PUBLIC_WEB_CONTENT_INCOMPLETE", "PUBLIC_WEB_URL_CREDENTIALS_NOT_ALLOWED",
+  "PUBLIC_WEB_READ_FAILED", "GITHUB_API_RATE_LIMITED", "GITHUB_API_AUTH_REQUIRED",
+  "GITHUB_API_FORBIDDEN", "GITHUB_API_RESOURCE_NOT_FOUND",
+  "GITHUB_API_UPSTREAM_ERROR", "GITHUB_API_RESPONSE_TYPE_INVALID",
+  "GITHUB_API_RESPONSE_INVALID", "GITHUB_API_RELEASE_METADATA_INCOMPLETE",
+  "GITHUB_API_TAG_NOT_FOUND", "GITHUB_API_NO_RELEASE_OR_TAG_DATA",
+  "WEB_SEARCH_TIMEOUT", "WEB_SEARCH_CANCELLED", "WEB_SEARCH_UPSTREAM_HTTP_ERROR",
+  "WEB_SEARCH_RESPONSE_TOO_LARGE", "WEB_SEARCH_RESPONSE_EMPTY",
+  "WEB_SEARCH_RESPONSE_INVALID", "WEB_SEARCH_RESPONSE_TYPE_INVALID",
+  "WEB_SEARCH_QUERY_INVALID", "SEARXNG_CONFIGURATION_INVALID", "SEARXNG_BASE_URL_INVALID"
+]);
+
+function safeToolError(error: unknown): string {
+  if (!(error instanceof Error)) return "TOOL_EXECUTION_FAILED";
+  const code = error.message;
+  if (SAFE_DIAGNOSTIC_CODES.has(code)) return code;
+  const prefix = ["PUBLIC_WEB_UPSTREAM_HTTP_ERROR_", "GITHUB_API_UPSTREAM_HTTP_ERROR_", "WEB_SEARCH_UPSTREAM_HTTP_ERROR_"].find(value => code.startsWith(value));
+  const status = prefix ? code.slice(prefix.length) : "";
+  if (prefix && status.length === 3 && [...status].every(character => character >= "0" && character <= "9") && Number(status) >= 100 && Number(status) <= 599) return code;
+  const cause = "cause" in error && typeof error.cause === "object" && error.cause !== null
+    ? error.cause as Record<string, unknown> : {};
+  const systemCode = "code" in error && typeof error.code === "string"
+    ? error.code
+    : typeof cause.code === "string" ? cause.code : "";
+  if (["ENOTFOUND", "EAI_AGAIN", "ENODATA"].includes(systemCode)) return "PUBLIC_WEB_DNS_LOOKUP_FAILED";
+  if (systemCode.startsWith("ERR_TLS") || systemCode.startsWith("CERT_")) return "PUBLIC_WEB_TLS_FAILED";
+  if (["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH"].includes(systemCode)) return "PUBLIC_WEB_CONNECTION_FAILED";
+  return "TOOL_EXECUTION_FAILED";
+}
+
 export class ExternalToolRegistry {
   private readonly tools = new Map<string, ExternalToolDefinition<unknown, unknown>>();
 
@@ -122,10 +160,10 @@ export class ExternalToolRegistry {
         this.policy.maxOutputCharacters
       )) return result(false, "TOOL_OUTPUT_TOO_LARGE");
       return result(true, undefined, data);
-    } catch {
+    } catch (error) {
       if (timedOut) return result(false, "TOOL_TIMEOUT");
       if (context.signal.aborted) return result(false, "TOOL_CANCELLED");
-      return result(false, "TOOL_EXECUTION_FAILED");
+      return result(false, safeToolError(error));
     } finally {
       if (timeout !== undefined) clearTimeout(timeout);
       context.signal.removeEventListener("abort", abort);
