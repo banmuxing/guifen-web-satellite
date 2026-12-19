@@ -16,8 +16,8 @@ export function extractExplicitSearchQuery(userText: string): string | null {
   if (!isSafeSearchQuery(text)) {
     return null;
   }
-  const match = text.match(/^(?:请|麻烦)?(?:帮我)?(?:联网|网上|上网)?(?:搜索|搜一下|查找|检索)(?:一下)?\s*([\s\S]+)$/u) ??
-    text.match(/^(?:please\s+)?(?:search|look\s+up|find)\s+(.+)$/iu);
+  const match = text.match(/^(?:请|麻烦)?(?:帮我)?(?:联网|网上|上网)?(?:搜索|搜一下|查找|检索|研究|调查|调研|了解)(?:一下)?\s*([\s\S]+)$/u) ??
+    text.match(/^(?:please\s+)?(?:search|look\s+up|find|research|investigate)\s+(.+)$/iu);
   if (!match?.[1]) return null;
   let query = match[1].split(/[，,。！？!?\n]/u, 1)[0]?.trim() ?? "";
   query = query.replace(/^(?:一下|一下子)\s*/u, "").trim();
