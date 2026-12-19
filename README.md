@@ -144,6 +144,7 @@ SQLite + WAL / 外部模型 API
 ## 8. 重要设计文档
 
 - [Core 下一阶段施工路线图（模型凭据迁移、长期记忆与成长体系）](docs/core-next-stage-roadmap.md)
+- [Core 2026-12-19 系统性审查记录](core-service/docs/core-system-audit-2026-12-19.md)
 
 
 - [Core 1.0 基础能力现状与缺口评估](docs/core-1.0-foundation-gap-assessment.md)
