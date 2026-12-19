@@ -49,3 +49,10 @@ test("classifies an HTTP page URL as required evidence so Core can report reject
   assert.equal(intent.allowSearch, false);
   assert.deepEqual(intent.requiredPageUrls, [url]);
 });
+
+test("does not require GitHub API evidence for a page-only Releases request", () => {
+  const url = "https://github.com/searxng/searxng/releases";
+  const intent = classifyResearchIntent("请读取这个官方 GitHub Releases 页面，只做网页读取，不要搜索：" + url);
+  assert.deepEqual(intent.requiredPageUrls, [url]);
+  assert.deepEqual(intent.requiredGitHubApiUrls, []);
+});
