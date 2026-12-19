@@ -337,23 +337,10 @@ export class CognitionService {
     const researchExecutions: ResearchExecutionRecord[] = [];
     const researchResultCache = new Map<string, ExternalToolResult>();
     const researchCacheKey = (toolId: string, input: unknown): string => {
-      if (toolId === "read_public_page" && typeof input === "object" && input !== null &&
-          "url" in input && typeof input.url === "string") {
+      if ((toolId === "read_public_page" || toolId === "read_github_releases") &&
+          typeof input === "object" && input !== null && "url" in input && typeof input.url === "string") {
         try {
-          const url = new URL(input.url);
-          const segments = url.pathname.split("/").filter(Boolean);
-          const query = [...url.searchParams.entries()];
-          const validCollectionQuery = query.length === 0 ||
-            (query.length === 1 && query[0]?.[0] === "per_page" && query[0]?.[1] === "100");
-          if (url.hostname.toLowerCase() === "github.com" && segments.length === 3 &&
-              segments[2] === "releases" && validCollectionQuery) {
-            return JSON.stringify([toolId, "github-releases", segments[0]!.toLowerCase(), segments[1]!.toLowerCase()]);
-          }
-          if (url.hostname.toLowerCase() === "api.github.com" && segments.length === 4 &&
-              segments[0] === "repos" && segments[3] === "releases" && validCollectionQuery) {
-            return JSON.stringify([toolId, "github-releases", segments[1]!.toLowerCase(), segments[2]!.toLowerCase()]);
-          }
-          return JSON.stringify([toolId, url.toString()]);
+          return JSON.stringify([toolId, new URL(input.url).toString()]);
         } catch {
           return JSON.stringify([toolId, input]);
         }
