@@ -78,7 +78,9 @@ export function normalizeDeepSeekDsmlToolCalls(
 
   let offset = 0;
   const calls: ModelToolCall[] = [];
-  const root = readDsmlOpen(source, "calls");
+  const rootName = DSML_OPEN.exec(source)?.[1];
+  if (rootName !== "calls" && rootName !== "tool_calls") throw new Error("MODEL_DSML_STRUCTURE_INVALID");
+  const root = readDsmlOpen(source, rootName);
   if (root.attributes !== "") throw new Error("MODEL_DSML_ATTRIBUTE_INVALID");
   offset += root.length;
 
@@ -86,7 +88,7 @@ export function normalizeDeepSeekDsmlToolCalls(
     offset = skipWhitespace(source, offset);
     const remaining = source.slice(offset);
     if (remaining.startsWith("</｜DSML｜") || remaining.startsWith("</｜｜DSML｜｜")) {
-      offset += readDsmlClose(remaining, "calls");
+      offset += readDsmlClose(remaining, rootName);
       break;
     }
     if (calls.length >= 16) throw new Error("MODEL_DSML_TOO_MANY_CALLS");
