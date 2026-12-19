@@ -1,6 +1,6 @@
 import type { ModelProvider } from "./model.provider.js";
 import type { ModelCitation, ModelResearchSource, ModelRequest, ModelResponse, ModelStreamEvent, ModelUsage } from "./model.types.js";
-import { normalizeModelToolCalls, serializeModelMessages } from "./model.tool-calls.js";
+import { normalizeDeepSeekDsmlToolCalls, normalizeModelToolCalls, serializeModelMessages } from "./model.tool-calls.js";
 import { ModelProviderError } from "./model.error.js";
 import { ServerSentEventDecoder } from "./sse.decoder.js";
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
@@ -326,12 +326,24 @@ export class DeepSeekAdapter implements ModelProvider {
       }
       let toolCalls;
       try {
-        toolCalls = normalizeModelToolCalls(choice.message.tool_calls);
+        const jsonToolCalls = normalizeModelToolCalls(choice.message.tool_calls);
+        const content = typeof choice.message.content === "string" ? choice.message.content : "";
+        const dsmlToolCalls = normalizeDeepSeekDsmlToolCalls(
+          content,
+          new Set((request.tools ?? []).map(tool => tool.function.name)),
+          request.requestId
+        );
+        if (jsonToolCalls.length > 0 && dsmlToolCalls !== null) {
+          throw new Error("MODEL_TOOL_CALL_FORMAT_AMBIGUOUS");
+        }
+        toolCalls = jsonToolCalls.length > 0 ? jsonToolCalls : dsmlToolCalls ?? [];
       } catch {
         throw new ModelProviderError("response_invalid", "Model provider returned invalid tool calls");
       }
+      const hasDsmlCalls = toolCalls.length > 0 && typeof choice.message.content === "string" &&
+        (choice.message.content.trimStart().startsWith("<｜DSML｜") || choice.message.content.trimStart().startsWith("<｜｜DSML｜｜"));
       const text = typeof choice.message.content === "string"
-        ? choice.message.content
+        ? hasDsmlCalls ? "" : choice.message.content
         : choice.message.content === null && toolCalls.length > 0 ? "" : null;
       const citations = normalizeCitations(choice.message.annotations, text ?? "");
       const researchSources = normalizeResearchSources(choice.message.server_tool_calls);

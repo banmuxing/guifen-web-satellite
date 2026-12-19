@@ -363,3 +363,45 @@ test("captures provider-returned search sources and page metadata without retain
   }]);
   assert.equal(JSON.stringify(result.researchSources).includes("must-not-be-retained"), false);
 });
+
+
+test("parses DeepSeek DSML tool calls from assistant message content", async () => {
+  const dsml = [
+    "<｜DSML｜ calls>",
+    '<｜DSML｜ invoke name="read_public_page">',
+    '<｜DSML｜ parameter name="url" string="true">https://github.com/searxng/searxng/releases</｜DSML｜ parameter>',
+    "</｜DSML｜ invoke>",
+    "</｜DSML｜ calls>"
+  ].join("\n");
+  const client = adapter(async () => response({
+    id: "chatcmpl-dsml",
+    model: "deepseek-flash",
+    choices: [{ message: { role: "assistant", content: dsml }, finish_reason: "stop" }]
+  }));
+  const tools = [{
+    type: "function" as const,
+    function: {
+      name: "read_public_page",
+      description: "Read a public page",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] }
+    }
+  }];
+  const result = await client.generate({ ...request, tools });
+  assert.equal(result.text, "");
+  assert.deepEqual(result.toolCalls, [{
+    id: "dsml_req-deepseek-1_0",
+    name: "read_public_page",
+    arguments: "{\"url\":\"https://github.com/searxng/searxng/releases\"}"
+  }]);
+});
+
+test("rejects DSML calls to tools not exposed in the current request", async () => {
+  const dsml = '<｜DSML｜ calls><｜DSML｜ invoke name="shell_exec"></｜DSML｜ invoke></｜DSML｜ calls>';
+  const client = adapter(async () => response({
+    choices: [{ message: { content: dsml }, finish_reason: "stop" }]
+  }));
+  await assert.rejects(
+    client.generate({ ...request, tools: [] }),
+    (error: unknown) => error instanceof ModelProviderError && error.kind === "response_invalid"
+  );
+});
