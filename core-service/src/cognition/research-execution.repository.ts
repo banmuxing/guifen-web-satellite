@@ -11,7 +11,10 @@ function safeTargetUrl(input: unknown): string | null {
   if (typeof input !== "object" || input === null || !("url" in input) ||
       typeof (input as { url?: unknown }).url !== "string") return null;
   try {
-    return validatePublicHttpsUrl((input as { url: string }).url).toString().slice(0, 500);
+    const url = validatePublicHttpsUrl((input as { url: string }).url);
+    url.search = "";
+    url.hash = "";
+    return url.toString().slice(0, 500);
   } catch {
     return null;
   }
@@ -34,7 +37,12 @@ function summarize(result: ExternalToolResult): string {
       const request = item as Record<string, unknown>;
       let requestUrl: string | null = null;
       if (typeof request.url === "string") {
-        try { requestUrl = validatePublicHttpsUrl(request.url).toString().slice(0, 500); } catch { requestUrl = null; }
+        try {
+          const url = validatePublicHttpsUrl(request.url);
+          url.search = "";
+          url.hash = "";
+          requestUrl = url.toString().slice(0, 500);
+        } catch { requestUrl = null; }
       }
       return {
         url: requestUrl,
