@@ -73,3 +73,12 @@ test("deduplicates repeated explicit source URLs before applying the tool budget
   const intent = classifyResearchIntent("请读取这两个链接并核实内容，不要搜索：" + url + " " + url);
   assert.deepEqual(intent.requiredPageUrls, [url]);
 });
+
+
+test("routes an explicit api.github.com Releases URL as API evidence without requiring API wording", () => {
+  const url = "https://api.github.com/repos/searxng/searxng/releases?per_page=10";
+  const intent = classifyResearchIntent("请读取这个官方地址并核实内容：" + url);
+  assert.equal(intent.required, true);
+  assert.deepEqual(intent.requiredPageUrls, []);
+  assert.deepEqual(intent.requiredGitHubApiUrls, [url]);
+});
