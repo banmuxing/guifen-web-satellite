@@ -33,3 +33,11 @@ test("keeps explicit search available when the user asks to search", () => {
   assert.equal(intent.required, true);
   assert.equal(intent.allowSearch, true);
 });
+
+test("recognizes English web-search prohibitions", () => {
+  const url = "https://example.com/docs";
+  const intent = classifyResearchIntent("Read this page, do not use web search: " + url);
+  assert.equal(intent.required, true);
+  assert.equal(intent.allowSearch, false);
+  assert.deepEqual(intent.requiredPageUrls, [url]);
+});
