@@ -115,6 +115,8 @@ describe("GitHub official API research reader", () => {
     );
     assert.ok(page);
     assert.match(page.text, /GitHub pre-release \(not a stable Release\)/);
+    assert.match(page.text, /Release tag: v0\.9\.0-rc1/);
+    assert.doesNotMatch(page.text, /Latest release: v0\.9\.0-rc1/);
   });
 
   it("routes direct GitHub Releases API URLs through the JSON reader", async () => {
