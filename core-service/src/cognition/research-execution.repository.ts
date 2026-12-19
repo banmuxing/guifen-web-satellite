@@ -29,7 +29,10 @@ function summarize(result: ExternalToolResult): string {
     durationMs: result.durationMs,
     ...(result.error ? { errorCode: result.error.slice(0, 120) } : {}),
     ...(typeof data.sourceType === "string" ? { sourceType: data.sourceType } : {}),
-    ...(typeof data.contentCharacters === "number" ? { contentCharacters: data.contentCharacters } : {})
+    ...(typeof data.statusCode === "number" ? { statusCode: data.statusCode } : {}),
+    ...(typeof data.contentType === "string" ? { contentType: data.contentType.slice(0, 100) } : {}),
+    ...(typeof data.contentCharacters === "number" ? { contentCharacters: data.contentCharacters } : {}),
+    ...(Array.isArray(data.results) ? { resultCount: data.results.length } : {})
   };
   if (Array.isArray(data.apiRequests)) {
     summary.apiRequests = data.apiRequests.slice(0, 8).map(item => {
