@@ -35,6 +35,7 @@ export class CorrelatedConversationCoordinator {
       now: options.now,
       scheduler: options.scheduler,
       createRequestId: options.createRequestId,
+      ...(options.outbox ? { outbox: options.outbox } : {}),
       onUnsolicited: options.onUnsolicited,
       onNotificationAccepted: options.onNotificationAccepted,
       onRequestUpdate: options.onRequestUpdate,
@@ -111,6 +112,10 @@ export class CorrelatedConversationCoordinator {
 
   skipFailed(messageId: string): boolean {
     return this.manager.skipFailed(messageId);
+  }
+
+  abandonUncertain(messageId: string, reason: string | null = null): Promise<boolean> {
+    return this.manager.abandonUncertain(messageId, reason);
   }
 
   getSnapshot(): MessageDeliverySnapshot {

@@ -6,6 +6,7 @@ import { ConversationController } from "../interaction/ConversationController.ts
 import { ConversationDeliveryCoordinator } from "../interaction/ConversationDeliveryCoordinator.ts";
 import { CorrelatedConversationCoordinator } from "../interaction/CorrelatedConversationCoordinator.ts";
 import type { CorrelatedConversationHistoryMessage } from "../core/CorrelatedBackendAdapter.ts";
+import type { CoreDeliveryOutboxStore } from "../interaction/CoreDeliveryOutbox.ts";
 
 export type BackendMode = "nestor" | "core";
 
@@ -31,6 +32,7 @@ export interface BackendSessionOptions {
   readonly deviceId: string;
   readonly coreOrigin: string;
   readonly coreClient?: CoreApiClient;
+  readonly coreOutbox?: CoreDeliveryOutboxStore;
   readonly nestorRoom: string;
   readonly createNestorAdapter: (options: {
     deviceId: string;
@@ -134,6 +136,10 @@ export class BackendSessionController {
     return this.correlatedDelivery?.recoverUncertain() ?? Promise.resolve();
   }
 
+  abandonUncertain(messageId: string, reason: string | null = null): Promise<boolean> {
+    return this.correlatedDelivery?.abandonUncertain(messageId, reason) ?? Promise.resolve(false);
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -201,6 +207,7 @@ export class BackendSessionController {
       replyTimeoutMs: 90_000,
       now: () => Date.now(),
       scheduler: this.options.scheduler,
+      ...(this.options.coreOutbox ? { outbox: this.options.coreOutbox } : {}),
       createRequestId: () => {
         if (!globalThis.crypto?.randomUUID) throw new Error("SECURE_REQUEST_ID_UNAVAILABLE");
         return globalThis.crypto.randomUUID();
