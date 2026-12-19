@@ -181,6 +181,24 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       lines.push("- **read_public_page：正文读取成功**，" + title + "；正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
       if (record.reused) lines.push("  - 重复调用：复用本轮已有结果，未再次请求上游。");
       if (url) lines.push("  - 实际读取地址：" + url);
+      const apiRequests = Array.isArray(data.apiRequests) ? data.apiRequests : [];
+      for (const item of apiRequests.slice(0, 8)) {
+        if (typeof item !== "object" || item === null) continue;
+        const request = item as Record<string, unknown>;
+        const apiUrl = safeResearchUrl(request.url);
+        const status = typeof request.statusCode === "number" ? Math.floor(request.statusCode) : null;
+        const resultKind = safeResearchLabel(request.resultKind, 40) || "unknown";
+        const itemCount = typeof request.itemCount === "number" ? Math.max(0, Math.floor(request.itemCount)) : null;
+        const errorCode = safeResearchLabel(request.errorCode, 100);
+        lines.push("  - GitHub API 请求：" + (apiUrl || "URL 未提供") +
+          "；HTTP " + (status ?? "未知") + "；结果 " + resultKind +
+          (itemCount === null ? "" : "（" + itemCount + " 条）") +
+          (errorCode ? "；错误 " + errorCode : ""));
+      }
+      if (apiRequests.some(item => typeof item === "object" && item !== null &&
+          (item as Record<string, unknown>).resultKind === "empty_array")) {
+        lines.push("  - **GitHub Releases API 证据：** 官方 API 本轮实际返回空数组 []。");
+      }
       if (count === 0) lines.push("  - 警告：读取结果没有可用正文。");
     }
   }
