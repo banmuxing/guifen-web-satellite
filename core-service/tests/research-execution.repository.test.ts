@@ -14,7 +14,7 @@ test("persists bounded research tool execution metadata without raw query or pag
     toolId: "read_public_page",
     ok: true,
     trust: "untrusted_public_data",
-    data: { sourceType: "html", contentCharacters: 42, text: "private page body" },
+    data: { sourceType: "html", statusCode: 200, contentType: "text/html", contentCharacters: 42, text: "private page body" },
     durationMs: 12
   }, false);
   const row = database.prepare("SELECT * FROM research_tool_executions WHERE id = ?").get(id) as Record<string, unknown>;
@@ -23,6 +23,10 @@ test("persists bounded research tool execution metadata without raw query or pag
   assert.equal(String(row.target_url).includes("access_token"), false);
   assert.equal(row.reused, 0);
   assert.equal(String(row.result_summary_json).includes("private page body"), false);
+  assert.deepEqual(JSON.parse(String(row.result_summary_json)), {
+    ok: true, durationMs: 12, sourceType: "html", statusCode: 200,
+    contentType: "text/html", contentCharacters: 42
+  });
   assert.equal(String(row.input_sha256).includes("private user content"), false);
   database.close();
 });
