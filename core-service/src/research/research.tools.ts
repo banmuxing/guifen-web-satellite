@@ -34,7 +34,8 @@ function isGitHubReleasesInput(value: unknown): value is ReadInput {
         segments[0] !== "repos" || segments[3] !== "releases") return false;
     const seen = new Set<string>();
     for (const [key, entry] of url.searchParams.entries()) {
-      if ((key !== "per_page" && key !== "page") || seen.has(key) || !/^[1-9]\\d{0,2}$/.test(entry)) return false;
+      const pattern = key === "per_page" ? /^[1-9]\d{0,2}$/ : /^[1-9]\d{0,6}$/;
+      if ((key !== "per_page" && key !== "page") || seen.has(key) || !pattern.test(entry)) return false;
       const number = Number(entry);
       if (!Number.isSafeInteger(number) || (key === "per_page" && number > 100) || (key === "page" && number > 1_000_000)) return false;
       seen.add(key);

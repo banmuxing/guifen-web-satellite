@@ -249,7 +249,8 @@ function parseExactGitHubReleasesApiUrl(rawUrl: string): { url: URL; owner: stri
   if (!/^[A-Za-z0-9_.-]{1,100}$/.test(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) return null;
   const seen = new Set<string>();
   for (const [key, value] of url.searchParams.entries()) {
-    if ((key !== "per_page" && key !== "page") || seen.has(key) || !/^[1-9]\\d{0,2}$/.test(value)) return null;
+    const pattern = key === "per_page" ? /^[1-9]\d{0,2}$/ : /^[1-9]\d{0,6}$/;
+    if ((key !== "per_page" && key !== "page") || seen.has(key) || !pattern.test(value)) return null;
     const number = Number(value);
     if (!Number.isSafeInteger(number) || (key === "per_page" && number > 100) || (key === "page" && number > 1_000_000)) return null;
     seen.add(key);

@@ -12,13 +12,14 @@ function safeAuditUrl(rawUrl: string): string | null {
     const url = validatePublicHttpsUrl(rawUrl);
     url.hash = "";
     const isReleasesApi = url.hostname.toLowerCase() === "api.github.com" &&
-      /^\\/repos\\/[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+\\/releases$/u.test(url.pathname);
+      /^\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases$/u.test(url.pathname);
     if (!isReleasesApi) url.search = "";
     else {
       const safe = new URL(url.origin + url.pathname);
       for (const key of ["per_page", "page"]) {
         const values = url.searchParams.getAll(key);
-        if (values.length === 1 && /^[1-9]\\d{0,2}$/.test(values[0] ?? "")) {
+        const pattern = key === "per_page" ? /^[1-9]\d{0,2}$/ : /^[1-9]\d{0,6}$/;
+        if (values.length === 1 && pattern.test(values[0] ?? "")) {
           const number = Number(values[0]);
           if (Number.isSafeInteger(number) && (key !== "per_page" || number <= 100) && (key !== "page" || number <= 1_000_000)) {
             safe.searchParams.set(key, values[0]!);
