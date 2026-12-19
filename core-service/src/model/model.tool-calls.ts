@@ -73,9 +73,15 @@ export function normalizeDeepSeekDsmlToolCalls(
   allowedToolNames: ReadonlySet<string>,
   requestId: string
 ): readonly ModelToolCall[] | null {
-  const source = content.trim();
-  if (!source.startsWith("<｜DSML｜") && !source.startsWith("<｜｜DSML｜｜")) return null;
+  const markerIndexes = [
+    content.indexOf("<｜DSML｜"),
+    content.indexOf("<｜｜DSML｜｜")
+  ].filter(index => index >= 0);
+  if (markerIndexes.length === 0) return null;
 
+  // Providers may prepend a short natural-language lead-in before the DSML
+  // block. Parse from the first protocol marker, never from the prose prefix.
+  const source = content.slice(Math.min(...markerIndexes)).trim();
   let offset = 0;
   const calls: ModelToolCall[] = [];
   const rootName = DSML_OPEN.exec(source)?.[1];
