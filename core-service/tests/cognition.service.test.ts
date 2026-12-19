@@ -648,7 +648,10 @@ describe("CognitionService", () => {
     assert.equal(searchQuery, "SearXNG 项目的最新正式 Release");
     assert.equal(pageReads, 1);
     assert.equal(requests.length, 1);
-    assert.equal(requests[0]?.messages.at(-2)?.toolCalls?.[0]?.name, "web_search");
+    const executedToolNames = requests[0]?.messages.flatMap(message =>
+      message.role === "assistant" ? (message.toolCalls ?? []).map(call => call.name) : []
+    );
+    assert.deepEqual(executedToolNames, ["web_search", "read_public_page"]);
     assert.equal(requests[0]?.messages.at(-1)?.role, "tool");
     assert.match(result.assistantMessage?.content ?? "", /web_search：执行成功/);
     assert.match(result.assistantMessage?.content ?? "", /正文读取成功/);
