@@ -46,7 +46,17 @@ function truncateUtf8(value: string, maxBytes: number): string {
   return output;
 }
 
-export function createResearchTools(searchProvider?: WebSearchProvider): Array<ExternalToolDefinition<any, any>> {
+export interface ResearchToolDependencies {
+  readonly readPublicPage?: typeof readPublicPage;
+  readonly readGitHubResource?: typeof readGitHubResource;
+}
+
+export function createResearchTools(
+  searchProvider?: WebSearchProvider,
+  dependencies: ResearchToolDependencies = {}
+): Array<ExternalToolDefinition<any, any>> {
+  const readPage = dependencies.readPublicPage ?? readPublicPage;
+  const readGitHub = dependencies.readGitHubResource ?? readGitHubResource;
   const readTool: ExternalToolDefinition<ReadInput, unknown> = {
     id: "read_public_page",
     description: "读取 HTTPS 公网网页的实际 HTTP 响应与正文。此工具只读取用户提供的网页，不会将 GitHub 网页转换为 GitHub API 请求；若网页内容类型不是 HTML、XHTML 或纯文本，将如实报告读取失败。",
@@ -62,7 +72,7 @@ export function createResearchTools(searchProvider?: WebSearchProvider): Array<E
     timeoutMs: 15_000,
     maxOutputCharacters: 3_400,
     execute: async (input, context) => {
-      const page = await readPublicPage(input.url, context.signal);
+      const page = await readPage(input.url, context.signal);
       return {
         ok: true,
         trust: "untrusted_public_data",
@@ -94,7 +104,7 @@ export function createResearchTools(searchProvider?: WebSearchProvider): Array<E
     execute: async (input, context) => {
       const apiRequests: import("./github-reader.js").GitHubApiRequestTrace[] = [];
       try {
-        const page = await readGitHubResource(input.url, context.signal, undefined, apiRequests);
+        const page = await readGitHub(input.url, context.signal, undefined, apiRequests);
         if (!page) throw new Error("GITHUB_API_ENDPOINT_NOT_SUPPORTED");
         return {
           ok: true,
