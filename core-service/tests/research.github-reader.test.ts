@@ -174,6 +174,8 @@ describe("GitHub official API research reader", () => {
       }
     ]);
     assert.deepEqual(page.apiRequests, trace);
+    assert.equal(trace[1]?.responsePreview, "[]");
+    assert.equal(trace[1]?.itemCount, 0);
   });
 
   it("preserves a safe HTTP 415 diagnostic in the API trace", async () => {
