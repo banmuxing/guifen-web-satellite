@@ -172,8 +172,8 @@ describe("CoreBackendAdapter", () => {
     const state = await connect(adapter);
     assert.equal(state.connected, true);
     assert.equal(historyCalls, 1);
-    assert.deepEqual(state.history, history.map(({ sequenceNo, role, content, createdAt }) => ({
-      sequenceNo, role, content, createdAt,
+    assert.deepEqual(state.history, history.map(({ id, conversationId, turnId, sequenceNo, role, content, createdAt }) => ({
+      id, conversationId, turnId, sequenceNo, role, content, createdAt,
     })));
     adapter.dispose();
   });
@@ -443,7 +443,8 @@ describe("CoreBackendAdapter", () => {
     });
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.deepEqual(recovered, [{
-      requestId: "original-request", text: "原始请求内容", status: "indeterminate",
+      requestId: "original-request", conversationId: "conversation-1",
+      turnId: "turn-pending", sequenceNo: 1, text: "原始请求内容", status: "indeterminate",
     }]);
     adapter.dispose();
   });
