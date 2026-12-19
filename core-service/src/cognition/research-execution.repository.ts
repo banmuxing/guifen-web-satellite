@@ -32,7 +32,12 @@ function summarize(result: ExternalToolResult): string {
     summary.apiRequests = data.apiRequests.slice(0, 8).map(item => {
       if (typeof item !== "object" || item === null) return null;
       const request = item as Record<string, unknown>;
+      let requestUrl: string | null = null;
+      if (typeof request.url === "string") {
+        try { requestUrl = validatePublicHttpsUrl(request.url).toString().slice(0, 500); } catch { requestUrl = null; }
+      }
       return {
+        url: requestUrl,
         statusCode: typeof request.statusCode === "number" ? request.statusCode : null,
         contentType: typeof request.contentType === "string" ? request.contentType.slice(0, 100) : null,
         resultKind: typeof request.resultKind === "string" ? request.resultKind.slice(0, 40) : null,
