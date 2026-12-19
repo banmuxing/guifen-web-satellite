@@ -2,17 +2,17 @@
 
 独立于 Web Satellite 的 Core 1.0 服务。当前代码包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、设备授权的 Memory HTTP API，以及第一阶段 LAN 管理中心（Principal、设备、配对码、权限与审计）。Satellite 负责终端配对和交互，Core 是身份与授权的唯一权威。自动记忆候选提取、正式语音主链路切换和 Agency 仍未完成。
 
-**当前生产快照（2026-12-19；仅记录本轮已核验事实）：**
-- Core 生产镜像标签：ghcr.io/banmuxing/guifen-core:sha-ad1e76bf64d8d8032860977e791041424d4c0751。
+**当前生产快照（2026-12-19；仅记录已核验事实）：**
+- Core 生产镜像标签：ghcr.io/banmuxing/guifen-core:sha-9d94d4e0c5b7c153680bbf1d3c7fffaa4c7dfe15（PR #176）。
 - 用户提供的 Unraid 只读检查：容器 guifen-core 为 running / healthy，重启次数 0，/health/ready 返回 HTTP 200。
-- 实际运行镜像 ID：sha256:989148c7fab73e84d79ad26a857e53ce09215be9ded673652ebe65628786e574。
-- 生产镜像对应代码基线：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）。
-- Core 主线最新合并提交：8fb03a7d4b2a1b51543892adf2b064e44cae2897（PR #176）。
-- PR #176 镜像已发布：ghcr.io/banmuxing/guifen-core:sha-8fb03a7d4b2a1b51543892adf2b064e44cae2897；Digest sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae。
-- PR #176 新镜像尚未在 Unraid 部署；生产容器仍为 PR #175 版本。
+- 实际运行镜像 ID：sha256:87dbf13ee7fd09f79150d06603a4b8911b71bf868520897c548abae332d8f049。
+- 生产镜像对应代码基线：9d94d4e0c5b7c153680bbf1d3c7fffaa4c7dfe15（PR #176）。
+- Core 主线最新合并提交：be7df0d47ef5441f51024ac2b4cf7b36cf0f5578（PR #178）。
+- PR #178 镜像已发布：ghcr.io/banmuxing/guifen-core:sha-be7df0d47ef5441f51024ac2b4cf7b36cf0f5578；Digest sha256:fedc2de951e3ed426620c723305ad767bf29c38349d7ce002b404a442deedc70。
+- PR #178 新镜像尚未在 Unraid 部署；当前生产容器仍运行 PR #176。
 - 当前代码定义 schema migration v1–v17；本次生产检查未直接读取 schema_migrations，因此不将精确生产 schema 版本写成已核实事实。
-- PR #175 没有修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx 或 Satellite。
-- 基础健康检查通过不代表所有联网研究路径都通过端到端验收。2026-12-19 的 GitHub Releases 页面测试成功，但同轮对 GitHub API URL 的额外读取返回 HTTP 415；PR #176 已合并专用 JSON API 路由、同资源去重、Pre-release 分类和 Memory 分页修复。新镜像尚未在生产部署。
+- PR #176 与 PR #178 均未修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx、Docker 网络或 Satellite。
+- 基础健康检查通过不代表所有联网研究路径都通过端到端验收。PR #176 已在生产验证页面读取和重复调用复用；PR #178 的内部 GitHub API 请求级证据展示仍待生产部署后验收。
 
 **历史阶段记录说明：** 下文按阶段保留早期设计与实现记录，其中部分日期、镜像、测试数量和“尚未实现”状态属于当时快照；如与本节冲突，以本节和项目根目录最新闭环计划为准。
 
