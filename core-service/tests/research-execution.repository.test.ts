@@ -31,6 +31,40 @@ test("persists bounded research tool execution metadata without raw query or pag
   database.close();
 });
 
+test("retains only safe GitHub Releases pagination in execution audit URLs", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ResearchExecutionRepository(database);
+  const requestedUrl = "https://api.github.com/repos/example/project/releases?per_page=10&page=2&access_token=do-not-store";
+  const id = repository.begin("request-github-api", 0, "read_github_releases", { url: requestedUrl });
+  repository.complete(id, {
+    toolId: "read_github_releases",
+    ok: true,
+    trust: "untrusted_public_data",
+    data: {
+      sourceType: "github_api",
+      apiRequests: [{
+        url: requestedUrl,
+        statusCode: 200,
+        contentType: "application/json",
+        resultKind: "empty_array",
+        itemCount: 0,
+        responsePreview: "[]"
+      }]
+    },
+    durationMs: 9
+  }, false);
+  const row = database.prepare("SELECT target_url, result_summary_json FROM research_tool_executions WHERE id = ?").get(id) as {
+    target_url: string; result_summary_json: string
+  };
+  const expectedSafeUrl = "https://api.github.com/repos/example/project/releases?per_page=10&page=2";
+  assert.equal(row.target_url, expectedSafeUrl);
+  const summary = JSON.parse(row.result_summary_json) as { apiRequests?: Array<{ url: string }> };
+  assert.equal(summary.apiRequests?.[0]?.url, expectedSafeUrl);
+  assert.equal(row.target_url.includes("access_token"), false);
+  assert.equal(row.result_summary_json.includes("do-not-store"), false);
+  database.close();
+});
+
 test("marks an interrupted pending tool execution indeterminate on recovery", () => {
   const database = openDatabase(":memory:");
   const repository = new ResearchExecutionRepository(database);
