@@ -694,7 +694,7 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => ({
         url: input.url, sourceType: "github_api", title: "example/project · no GitHub Releases",
-        contentType: "application/vnd.github+json", contentCharacters: 32,
+        contentCharacters: 32,
         text: "Formal GitHub Releases: none; response []",
         apiRequests: [{
           url: "https://api.github.com/repos/example/project/releases?per_page=100",
@@ -739,7 +739,7 @@ describe("CognitionService", () => {
     assert.match(answer, /The release notes state the supported release information/);
     assert.match(answer, /网页响应 Content-Type：text\/html/);
     assert.match(answer, /GitHub Releases API：执行成功/);
-    assert.match(answer, /API 数据 Content-Type：application\/vnd\.github\+json/);
+    assert.match(answer, /API 输出类型：GitHub Releases 结构化 API 记录/);
     assert.match(answer, /API 结构化结果摘要（非网页正文）/);
     assert.match(answer, /GitHub API 请求：https:\/\/api\.github\.com\/repos\/example\/project\/releases\?per_page=100/);
     assert.match(answer, /Content-Type application\/json/);
