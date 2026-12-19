@@ -2,17 +2,14 @@
 
 独立于 Web Satellite 的 Core 1.0 服务。当前代码包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、设备授权的 Memory HTTP API，以及第一阶段 LAN 管理中心（Principal、设备、配对码、权限与审计）。Satellite 负责终端配对和交互，Core 是身份与授权的唯一权威。自动记忆候选提取、正式语音主链路切换和 Agency 仍未完成。
 
-**当前生产快照（2026-12-19；仅记录已核验事实）：**
-- Core 生产镜像标签：ghcr.io/banmuxing/guifen-core:sha-9d94d4e0c5b7c153680bbf1d3c7fffaa4c7dfe15（PR #176）。
-- 用户提供的 Unraid 只读检查：容器 guifen-core 为 running / healthy，重启次数 0，/health/ready 返回 HTTP 200。
-- 实际运行镜像 ID：sha256:87dbf13ee7fd09f79150d06603a4b8911b71bf868520897c548abae332d8f049。
-- 生产镜像对应代码基线：9d94d4e0c5b7c153680bbf1d3c7fffaa4c7dfe15（PR #176）。
-- Core 主线最新合并提交：be7df0d47ef5441f51024ac2b4cf7b36cf0f5578（PR #178）。
-- PR #178 镜像已发布：ghcr.io/banmuxing/guifen-core:sha-be7df0d47ef5441f51024ac2b4cf7b36cf0f5578；Digest sha256:fedc2de951e3ed426620c723305ad767bf29c38349d7ce002b404a442deedc70。
-- PR #178 新镜像尚未在 Unraid 部署；当前生产容器仍运行 PR #176。
-- 当前代码定义 schema migration v1–v17；本次生产检查未直接读取 schema_migrations，因此不将精确生产 schema 版本写成已核实事实。
-- PR #176 与 PR #178 均未修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx、Docker 网络或 Satellite。
-- 基础健康检查通过不代表所有联网研究路径都通过端到端验收。PR #176 已在生产验证页面读取和重复调用复用；PR #178 的内部 GitHub API 请求级证据展示仍待生产部署后验收。
+**当前生产快照（2026-12-19；以用户在 Unraid 提供的只读核验为准）：**
+- Core 生产镜像：`ghcr.io/banmuxing/guifen-core:sha-4efcf7ccf9d1d94423dde23f62a210f220b671be`（PR #181）。
+- 镜像 Digest：`sha256:ba1a650941e76e5f89fa2e5c634fff01c14b501c2d161998b380a90b7f1f49e1`。
+- 实际运行镜像 ID：`sha256:27dc12b99cbab9e280818913b2df6f1c1e0356dc16eae9b624b79bdf3d965c5b`。
+- 用户核验：容器 running / healthy、重启次数 0、`/health/ready` HTTP 200，数据库与 Memory Ledger 均报告 ok。
+- PR #181 已将 `read_public_page` 与 `read_github_releases` 分离；但生产端到端测试仍暴露网页证据与 API 输出混淆的现象，研究链路尚不能标记为验收通过。
+- `core/main` 生产基线代码定义 schema migration v1–v17；第一阶段分支拟新增 v18 工具执行账本。生产数据库的实际 schema version 尚未直接读取，不得将候选迁移写成已部署。
+- PR #181 没有修改生产数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx、Docker 网络、端口或持久化路径。
 
 **历史阶段记录说明：** 下文按阶段保留早期设计与实现记录，其中部分日期、镜像、测试数量和“尚未实现”状态属于当时快照；如与本节冲突，以本节和项目根目录最新闭环计划为准。
 
