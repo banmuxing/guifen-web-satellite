@@ -6,6 +6,8 @@ export interface CoreDeliveryOutboxLoadResult {
 }
 
 export interface CoreDeliveryOutboxStore {
+  /** Bind the journal to the authenticated Core device, not merely the local browser terminal ID. */
+  bindOwner(coreDeviceId: string): void;
   load(): CoreDeliveryOutboxLoadResult;
   /** Must complete synchronously before a message is allowed onto the network. */
   save(messages: readonly DeliveryMessage[]): void;
@@ -52,13 +54,31 @@ function validMessage(value: unknown): value is DeliveryMessage {
  * paired terminal prevents two browser devices from sharing a delivery queue.
  */
 export class BrowserCoreDeliveryOutbox implements CoreDeliveryOutboxStore {
-  private readonly key: string;
+  private coreDeviceId: string | null = null;
 
   constructor(private readonly storage: OutboxStorage, deviceId: string) {
     if (typeof deviceId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(deviceId)) {
       throw new Error("CORE_OUTBOX_DEVICE_ID_INVALID");
     }
-    this.key = "guifen-core-outbox:v1:" + encodeURIComponent(deviceId);
+    this.terminalId = deviceId;
+  }
+
+  private readonly terminalId: string;
+
+  bindOwner(coreDeviceId: string): void {
+    if (typeof coreDeviceId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(coreDeviceId)) {
+      throw new Error("CORE_OUTBOX_OWNER_ID_INVALID");
+    }
+    if (this.coreDeviceId && this.coreDeviceId !== coreDeviceId) {
+      throw new Error("CORE_OUTBOX_OWNER_CHANGED");
+    }
+    this.coreDeviceId = coreDeviceId;
+  }
+
+  private get key(): string {
+    if (!this.coreDeviceId) throw new Error("CORE_OUTBOX_OWNER_NOT_BOUND");
+    return "guifen-core-outbox:v1:" + encodeURIComponent(this.terminalId)
+      + ":" + encodeURIComponent(this.coreDeviceId);
   }
 
   load(): CoreDeliveryOutboxLoadResult {
@@ -113,4 +133,13 @@ export class BrowserCoreDeliveryOutbox implements CoreDeliveryOutboxStore {
     if (serialized.length > MAX_SERIALIZED_LENGTH) throw new Error("CORE_OUTBOX_SIZE_LIMIT");
     this.storage.setItem(this.key, serialized);
   }
+}
+
+/** Defers access to window.localStorage until the manager has authenticated with Core. */
+export function createBrowserCoreDeliveryOutbox(terminalId: string): CoreDeliveryOutboxStore {
+  const lazyStorage: OutboxStorage = {
+    getItem: (key) => window.localStorage.getItem(key),
+    setItem: (key, value) => window.localStorage.setItem(key, value),
+  };
+  return new BrowserCoreDeliveryOutbox(lazyStorage, terminalId);
 }
