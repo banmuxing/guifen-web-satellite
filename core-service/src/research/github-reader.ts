@@ -85,7 +85,9 @@ function formatRelease(owner: string, repo: string, value: unknown): string {
   if (!tag || !publishedAt || !htmlUrl) throw new Error("GITHUB_API_RELEASE_METADATA_INCOMPLETE");
   return [
     `Repository: ${owner}/${repo}`,
-    "Record type: official GitHub Release",
+    value.prerelease === true
+      ? "Record type: GitHub pre-release (not a stable Release)"
+      : "Record type: official GitHub Release",
     `Latest release: ${tag}`,
     `Title: ${title}`,
     `Published at: ${publishedAt}`,
@@ -288,16 +290,37 @@ export async function readGitHubResource(
           `Official source: ${url.toString()}`
         ].join("\n");
       } else {
-        const release = releasesValue.find(item => isRecord(item) && item.draft !== true);
+        const release = releasesValue.find(item =>
+          isRecord(item) && item.draft !== true && item.prerelease !== true
+        );
         if (!release) {
-          title = `${owner}/${repo} · no published GitHub Releases`;
-          text = [
-            `Repository: ${owner}/${repo}`,
-            "Record type: GitHub Releases API collection",
-            "Formal GitHub Releases: none published",
-            "Evidence: the GitHub Releases API returned entries, but all entries are drafts and are not publicly published Releases.",
-            `Official source: ${url.toString()}`
-          ].join("\n");
+          const prereleases = releasesValue.filter(item =>
+            isRecord(item) && item.draft !== true && item.prerelease === true
+          );
+          if (prereleases.length > 0) {
+            const prereleaseTags = prereleases
+              .map(item => isRecord(item) ? textValue(item.tag_name, 120) : "")
+              .filter(Boolean)
+              .slice(0, 10);
+            title = `${owner}/${repo} · no stable GitHub Releases`;
+            text = [
+              `Repository: ${owner}/${repo}`,
+              "Record type: GitHub Releases API collection",
+              "Formal stable GitHub Releases: none",
+              "Published pre-releases: " + (prereleaseTags.length > 0 ? prereleaseTags.join(", ") : "entries exist; tag names unavailable"),
+              "Meaning: pre-releases are published GitHub Release entries, but are not stable Releases and are excluded from the /releases/latest endpoint.",
+              `Official source: ${url.toString()}`
+            ].join("\n");
+          } else {
+            title = `${owner}/${repo} · no published GitHub Releases`;
+            text = [
+              `Repository: ${owner}/${repo}`,
+              "Record type: GitHub Releases API collection",
+              "Formal GitHub Releases: none published",
+              "Evidence: the GitHub Releases API returned entries, but all entries are drafts and are not publicly published Releases.",
+              `Official source: ${url.toString()}`
+            ].join("\n");
+          }
         } else {
           title = `${owner}/${repo} · GitHub Release`;
           text = formatRelease(owner, repo, release);
