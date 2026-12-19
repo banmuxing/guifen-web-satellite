@@ -110,10 +110,28 @@ function classifyFailure(error: unknown): { status: "failed" | "indeterminate"; 
     kind === "authentication_error" ||
     kind === "rate_limited" ||
     kind === "request_rejected";
+  const responseDiagnostics = new Map<string, string>([
+    ["Model provider response exceeded the configured size limit", "MODEL_RESPONSE_TOO_LARGE"],
+    ["Model provider returned invalid JSON", "MODEL_RESPONSE_INVALID_JSON"],
+    ["Model provider response has an invalid shape", "MODEL_RESPONSE_SHAPE_INVALID"],
+    ["Model provider response did not contain an assistant message", "MODEL_RESPONSE_MISSING_ASSISTANT_MESSAGE"],
+    ["Model provider returned invalid tool calls", "MODEL_TOOL_CALLS_INVALID"],
+    ["Model provider response did not contain assistant text or tool calls", "MODEL_RESPONSE_EMPTY"],
+    ["Model provider returned invalid SSE JSON", "MODEL_SSE_INVALID_JSON"],
+    ["Model provider returned an invalid SSE event", "MODEL_SSE_INVALID_EVENT"],
+    ["Model provider returned an empty stream", "MODEL_STREAM_EMPTY"],
+    ["Model provider stream ended without a [DONE] marker", "MODEL_STREAM_INCOMPLETE"],
+    ["Model provider returned empty assistant text", "MODEL_RESPONSE_EMPTY"],
+    ["Model returned tool calls when Core exposed no tools", "MODEL_TOOL_CALLS_NOT_ALLOWED"],
+    ["Model exceeded the Core tool round limit", "MODEL_TOOL_ROUND_LIMIT_EXCEEDED"]
+  ]);
+  const diagnosticCode = error instanceof ModelProviderError
+    ? responseDiagnostics.get(error.message)
+    : undefined;
   return {
     status: definite ? "failed" : "indeterminate",
     kind,
-    code: `MODEL_${kind.toUpperCase()}`
+    code: diagnosticCode ?? `MODEL_${kind.toUpperCase()}`
   };
 }
 
