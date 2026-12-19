@@ -31,7 +31,7 @@ describe("GitHub official API research reader", () => {
     const page = await readGitHubResource("https://github.com/example/project/releases", undefined, request);
     assert.ok(page);
     assert.equal(page.sourceType, "github_api");
-    assert.match(page.text, /Latest release: v2\\.0\\.0/);
+    assert.ok(page.text.includes("Latest release: v2.0.0"));
     assert.match(page.text, /Published at: 2026-12-18T12:00:00Z/);
     assert.match(page.text, /Improved search reliability/);
     assert.equal(calls.length, 1);
