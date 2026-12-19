@@ -374,3 +374,9 @@ Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新�
 - 当前 Core 公开 API 没有会话重命名、删除/归档的设备端接口；本轮不展示伪造按钮，也不改 Core。
 - Nestor 兼容模式保留单会话聊天能力；多会话功能提示需选择 Core。
 - 本轮只修改 Satellite，不改 Core、数据库、设备权限、Caddy/Nginx 或生产部署。
+
+## 2026-12-20：Core 恢复会话归属防护
+
+- 恢复记录保留 Core 的 conversationId、turnId 和原始 sequenceNo；历史消息保留 messageId，供 UI 使用稳定身份。
+- 当前仍是单一全局关联 FIFO；如果启动恢复快照包含多个会话的未解决请求，适配器会整批 fail-closed，绝不把它们混入一个聊天队列。
+- 这是防止跨会话误投递的安全保护，不等于已经支持每个会话独立并行恢复。持久化 Outbox 与 Core disposition API 仍需后续实现和验收。

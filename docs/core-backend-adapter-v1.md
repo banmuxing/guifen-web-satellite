@@ -37,3 +37,17 @@ The first implementation reuses an existing active Core conversation and creates
 ## Scope boundary
 
 This adapter is wired through `BackendSessionController` and the App's explicit backend selector. Text and finalized speech use the same selected session; Nestor remains a separate compatibility path. Startup recovery reconstructs server-owned pending requests in the correlated delivery manager. Unresolved requests remain visibly blocked for manual status checks; no polling loop or blind retry is introduced.
+
+
+## 2026-12-20：恢复会话归属保护
+
+Pending recovery records now retain Core `conversationId`, `turnId` and original user `sequenceNo`. History projections retain Core message ID and turn/conversation identity so the UI can use stable message keys instead of treating history as anonymous text.
+
+The current correlated delivery manager is still a single-conversation FIFO. During startup recovery:
+
+- If unresolved requests belong to one conversation, that conversation is selected for history restoration.
+- If the snapshot contains unresolved requests from multiple conversations, initialization fails closed before publishing any partial recovery batch.
+- If the pending conversation is missing or not active in the conversation list, initialization also fails closed.
+- No request is re-created, no requestId is changed, and indeterminate requests are not re-submitted.
+
+This is a containment fix for cross-conversation misdelivery, not implementation of independent concurrent queues per conversation. Persistent browser Outbox and an explicit Core delivery-disposition API remain separate work items; do not infer that local unsent messages are durable or that an indeterminate backend invocation has been cancelled.

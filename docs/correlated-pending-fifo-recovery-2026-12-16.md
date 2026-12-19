@@ -87,3 +87,12 @@ The limit is deliberately finite to bound browser memory and UI state. The resto
 - 修正原则：状态查询必须严格只读。`accepted` 只表示 Core 已接收、尚未得到终态，必须继续保持 FIFO 阻塞；查询不得自动重提、重发或执行。
 - 独立的显式续接能力暂不实现；未来必须设计单独的用户授权入口，并保留原 requestId、原始内容及 Core 幂等约束。
 - 本修正不激活人格、不改 Core 数据库/权限、不触碰生产容器，也不自动推进这 9 条隔离请求。
+
+
+## 2026-12-20：跨会话恢复防串线
+
+Core pending records now preserve `conversationId/turnId/sequenceNo`, and conversation history preserves the stable Core message ID. The adapter chooses the sole conversation that owns unresolved pending requests before loading history.
+
+Because the current delivery manager still has one global FIFO, a startup snapshot spanning multiple conversations is rejected atomically. This prevents a recovered reply from being appended to another conversation, but it temporarily blocks Core session initialization until the mixed pending state is resolved. It is not a substitute for per-conversation queues.
+
+No blind retry, replacement requestId, or mutation of Core turn status is introduced. The persistent local Outbox and explicit backend disposition operation remain unimplemented and must be designed separately.
