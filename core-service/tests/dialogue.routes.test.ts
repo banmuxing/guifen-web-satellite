@@ -561,7 +561,7 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       payload: { action: "abandon_delivery" }
     });
     assert.equal(replay.statusCode, 200);
-    assert.equal(replay.json().disposition.id, response.json().deliveryDisposition.id);
+    assert.equal(replay.json().deliveryDisposition.id, response.json().deliveryDisposition.id);
 
     const request = await state.app.inject({
       method: "GET",
