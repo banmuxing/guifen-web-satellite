@@ -112,7 +112,6 @@ export function createResearchTools(
           sourceType: "github_api",
           url: page.url,
           title: page.title,
-          contentType: page.contentType,
           fetchedAt: page.fetchedAt,
           contentCharacters: page.text.length,
           apiRequests: page.apiRequests,
