@@ -284,7 +284,7 @@ export class CognitionService {
       .filter(tool => !researchIntent.required ||
         !["web_search", "read_public_page", "read_github_releases"].includes(tool.id) ||
         (tool.id === "web_search" && researchIntent.allowSearch) ||
-        (tool.id === "read_public_page" && researchIntent.requiredPageUrls.length > 0) ||
+        (tool.id === "read_public_page" && (researchIntent.requiredPageUrls.length > 0 || researchIntent.allowSearch)) ||
         (tool.id === "read_github_releases" && researchIntent.requiredGitHubApiUrls.length > 0))
       .map(tool => ({
         type: "function",
