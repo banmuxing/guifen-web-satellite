@@ -35,7 +35,9 @@ function safeToolError(error: unknown): string {
   if (!(error instanceof Error)) return "TOOL_EXECUTION_FAILED";
   const code = error.message;
   if (SAFE_DIAGNOSTIC_CODES.has(code)) return code;
-  if (/^(?:PUBLIC_WEB|GITHUB_API|WEB_SEARCH)_UPSTREAM_HTTP_ERROR_[1-5]\\d\\d$/.test(code)) return code;
+  const prefix = ["PUBLIC_WEB_UPSTREAM_HTTP_ERROR_", "GITHUB_API_UPSTREAM_HTTP_ERROR_", "WEB_SEARCH_UPSTREAM_HTTP_ERROR_"].find(value => code.startsWith(value));
+  const status = prefix ? code.slice(prefix.length) : "";
+  if (prefix && status.length === 3 && [...status].every(character => character >= "0" && character <= "9") && Number(status) >= 100 && Number(status) <= 599) return code;
   const systemCode = "code" in error && typeof error.code === "string" ? error.code : "";
   if (["ENOTFOUND", "EAI_AGAIN", "ENODATA"].includes(systemCode)) return "PUBLIC_WEB_DNS_LOOKUP_FAILED";
   if (systemCode.startsWith("ERR_TLS") || systemCode.startsWith("CERT_")) return "PUBLIC_WEB_TLS_FAILED";
