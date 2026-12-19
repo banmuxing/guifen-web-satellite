@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isPublicInternetAddress } from "../src/research/public-http.js";
+import { createPinnedLookup, isPublicInternetAddress } from "../src/research/public-http.js";
 import { readPublicPage } from "../src/research/page-reader.js";
 import { SearXNGSearchProvider } from "../src/research/searxng.provider.js";
 
@@ -22,6 +22,36 @@ describe("public research network boundary", () => {
     ]) {
       assert.equal(isPublicInternetAddress(address), false, address);
     }
+  });
+
+  it("returns the pinned address in Node's all:true lookup callback format", () => {
+    const lookup = createPinnedLookup("github.com", { address: "20.172.24.160", family: 4 });
+
+    lookup("github.com", { all: true }, (error, addresses) => {
+      assert.equal(error, null);
+      assert.deepEqual(addresses, [{ address: "20.172.24.160", family: 4 }]);
+    });
+
+    lookup("github.com", { all: false }, (error, address, family) => {
+      assert.equal(error, null);
+      assert.equal(address, "20.172.24.160");
+      assert.equal(family, 4);
+    });
+  });
+
+  it("rejects a hostname mismatch in both lookup callback formats", () => {
+    const lookup = createPinnedLookup("github.com", { address: "20.172.24.160", family: 4 });
+
+    lookup("attacker.example", { all: true }, (error, addresses) => {
+      assert.equal(error?.code, "PUBLIC_WEB_DNS_PIN_MISMATCH");
+      assert.deepEqual(addresses, []);
+    });
+
+    lookup("attacker.example", { all: false }, (error, address, family) => {
+      assert.equal(error?.code, "PUBLIC_WEB_DNS_PIN_MISMATCH");
+      assert.equal(address, "");
+      assert.equal(family, 0);
+    });
   });
 
   it("rejects non-HTTPS page URLs before making a network request", async () => {

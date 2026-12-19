@@ -78,6 +78,27 @@ async function resolvePinnedAddress(hostname: string): Promise<{ address: string
   return { address: selected.address, family };
 }
 
+export function createPinnedLookup(
+  expectedHostname: string,
+  pinned: { readonly address: string; readonly family: 4 | 6 }
+): NonNullable<import("node:https").RequestOptions["lookup"]> {
+  return (hostname, options, callback) => {
+    if (hostname.toLowerCase() !== expectedHostname.toLowerCase()) {
+      const error = Object.assign(new Error("PUBLIC_WEB_DNS_PIN_MISMATCH"), {
+        code: "PUBLIC_WEB_DNS_PIN_MISMATCH"
+      });
+      if (options.all) callback(error, []);
+      else callback(error, "", 0);
+      return;
+    }
+    if (options.all) {
+      callback(null, [{ address: pinned.address, family: pinned.family }]);
+      return;
+    }
+    callback(null, pinned.address, pinned.family);
+  };
+}
+
 function readResponse(response: IncomingMessage, maxBytes: number): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -118,13 +139,7 @@ export async function requestPublicHttps(
     const req = httpsRequest(url, {
       method: "GET",
       headers: { accept: options.accept, "accept-encoding": "identity", "user-agent": "GuifenCoreResearch/1.0" },
-      lookup: (hostname, _options, callback) => {
-        if (hostname.toLowerCase() !== url.hostname.toLowerCase()) {
-          callback(new Error("PUBLIC_WEB_DNS_PIN_MISMATCH") as NodeJS.ErrnoException, "", 0);
-          return;
-        }
-        callback(null, pinned.address, pinned.family);
-      },
+      lookup: createPinnedLookup(url.hostname, pinned),
       servername: url.hostname,
       rejectUnauthorized: true,
       maxHeaderSize: 16 * 1024
