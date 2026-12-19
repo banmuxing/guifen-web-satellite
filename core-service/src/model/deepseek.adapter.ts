@@ -340,10 +340,19 @@ export class DeepSeekAdapter implements ModelProvider {
       } catch {
         throw new ModelProviderError("response_invalid", "Model provider returned invalid tool calls");
       }
-      const hasDsmlCalls = toolCalls.length > 0 && typeof choice.message.content === "string" &&
-        (choice.message.content.trimStart().startsWith("<｜DSML｜") || choice.message.content.trimStart().startsWith("<｜｜DSML｜｜"));
+      const contentText = typeof choice.message.content === "string" ? choice.message.content : "";
+      const hasDsmlCalls = toolCalls.length > 0 &&
+        (contentText.includes("<｜DSML｜") || contentText.includes("<｜｜DSML｜｜"));
+      const dsmlStart = hasDsmlCalls
+        ? Math.min(...[
+            contentText.indexOf("<｜DSML｜"),
+            contentText.indexOf("<｜｜DSML｜｜")
+          ].filter(index => index >= 0))
+        : -1;
+      // Keep harmless lead-in prose as assistant context, but never expose the
+      // DSML protocol payload as user-facing text.
       const text = typeof choice.message.content === "string"
-        ? hasDsmlCalls ? "" : choice.message.content
+        ? hasDsmlCalls ? contentText.slice(0, dsmlStart).trim() : choice.message.content
         : choice.message.content === null && toolCalls.length > 0 ? "" : null;
       const citations = normalizeCitations(choice.message.annotations, text ?? "");
       const researchSources = normalizeResearchSources(choice.message.server_tool_calls);
