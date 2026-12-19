@@ -176,7 +176,8 @@ describe("Memory SQLite v4 schema", () => {
       "model_provider_credential_vault",
       "model_runtime_selection",
       "model_budget_settings_and_audit",
-      "model_multi_provider_selection"
+      "model_multi_provider_selection",
+      "research_tool_execution_audit"
     ]);
     assert.deepEqual(database.pragma("foreign_key_check"), []);
   });
