@@ -16,7 +16,7 @@ export interface BackendSessionState {
 }
 
 export interface BackendSessionCallbacks {
-  readonly onMessage: (text: string, conversationId?: string) => void;
+  readonly onMessage: (text: string, conversationId?: string, turnId?: string) => void;
   readonly onHistory?: (messages: readonly CorrelatedConversationHistoryMessage[]) => void;
   readonly onPairingCode: (code: string | null, message: string) => void;
   readonly onPaired: (paired: boolean) => void;
@@ -209,7 +209,7 @@ export class BackendSessionController {
       onRequestUpdate: (request, message) => {
         if (request.status === "completed") {
           const text = request.outputs.map((output) => output.text).join("");
-          if (text) this.options.callbacks.onMessage(text, message?.conversationId);
+          if (text) this.options.callbacks.onMessage(text, message?.conversationId, message?.turnId);
         } else if (request.status === "failed" && request.failure) {
           this.options.callbacks.onRequestFailed({
             code: request.failure.code,

@@ -97,7 +97,8 @@ export function isBackendRequest(value: unknown): value is BackendRequest {
   if (value.type === "request.submit") {
     return isNonEmptyString(value.requestId)
       && value.kind === "user-message"
-      && isNonEmptyString(value.text);
+      && isNonEmptyString(value.text)
+      && (value.conversationId === undefined || isNonEmptyString(value.conversationId));
   }
 
   if (value.type === "notification.wake") {

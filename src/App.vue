@@ -352,12 +352,17 @@ function initializeBackendSession(currentDeviceId: string): void {
         }));
         scrollChatToLatest(true);
       },
-      onMessage: (text, responseConversationId) => {
+      onMessage: (text, responseConversationId, responseTurnId) => {
         if (responseConversationId && activeConversationId.value
           && responseConversationId !== activeConversationId.value) {
           // Core already persisted this reply under another conversation.
           // Never render or speak it in the currently open chat.
           void refreshConversations();
+          return;
+        }
+        if (responseTurnId && messages.value.some(message =>
+          message.role === "桂芬儿" && message.turnId === responseTurnId)) {
+          // The restored response was already present in the history snapshot.
           return;
         }
         addMessage("桂芬儿", text);
