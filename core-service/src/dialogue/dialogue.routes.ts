@@ -377,10 +377,18 @@ export function registerDialogueRoutes(
     if (!userMessage) {
       return reply.code(503).send({ error: "DIALOGUE_RECOVERY_RECORD_UNAVAILABLE" });
     }
+    const deliveryDisposition = options.dialogue.getDeliveryDisposition(device.principalId, turn.id);
     return {
       turn: publicTurn(turn),
       userMessage: publicMessage(userMessage),
-      assistantMessage: assistantMessage ? publicMessage(assistantMessage) : null
+      assistantMessage: assistantMessage ? publicMessage(assistantMessage) : null,
+      deliveryDisposition: deliveryDisposition ? {
+        id: deliveryDisposition.id,
+        turnId: deliveryDisposition.turnId,
+        action: deliveryDisposition.action,
+        reason: deliveryDisposition.reason,
+        createdAt: deliveryDisposition.createdAt
+      } : null
     };
   });
 
@@ -417,7 +425,7 @@ export function registerDialogueRoutes(
           device.principalId, request.params.requestId, device.id, request.body.reason ?? null
         );
         return {
-          disposition: {
+          deliveryDisposition: {
             id: disposition.id,
             turnId: disposition.turnId,
             action: disposition.action,
