@@ -410,6 +410,11 @@ export class CognitionService {
         toolCallsUsed += 1;
       }
     }
+    // The four-call budget includes mandatory reads. Once exhausted, remove the
+    // definitions as well as withholding them from the provider request. Keeping
+    // stale definitions here would let an unsolicited model tool call enter the
+    // execution loop even though no tools were offered.
+    if (toolCallsUsed >= 4) definitions = [];
     if (explicitSearchQuery && !weatherIntent && (requiredSourceBudgetExceeded || toolCallsUsed >= 4)) {
       messages.splice(Math.max(0, messages.length - 1), 0, {
         role: "system",
@@ -499,12 +504,47 @@ export class CognitionService {
         finalResponse = response;
         break;
       }
+      if (toolCallsUsed >= 4) {
+        // Providers can occasionally emit a stale function call even when the
+        // request contains no tool definitions. Never execute it. Return a
+        // synthetic tool error to the model so it can still produce a bounded
+        // final answer from evidence already collected.
+        messages.push({ role: "assistant", content: response.text, toolCalls: calls });
+        for (const call of calls) {
+          messages.push({
+            role: "tool",
+            toolCallId: call.id,
+            content: JSON.stringify({
+              toolId: call.name,
+              ok: false,
+              trust: "untrusted_public_data",
+              error: "TOOL_BUDGET_EXHAUSTED",
+              durationMs: 0
+            })
+          });
+        }
+        continue;
+      }
       if (definitions.length === 0) {
         throw new ModelProviderError("response_invalid", "Model returned tool calls when Core exposed no tools");
       }
 
       messages.push({ role: "assistant", content: response.text, toolCalls: calls });
       for (const call of calls) {
+        if (toolCallsUsed >= 4) {
+          messages.push({
+            role: "tool",
+            toolCallId: call.id,
+            content: JSON.stringify({
+              toolId: call.name,
+              ok: false,
+              trust: "untrusted_public_data",
+              error: "TOOL_BUDGET_EXHAUSTED",
+              durationMs: 0
+            })
+          });
+          continue;
+        }
         let argumentsValue: unknown;
         try {
           argumentsValue = JSON.parse(call.arguments) as unknown;
@@ -562,6 +602,7 @@ export class CognitionService {
           });
         }
       }
+      if (toolCallsUsed >= 4) definitions = [];
     }
 
     if (!finalResponse) {
@@ -572,9 +613,21 @@ export class CognitionService {
       });
       responses.push(response);
       if (response.toolCalls?.length) {
-        throw new ModelProviderError("response_invalid", "Model exceeded the Core tool round limit");
+        if (toolCallsUsed >= 4) {
+          finalResponse = {
+            ...response,
+            text: [
+              response.text.trim(),
+              "Core 本轮研究工具预算已耗尽；模型随后提出的工具调用均未执行。以上内容仅限于已取得的证据。"
+            ].filter(Boolean).join("\n\n"),
+            toolCalls: []
+          };
+        } else {
+          throw new ModelProviderError("response_invalid", "Model exceeded the Core tool round limit");
+        }
+      } else {
+        finalResponse = response;
       }
-      finalResponse = response;
     }
 
     const aggregate = (key: keyof ModelUsage): number | null => {
