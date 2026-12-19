@@ -29,6 +29,10 @@ interface MessageRow {
   id: string; conversation_id: string; turn_id: string; sequence_no: number;
   role: DialogueMessageRole; content: string; status: DialogueMessageStatus; created_at: string;
 }
+interface DispositionRow {
+  id: string; principal_id: string; turn_id: string; action: "abandon_delivery";
+  reason: string | null; actor_device_id: string; created_at: string;
+}
 
 function mapConversation(row: ConversationRow | undefined): ConversationRecord | null {
   return row ? {
