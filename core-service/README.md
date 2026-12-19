@@ -2,16 +2,14 @@
 
 独立于 Web Satellite 的 Core 1.0 服务。当前代码包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、设备授权的 Memory HTTP API，以及第一阶段 LAN 管理中心（Principal、设备、配对码、权限与审计）。Satellite 负责终端配对和交互，Core 是身份与授权的唯一权威。自动记忆候选提取、正式语音主链路切换和 Agency 仍未完成。
 
-**当前生产快照（2026-12-17；以本节为准）：**
-- Core 生产镜像：`ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`，RepoDigest：`sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e`；容器 `guifen-core` 为 `running / healthy`，`/health/ready` 返回 HTTP 200，数据库与 Memory Ledger 均为 `ok`。
-- 生产数据库 `schema_migrations` 已连续应用 v1–v12；SQLite `integrity_check=ok`，`foreign_key_check=[]`。
-- Identity V3 已正式激活；V3 SHA-256：`07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。V1 为 `review`，V2 为 `draft`。
-- 用户已明确授权并完成三轮真实文字对话；同一会话六条消息序号 1–6 连续，三次模型调用均 `completed`，刷新后历史可恢复。
-- 用户单独授权的一次 Core 正常重启验收已通过；重启后健康检查、Satellite 连通、Identity V3、三轮历史与数据库完整性均通过复核。
-- 生产 Memory 与 Growth 数据表目前仍为空；没有真实长期记忆写入。Memory 写入、纠正、撤回和删除的真实生产验收仍未进行，任何真实记忆写入/删除都需要单独授权。
-- Core 与 Satellite 的代码测试已覆盖：启动时 pending 转为 `indeterminate`、FIFO 屏障、同一 requestId 不重复调用模型、隔离测试环境中的 SIGKILL 崩溃恢复、浏览器 HTTP 连接中断后结果可查询、8 条容量边界及 9 条整批 fail-closed、非法恢复快照拒绝和 UI 明确告警。Memory 管理 HTTP 生命周期测试也覆盖确认、纠正、撤回、删除和删除后审计元数据保留。
-- **尚未验收：** 生产环境异常崩溃/真实网络故障注入，以及真实浏览器中超过 8 条 backlog 的 UI 行为。隔离浏览器验收栈已由 PR #107 合并，位于 `test-harness/recovery-overflow/`；它使用独立 Core/Satellite 容器、SQLite volume、HTTPS Gateway 和 9 条测试请求，尚待用户在 Unraid 上启动并完成浏览器目视验收。自动化测试和隔离栈准备完成不代表生产故障注入通过。
-- 当前生产容器仍运行 Core `sha-932b579...`、Satellite `sha-0705c69`，生产数据库仍为 schema v12。Core 代码主线已发布到 GHCR（截至 2026-12-17，最新已发布 Core 镜像为 `ghcr.io/banmuxing/guifen-core:sha-f617174ee1fde8f23277dbe31b15ad7803f30aa6`），但该镜像尚未部署到生产容器；代码合并/镜像发布不等于生产升级。
+**当前生产快照（2026-12-19；仅记录本轮已核验事实）：**
+- Core 生产镜像标签：ghcr.io/banmuxing/guifen-core:sha-ad1e76bf64d8d8032860977e791041424d4c0751。
+- 用户提供的 Unraid 只读检查：容器 guifen-core 为 running / healthy，重启次数 0，/health/ready 返回 HTTP 200。
+- 实际运行镜像 ID：sha256:989148c7fab73e84d79ad26a857e53ce09215be9ded673652ebe65628786e574。
+- Core 代码基线：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）。
+- 当前代码定义 schema migration v1–v17；本次生产检查未直接读取 schema_migrations，因此不将精确生产 schema 版本写成已核实事实。
+- PR #175 没有修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx 或 Satellite。
+- 基础健康检查通过不代表所有联网研究路径都通过端到端验收。2026-12-19 的 GitHub Releases 页面测试成功，但同轮对 GitHub API URL 的额外读取返回 HTTP 415；后续审查正在处理 API URL 路由和重复读取。
 
 **历史阶段记录说明：** 下文按阶段保留早期设计与实现记录，其中部分日期、镜像、测试数量和“尚未实现”状态属于当时快照；如与本节冲突，以本节和项目根目录最新闭环计划为准。
 
