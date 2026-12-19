@@ -601,8 +601,14 @@ export class CorrelatedMessageDeliveryManager {
       this.reportFault({ code: "delivery.outbox-invalid", message: "浏览器本地 Outbox 格式无效；原记录未被覆盖，Core 消息发送已暂停" });
       return;
     }
-    for (const record of loaded.messages) {
-      this.messages.push(Object.freeze({ ...record }) as DeliveryMessage);
+    for (const stored of loaded.messages) {
+      const record = stored.state === "sending" || stored.state === "waiting-reply"
+        ? Object.freeze({ ...stored, state: "uncertain" as const, failure: {
+            code: "delivery.outbox-recovery",
+            message: "页面关闭前请求已进入提交阶段；正在查询原 requestId，绝不自动重新提交。",
+          } }) as DeliveryMessage
+        : Object.freeze({ ...stored }) as DeliveryMessage;
+      this.messages.push(record);
       if (record.state === "uncertain") {
         const requestId = record.requestId;
         if (!requestId || !this.tracker.registerRequest(requestId)) {
