@@ -285,12 +285,36 @@ export class CognitionService {
     let nativeSearchFallbackActivated = false;
     const researchExecutions: ResearchExecutionRecord[] = [];
     const researchResultCache = new Map<string, ExternalToolResult>();
+    const researchCacheKey = (toolId: string, input: unknown): string => {
+      if (toolId === "read_public_page" && typeof input === "object" && input !== null &&
+          "url" in input && typeof input.url === "string") {
+        try {
+          const url = new URL(input.url);
+          const segments = url.pathname.split("/").filter(Boolean);
+          const query = [...url.searchParams.entries()];
+          const validCollectionQuery = query.length === 0 ||
+            (query.length === 1 && query[0]?.[0] === "per_page" && query[0]?.[1] === "100");
+          if (url.hostname.toLowerCase() === "github.com" && segments.length === 3 &&
+              segments[2] === "releases" && validCollectionQuery) {
+            return JSON.stringify([toolId, "github-releases", segments[0]!.toLowerCase(), segments[1]!.toLowerCase()]);
+          }
+          if (url.hostname.toLowerCase() === "api.github.com" && segments.length === 4 &&
+              segments[0] === "repos" && segments[3] === "releases" && validCollectionQuery) {
+            return JSON.stringify([toolId, "github-releases", segments[1]!.toLowerCase(), segments[2]!.toLowerCase()]);
+          }
+          return JSON.stringify([toolId, url.toString()]);
+        } catch {
+          return JSON.stringify([toolId, input]);
+        }
+      }
+      return JSON.stringify([toolId, input]);
+    };
     const executeResearchTool = async (
       toolId: string,
       input: unknown,
       callCount: number
     ): Promise<{ result: ExternalToolResult; reused: boolean }> => {
-      const cacheKey = JSON.stringify([toolId, input]);
+      const cacheKey = researchCacheKey(toolId, input);
       if (callCount < 4) {
         const cached = researchResultCache.get(cacheKey);
         if (cached) return { result: { ...cached, durationMs: 0 }, reused: true };
