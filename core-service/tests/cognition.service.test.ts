@@ -1019,4 +1019,46 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+
+  it("keeps unique audit sequence numbers when a turn requires both page reading and search", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => ({ results: [] })
+    });
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({ url: input.url, contentCharacters: 24, text: "Public page body." })
+    });
+    const state = setup(async request => response(request), tools);
+    const url = "https://example.com/releases";
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "search-and-required-page",
+      content: "请搜索 Example releases，并读取这个官方页面：" + url
+    });
+    assert.equal(result.status, "completed");
+    const rows = state.database.prepare(
+      "SELECT sequence_no, tool_id FROM research_tool_executions ORDER BY sequence_no"
+    ).all() as Array<{ sequence_no: number; tool_id: string }>;
+    assert.deepEqual(rows, [
+      { sequence_no: 0, tool_id: "read_public_page" },
+      { sequence_no: 1, tool_id: "web_search" }
+    ]);
+    state.database.close();
+  });
+
 });
