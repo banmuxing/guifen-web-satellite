@@ -23,8 +23,8 @@ export interface ExternalToolResult {
   readonly ok: boolean;
   readonly trust: ExternalToolTrust;
   readonly data?: unknown;
-  readonly error?: "TOOL_NOT_FOUND" | "TOOL_PERMISSION_DENIED" | "TOOL_INPUT_INVALID" |
-    "TOOL_TIMEOUT" | "TOOL_CANCELLED" | "TOOL_EXECUTION_FAILED" | "TOOL_OUTPUT_TOO_LARGE";
+  /** Safe, allowlisted diagnostic code. Raw exception messages are never exposed. */
+  readonly error?: string;
   readonly durationMs: number;
 }
 
