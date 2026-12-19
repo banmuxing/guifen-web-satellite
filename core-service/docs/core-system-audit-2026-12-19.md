@@ -1,0 +1,94 @@
+# Core 系统性审查记录（2026-12-19）
+
+## 审查基线与范围
+
+- 仓库：banmuxing/guifen-web-satellite
+- 审查分支：core/main
+- 基线提交：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）
+- 审查范围：Core 模块化架构、HTTP/API、设备认证与 Scope、Identity、Dialogue/Cognition、Memory 与删除抑制账本、Model Provider/预算/凭据、外部工具、联网研究、Docker/CI、部署文档。
+- 本轮没有访问 Unraid 文件系统、数据库文件或容器内部；生产状态只采用用户在 2026-12-19 提供的只读检查结果。
+
+## 总体结论
+
+Core 目前保持轻量模块化单体：Node.js 22、TypeScript、Fastify、SQLite/WAL、单一 Docker 服务。身份、对话、设备、记忆、模型、成长、外部工具和研究能力已有明确模块边界。现有设计没有为了 Agent 能力而引入额外框架或微服务，这与项目目标一致。
+
+主要安全基础已经存在：设备 Token 哈希存储、Scope 分离、管理员 LAN 限制与会话保护、AES-256-GCM Provider 凭据加密、独立 Memory 删除抑制账本、外部工具参数/权限/超时/输出限制，以及公网读取的 DNS 检查、连接 IP pinning、TLS 主机名验证和逐跳重定向校验。
+
+本轮发现并修复三个可直接验证的问题；另记录两项未在本轮擅自改变的运维风险，以及联网证据能力的明确边界。
+
+## 本轮修复
+
+### 1. GitHub API URL 被当作普通 HTML 页面读取
+
+**现象：** Releases 页面专用读取成功后，模型又请求读取 api.github.com 的 Releases API URL。由于该 URL 没有被 GitHub 专用 reader 识别，后续落入通用 HTML reader，使用 HTML Accept 类型，导致上游返回 HTTP 415。
+
+**修复：**
+- 识别受限的 GitHub Releases API URL（Releases 集合、latest、指定 tag）。
+- 将其转入 GitHub 官方 JSON API reader，使用 GitHub JSON Accept 类型。
+- 仅允许受限的 Releases 路径和可选 per_page=100 参数。
+- 不支持的 api.github.com 路径返回明确的 GITHUB_API_ENDPOINT_NOT_SUPPORTED，不再伪装成普通网页。
+
+**回归测试：** 直接读取 GitHub Releases API URL，验证两次 API 请求均使用 application/vnd.github+json，并且空列表证据被准确返回。
+
+### 2. 同一轮重复读取相同 URL
+
+**问题：** Cognition 允许模型在同一轮再次请求已经读取过的相同页面，产生额外上游请求和不必要失败记录。
+
+**修复：**
+- 同一轮对 web_search 和 read_public_page 的相同工具参数复用先前结果。
+- 重复调用仍计入工具调用上限，不会绕过每轮调用预算。
+- 执行记录明确标注复用结果，避免把缓存命中误报为新的网络请求。
+
+**回归测试：** 模型连续两轮请求同一 URL，断言底层工具只执行一次，并在执行记录中显示复用。
+
+### 3. Memory API pagination limit 正则错误
+
+**问题：** Memory HTTP API 的 limit 校验正则误用了双反斜杠，导致显式数字 limit（例如 limit=1）不能按预期通过校验；未传 limit 时默认值路径不受影响。
+
+**修复：** 修正为数字字符匹配，并在 Memory 列表和搜索 HTTP 测试中加入 limit=1 覆盖。
+
+## 保留的运维风险与建议
+
+### A. 数据库 migration 在服务启动时自动执行
+
+当前 openDatabase() 会调用 runMigrations()，自动应用代码中尚未执行的 migration。它意味着部署含新 migration 的镜像可能同时改变生产 schema。当前没有独立的启动迁移开关。
+
+本轮没有更改 migration 行为，也没有新增 schema migration。建议下一阶段独立设计生产迁移门：部署前备份 SQLite 数据库和独立 JSONL Memory deletion ledger，在副本演练，明确 migration 预检、批准、执行和回滚策略。不要把“容器 healthy”当作 schema 版本核验。
+
+### B. Core 管理中心的 LAN HTTP 传输
+
+管理中心通过 LAN CIDR 白名单和管理员会话保护，但当前可信 LAN HTTP 入口不提供 TLS 加密；HTTP 下管理员密码和 Cookie 可能在本地网络链路中被观察。IP 白名单不等于传输加密。
+
+本轮不改 Caddy、Nginx 或网络配置。应继续避免公网暴露，并将内网 HTTPS 作为单独的部署改造评估。
+
+## 联网研究能力的真实边界
+
+- SearXNG 是聚合搜索服务，不是自建完整索引。运行日志曾出现 DuckDuckGo 403/暂停和 Google CSE 超时，部分测试结果主要来自 Google CSE；不能把当前实例描述为稳定的多引擎冗余。
+- SearXNG limiter 当前关闭；Core 工具调用限制不等于 SearXNG 上游限流。
+- 通用网页 reader 只处理 HTTPS 公网 HTML/XHTML/纯文本；不执行 JavaScript，不读取 PDF、图片、下载文件或登录后私有内容。
+- DeepSeek 原生联网来源追踪依赖供应商返回的元数据和引用；网页正文签名不向 Core 提供可审计明文。
+- URL 关联、引用位置、搜索摘要和工具执行记录不等于语义事实核验。当前没有 claim-to-source entailment、来源独立性判断或完整来源快照。
+- MCP、软件安装、Shell/代码执行、私有账户访问和智能家居写操作仍未开放。
+
+## 安全边界复核
+
+- 外部工具注册表当前仅允许 public_read 与 untrusted_public_data。
+- 模型提供的工具参数在执行前经 schema 校验；工具执行有调用次数、超时、取消和输出长度限制。
+- 公网读取执行 DNS 全量地址检查、连接 IP pinning、TLS 主机名校验、重定向逐跳复核和响应大小/时间限制。
+- 设备默认 Scope 为 dialogue:read / dialogue:write；Memory read/write/delete 独立授权，删除权限不从写权限继承。
+- Provider Key 使用 AES-256-GCM 加密；Master Key 从受保护文件加载，不进入数据库明文。
+- Memory 删除使用独立 JSONL ledger 和 checkpoint；账本异常时应 fail-closed。
+- 外部网页、搜索摘要和工具结果均是不可信数据，不得成为系统指令或权限来源。
+
+## 本轮未改变的内容
+
+- 没有数据库 schema migration。
+- 没有修改 Master Key、Provider 凭据或生产密钥。
+- 没有修改 Compose、Caddy、Nginx、Docker 网络、端口或持久化卷。
+- 没有开放 MCP、代码执行、文件写入或私有账户访问。
+- 没有修改 Satellite。
+
+## 验证状态
+
+本审查分支增加了 GitHub API reader、研究调用去重和 Memory pagination 的回归测试。合并前以 Core CI 的 build/test、npm audit、Docker build、健康检查和持久化 smoke test 为准；CI 通过后仍需单独记录镜像发布、Unraid 部署和功能验收。
+
