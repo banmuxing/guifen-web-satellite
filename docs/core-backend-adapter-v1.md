@@ -51,3 +51,12 @@ The current correlated delivery manager is still a single-conversation FIFO. Dur
 - No request is re-created, no requestId is changed, and indeterminate requests are not re-submitted.
 
 This is a containment fix for cross-conversation misdelivery, not implementation of independent concurrent queues per conversation. Persistent browser Outbox and an explicit Core delivery-disposition API remain separate work items; do not infer that local unsent messages are durable or that an indeterminate backend invocation has been cancelled.
+
+
+## 2026-12-20：多会话恢复按原始会话路由
+
+Pending recovery now preserves each request's `conversationId`, `turnId` and `sequenceNo`. The correlated delivery manager remains one bounded global FIFO, but each queued/restored message carries its original conversation identity through submission and completion callbacks. CoreAdapter sends each request to that conversation rather than whichever conversation is currently selected.
+
+The UI only appends/speaks a reply when its conversation identity matches the open chat. Replies for another conversation remain persisted in Core and appear when that conversation's history is opened. If the history snapshot already contains an assistant reply for a restored turn, the turnId check suppresses the duplicate append.
+
+This enables safe serial recovery across multiple conversations; it does not enable independent parallel queues per conversation. The browser-side unsent Outbox is still in-memory, and Core has no explicit delivery-disposition endpoint for indeterminate turns. These remain separate reliability work items.

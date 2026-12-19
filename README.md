@@ -380,3 +380,12 @@ Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新�
 - 恢复记录保留 Core 的 conversationId、turnId 和原始 sequenceNo；历史消息保留 messageId，供 UI 使用稳定身份。
 - 当前仍是单一全局关联 FIFO；如果启动恢复快照包含多个会话的未解决请求，适配器会整批 fail-closed，绝不把它们混入一个聊天队列。
 - 这是防止跨会话误投递的安全保护，不等于已经支持每个会话独立并行恢复。持久化 Outbox 与 Core disposition API 仍需后续实现和验收。
+
+
+## 2026-12-20：Core 多会话请求恢复与回复路由
+
+- 恢复记录保留 Core 的 conversationId、turnId 和原始 sequenceNo；历史消息保留 messageId 和 turnId。
+- 多个会话的 pending 请求可以进入一个有界全局 FIFO，但每条请求都携带原始 conversationId 提交给 Core，不再依赖当前聊天窗口。
+- 回复携带会话归属；当前打开的聊天只显示本会话回复，其他会话的回复留在 Core 历史中，切换过去后读取。
+- 若恢复时历史快照已包含该 Turn 的助手消息，通过 turnId 去重，避免再次追加。
+- 当前仍是全局串行队列，尚非每会话独立并行队列；浏览器持久化 Outbox 和 Core disposition API 仍未实现。

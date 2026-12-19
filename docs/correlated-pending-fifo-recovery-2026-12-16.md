@@ -96,3 +96,12 @@ Core pending records now preserve `conversationId/turnId/sequenceNo`, and conver
 Because the current delivery manager still has one global FIFO, a startup snapshot spanning multiple conversations is rejected atomically. This prevents a recovered reply from being appended to another conversation, but it temporarily blocks Core session initialization until the mixed pending state is resolved. It is not a substitute for per-conversation queues.
 
 No blind retry, replacement requestId, or mutation of Core turn status is introduced. The persistent local Outbox and explicit backend disposition operation remain unimplemented and must be designed separately.
+
+
+## 2026-12-20：跨会话恢复按原始 conversationId 路由
+
+- Pending recovery records retain `conversationId/turnId/sequenceNo`; history retains stable message ID and turn identity.
+- A single bounded global FIFO can now restore requests from multiple conversations. Every restored request is submitted with its original conversationId; the adapter no longer relies on the currently selected conversation for restored work.
+- Completed replies carry their conversation identity back to the host. The UI never appends or speaks a reply belonging to another open chat; Core remains the source of truth and the reply appears when that conversation history is opened.
+- If a restored turn's assistant message already exists in the loaded history snapshot, its turnId prevents duplicate rendering.
+- The queue remains globally serial, not per-conversation parallel. The persistent browser Outbox and explicit Core delivery-disposition API are not yet implemented; no indeterminate turn is automatically retried or mutated.
