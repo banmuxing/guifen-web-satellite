@@ -39,6 +39,22 @@ jobs:
         run: npm audit --audit-level=high
       - name: Build and test
         run: npm run check
+      - name: Verify Dockerfile and Compose healthcheck parity
+        run: |
+          grep -Fq 'CMD ["/nodejs/bin/node",' Dockerfile
+          node --input-type=commonjs -e '
+            const { execFileSync } = require("node:child_process");
+            const config = JSON.parse(execFileSync(
+              "docker",
+              ["compose", "-f", "compose.yaml", "config", "--format", "json"],
+              { encoding: "utf8" }
+            ));
+            const test = config.services?.["guifen-core"]?.healthcheck?.test;
+            if (!Array.isArray(test) || test[0] !== "CMD" || test[1] !== "/nodejs/bin/node") {
+              throw new Error("Compose healthcheck must invoke /nodejs/bin/node, matching the Distroless image");
+            }
+            console.log("Dockerfile and Compose both use /nodejs/bin/node");
+          '
       - name: Build Core Docker image
         run: docker build -t guifen-core:ci .
       - name: Smoke test container startup and persistent data volume
