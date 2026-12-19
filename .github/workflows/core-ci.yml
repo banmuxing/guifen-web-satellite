@@ -63,6 +63,24 @@ jobs:
             return 1
           }
 
+          wait_healthy() {
+            for attempt in $(seq 1 60); do
+              status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' guifen-core-smoke)"
+              if [ "$status" = "healthy" ]; then
+                return 0
+              fi
+              if [ "$status" = "unhealthy" ] || [ "$status" = "missing" ]; then
+                docker inspect --format '{{json .State.Health}}' guifen-core-smoke
+                docker logs guifen-core-smoke
+                return 1
+              fi
+              sleep 1
+            done
+            docker inspect --format '{{json .State.Health}}' guifen-core-smoke
+            docker logs guifen-core-smoke
+            return 1
+          }
+
           docker run -d \
             --name guifen-core-smoke \
             --user 99:100 \
@@ -75,6 +93,7 @@ jobs:
             guifen-core:ci
 
           wait_ready
+          wait_healthy
 
           docker exec guifen-core-smoke /nodejs/bin/node --input-type=module -e '
             import Database from "better-sqlite3";
@@ -103,4 +122,5 @@ jobs:
             guifen-core:ci
 
           wait_ready
+          wait_healthy
           test -s "$data_dir/core.sqlite"
