@@ -7,6 +7,7 @@ import { projectIdentity } from "../identity/identity.projection.js";
 import { ModelProviderError } from "../model/model.error.js";
 import type { ModelMessage, ModelResponse, ModelToolDefinition, ModelUsage } from "../model/model.types.js";
 import { ExternalToolRegistry } from "../external-tools/external-tool.registry.js";
+import type { ExternalToolResult } from "../external-tools/external-tool.types.js";
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
@@ -115,6 +116,52 @@ function classifyFailure(error: unknown): { status: "failed" | "indeterminate"; 
   };
 }
 
+type ResearchExecutionRecord = { readonly toolId: string; readonly result: ExternalToolResult };
+
+function safeResearchLabel(value: unknown, maxLength = 160): string {
+  return typeof value === "string"
+    ? value.replace(/[\\r\\n\\t]+/g, " ").replace(/\\s+/g, " ").trim().slice(0, maxLength).replace(/`/g, "'")
+    : "";
+}
+
+/** Deterministic execution trace: it records what Core actually ran, not what the model claims it ran. */
+function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecord[]): string {
+  if (records.length === 0) return "";
+  const lines = ["", "", "---", "**本轮联网工具执行记录（由 Core 实际执行状态生成）**"];
+  for (const record of records.slice(0, 8)) {
+    const { toolId, result } = record;
+    if (!result.ok) {
+      lines.push(`- **${toolId}：执行失败**（${result.error ?? "TOOL_EXECUTION_FAILED"}；耗时 ${result.durationMs} ms）`);
+      continue;
+    }
+    const data = typeof result.data === "object" && result.data !== null
+      ? result.data as Record<string, unknown>
+      : {};
+    if (toolId === "web_search") {
+      const results = Array.isArray(data.results) ? data.results : [];
+      lines.push(`- **web_search：执行成功**，返回 ${results.length} 条有效搜索结果（耗时 ${result.durationMs} ms）。`);
+      if (results.length === 0) lines.push("  - 搜索服务没有返回有效结果；本轮不能据此声称已找到来源。");
+      for (const item of results.slice(0, 3)) {
+        if (typeof item !== "object" || item === null) continue;
+        const entry = item as Record<string, unknown>;
+        const title = safeResearchLabel(entry.title, 120) || "未提供标题";
+        const url = safeResearchLabel(entry.url, 500);
+        if (url) lines.push(`  - 搜索线索：${title}（${url}）`);
+      }
+    } else if (toolId === "read_public_page") {
+      const url = safeResearchLabel(data.url, 500);
+      const title = safeResearchLabel(data.title, 120) || "未提供标题";
+      const count = typeof data.contentCharacters === "number" && Number.isFinite(data.contentCharacters)
+        ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
+      lines.push(`- **read_public_page：正文读取成功**，${title}；正文字符数 ${count}；耗时 ${result.durationMs} ms。`);
+      if (url) lines.push(`  - 实际读取地址：${url}`);
+      if (count === 0) lines.push("  - 警告：读取结果没有可用正文。");
+    }
+  }
+  lines.push("- **证据边界：** 搜索结果只是发现线索；正文读取成功只证明 Core 获得了页面文本，不自动证明答案中的每项事实都受该页面支持。");
+  return lines.join("\\n");
+}
+
 export class CognitionService {
   private readonly identity: IdentityService;
   private readonly dialogue: DialogueService;
@@ -209,7 +256,7 @@ export class CognitionService {
     }
     let toolCallsUsed = 0;
     let toolResultCharacters = 0;
-    let nativeSearchFallbackActivated = false;
+    let nativeSearchFallbackActivated = false;\n    const researchExecutions: ResearchExecutionRecord[] = [];
     if (explicitSearchQuery && !weatherIntent) {
       const toolCallId = ("core_web_search_" + requestId).slice(0, 128);
       const argumentsValue = { query: explicitSearchQuery };
@@ -379,7 +426,7 @@ export class CognitionService {
     );
     return {
       ...finalResponse,
-      text: finalResponse.text.trim() + researchAppendix + researchQualityNotice,
+      text: finalResponse.text.trim() + researchAppendix + researchQualityNotice + buildResearchExecutionAppendix(researchExecutions),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
