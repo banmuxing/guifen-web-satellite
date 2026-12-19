@@ -8,7 +8,7 @@ export const researchToolExecutionMigrationV18: CoreMigration = {
     database.exec(`
       CREATE TABLE research_tool_executions (
         id TEXT PRIMARY KEY,
-        request_id TEXT NOT NULL,
+        invocation_id TEXT NOT NULL,
         sequence_no INTEGER NOT NULL CHECK(sequence_no >= 0),
         tool_id TEXT NOT NULL CHECK(tool_id IN ('web_search', 'read_public_page', 'read_github_releases')),
         input_sha256 TEXT NOT NULL,
@@ -21,10 +21,10 @@ export const researchToolExecutionMigrationV18: CoreMigration = {
         error_code TEXT,
         result_sha256 TEXT,
         result_summary_json TEXT,
-        UNIQUE(request_id, sequence_no)
+        UNIQUE(invocation_id, sequence_no)
       );
       CREATE INDEX research_tool_executions_request
-        ON research_tool_executions(request_id, sequence_no);
+        ON research_tool_executions(invocation_id, sequence_no);
       CREATE INDEX research_tool_executions_started
         ON research_tool_executions(started_at DESC);
     `);
