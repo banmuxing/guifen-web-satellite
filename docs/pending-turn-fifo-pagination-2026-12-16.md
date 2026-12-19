@@ -12,7 +12,7 @@ Date: 2026-12-16
 
 The first request sends only `limit`. Subsequent requests send both `after=<nextCursor>` and `snapshot=<snapshot>`. The server orders by immutable SQLite `rowid ASC`, not mutable `updated_at` and not random UUID order. The fixed snapshot excludes turns created after pagination begins.
 
-Page size is capped at 100. Invalid, partial, or non-numeric cursors return HTTP 422. The query is principal-scoped and includes only accepted, processing, and indeterminate turns.
+Page size is capped at 100. Invalid, partial, or non-numeric cursors return HTTP 422. The query is principal-scoped and includes accepted, processing, and indeterminate turns that do not have an explicit delivery disposition.
 
 ## Safety properties
 
@@ -46,3 +46,8 @@ The implementation PR #48 is merged into `core/main` at `83106612a2714dc66242bc4
 - Verify a 23-record fixture across multiple pages in CI; do not manufacture production dialogue records for this acceptance.
 - Keep Identity and Memory inactive. Do not send real dialogue as part of this change.
 - If any health or authentication check regresses, restore the previously recorded image digest and retain the data directory unchanged.
+
+
+## 2026-12-20: explicit delivery disposition
+
+Migration v19 adds `dialogue_delivery_dispositions`. The user may explicitly abandon waiting for an indeterminate request through `POST /core/v1/requests/{requestId}/disposition`. The original turn remains `indeterminate`; the disposition is an independent audit fact and does not cancel execution or prove that the request was not executed. The pending scan excludes disposed requests, and the Cognition FIFO guard allows later turns past only those explicitly disposed indeterminate turns. See [Core protocol §16](core-protocol.md).

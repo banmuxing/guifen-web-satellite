@@ -26,6 +26,10 @@ interface SendMessageBody {
   requestId: string;
   content: string;
 }
+interface DeliveryDispositionBody {
+  action: "abandon_delivery";
+  reason?: string | null;
+}
 interface ConversationListQuery {
   limit?: string;
   beforeUpdatedAt?: string;
@@ -117,9 +121,11 @@ function validTimestamp(value: string): boolean {
 
 function mappedError(error: unknown): { status: number; code: string } {
   const code = error instanceof Error ? error.message : "";
-  if (code === "DIALOGUE_CONVERSATION_NOT_FOUND" || code === "COGNITION_TURN_NOT_FOUND") {
+  if (code === "DIALOGUE_CONVERSATION_NOT_FOUND" || code === "DIALOGUE_TURN_NOT_FOUND" || code === "COGNITION_TURN_NOT_FOUND") {
     return { status: 404, code: "DIALOGUE_RESOURCE_NOT_FOUND" };
   }
+  if (code === "DIALOGUE_DISPOSITION_NOT_ALLOWED") return { status: 409, code };
+  if (code === "DIALOGUE_INVALID_DISPOSITION_REASON" || code === "DIALOGUE_INVALID_DISPOSITION_ACTOR") return { status: 422, code };
   if (code === "DIALOGUE_CONVERSATION_ARCHIVED" ||
       code === "DIALOGUE_IDEMPOTENCY_CONFLICT" ||
       code === "COGNITION_ACTIVE_IDENTITY_REQUIRED") {
@@ -371,12 +377,73 @@ export function registerDialogueRoutes(
     if (!userMessage) {
       return reply.code(503).send({ error: "DIALOGUE_RECOVERY_RECORD_UNAVAILABLE" });
     }
+    const deliveryDisposition = options.dialogue.getDeliveryDisposition(device.principalId, turn.id);
     return {
       turn: publicTurn(turn),
       userMessage: publicMessage(userMessage),
-      assistantMessage: assistantMessage ? publicMessage(assistantMessage) : null
+      assistantMessage: assistantMessage ? publicMessage(assistantMessage) : null,
+      deliveryDisposition: deliveryDisposition ? {
+        id: deliveryDisposition.id,
+        turnId: deliveryDisposition.turnId,
+        action: deliveryDisposition.action,
+        reason: deliveryDisposition.reason,
+        createdAt: deliveryDisposition.createdAt
+      } : null
     };
   });
+
+  app.post<{ Params: { requestId: string }; Body: DeliveryDispositionBody }>(
+    "/core/v1/requests/:requestId/disposition",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["requestId"],
+          properties: { requestId: { type: "string", pattern: "^[A-Za-z0-9._:-]{1,128}$" } }
+        },
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["action"],
+          properties: {
+            action: { type: "string", enum: ["abandon_delivery"] },
+            reason: { anyOf: [{ type: "string", maxLength: 500 }, { type: "null" }] }
+          }
+        }
+      }
+    },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store");
+      if (!requireOrigin(request, reply, options.allowedOrigin)) return;
+      const device = requireDevice(request, reply, options.devices, "dialogue:write");
+      if (!device) return;
+      if (!writeLimiter.consume(device.id)) {
+        return reply.header("retry-after", "60").code(429).send({ error: "DEVICE_WRITE_RATE_LIMITED" });
+      }
+      try {
+        const disposition = options.dialogue.abandonDelivery(
+          device.principalId, request.params.requestId, device.id, request.body.reason ?? null
+        );
+        return {
+          deliveryDisposition: {
+            id: disposition.id,
+            turnId: disposition.turnId,
+            action: disposition.action,
+            reason: disposition.reason,
+            createdAt: disposition.createdAt
+          },
+          semantics: {
+            turnStatusChanged: false,
+            executionCancelled: false,
+            requestResubmitted: false
+          }
+        };
+      } catch (error) {
+        const mapped = mappedError(error);
+        return reply.code(mapped.status).send({ error: mapped.code });
+      }
+    }
+  );
 
   app.get<{ Querystring: {
     limit?: string;

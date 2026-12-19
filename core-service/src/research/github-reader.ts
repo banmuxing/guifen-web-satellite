@@ -238,12 +238,79 @@ function githubApiReleaseBrowserUrl(rawUrl: string): string | null {
   return "https://github.com/" + owner + "/" + repo + releasePath;
 }
 
+function parseExactGitHubReleasesApiUrl(rawUrl: string): { url: URL; owner: string; repo: string } | null {
+  let url: URL;
+  try { url = validatePublicHttpsUrl(rawUrl); } catch { return null; }
+  const segments = url.pathname.split("/").filter(Boolean);
+  if (url.hostname.toLowerCase() !== "api.github.com" || url.hash || url.username || url.password ||
+      segments.length !== 4 || segments[0] !== "repos" || segments[3] !== "releases") return null;
+  const owner = segments[1] ?? "";
+  const repo = segments[2] ?? "";
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) return null;
+  const seen = new Set<string>();
+  for (const [key, value] of url.searchParams.entries()) {
+    const pattern = key === "per_page" ? /^[1-9]\d{0,2}$/ : /^[1-9]\d{0,6}$/;
+    if ((key !== "per_page" && key !== "page") || seen.has(key) || !pattern.test(value)) return null;
+    const number = Number(value);
+    if (!Number.isSafeInteger(number) || (key === "per_page" && number > 100) || (key === "page" && number > 1_000_000)) return null;
+    seen.add(key);
+  }
+  return { url, owner, repo };
+}
+
+async function readExactGitHubReleasesApiUrl(
+  parsed: { url: URL; owner: string; repo: string },
+  signal: AbortSignal | undefined,
+  request: JsonRequest,
+  apiRequests: GitHubApiRequestTrace[]
+): Promise<GitHubPage> {
+  const value = await requestJson(parsed.url.toString(), signal, request, apiRequests);
+  if (!Array.isArray(value)) throw new Error("GITHUB_API_RESPONSE_INVALID");
+  const lines = [
+    `Repository: ${parsed.owner}/${parsed.repo}`,
+    "Record type: exact GitHub Releases API collection response",
+    `Requested API URL: ${parsed.url.toString()}`,
+    `Entries returned by this exact request: ${value.length}`
+  ];
+  if (value.length === 0) {
+    lines.push("Evidence: GitHub returned an empty JSON array ([]) for the exact requested API URL.");
+    lines.push("Scope: this confirms that the requested API page returned no entries; it does not silently substitute another endpoint, page, tag list, or commit list.");
+  } else {
+    for (const [index, item] of value.slice(0, 10).entries()) {
+      if (!isRecord(item)) throw new Error("GITHUB_API_RESPONSE_INVALID");
+      const tag = textValue(item.tag_name, 120) || "(tag unavailable)";
+      const name = textValue(item.name, 200) || tag;
+      const publishedAt = textValue(item.published_at, 80) || "not provided";
+      const htmlUrl = textValue(item.html_url, 500) || "not provided";
+      const kind = item.draft === true ? "draft (not publicly published)" :
+        item.prerelease === true ? "published pre-release" : "published stable release";
+      const body = textValue(item.body, 700);
+      lines.push(`Entry ${index + 1}: ${kind}`, `Tag: ${tag}`, `Title: ${name}`,
+        `Published at: ${publishedAt}`, `Official source: ${htmlUrl}`,
+        `Release notes: ${body || "(No release-note body returned.)"}`);
+    }
+    if (value.length > 10) lines.push(`Only the first 10 of ${value.length} returned entries are included in this evidence summary.`);
+  }
+  return {
+    url: parsed.url.toString(),
+    title: `${parsed.owner}/${parsed.repo} · exact GitHub Releases API response`,
+    contentType: "application/vnd.github+json",
+    text: lines.join("\n").slice(0, 2_700),
+    fetchedAt: new Date().toISOString(),
+    sourceType: "github_api",
+    apiRequests
+  };
+}
+
 export async function readGitHubResource(
   rawUrl: string,
   signal?: AbortSignal,
   request: JsonRequest = requestPublicHttps,
   apiRequests: GitHubApiRequestTrace[] = []
 ): Promise<GitHubPage | null> {
+  const exactApiUrl = parseExactGitHubReleasesApiUrl(rawUrl);
+  if (exactApiUrl) return readExactGitHubReleasesApiUrl(exactApiUrl, signal, request, apiRequests);
+
   const apiBrowserUrl = githubApiReleaseBrowserUrl(rawUrl);
   if (apiBrowserUrl) {
     const page = await readGitHubResource(apiBrowserUrl, signal, request, apiRequests);

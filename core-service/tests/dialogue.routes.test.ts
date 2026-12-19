@@ -530,6 +530,63 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     await state.app.close();
   });
 
+
+  it("allows an authenticated device to abandon delivery for an indeterminate request without changing execution status", async () => {
+    const state = setup({ pendingTurn: true });
+    const deniedOrigin = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/requests/" + state.pendingRequestId + "/disposition",
+      headers: writeHeaders(state.tokenA, "https://evil.example"),
+      payload: { action: "abandon_delivery" }
+    });
+    assert.equal(deniedOrigin.statusCode, 403);
+
+    const response = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/requests/" + state.pendingRequestId + "/disposition",
+      headers: writeHeaders(state.tokenA),
+      payload: { action: "abandon_delivery", reason: "用户决定继续新对话" }
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().deliveryDisposition.action, "abandon_delivery");
+    assert.equal(response.json().deliveryDisposition.reason, "用户决定继续新对话");
+    assert.deepEqual(response.json().semantics, {
+      turnStatusChanged: false, executionCancelled: false, requestResubmitted: false
+    });
+
+    const replay = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/requests/" + state.pendingRequestId + "/disposition",
+      headers: writeHeaders(state.tokenA),
+      payload: { action: "abandon_delivery" }
+    });
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().deliveryDisposition.id, response.json().deliveryDisposition.id);
+
+    const request = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/requests/" + state.pendingRequestId,
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(request.statusCode, 200);
+    assert.equal(request.json().turn.status, "indeterminate");
+    assert.equal(request.json().deliveryDisposition.action, "abandon_delivery");
+    const pending = await state.app.inject({
+      method: "GET", url: "/core/v1/turns", headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(pending.statusCode, 200);
+    assert.equal(pending.json().turns.length, 0);
+
+    const foreign = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/requests/" + state.pendingRequestId + "/disposition",
+      headers: writeHeaders(state.tokenB),
+      payload: { action: "abandon_delivery" }
+    });
+    assert.equal(foreign.statusCode, 404);
+    await state.app.close();
+  });
+
   it("rejects unauthenticated reads and invalid pagination values", async () => {
     const state = setup();
     const unauthenticated = await state.app.inject({

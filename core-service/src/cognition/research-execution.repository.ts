@@ -7,17 +7,35 @@ function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+function safeAuditUrl(rawUrl: string): string | null {
+  try {
+    const url = validatePublicHttpsUrl(rawUrl);
+    url.hash = "";
+    const isReleasesApi = url.hostname.toLowerCase() === "api.github.com" &&
+      /^\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases$/u.test(url.pathname);
+    if (!isReleasesApi) url.search = "";
+    else {
+      const safe = new URL(url.origin + url.pathname);
+      for (const key of ["per_page", "page"]) {
+        const values = url.searchParams.getAll(key);
+        const pattern = key === "per_page" ? /^[1-9]\d{0,2}$/ : /^[1-9]\d{0,6}$/;
+        if (values.length === 1 && pattern.test(values[0] ?? "")) {
+          const number = Number(values[0]);
+          if (Number.isSafeInteger(number) && (key !== "per_page" || number <= 100) && (key !== "page" || number <= 1_000_000)) {
+            safe.searchParams.set(key, values[0]!);
+          }
+        }
+      }
+      return safe.toString().slice(0, 500);
+    }
+    return url.toString().slice(0, 500);
+  } catch { return null; }
+}
+
 function safeTargetUrl(input: unknown): string | null {
   if (typeof input !== "object" || input === null || !("url" in input) ||
       typeof (input as { url?: unknown }).url !== "string") return null;
-  try {
-    const url = validatePublicHttpsUrl((input as { url: string }).url);
-    url.search = "";
-    url.hash = "";
-    return url.toString().slice(0, 500);
-  } catch {
-    return null;
-  }
+  return safeAuditUrl((input as { url: string }).url);
 }
 
 function summarize(result: ExternalToolResult): string {
@@ -41,10 +59,7 @@ function summarize(result: ExternalToolResult): string {
       let requestUrl: string | null = null;
       if (typeof request.url === "string") {
         try {
-          const url = validatePublicHttpsUrl(request.url);
-          url.search = "";
-          url.hash = "";
-          requestUrl = url.toString().slice(0, 500);
+          requestUrl = safeAuditUrl(request.url);
         } catch { requestUrl = null; }
       }
       return {
