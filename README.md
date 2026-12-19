@@ -91,10 +91,10 @@ SQLite + WAL / 外部模型 API
 
 ### 当前生产镜像验收（2026-12-19）
 
-- Unraid Compose 已配置镜像：ghcr.io/banmuxing/guifen-core:sha-ad1e76bf64d8d8032860977e791041424d4c0751。
+- Unraid Compose 已配置镜像：ghcr.io/banmuxing/guifen-core:sha-9d94d4e0c5b7c153680bbf1d3c7fffaa4c7dfe15（PR #176）。
 - 用户提供的生产只读检查结果：guifen-core 为 running / healthy，重启次数 0，/health/ready 返回 HTTP 200。
-- 实际运行镜像 ID：sha256:989148c7fab73e84d79ad26a857e53ce09215be9ded673652ebe65628786e574。
-- 以上证明 PR #175 镜像已部署并通过基础健康检查；不等于每项联网研究功能均通过端到端验收。
+- 实际运行镜像 ID：sha256:87dbf13ee7fd09f79150d06603a4b8911b71bf868520897c548abae332d8f049。
+- 以上证明 PR #176 镜像已部署并通过基础健康检查；联网端到端验收仍在继续，不能将健康检查等同于所有研究功能通过。
 - 当前生产数据库的精确 schema version 未在本次检查中读取；代码当前定义 migration v1–v17，不将健康检查结果冒充 schema 版本核验。
 
 ### 当前尚未完成
@@ -362,11 +362,12 @@ A4 前置代码审查与测试准备已完成；PR #79/#80 已合并；PR #79 �
 
 ### 当前发布与生产状态
 
-- Core core/main 最新合并基线：8fb03a7d4b2a1b51543892adf2b064e44cae2897（PR #176）。
-- PR #176 镜像已发布：ghcr.io/banmuxing/guifen-core:sha-8fb03a7d4b2a1b51543892adf2b064e44cae2897。
-- 镜像 Digest：sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae。
-- 2026-12-19 用户此前验收的生产容器仍是 PR #175 镜像；PR #176 新镜像尚未在 Unraid 部署。
-- PR #175 的生产验收曾发现：GitHub Releases 页面读取成功，但同一轮另一次直接请求 api.github.com 返回 HTTP 415。PR #176 已合并修复专用 API 路由与同资源去重，并补充 Pre-release 分类；PR #176 镜像已成功发布，生产容器仍是 PR #175 镜像，尚未完成新版本生产验收。
+- Core core/main 最新合并基线：be7df0d47ef5441f51024ac2b4cf7b36cf0f5578（PR #178）。
+- 当前生产镜像：ghcr.io/banmuxing/guifen-core:sha-9d94d4e0c5b7c153680bbf1d3c7fffaa4c7dfe15（PR #176），Digest：sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae。
+- PR #176 生产部署已由用户在 Unraid 核验：running / healthy、重启 0、/health/ready HTTP 200，实际镜像 ID sha256:87dbf13ee7fd09f79150d06603a4b8911b71bf868520897c548abae332d8f049。
+- PR #178 已合并；Core CI run 50476985227 和镜像发布 run 50476985238 成功。镜像：ghcr.io/banmuxing/guifen-core:sha-be7df0d47ef5441f51024ac2b4cf7b36cf0f5578；Digest：sha256:fedc2de951e3ed426620c723305ad767bf29c38349d7ce002b404a442deedc70。
+- PR #178 新镜像尚未在 Unraid 部署。生产容器目前仍运行 PR #176；PR #178 增加 GitHub 专用 API 请求级证据记录，生产端到端验收待部署后进行。
+- PR #176 生产测试确认 Releases 页面读取成功且等价重复调用复用结果；此前的 HTTP 415 问题通过专用 JSON 路由修复。PR #178 进一步让成功与失败路径均展示内部 API URL、HTTP 状态和 JSON 结果类型。
 - 每次更新仍需分别记录 CI、镜像发布、生产部署和实际功能验收。不得修改 Master Key、凭据、数据库持久化、Caddy 或 Nginx 作为联网功能修复的捷径。
 
 ## 2026-12-19：GitHub API 研究证据链补强
