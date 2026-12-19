@@ -462,7 +462,7 @@ export class CognitionService {
         }
         const callCount = toolCallsUsed;
         toolCallsUsed += 1;
-        const isResearchTool = call.name === "web_search" || call.name === "read_public_page";
+        const isResearchTool = call.name === "web_search" || call.name === "read_public_page" || call.name === "read_github_releases";
         const executed = isResearchTool
           ? await executeResearchTool(call.name, argumentsValue, callCount)
           : { result: await this.tools.execute(
