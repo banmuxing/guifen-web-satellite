@@ -52,6 +52,43 @@ function safeToolError(error: unknown): string {
   return "TOOL_EXECUTION_FAILED";
 }
 
+function safeToolFailureData(error: unknown): unknown {
+  if (!(error instanceof Error) || typeof error !== "object" || error === null) return undefined;
+  const diagnostics = (error as Error & { publicDiagnostics?: unknown }).publicDiagnostics;
+  if (typeof diagnostics !== "object" || diagnostics === null || !Array.isArray((diagnostics as { apiRequests?: unknown }).apiRequests)) {
+    return undefined;
+  }
+  const apiRequests = (diagnostics as { apiRequests: unknown[] }).apiRequests
+    .slice(0, 8)
+    .flatMap(item => {
+      if (typeof item !== "object" || item === null) return [];
+      const value = item as Record<string, unknown>;
+      if (typeof value.url !== "string" || value.url.length > 500 ||
+          !Number.isInteger(value.statusCode) || Number(value.statusCode) < 100 || Number(value.statusCode) > 599 ||
+          typeof value.contentType !== "string" || value.contentType.length > 100 ||
+          !["empty_array", "array", "object", "http_error", "invalid_json"].includes(String(value.resultKind))) return [];
+      let url: URL;
+      try { url = new URL(value.url); } catch { return []; }
+      if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "api.github.com" ||
+          url.username || url.password) return [];
+      const itemCount = Number.isSafeInteger(value.itemCount) && Number(value.itemCount) >= 0
+        ? Number(value.itemCount) : undefined;
+      const responsePreview = value.responsePreview === "[]" && value.resultKind === "empty_array" ? "[]" : undefined;
+      const errorCode = typeof value.errorCode === "string" && /^[A-Z0-9_]{1,100}$/.test(value.errorCode)
+        ? value.errorCode : undefined;
+      return [{
+        url: url.toString(),
+        statusCode: Number(value.statusCode),
+        contentType: value.contentType,
+        resultKind: value.resultKind,
+        ...(itemCount === undefined ? {} : { itemCount }),
+        ...(responsePreview === undefined ? {} : { responsePreview }),
+        ...(errorCode === undefined ? {} : { errorCode })
+      }];
+    });
+  return apiRequests.length > 0 ? { apiRequests } : undefined;
+}
+
 export class ExternalToolRegistry {
   private readonly tools = new Map<string, ExternalToolDefinition<unknown, unknown>>();
 
@@ -164,7 +201,7 @@ export class ExternalToolRegistry {
     } catch (error) {
       if (timedOut) return result(false, "TOOL_TIMEOUT");
       if (context.signal.aborted) return result(false, "TOOL_CANCELLED");
-      return result(false, safeToolError(error));
+      return result(false, safeToolError(error), safeToolFailureData(error));
     } finally {
       if (timeout !== undefined) clearTimeout(timeout);
       context.signal.removeEventListener("abort", abort);
