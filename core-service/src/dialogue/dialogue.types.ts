@@ -44,3 +44,14 @@ export interface AcceptUserTurnResult {
   userMessage: DialogueMessageRecord;
   duplicate: boolean;
 }
+
+
+export interface DialogueDeliveryDispositionRecord {
+  id: string;
+  principalId: string;
+  turnId: string;
+  action: "abandon_delivery";
+  reason: string | null;
+  actorDeviceId: string;
+  createdAt: string;
+}

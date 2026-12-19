@@ -8,7 +8,8 @@ import type {
   DialogueMessageRole,
   DialogueMessageStatus,
   DialogueTurnRecord,
-  DialogueTurnStatus
+  DialogueTurnStatus,
+  DialogueDeliveryDispositionRecord
 } from "./dialogue.types.js";
 
 const MAX_MESSAGE_LENGTH = 32_000;
@@ -51,6 +52,11 @@ function mapMessage(row: MessageRow | undefined): DialogueMessageRecord | null {
     status: row.status, createdAt: row.created_at
   } : null;
 }
+function mapDisposition(row: DispositionRow | undefined): DialogueDeliveryDispositionRecord | null {
+  return row ? { id: row.id, principalId: row.principal_id, turnId: row.turn_id,
+    action: row.action, reason: row.reason, actorDeviceId: row.actor_device_id, createdAt: row.created_at } : null;
+}
+
 function fingerprint(content: string): string {
   return createHash("sha256").update(JSON.stringify({ content }), "utf8").digest("hex");
 }
@@ -222,7 +228,7 @@ export class DialogueRepository {
     // updated_at or random UUIDs, it preserves FIFO even for same-millisecond inserts.
     const highWater = snapshotRowId ?? (() => {
       const row = this.database.prepare(
-        "SELECT MAX(rowid) AS row_id FROM dialogue_turns WHERE principal_id = ? AND status IN ('accepted', 'processing', 'indeterminate')"
+        "SELECT MAX(t.rowid) AS row_id FROM dialogue_turns t WHERE t.principal_id = ? AND t.status IN ('accepted', 'processing', 'indeterminate') AND NOT EXISTS (SELECT 1 FROM dialogue_delivery_dispositions d WHERE d.turn_id = t.id)"
       ).get(principalId) as { row_id: number | null };
       return row.row_id;
     })();
@@ -234,6 +240,7 @@ export class DialogueRepository {
         AND status IN ('accepted', 'processing', 'indeterminate')
         AND rowid <= ?
         AND (? IS NULL OR rowid > ?)
+        AND NOT EXISTS (SELECT 1 FROM dialogue_delivery_dispositions d WHERE d.turn_id = dialogue_turns.id)
       ORDER BY rowid ASC
       LIMIT ?
     `).all(principalId, highWater, afterRowId ?? null, afterRowId ?? null, safeLimit + 1) as (TurnRow & { recovery_row_id: number })[];
@@ -245,6 +252,44 @@ export class DialogueRepository {
       snapshotRowId: highWater,
       nextCursor: hasMore && last ? last.recovery_row_id : null
     };
+  }
+
+  getDeliveryDisposition(principalId: string, turnId: string): DialogueDeliveryDispositionRecord | null {
+    const row = this.database.prepare(
+      "SELECT * FROM dialogue_delivery_dispositions WHERE principal_id = ? AND turn_id = ?"
+    ).get(principalId, turnId) as DispositionRow | undefined;
+    return mapDisposition(row);
+  }
+
+  abandonDelivery(
+    principalId: string,
+    requestId: string,
+    actorDeviceId: string,
+    rawReason: string | null = null
+  ): DialogueDeliveryDispositionRecord {
+    if (!actorDeviceId.trim() || actorDeviceId.length > 128) throw new Error("DIALOGUE_INVALID_DISPOSITION_ACTOR");
+    if (rawReason !== null && (typeof rawReason !== "string" || rawReason.length > 500)) {
+      throw new Error("DIALOGUE_INVALID_DISPOSITION_REASON");
+    }
+    const reason = rawReason?.trim() || null;
+    const create = this.database.transaction(() => {
+      const turn = this.getTurnByRequestId(principalId, requestId);
+      if (!turn) throw new Error("DIALOGUE_TURN_NOT_FOUND");
+      const existing = this.getDeliveryDisposition(principalId, turn.id);
+      if (existing) return existing;
+      if (turn.status !== "indeterminate") throw new Error("DIALOGUE_DISPOSITION_NOT_ALLOWED");
+      const now = new Date().toISOString();
+      const id = randomUUID();
+      this.database.prepare(`
+        INSERT INTO dialogue_delivery_dispositions
+          (id, principal_id, turn_id, action, reason, actor_device_id, created_at)
+        VALUES (?, ?, ?, 'abandon_delivery', ?, ?, ?)
+      `).run(id, principalId, turn.id, reason, actorDeviceId, now);
+      return this.getDeliveryDisposition(principalId, turn.id);
+    });
+    const result = create.immediate();
+    if (!result) throw new Error("DIALOGUE_DISPOSITION_WRITE_FAILED");
+    return result;
   }
 
   getTurnByRequestId(principalId: string, requestId: string): DialogueTurnRecord | null {

@@ -4,7 +4,8 @@ import type {
   AcceptUserTurnResult,
   ConversationRecord,
   DialogueMessageRecord,
-  DialogueTurnRecord
+  DialogueTurnRecord,
+  DialogueDeliveryDispositionRecord
 } from "./dialogue.types.js";
 
 function validatePrincipalId(principalId: string): string {
@@ -106,6 +107,14 @@ export class DialogueService {
     return this.repository.listPendingTurnsPage(
       validatePrincipalId(principalId), limit, afterRowId, snapshotRowId
     );
+  }
+
+  abandonDelivery(principalId: string, requestId: string, actorDeviceId: string, reason: string | null = null): DialogueDeliveryDispositionRecord {
+    return this.repository.abandonDelivery(validatePrincipalId(principalId), requestId, actorDeviceId, reason);
+  }
+
+  getDeliveryDisposition(principalId: string, turnId: string): DialogueDeliveryDispositionRecord | null {
+    return this.repository.getDeliveryDisposition(validatePrincipalId(principalId), turnId);
   }
 
   getTurnByRequestId(principalId: string, requestId: string): DialogueTurnRecord | null {
