@@ -339,6 +339,7 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
 
       const listed = await this.api.listConversations();
       if (!this.isCurrent(generation)) return;
+      const conversation = listed.conversations.find((item) => item.status === "active") ?? null;
       // Read a fixed server snapshot in bounded pages. Core orders these by
       // immutable insertion sequence; updated_at is deliberately not a FIFO key.
       const pendingByRequestId = new Map<string, {
