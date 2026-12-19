@@ -83,6 +83,10 @@ function extractPreviousWeatherLocation(messages: readonly ModelMessage[]): stri
   return extractExplicitWeatherLocation(previous);
 }
 
+function isExplicitResearchIntent(text: string): boolean {
+  return /(?:联网|网上|上网|web|internet).{0,10}(?:搜索|查|找|检索|研究|读取|阅读)|(?:搜索|搜一下|查一下|查询|查找|检索).{0,16}(?:新闻|公告|发布|版本|更新|资料|信息|来源)|(?:最新|最近|近期).{0,12}(?:新闻|产品|发布|版本|公告|更新|政策|价格)/iu.test(text);
+}
+
 function projectionHash(systemContext: string): string {
   return createHash("sha256").update(systemContext, "utf8").digest("hex");
 }
@@ -438,7 +442,7 @@ export class CognitionService {
       return typeof data.contentCharacters === "number" && data.contentCharacters > 0;
     });
     const hasProviderCitation = (finalResponse.citations?.length ?? 0) > 0;
-    const researchWasAttempted = researchExecutions.length > 0 || webSearch;
+    const researchWasAttempted = researchExecutions.length > 0 || (isExplicitResearchIntent(latestUserText) && webSearch);
     const researchEvidenceGateNotice = researchWasAttempted && !hasSuccessfulPageRead && !hasProviderCitation
       ? "本轮确实尝试了联网工具，但没有成功取得可用来源正文或供应商引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
       : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
