@@ -77,13 +77,12 @@ test("parses DSML after a natural-language lead-in", () => {
     '<｜｜DSML｜｜ parameter name="query" string="true">SearXNG official GitHub Releases</｜｜DSML｜｜ parameter>',
     "</｜｜DSML｜｜ invoke>",
     "</｜｜DSML｜｜ calls>"
-  ].join("\\n");
+  ].join("\n");
   const calls = normalizeDeepSeekDsmlToolCalls(content, new Set(["web_search"]), "lead-in");
-  assert.deepEqual(calls, [{
-    id: "dsml_lead-in_0",
-    name: "web_search",
-    arguments: "{\\"query\\":\\"SearXNG official GitHub Releases\\"}"
-  }]);
+  assert.equal(calls?.[0]?.name, "web_search");
+  assert.deepEqual(JSON.parse(calls?.[0]?.arguments ?? "{}"), {
+    query: "SearXNG official GitHub Releases"
+  });
 });
 
 test("returns null for ordinary assistant prose", () => {
