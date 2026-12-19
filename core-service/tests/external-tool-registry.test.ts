@@ -176,3 +176,33 @@ test("bounds serialized output by UTF-8 bytes rather than JavaScript characters"
   });
   assert.equal((await registry.execute("multibyte_output", null, context, 0)).error, "TOOL_OUTPUT_TOO_LARGE");
 });
+
+test("preserves allowlisted research diagnostics without leaking raw exception text", async () => {
+  const registry = new ExternalToolRegistry();
+  registry.register({
+    id: "page_reader",
+    description: "Read a public page",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
+    inputSchema: (value): value is null => value === null,
+    execute: async () => { throw new Error("PUBLIC_WEB_CONTENT_INCOMPLETE"); }
+  });
+  const result = await registry.execute("page_reader", null, context, 0);
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "PUBLIC_WEB_CONTENT_INCOMPLETE");
+
+  const generic = new ExternalToolRegistry();
+  generic.register({
+    id: "private_failure",
+    description: "Do not expose transport details",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
+    inputSchema: (value): value is null => value === null,
+    execute: async () => { throw new Error("secret-hostname-and-token"); }
+  });
+  const hidden = await generic.execute("private_failure", null, context, 0);
+  assert.equal(hidden.error, "TOOL_EXECUTION_FAILED");
+  assert.equal(JSON.stringify(hidden).includes("secret-hostname-and-token"), false);
+});
