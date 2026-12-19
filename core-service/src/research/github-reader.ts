@@ -95,11 +95,15 @@ async function readTagFallback(
   repo: string,
   sourceUrl: string,
   signal: AbortSignal | undefined,
-  request: JsonRequest
+  request: JsonRequest,
+  preferredTag?: string
 ): Promise<{ title: string; text: string }> {
   const tagsValue = await requestJson(apiUrl(owner, repo, "tags?per_page=5"), signal, request);
   if (!Array.isArray(tagsValue)) throw new Error("GITHUB_API_RESPONSE_INVALID");
-  const tag = tagsValue.find(isRecord);
+  const tag = preferredTag
+    ? tagsValue.find(item => isRecord(item) && item.name === preferredTag)
+    : tagsValue.find(isRecord);
+  if (preferredTag && !tag) throw new Error("GITHUB_API_TAG_NOT_FOUND");
   if (tag && typeof tag.name === "string" && isRecord(tag.commit) && typeof tag.commit.sha === "string") {
     const tagName = textValue(tag.name, 120);
     const sha = textValue(tag.commit.sha, 80);
@@ -182,7 +186,7 @@ export async function readGitHubResource(
       text = formatRelease(owner, repo, release);
     } catch (error) {
       if (!(error instanceof Error) || error.message !== "GITHUB_API_RESOURCE_NOT_FOUND") throw error;
-      const fallback = await readTagFallback(owner, repo, url.toString(), signal, request);
+      const fallback = await readTagFallback(owner, repo, url.toString(), signal, request, tagName);
       title = fallback.title;
       text = fallback.text;
     }
