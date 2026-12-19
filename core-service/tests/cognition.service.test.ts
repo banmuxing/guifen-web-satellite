@@ -1061,4 +1061,23 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+
+  it("disables provider-native search when research is requested without permission to search", async () => {
+    let captured: ModelRequest | undefined;
+    const state = setup(async request => {
+      captured = request;
+      return response(request);
+    }, undefined, true);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "native-search-forbidden",
+      content: "请研究这个主题，但不要搜索，也没有提供允许读取的网页来源。"
+    });
+    assert.equal(result.status, "completed");
+    assert.notEqual(captured?.webSearch, true);
+    assert.match(result.assistantMessage?.content ?? "", /没有提供可读取的来源/);
+    state.database.close();
+  });
+
 });
