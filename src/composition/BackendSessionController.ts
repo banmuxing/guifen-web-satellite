@@ -16,7 +16,7 @@ export interface BackendSessionState {
 }
 
 export interface BackendSessionCallbacks {
-  readonly onMessage: (text: string) => void;
+  readonly onMessage: (text: string, conversationId?: string) => void;
   readonly onHistory?: (messages: readonly CorrelatedConversationHistoryMessage[]) => void;
   readonly onPairingCode: (code: string | null, message: string) => void;
   readonly onPaired: (paired: boolean) => void;
@@ -71,13 +71,13 @@ export class BackendSessionController {
   enqueueUserText(text: string): string | null {
     if (this.disposed) return null;
     if (this.legacyDelivery) return this.legacyDelivery.enqueueUserText(text);
-    return this.correlatedDelivery?.enqueueUserText(text) ?? null;
+    return this.correlatedDelivery?.enqueueUserText(text, this.coreAdapter?.getCurrentConversationId() ?? undefined) ?? null;
   }
 
   enqueueUserSpeech(turn: Pick<UserTurn, "turnId" | "text" | "state">): string | null {
     if (this.disposed || turn.state !== "finalized") return null;
     if (this.legacyDelivery) return this.legacyDelivery.enqueueUserSpeech(turn);
-    return this.correlatedDelivery?.enqueueUserSpeech(turn) ?? null;
+    return this.correlatedDelivery?.enqueueUserSpeech(turn, this.coreAdapter?.getCurrentConversationId() ?? undefined) ?? null;
   }
 
   notifyWakeWithoutCommand(notificationId?: string): boolean {
@@ -206,10 +206,10 @@ export class BackendSessionController {
         return globalThis.crypto.randomUUID();
       },
       onHistory: (messages) => this.options.callbacks.onHistory?.(messages),
-      onRequestUpdate: (request) => {
+      onRequestUpdate: (request, message) => {
         if (request.status === "completed") {
           const text = request.outputs.map((output) => output.text).join("");
-          if (text) this.options.callbacks.onMessage(text);
+          if (text) this.options.callbacks.onMessage(text, message?.conversationId);
         } else if (request.status === "failed" && request.failure) {
           this.options.callbacks.onRequestFailed({
             code: request.failure.code,

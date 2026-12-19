@@ -216,14 +216,14 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     request: Extract<BackendRequest, { type: "request.submit" }>,
     generation: number,
   ): Promise<void> {
-    let conversationId = this.conversationId;
+    let conversationId = request.conversationId ?? this.conversationId;
     if (!conversationId) {
       try {
         const created = await this.api.createConversation("桂芬儿");
         if (!this.isCurrent(generation)) return;
         conversationId = created.conversation.id;
         if (!conversationId) throw new Error("CORE_CONVERSATION_CREATE_FAILED");
-        this.conversationId = conversationId;
+        if (!request.conversationId && !this.conversationId) this.conversationId = conversationId;
       } catch (error) {
         if (!this.isCurrent(generation)) return;
         // The user message has not been posted yet. Even if the conversation
@@ -410,16 +410,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
         pageCursor = { after: nextCursor, snapshot };
       }
       if (!recoveryComplete) throw new Error("CORE_PENDING_RECOVERY_INCOMPLETE");
-      // The strict delivery manager is currently single-conversation. Never feed it
-      // pending work from multiple Core conversations: a later reply could otherwise
-      // be rendered into whichever conversation the UI currently has selected.
-      const pendingConversationIds = new Set(
-        [...pendingByRequestId.values()].map((request) => request.conversationId),
-      );
-      if (pendingConversationIds.size > 1) {
-        throw new Error("CORE_PENDING_RECOVERY_MULTIPLE_CONVERSATIONS");
-      }
-      const pendingConversationId = [...pendingConversationIds][0] ?? null;
+      // Keep one bounded global FIFO, but preserve each request's conversationId.
+      // The submit path and response callback use that identity to prevent cross-chat delivery.
+      const pendingConversationId = [...pendingByRequestId.values()][0]?.conversationId ?? null;
       const conversation = pendingConversationId
         ? listed.conversations.find((item) => item.id === pendingConversationId && item.status === "active") ?? null
         : listed.conversations.find((item) => item.status === "active") ?? null;

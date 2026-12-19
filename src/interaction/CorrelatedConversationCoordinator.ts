@@ -84,14 +84,14 @@ export class CorrelatedConversationCoordinator {
     }
   }
 
-  enqueueUserText(text: string): string | null {
+  enqueueUserText(text: string, conversationId?: string): string | null {
     if (this.disposed) return null;
-    return this.manager.enqueue({ source: "user-text", text });
+    return this.manager.enqueue({ source: "user-text", text, ...(conversationId ? { conversationId } : {}) });
   }
 
-  enqueueUserSpeech(turn: Pick<UserTurn, "turnId" | "text" | "state">): string | null {
+  enqueueUserSpeech(turn: Pick<UserTurn, "turnId" | "text" | "state">, conversationId?: string): string | null {
     if (this.disposed || turn.state !== "finalized") return null;
-    return this.manager.enqueue({ source: "user-speech", turnId: turn.turnId, text: turn.text });
+    return this.manager.enqueue({ source: "user-speech", turnId: turn.turnId, text: turn.text, ...(conversationId ? { conversationId } : {}) });
   }
 
   /** Wake notifications bypass the user-request FIFO and have their own acknowledgement. */
