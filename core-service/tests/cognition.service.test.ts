@@ -675,6 +675,38 @@ describe("CognitionService", () => {
     assert.match(result.assistantMessage?.content ?? "", /read_public_page：执行失败/);
     assert.match(result.assistantMessage?.content ?? "", /PUBLIC_WEB_CONTENT_INCOMPLETE/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /TOOL_EXECUTION_FAILED/);
+    assert.match(result.assistantMessage?.content ?? "", /暂时不能提供未经核实的研究结论/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /你好，我是桂芬儿/);
+    state.database.close();
+  });
+
+
+  it("does not let the model invent a research answer when search returns no results", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => ({ results: [] })
+    });
+    const state = setup(async request => ({
+      ...response(request),
+      text: "我查到最新版本是 99.99，请放心使用。"
+    }), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-empty-results-gate",
+      content: "请联网搜索 Example 项目的最新正式版本"
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用来源正文或供应商引用/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /99\.99/);
+    assert.match(result.assistantMessage?.content ?? "", /返回 0 条有效搜索结果/);
     state.database.close();
   });
 
