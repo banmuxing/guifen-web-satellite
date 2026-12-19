@@ -8,6 +8,16 @@ export interface GitHubPage {
   readonly text: string;
   readonly fetchedAt: string;
   readonly sourceType: "github_api";
+  readonly apiRequests: readonly GitHubApiRequestTrace[];
+}
+
+export interface GitHubApiRequestTrace {
+  readonly url: string;
+  readonly statusCode: number;
+  readonly contentType: string;
+  readonly resultKind: "empty_array" | "array" | "object" | "http_error" | "invalid_json";
+  readonly itemCount?: number;
+  readonly errorCode?: string;
 }
 
 type JsonRequest = (
@@ -64,7 +74,8 @@ function apiUrl(owner: string, repo: string, suffix: string): string {
 async function requestJson(
   url: string,
   signal: AbortSignal | undefined,
-  request: JsonRequest
+  request: JsonRequest,
+  trace: GitHubApiRequestTrace[]
 ): Promise<unknown> {
   const response = await request(url, {
     maxBytes: 512_000,
@@ -72,7 +83,31 @@ async function requestJson(
     accept: "application/vnd.github+json",
     ...(signal === undefined ? {} : { signal })
   });
-  return decodeJson(response);
+  const rawType = response.headers["content-type"];
+  const contentType = (Array.isArray(rawType) ? rawType[0] : rawType ?? "").split(";")[0]!.trim().toLowerCase();
+  try {
+    const value = decodeJson(response);
+    trace.push({
+      url: response.url || url,
+      statusCode: response.statusCode,
+      contentType,
+      resultKind: Array.isArray(value) ? (value.length === 0 ? "empty_array" : "array") : "object",
+      ...(Array.isArray(value) ? { itemCount: value.length } : {})
+    });
+    return value;
+  } catch (error) {
+    const errorCode = error instanceof Error && /^[A-Z0-9_]{1,100}$/.test(error.message)
+      ? error.message
+      : "GITHUB_API_REQUEST_FAILED";
+    trace.push({
+      url: response.url || url,
+      statusCode: response.statusCode,
+      contentType,
+      resultKind: "http_error",
+      errorCode
+    });
+    throw error;
+  }
 }
 
 function formatRelease(owner: string, repo: string, value: unknown, versionLabel = "Release tag"): string {
@@ -103,9 +138,10 @@ async function readTagFallback(
   sourceUrl: string,
   signal: AbortSignal | undefined,
   request: JsonRequest,
+  trace: GitHubApiRequestTrace[],
   preferredTag?: string
 ): Promise<{ title: string; text: string }> {
-  const tagsValue = await requestJson(apiUrl(owner, repo, "tags?per_page=5"), signal, request);
+  const tagsValue = await requestJson(apiUrl(owner, repo, "tags?per_page=5"), signal, request, trace);
   if (!Array.isArray(tagsValue)) throw new Error("GITHUB_API_RESPONSE_INVALID");
   const tag = preferredTag
     ? tagsValue.find(item => isRecord(item) && item.name === preferredTag)
@@ -115,7 +151,7 @@ async function readTagFallback(
     const tagName = textValue(tag.name, 120);
     const sha = textValue(tag.commit.sha, 80);
     if (!tagName || !sha) throw new Error("GITHUB_API_RESPONSE_INVALID");
-    const commitValue = await requestJson(apiUrl(owner, repo, `commits/${encodeURIComponent(sha)}`), signal, request);
+    const commitValue = await requestJson(apiUrl(owner, repo, `commits/${encodeURIComponent(sha)}`), signal, request, trace);
     if (!isRecord(commitValue) || !isRecord(commitValue.commit)) throw new Error("GITHUB_API_RESPONSE_INVALID");
     const commit = commitValue.commit;
     const committer = isRecord(commit.committer) ? commit.committer : {};
@@ -140,7 +176,7 @@ async function readTagFallback(
     };
   }
 
-  const commitsValue = await requestJson(apiUrl(owner, repo, "commits?per_page=1"), signal, request);
+  const commitsValue = await requestJson(apiUrl(owner, repo, "commits?per_page=1"), signal, request, trace);
   if (!Array.isArray(commitsValue) || !isRecord(commitsValue[0]) || !isRecord(commitsValue[0].commit)) {
     throw new Error("GITHUB_API_NO_RELEASE_OR_TAG_DATA");
   }
@@ -207,11 +243,12 @@ export async function readGitHubResource(
 ): Promise<GitHubPage | null> {
   const apiBrowserUrl = githubApiReleaseBrowserUrl(rawUrl);
   if (apiBrowserUrl) {
-    const page = await readGitHubResource(apiBrowserUrl, signal, request);
+    const page = await readGitHubResource(apiBrowserUrl, signal, request, trace);
     if (!page) throw new Error("GITHUB_API_ENDPOINT_NOT_SUPPORTED");
     return { ...page, url: validatePublicHttpsUrl(rawUrl).toString() };
   }
 
+  const apiRequests: GitHubApiRequestTrace[] = [];
   const parsed = repositoryFromUrl(rawUrl);
   if (!parsed) return null;
   const { url, owner, repo, route } = parsed;
@@ -228,13 +265,13 @@ export async function readGitHubResource(
     const tagName = value!;
     try {
       const release = await requestJson(
-        apiUrl(owner, repo, `releases/tags/${encodeURIComponent(tagName)}`), signal, request
+        apiUrl(owner, repo, `releases/tags/${encodeURIComponent(tagName)}`), signal, request, apiRequests
       );
       title = `${owner}/${repo} · release ${tagName}`;
       text = formatRelease(owner, repo, release);
     } catch (error) {
       if (!(error instanceof Error) || error.message !== "GITHUB_API_RESOURCE_NOT_FOUND") throw error;
-      const fallback = await readTagFallback(owner, repo, url.toString(), signal, request, tagName);
+      const fallback = await readTagFallback(owner, repo, url.toString(), signal, request, apiRequests, tagName);
       title = fallback.title;
       text = fallback.text;
     }
@@ -262,7 +299,7 @@ export async function readGitHubResource(
     let latestRelease: unknown = null;
     if (isReleaseList) {
       try {
-        latestRelease = await requestJson(apiUrl(owner, repo, "releases/latest"), signal, request);
+        latestRelease = await requestJson(apiUrl(owner, repo, "releases/latest"), signal, request, trace);
       } catch (error) {
         if (!(error instanceof Error) || error.message !== "GITHUB_API_RESOURCE_NOT_FOUND") throw error;
       }
@@ -276,7 +313,7 @@ export async function readGitHubResource(
       // reporting the repository's formal Releases list as empty. Do not
       // substitute a Git tag or commit for a requested Releases page.
       const releasesValue = await requestJson(
-        apiUrl(owner, repo, "releases?per_page=100"), signal, request
+        apiUrl(owner, repo, "releases?per_page=100"), signal, request, apiRequests
       );
       if (!Array.isArray(releasesValue)) throw new Error("GITHUB_API_RESPONSE_INVALID");
       if (releasesValue.length === 0) {
@@ -335,6 +372,7 @@ export async function readGitHubResource(
     contentType: "application/vnd.github+json",
     text: text.slice(0, 2_700),
     fetchedAt: new Date().toISOString(),
-    sourceType: "github_api"
+    sourceType: "github_api",
+    apiRequests
   };
 }
