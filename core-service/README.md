@@ -362,6 +362,7 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 
 - openDatabase() 在服务启动时执行所有尚未应用的有序 migration；这意味着部署包含新 migration 的镜像本身会触发 schema 变更。生产部署前必须备份 SQLite 数据库和独立 JSONL Memory deletion ledger，并先审查迁移差异、在副本演练。当前实现没有独立的“启动但禁止迁移”开关。
 - Core 管理中心当前可通过可信 LAN HTTP 访问；在 HTTP 下管理员密码和会话 Cookie 不具备传输加密。LAN CIDR 白名单不是 TLS 替代品。不要将管理端口暴露到公网或不可信网络；内网 HTTPS 应单独规划。
+- SQLite 数据库本身没有透明静态加密层；Provider API Key 使用 AES-256-GCM 单独加密，不代表对话、记忆、Identity 和其他数据库记录也已加密。必须保护 appdata 目录、备份文件和备份传输；如需数据库整体加密，应作为独立迁移项目评估。
 - SearXNG 内部服务端点由管理员配置并通过 Docker 网络访问；其服务自身 limiter 当前配置为关闭，不能把 Core 的工具调用上限误称为 SearXNG 上游限流。
 - CI 和 Docker smoke tests 不等于 Unraid 生产功能验收；镜像发布也不等于部署。
 
