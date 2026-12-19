@@ -437,9 +437,9 @@ export class CognitionService {
       const data = record.result.data as Record<string, unknown>;
       return typeof data.contentCharacters === "number" && data.contentCharacters > 0;
     });
-    const hasProviderEvidence = (finalResponse.citations?.length ?? 0) > 0 ||
-      (finalResponse.researchSources?.length ?? 0) > 0;
-    const researchEvidenceGateNotice = researchExecutions.length > 0 && !hasSuccessfulPageRead && !hasProviderEvidence
+    const hasProviderCitation = (finalResponse.citations?.length ?? 0) > 0;
+    const researchWasAttempted = researchExecutions.length > 0 || webSearch;
+    const researchEvidenceGateNotice = researchWasAttempted && !hasSuccessfulPageRead && !hasProviderCitation
       ? "本轮确实尝试了联网工具，但没有成功取得可用来源正文或供应商引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
       : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
         ? "本轮 Core 成功读取了网页正文，但模型没有返回结构化引用注释。下方列出实际读取地址；正文读取成功不等于答案中的每项结论都已逐项核验。"
