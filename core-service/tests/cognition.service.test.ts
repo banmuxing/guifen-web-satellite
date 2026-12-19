@@ -834,7 +834,7 @@ describe("CognitionService", () => {
       content: "请联网搜索最近的产品发布"
     });
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用来源正文或供应商引用/);
+    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /未经引用的模型声称/);
     assert.match(result.assistantMessage?.content ?? "", /搜索摘要（仅线索/);
     state.database.close();
