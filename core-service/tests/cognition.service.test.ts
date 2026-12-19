@@ -1076,7 +1076,7 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     assert.notEqual(captured?.webSearch, true);
-    assert.match(result.assistantMessage?.content ?? "", /没有提供可读取的来源/);
+    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用网页正文/);
     state.database.close();
   });
 
