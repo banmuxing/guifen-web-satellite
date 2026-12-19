@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PublicHttpOptions, PublicHttpResponse } from "../src/research/public-http.js";
-import { readGitHubResource } from "../src/research/github-reader.js";
+import { readGitHubResource, type GitHubApiRequestTrace } from "../src/research/github-reader.js";
 
 function jsonResponse(value: unknown, statusCode = 200): PublicHttpResponse {
   return {
@@ -139,10 +139,7 @@ describe("GitHub official API research reader", () => {
   });
 
   it("returns auditable HTTP status and empty-array evidence for the Releases API", async () => {
-    const trace: Array<{
-      url: string; statusCode: number; contentType: string;
-      resultKind: string; itemCount?: number; errorCode?: string;
-    }> = [];
+    const trace: GitHubApiRequestTrace[] = [];
     const request: MockRequest = async url => {
       if (url.endsWith("/releases/latest")) {
         return { ...jsonResponse({ message: "Not Found" }, 404), url };
@@ -180,10 +177,7 @@ describe("GitHub official API research reader", () => {
   });
 
   it("preserves a safe HTTP 415 diagnostic in the API trace", async () => {
-    const trace: Array<{
-      url: string; statusCode: number; contentType: string;
-      resultKind: string; errorCode?: string;
-    }> = [];
+    const trace: GitHubApiRequestTrace[] = [];
     const request: MockRequest = async url => ({
       ...jsonResponse({ message: "Unsupported Media Type" }, 415),
       url
