@@ -50,7 +50,11 @@ export function isPublicInternetAddress(address: string): boolean {
   if (family === 6) {
     const normalized = address.toLowerCase().split("%")[0] ?? "";
     if (!/^[23]/.test(normalized)) return false;
-    if (/^2001:(?:0{0,3}[0-9a-f]|0[01][0-9a-f]{2}):/i.test(normalized) || /^2001:db8:/i.test(normalized) || /^2002:/i.test(normalized) || /^3fff:/i.test(normalized) || /^::ffff:/i.test(normalized)) return false;
+    const secondSegment = normalized.split(":")[1] ?? "";
+    const secondSegmentValue = secondSegment ? Number.parseInt(secondSegment, 16) : 0;
+    if ((normalized.startsWith("2001:") && Number.isFinite(secondSegmentValue) && secondSegmentValue <= 0x1ff) ||
+        /^2001:db8:/i.test(normalized) || /^2002:/i.test(normalized) ||
+        /^3fff:/i.test(normalized) || /^::ffff:/i.test(normalized)) return false;
     return true;
   }
   return false;
