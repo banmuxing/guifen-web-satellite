@@ -110,6 +110,58 @@ async function connectWithPendingCallback(adapter, onPendingRequests) {
 }
 
 describe("CoreBackendAdapter", () => {
+
+  it("returns a synthetic recovery event when Core reports a persisted abandon-delivery disposition", async () => {
+    const disposition = {
+      id: "disposition-1", turnId: "turn-1", action: "abandon_delivery",
+      reason: "不再等待", createdAt: "2026-12-20T00:00:00.000Z",
+    };
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({ getRequest: async requestId => ({
+        ...completed(requestId),
+        turn: { ...completed(requestId).turn, status: "indeterminate" },
+        assistantMessage: null,
+        deliveryDisposition: disposition,
+      }) }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, true);
+    const events = await adapter.recoverRequest("request-abandoned", null);
+    assert.deepEqual(events, [{
+      protocolVersion: 1,
+      eventId: "core:request-abandoned:delivery-abandoned:disposition-1",
+      type: "request.delivery-abandoned",
+      requestId: "request-abandoned",
+      action: "abandon_delivery",
+      reason: "不再等待",
+      createdAt: "2026-12-20T00:00:00.000Z",
+    }]);
+    adapter.dispose();
+  });
+
+  it("submits an explicit abandon-delivery action and returns the server audit identity", async () => {
+    let received;
+    const disposition = {
+      id: "disposition-2", turnId: "turn-2", action: "abandon_delivery",
+      reason: "用户决定继续", createdAt: "2026-12-20T00:00:00.000Z",
+    };
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({ abandonDelivery: async (requestId, reason) => {
+        received = { requestId, reason };
+        return { deliveryDisposition: disposition };
+      } }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, true);
+    const event = await adapter.abandonDelivery("request-2", "用户决定继续");
+    assert.deepEqual(received, { requestId: "request-2", reason: "用户决定继续" });
+    assert.equal(event.type, "request.delivery-abandoned");
+    assert.equal(event.eventId, "core:request-2:delivery-abandoned:disposition-2");
+    adapter.dispose();
+  });
+
   it("does not create an empty conversation during pairing and creates one on the first user submission", async () => {
     let creates = 0;
     let sends = 0;

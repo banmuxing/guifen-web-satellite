@@ -177,6 +177,29 @@ describe("CoreApiClient", () => {
     assert.equal(secondUrl.searchParams.get("beforeSequence"), "81");
   });
 
+
+  it("posts an explicit abandon-delivery disposition without exposing or changing device credentials", async () => {
+    const calls = [];
+    const disposition = {
+      id: "disposition-1", turnId: "turn-1", action: "abandon_delivery",
+      reason: "不再等待", createdAt: "2026-12-20T00:00:00.000Z",
+    };
+    const client = new CoreApiClient("https://guifen.example.test", async (url, init) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse(200, { deliveryDisposition: disposition });
+    });
+    const result = await client.abandonDelivery("request/1", "不再等待");
+    assert.deepEqual(result.deliveryDisposition, disposition);
+    assert.equal(calls[0].url, "https://guifen.example.test/core/v1/requests/request%2F1/disposition");
+    assert.equal(calls[0].init.method, "POST");
+    assert.equal(calls[0].init.credentials, "include");
+    assert.equal(calls[0].init.cache, "no-store");
+    assert.deepEqual(JSON.parse(calls[0].init.body), {
+      action: "abandon_delivery", reason: "不再等待",
+    });
+    assert.equal(calls[0].init.headers.get("authorization"), null);
+  });
+
   it("rejects non-origin base URLs and insecure remote origins", () => {
     assert.throws(() => new CoreApiClient("https://example.test/path"), /CORE_API_BASE_MUST_BE_ORIGIN/);
     assert.throws(() => new CoreApiClient("http://example.test"), /CORE_API_HTTPS_REQUIRED/);
