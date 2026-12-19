@@ -121,7 +121,7 @@ function validTimestamp(value: string): boolean {
 
 function mappedError(error: unknown): { status: number; code: string } {
   const code = error instanceof Error ? error.message : "";
-  if (code === "DIALOGUE_CONVERSATION_NOT_FOUND" || code === "COGNITION_TURN_NOT_FOUND") {
+  if (code === "DIALOGUE_CONVERSATION_NOT_FOUND" || code === "DIALOGUE_TURN_NOT_FOUND" || code === "COGNITION_TURN_NOT_FOUND") {
     return { status: 404, code: "DIALOGUE_RESOURCE_NOT_FOUND" };
   }
   if (code === "DIALOGUE_DISPOSITION_NOT_ALLOWED") return { status: 409, code };
