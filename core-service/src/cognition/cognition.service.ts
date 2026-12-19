@@ -146,17 +146,8 @@ function safeResearchUrl(value: unknown): string {
 
 function safeResearchExcerpt(value: unknown, maxLength = 1_000): string {
   if (typeof value !== "string") return "";
-  return value
-    .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, " ")
-    .replace(/<\\/?[a-z][^>]*>/gi, " ")
-    .replace(/[\\r\\n\\t]+/g, " ")
-    .replace(/\\s+/g, " ")
-    .replace(/[\\\\`*_{}\\[\\]()#+.!<>|]/g, " ")
-    .replace(/\\s+/g, " ")
-    .trim()
-    .slice(0, maxLength);
+  return safeResearchLabel(value.replace(/<[^>]*>/g, " "), maxLength);
 }
-
 function appendGitHubApiRequestTrace(lines: string[], data: unknown): void {
   if (typeof data !== "object" || data === null) return;
   const apiRequests = (data as Record<string, unknown>).apiRequests;
