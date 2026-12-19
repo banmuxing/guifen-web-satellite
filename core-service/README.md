@@ -23,7 +23,7 @@
 - 仅允许一个 Core 实例访问这份 SQLite 数据库。
 - ASR、TTS、麦克风和扬声器仍属于 Satellite 及其外接服务。
 - 不依赖 Nestor；当前也不连接 Nestor。
-- 已有受设备 Cookie 认证保护的 Core Dialogue API 与 Memory API；没有公开匿名聊天接口，也没有 HTTP Identity/Model 配置管理接口。
+- 已有受设备 Cookie 认证保护的 Core Dialogue API 与 Memory API；没有公开匿名聊天接口，也没有面向普通设备的 Identity/Model 配置管理 API。管理员另通过 LAN-only、管理员会话保护的 /admin 管理接口维护 Identity 与 Model 配置。
 - Core LAN 管理中心默认仅授予 dialogue:read/dialogue:write；Memory scopes 必须由管理员单独选择，memory:write 与 memory:delete 必须同时包含 memory:read。宿主机 TTY CLI 保留为维护和恢复手段。
 - 不要将此端口直接发布到公网；Satellite 通过现有 Nginx `/core/` 同源代理访问，外层 Caddy 网络保持不变。
 
@@ -55,7 +55,7 @@ docker compose logs --tail=100 guifen-core
 
 ## 数据库注意事项
 
-数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Migration v12 新增成长事件、证据核实审计，并扩展 Memory 来源类别；Migration v14 新增模型供应商元数据、加密凭据和无秘密审计表（agent experience/preference/viewpoint）；Migration v15 新增 Core 服务端 allowlist 模型目录、持久化运行时模型选择和无秘密配置变更审计；Migration v16 新增 CNY 日/月预算、显式硬预算开关和无秘密预算变更审计；Migration v17 扩展服务端模型选择约束，保留既有 DeepSeek 选择并允许 OpenAI 与 Gemini allowlist；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
+数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Migration v12 新增成长事件、证据核实审计，并扩展 Memory 来源类别；Migration v13 增加 Growth audit 的 principal 归属约束；Migration v14 新增模型供应商元数据、加密凭据和无秘密审计表（agent experience/preference/viewpoint）；Migration v15 新增 Core 服务端 allowlist 模型目录、持久化运行时模型选择和无秘密配置变更审计；Migration v16 新增 CNY 日/月预算、显式硬预算开关和无秘密预算变更审计；Migration v17 扩展服务端模型选择约束，保留既有 DeepSeek 选择并允许 OpenAI 与 Gemini allowlist；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
 
 
 ## Memory 当前实现状态
