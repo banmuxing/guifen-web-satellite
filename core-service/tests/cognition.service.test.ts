@@ -922,4 +922,101 @@ describe("CognitionService", () => {
   });
 
 
+
+  it("executes a requested page read before generation and never exposes search when search is forbidden", async () => {
+    const tools = new ExternalToolRegistry();
+    let pageReads = 0;
+    let searchCalls = 0;
+    let captured: ModelRequest | undefined;
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => { searchCalls += 1; return { results: [] }; }
+    });
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => {
+        pageReads += 1;
+        return { url: input.url, contentCharacters: 32, text: "Actual public page body." };
+      }
+    });
+    const state = setup(async request => {
+      captured = request;
+      return response(request);
+    }, tools);
+    const url = "https://example.com/releases";
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "no-search-page-read",
+      content: "请读取这个官方页面，只做网页读取和内容核实，不要进行搜索：" + url
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(pageReads, 1);
+    assert.equal(searchCalls, 0);
+    assert.equal(captured?.tools?.some(tool => tool.function.name === "web_search"), false);
+    const rows = state.database.prepare(
+      "SELECT tool_id, status, target_url FROM research_tool_executions ORDER BY sequence_no"
+    ).all() as Array<{ tool_id: string; status: string; target_url: string }>;
+    assert.deepEqual(rows, [{ tool_id: "read_public_page", status: "succeeded", target_url: url }]);
+    state.database.close();
+  });
+
+  it("does not accept GitHub API success as a substitute for a required webpage read", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async () => { throw new Error("PUBLIC_WEB_CONTENT_INCOMPLETE"); }
+    });
+    tools.register({
+      id: "read_github_releases",
+      description: "Read GitHub Releases API",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({
+        url: input.url, sourceType: "github_api", contentCharacters: 30, text: "API collection returned []",
+        apiRequests: [{ url: "https://api.github.com/repos/example/project/releases", statusCode: 200, contentType: "application/json", resultKind: "empty_array", itemCount: 0 }]
+      })
+    });
+    const state = setup(async request => response(request), tools);
+    const url = "https://github.com/example/project/releases";
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "separate-page-api-evidence",
+      content: "请读取这个官方 GitHub Releases 页面并核实 GitHub Releases API，不要搜索：" + url
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /指定网页正文未成功读取/);
+    assert.match(result.assistantMessage?.content ?? "", /GitHub Releases API：执行成功/);
+    const rows = state.database.prepare(
+      "SELECT tool_id, status FROM research_tool_executions ORDER BY sequence_no"
+    ).all() as Array<{ tool_id: string; status: string }>;
+    assert.deepEqual(rows, [
+      { tool_id: "read_public_page", status: "failed" },
+      { tool_id: "read_github_releases", status: "succeeded" }
+    ]);
+    state.database.close();
+  });
+
 });
