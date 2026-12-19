@@ -344,6 +344,7 @@ export class CognitionService {
     let nativeSearchFallbackActivated = false;
     const researchExecutions: ResearchExecutionRecord[] = [];
     const researchResultCache = new Map<string, ExternalToolResult>();
+    let requiredSourceBudgetExceeded = false;
     const researchCacheKey = (toolId: string, input: unknown): string => {
       if ((toolId === "read_public_page" || toolId === "read_github_releases") &&
           typeof input === "object" && input !== null && "url" in input && typeof input.url === "string") {
@@ -387,6 +388,7 @@ export class CognitionService {
         ...researchIntent.requiredGitHubApiUrls.map(url => ({ toolId: "read_github_releases", url }))
       ];
       if (mandatoryCalls.length > 4) {
+        requiredSourceBudgetExceeded = true;
         // Do not partially satisfy a user's explicit source list and then imply that
         // every requested source was read. Reject the complete research batch before
         // making any external request.
@@ -407,7 +409,7 @@ export class CognitionService {
         toolCallsUsed += 1;
       }
     }
-    if (explicitSearchQuery && !weatherIntent && toolCallsUsed >= 4) {
+    if (explicitSearchQuery && !weatherIntent && (requiredSourceBudgetExceeded || toolCallsUsed >= 4)) {
       messages.splice(Math.max(0, messages.length - 1), 0, {
         role: "system",
         content: "本轮研究工具预算已由必读来源读取用尽；web_search 未执行。不得声称进行了搜索或引用未读取来源。"
