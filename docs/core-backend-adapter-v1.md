@@ -51,7 +51,7 @@ The current correlated delivery manager is still a single-conversation FIFO. Dur
 - If a pending conversation is missing or not active in the conversation list, initialization fails closed.
 - No request is re-created, no requestId is changed, and indeterminate requests are not re-submitted.
 
-This is a containment fix for cross-conversation misdelivery, not implementation of independent concurrent queues per conversation. Persistent browser Outbox and an explicit Core delivery-disposition API remain separate work items; do not infer that local unsent messages are durable or that an indeterminate backend invocation has been cancelled.
+This is a containment fix for cross-conversation misdelivery, not implementation of independent concurrent queues per conversation. The Stage A extension now adds a device-scoped synchronous browser Outbox and an explicit Core delivery-disposition API. The Outbox persists requestId before submit; an in-flight record restores as uncertain and is status-queried, never blindly resent. A disposition releases local delivery blocking but does not cancel or rewrite the indeterminate backend invocation.
 
 
 ## 2026-12-20：多会话恢复按原始会话路由
@@ -60,4 +60,4 @@ Pending recovery now preserves each request's `conversationId`, `turnId` and `se
 
 The UI only appends/speaks a reply when its conversation identity matches the open chat. Replies for another conversation remain persisted in Core and appear when that conversation's history is opened. If the history snapshot already contains an assistant reply for a restored turn, the turnId check suppresses the duplicate append.
 
-This enables safe serial recovery across multiple conversations; it does not enable independent parallel queues per conversation. The browser-side unsent Outbox is still in-memory, and Core has no explicit delivery-disposition endpoint for indeterminate turns. These remain separate reliability work items.
+This enables safe serial recovery across multiple conversations; it does not enable independent parallel queues per conversation. The browser-side Core Outbox and explicit Core delivery-disposition endpoint are now implemented in the Stage A extension; see [user-turn and message delivery §30](user-turn-and-message-delivery.md). The queue remains globally serial, not per-conversation parallel.

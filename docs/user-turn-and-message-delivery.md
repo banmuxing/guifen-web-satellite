@@ -1312,3 +1312,29 @@ type BackendCorrelationCapability =
 当 `OrderedSpeechSegmentScheduler` 达到 `maxPendingSegments` 时，不能只抛错后继续发送之前成功识别的部分文本。Scheduler 会通过 `onSegmentRejected` 将被拒绝片段登记为显式失败；`UserTurnManager.recordRejectedSegment` 将其加入所属 Turn 并封闭该 Turn。该 Turn 等待已登记片段终态后只能输出 `incomplete`，不会调用 `onRecognizedText`，因此不会把残缺指令自动交给后台。
 
 该规则同时适用于当前初始容量 8 的生产候选配置。队列满时优先保证不执行残缺指令，而不是尽可能发送部分内容。
+
+
+## 30. Core browser Outbox 与显式交付处置（2026-12-20）
+
+Core 模式现在使用设备隔离的浏览器本地 write-ahead Outbox：
+
+- Outbox 使用同步 `localStorage` 写入，按已配对设备 ID 分区。同步写入保证每条消息先持久化为 `queued`，再持久化为 `sending`，之后才允许调用 Core HTTP 传输。
+- requestId 在入队时生成并持久化；同一逻辑请求从始至终使用同一个 requestId。刷新后不会生成替代 ID，也不会盲目重发。
+- 页面重载时，`sending/waiting-reply` 记录一律恢复为 `uncertain`，先查询 Core 原 requestId。Core 404/unknown 不代表未发送，不会自动重试。
+- `queued` 记录可在连接恢复后按原 requestId 发送；已被 Core 接收的记录由 Core pending/status API 恢复。历史快照与实时回复仍按 turnId/messageId 去重。
+- Outbox 只保存用户文本、requestId、会话/Turn 身份和有限状态元数据；不保存设备令牌、Cookie、音频或模型凭据。每设备最多保留 32 条未完成记录和 100 条终态历史，序列化数据上限 2 MB。
+- 本地存储不可用、格式损坏、容量不足或写入失败时 fail-closed：暂停新 Core 消息发送，不覆盖损坏日志，也不把不确定请求伪装成未发送。
+- 终态记录保留在有界历史中；用户显式跳过明确失败请求后，该选择也持久化，刷新不会再次阻塞。
+
+### 30.1 放弃等待，不取消执行
+
+Core 模式的不确定请求提供“放弃等待这条请求，继续后续消息”操作。必须由用户明确确认。Satellite 调用 Core 的 `POST /core/v1/requests/{requestId}/disposition`，Core 通过 migration v19 将处置作为独立审计记录保存。
+
+该操作只解除本终端交付 FIFO 的阻塞，并让 Core 后续同会话 Turn 不再被该条已处置的 indeterminate Turn 阻塞。原 Turn 和模型 invocation 仍保持 `indeterminate`；后台任务不会因此取消，系统也不会声称请求未执行或已完成。刷新后若 Outbox 仍有旧记录，状态查询会读取 Core 保存的 disposition 并恢复本地终态 `abandoned`。
+
+### 30.2 明确边界
+
+- 这是浏览器终端的本地持久化实现，不等于 ESP32 NVS 实现；未来设备必须实现相同协议语义。
+- 多会话恢复仍使用一个有界全局 FIFO，尚未实现每会话并行。
+- 本地 Outbox 是同源浏览器存储，不是加密保险箱；不要在其中放密码、令牌或音频。
+- 自动化测试不能替代真实浏览器刷新、断网、Core 重启和多会话设备验收。
