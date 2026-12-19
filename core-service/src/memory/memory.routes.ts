@@ -104,7 +104,7 @@ function createAuthorizedService(repository: MemoryRepository, device: Authentic
 
 function parseLimit(value: string | undefined, fallback: number, maximum: number): number | null {
   if (value === undefined) return fallback;
-  if (!/^[1-9]\\d{0,2}$/.test(value)) return null;
+  if (!/^[1-9]\d{0,2}$/.test(value)) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed <= maximum ? parsed : null;
 }

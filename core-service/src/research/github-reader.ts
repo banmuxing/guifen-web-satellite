@@ -75,7 +75,7 @@ async function requestJson(
   return decodeJson(response);
 }
 
-function formatRelease(owner: string, repo: string, value: unknown): string {
+function formatRelease(owner: string, repo: string, value: unknown, versionLabel = "Release tag"): string {
   if (!isRecord(value)) throw new Error("GITHUB_API_RESPONSE_INVALID");
   const tag = textValue(value.tag_name, 120);
   const title = textValue(value.name, 200) || tag;
@@ -85,8 +85,10 @@ function formatRelease(owner: string, repo: string, value: unknown): string {
   if (!tag || !publishedAt || !htmlUrl) throw new Error("GITHUB_API_RELEASE_METADATA_INCOMPLETE");
   return [
     `Repository: ${owner}/${repo}`,
-    "Record type: official GitHub Release",
-    `Latest release: ${tag}`,
+    value.prerelease === true
+      ? "Record type: GitHub pre-release (not a stable Release)"
+      : "Record type: official GitHub Release",
+    `${versionLabel}: ${tag}`,
     `Title: ${title}`,
     `Published at: ${publishedAt}`,
     "Release notes:",
@@ -164,11 +166,52 @@ async function readTagFallback(
   };
 }
 
+function githubApiReleaseBrowserUrl(rawUrl: string): string | null {
+  let url: URL;
+  try {
+    url = validatePublicHttpsUrl(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.hostname.toLowerCase() !== "api.github.com" || url.hash) return null;
+  const segments = url.pathname.split("/").filter(Boolean).map(segment => {
+    try { return decodeURIComponent(segment); } catch { return ""; }
+  });
+  if (segments.length < 4 || segments[0] !== "repos") return null;
+  const owner = segments[1];
+  const repo = segments[2];
+  if (!owner || !repo || !/^[A-Za-z0-9_.-]{1,100}$/.test(owner) ||
+      !/^[A-Za-z0-9_.-]{1,100}$/.test(repo) || segments[3] !== "releases") return null;
+
+  let releasePath = "/releases";
+  if (segments.length === 5 && segments[4] === "latest") {
+    releasePath = "/releases";
+  } else if (segments.length === 6 && segments[4] === "tags" && segments[5]) {
+    releasePath = "/releases/tag/" + encodeURIComponent(segments[5]);
+  } else if (segments.length !== 4) {
+    return null;
+  }
+
+  const query = [...url.searchParams.entries()];
+  if (query.length > 0 &&
+      !(segments.length === 4 && query.length === 1 && query[0]?.[0] === "per_page" && query[0]?.[1] === "100")) {
+    return null;
+  }
+  return "https://github.com/" + owner + "/" + repo + releasePath;
+}
+
 export async function readGitHubResource(
   rawUrl: string,
   signal?: AbortSignal,
   request: JsonRequest = requestPublicHttps
 ): Promise<GitHubPage | null> {
+  const apiBrowserUrl = githubApiReleaseBrowserUrl(rawUrl);
+  if (apiBrowserUrl) {
+    const page = await readGitHubResource(apiBrowserUrl, signal, request);
+    if (!page) throw new Error("GITHUB_API_ENDPOINT_NOT_SUPPORTED");
+    return { ...page, url: validatePublicHttpsUrl(rawUrl).toString() };
+  }
+
   const parsed = repositoryFromUrl(rawUrl);
   if (!parsed) return null;
   const { url, owner, repo, route } = parsed;
@@ -226,7 +269,7 @@ export async function readGitHubResource(
     }
     if (latestRelease !== null) {
       title = `${owner}/${repo} · latest official release`;
-      text = formatRelease(owner, repo, latestRelease);
+      text = formatRelease(owner, repo, latestRelease, "Latest release");
     } else {
       // A 404 from /releases/latest means there is no latest non-draft,
       // non-prerelease release. Confirm the releases collection before
@@ -247,19 +290,40 @@ export async function readGitHubResource(
           `Official source: ${url.toString()}`
         ].join("\n");
       } else {
-        const release = releasesValue.find(item => isRecord(item) && item.draft !== true);
+        const release = releasesValue.find(item =>
+          isRecord(item) && item.draft !== true && item.prerelease !== true
+        );
         if (!release) {
-          title = `${owner}/${repo} · no published GitHub Releases`;
-          text = [
-            `Repository: ${owner}/${repo}`,
-            "Record type: GitHub Releases API collection",
-            "Formal GitHub Releases: none published",
-            "Evidence: the GitHub Releases API returned entries, but all entries are drafts and are not publicly published Releases.",
-            `Official source: ${url.toString()}`
-          ].join("\n");
+          const prereleases = releasesValue.filter(item =>
+            isRecord(item) && item.draft !== true && item.prerelease === true
+          );
+          if (prereleases.length > 0) {
+            const prereleaseTags = prereleases
+              .map(item => isRecord(item) ? textValue(item.tag_name, 120) : "")
+              .filter(Boolean)
+              .slice(0, 10);
+            title = `${owner}/${repo} · no stable GitHub Releases`;
+            text = [
+              `Repository: ${owner}/${repo}`,
+              "Record type: GitHub Releases API collection",
+              "Formal stable GitHub Releases: none",
+              "Published pre-releases: " + (prereleaseTags.length > 0 ? prereleaseTags.join(", ") : "entries exist; tag names unavailable"),
+              "Meaning: pre-releases are published GitHub Release entries, but are not stable Releases and are excluded from the /releases/latest endpoint.",
+              `Official source: ${url.toString()}`
+            ].join("\n");
+          } else {
+            title = `${owner}/${repo} · no published GitHub Releases`;
+            text = [
+              `Repository: ${owner}/${repo}`,
+              "Record type: GitHub Releases API collection",
+              "Formal GitHub Releases: none published",
+              "Evidence: the GitHub Releases API returned entries, but all entries are drafts and are not publicly published Releases.",
+              `Official source: ${url.toString()}`
+            ].join("\n");
+          }
         } else {
           title = `${owner}/${repo} · GitHub Release`;
-          text = formatRelease(owner, repo, release);
+          text = formatRelease(owner, repo, release, "Latest release");
         }
       }
     }

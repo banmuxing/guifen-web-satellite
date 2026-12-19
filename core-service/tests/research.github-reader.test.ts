@@ -73,6 +73,71 @@ describe("GitHub official API research reader", () => {
     assert.match(page.text, /all entries are drafts/);
   });
 
+  it("does not count pre-release-only repositories as having a stable Release", async () => {
+    const request: MockRequest = async url => {
+      if (url.endsWith("/releases/latest")) return jsonResponse({ message: "Not Found" }, 404);
+      if (url.endsWith("/releases?per_page=100")) return jsonResponse([
+        {
+          draft: false,
+          prerelease: true,
+          tag_name: "v0.9.0-rc1",
+          published_at: "2026-12-18T12:00:00Z",
+          html_url: "https://github.com/example/project/releases/tag/v0.9.0-rc1"
+        }
+      ]);
+      throw new Error("Unexpected GitHub API URL: " + url);
+    };
+
+    const page = await readGitHubResource("https://github.com/example/project/releases", undefined, request);
+    assert.ok(page);
+    assert.equal(page.title, "example/project · no stable GitHub Releases");
+    assert.match(page.text, /Formal stable GitHub Releases: none/);
+    assert.match(page.text, /Published pre-releases: v0.9.0-rc1/);
+    assert.match(page.text, /not stable Releases/);
+  });
+
+  it("labels a specifically requested pre-release as a pre-release", async () => {
+    const request: MockRequest = async url => {
+      if (url.endsWith("/releases/tags/v0.9.0-rc1")) {
+        return jsonResponse({
+          tag_name: "v0.9.0-rc1",
+          name: "Release candidate",
+          prerelease: true,
+          published_at: "2026-12-18T12:00:00Z",
+          body: "Release candidate notes.",
+          html_url: "https://github.com/example/project/releases/tag/v0.9.0-rc1"
+        });
+      }
+      throw new Error("Unexpected GitHub API URL: " + url);
+    };
+    const page = await readGitHubResource(
+      "https://github.com/example/project/releases/tag/v0.9.0-rc1", undefined, request
+    );
+    assert.ok(page);
+    assert.match(page.text, /GitHub pre-release \(not a stable Release\)/);
+    assert.match(page.text, /Release tag: v0\.9\.0-rc1/);
+    assert.doesNotMatch(page.text, /Latest release: v0\.9\.0-rc1/);
+  });
+
+  it("routes direct GitHub Releases API URLs through the JSON reader", async () => {
+    const calls: Array<{ url: string; accept: string }> = [];
+    const request: MockRequest = async (url, options) => {
+      calls.push({ url, accept: options.accept });
+      if (url.endsWith("/releases/latest")) return jsonResponse({ message: "Not Found" }, 404);
+      if (url.endsWith("/releases?per_page=100")) return jsonResponse([]);
+      throw new Error("Unexpected GitHub API URL: " + url);
+    };
+
+    const requestedUrl = "https://api.github.com/repos/example/project/releases";
+    const page = await readGitHubResource(requestedUrl, undefined, request);
+    assert.ok(page);
+    assert.equal(page.url, requestedUrl);
+    assert.equal(page.title, "example/project · no GitHub Releases");
+    assert.match(page.text, /empty releases array \(\[\]\)/);
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every(call => call.accept === "application/vnd.github+json"));
+  });
+
   it("reads a specific commit through the GitHub API", async () => {
     const request: MockRequest = async () => jsonResponse({
       sha: "0123456789abcdef",

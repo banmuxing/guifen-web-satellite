@@ -49,8 +49,11 @@ export function createResearchTools(searchProvider?: WebSearchProvider): Array<E
     timeoutMs: 15_000,
     maxOutputCharacters: 3_400,
     execute: async (input, context) => {
-      const page = await readGitHubResource(input.url, context.signal) ??
-        await readPublicPage(input.url, context.signal);
+      const githubPage = await readGitHubResource(input.url, context.signal);
+      if (!githubPage && new URL(input.url).hostname.toLowerCase() === "api.github.com") {
+        throw new Error("GITHUB_API_ENDPOINT_NOT_SUPPORTED");
+      }
+      const page = githubPage ?? await readPublicPage(input.url, context.signal);
       return {
         ok: true,
         trust: "untrusted_public_data",

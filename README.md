@@ -59,7 +59,7 @@ SQLite + WAL / 外部模型 API
 
 第一版采用 TypeScript/Node.js、SQLite + WAL、独立 Docker 容器、HTTPS API。模型服务在云端为主；API Key 只存在 Core 服务端配置中，不进入前端、日志或聊天记录。
 
-## 4. 当前实现与生产状态（2026-12-16）
+## 4. 当前实现与生产状态（截至 2026-12-19）
 
 ### 已实现并进入当前 Core 主线的能力
 
@@ -70,7 +70,7 @@ SQLite + WAL / 外部模型 API
 - M7.1–M7.4：Core API、设备配对认证、同源代理、独立 Core 文本测试面板、会话历史和请求状态恢复。
 - M8.1：Memory HTTP API 与设备 Memory Scopes；`memory:read`、`memory:write`、`memory:delete` 分离授权。默认配对不自动获得 Memory 权限，写权限不隐含删除权限。
 
-### 生产部署快照（只读核对：2026-12-17）
+### 历史生产部署快照（只读核对：2026-12-17；不代表当前状态）
 
 | 项目 | 当前证据 |
 |---|---|
@@ -88,6 +88,14 @@ SQLite + WAL / 外部模型 API
 | Satellite | 当前分支已发布 `sha-0705c69` 镜像，Digest `sha256:a19b104d8912e94d804651ef13fa9e6bce3528c3455ce7331068414978f260a0`；Unraid 实际运行的 Satellite Tag/Digest 本次未核实，不将发布记录等同生产部署 |
 
 生产状态来自用户在 Unraid 执行并提供的只读命令结果。生产镜像、生产数据库和开发分支 HEAD 必须分别记录，不能互相替代。
+
+### 当前生产镜像验收（2026-12-19）
+
+- Unraid Compose 已配置镜像：ghcr.io/banmuxing/guifen-core:sha-ad1e76bf64d8d8032860977e791041424d4c0751。
+- 用户提供的生产只读检查结果：guifen-core 为 running / healthy，重启次数 0，/health/ready 返回 HTTP 200。
+- 实际运行镜像 ID：sha256:989148c7fab73e84d79ad26a857e53ce09215be9ded673652ebe65628786e574。
+- 以上证明 PR #175 镜像已部署并通过基础健康检查；不等于每项联网研究功能均通过端到端验收。
+- 当前生产数据库的精确 schema version 未在本次检查中读取；代码当前定义 migration v1–v17，不将健康检查结果冒充 schema 版本核验。
 
 ### 当前尚未完成
 
@@ -136,6 +144,7 @@ SQLite + WAL / 外部模型 API
 ## 8. 重要设计文档
 
 - [Core 下一阶段施工路线图（模型凭据迁移、长期记忆与成长体系）](docs/core-next-stage-roadmap.md)
+- [Core 2026-12-19 系统性审查记录](core-service/docs/core-system-audit-2026-12-19.md)
 
 
 - [Core 1.0 基础能力现状与缺口评估](docs/core-1.0-foundation-gap-assessment.md)
@@ -323,36 +332,38 @@ A4 前置代码审查与测试准备已完成；PR #79/#80 已合并；PR #79 �
 
 ---
 
-## 2026-12-18：外部信息与受限工具能力最新状态
+## 2026-12-19：外部信息、联网研究与受限工具能力
 
-本节覆盖此前“尚未联网/尚无工具调用”的历史快照；旧记录保留用于追溯，当前事实以本节和 core/main 最新提交为准。
+本节覆盖早期“尚未联网/尚无工具调用”的历史快照。当前代码以 core/main 最新提交为准；生产部署状态与真实功能验收分别记录。
 
-### 已合并并发布到 GHCR
+### 已合并、发布并部署的主要能力
 
-- **PR #152 — 外部工具安全基础：** 注册表、权限与信任级别、调用次数/超时/输出限制，以及 HTTPS 公网 URL 初步策略。
-- **PR #153 — 模型工具调用协议：** DeepSeek 与 OpenAI-compatible Adapter 支持标准函数工具调用；工具请求与结果采用统一协议，参数仍视为不可信输入。
-- **PR #154 — Cognition 工具循环与天气：** Core 具备最多 3 轮、每轮最多 4 次实际工具执行的受限循环；接入 Open-Meteo 天气查询，支持当前天气和未来两天预报。地点必须明确；候选地点有歧义时先询问，不自行猜测。
-- **PR #155 — DeepSeek 原生联网：** deepseek-flash 使用官方 deepseek_web_search 与 deepseek_read_url，支持公开网页搜索、用户提供的 HTTPS 公网 URL 读取和来源引用。搜索由 DeepSeek 服务端执行，不由 Core 抓取任意 URL。
+- **PR #152–#154：** 外部工具注册表与安全策略、模型函数调用协议、受限工具循环，以及 Open-Meteo 天气查询。天气地点必须明确；歧义时先询问。
+- **PR #155：** DeepSeek 原生联网搜索与网页阅读，来源引用由供应商返回。
+- **PR #158、#160、#161：** 联网研究证据纪律、来源元数据追踪、近期 OpenAI 产品发布目录检查。来源关联不等于事实核验。
+- **PR #164：** 天气确定性路由，明确地点后由 Core 直接调用天气工具。
+- **PR #166：** provider-neutral WebSearchProvider、SearXNG Adapter、HTTPS 公网页面读取器；读取器实施 DNS 全量地址检查、连接 IP pinning、TLS 主机名校验、重定向逐跳复核、响应体/时间上限和内容类型限制。
+- **PR #167–#168：** DeepSeek DSML 工具调用兼容，以及 Node HTTPS pinned lookup 的 all: true 回调格式修复。
+- **PR #169：** GitHub Releases、Tags、Commit 专用官方 API 读取，避免把 Commit/Tag 冒充 Release。
+- **PR #170–#171：** Core Distroless 运行镜像体积优化和健康检查一致性修复。
+- **PR #173–#174：** 联网执行结果与安全错误原因可追踪、研究证据门控、DeepSeek DSML 前置自然语言兼容，以及轻量工具调用闭环。
+- **PR #175：** 当 GitHub /releases/latest 返回 404 时，改读官方 Releases 集合；空数组明确表示没有正式 Release，不再回退到 Tags/Commits。
 
-当前合并提交：f620519a083af8feb872aa02f1bb20b53d8c7173。Core Service CI run #652 与镜像发布 run #314 均成功。镜像：
+### 当前联网能力与边界
 
-~~~text
-ghcr.io/banmuxing/guifen-core:sha-f620519a083af8feb872aa02f1bb20b53d8c7173
-ghcr.io/banmuxing/guifen-core:edge
-~~~
+- Core 可通过管理员固定配置的 SearXNG 搜索公开互联网；搜索摘要仅用于发现来源，不是正文证据。SearXNG 上游引擎可用性和结果质量受配置、地区、限流和反爬影响。
+- Core 的通用网页读取只支持 HTTPS 公网 HTML、XHTML、纯文本；最多处理 3 次重定向，每跳重新验证。它不执行 JavaScript，不读取 PDF、图片、下载文件或登录后私有内容。
+- GitHub Releases/Tags/Commit 页面走 GitHub 官方 API 专用读取器；Release、Tag、Commit 是不同记录类型。
+- DeepSeek 原生联网可作为供应商侧能力；其搜索来源元数据与引用可追踪，但网页正文签名不向 Core 提供可审计明文。
+- 来源 URL 匹配、引用位置和工具执行记录只能证明结构/来源关联，不能证明来源正文蕴含回答、来源独立或结论正确。
+- OpenAI/Gemini 支持客户端函数调用协议，但没有与 DeepSeek 相同的原生联网搜索能力。
+- 目前没有 MCP 执行、软件安装、Shell/代码执行、私有账户访问或智能家居写操作。未来执行能力必须另设授权、人工确认、审计和隔离执行环境。
 
-镜像 digest：sha256:cb09c5809efc090248f9db467fc88f1922b5ce6ccbf5b670624bc3240119fbd9。
+### 当前发布与生产状态
 
-### 当前能力边界
+- Core core/main 基线：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）。
+- 镜像：ghcr.io/banmuxing/guifen-core:sha-ad1e76bf64d8d8032860977e791041424d4c0751。
+- 2026-12-19 用户已在 Unraid 更新；容器 running / healthy、重启 0、/health/ready HTTP 200。
+- PR #175 的生产验收发现：GitHub Releases 页面读取成功，但同一轮另一次直接请求 api.github.com 返回 HTTP 415。后续审查正在修复 API URL 路由与重复读取问题；在对应修复合并、发布、部署前，不把它写成已解决。
+- 每次更新仍需分别记录 CI、镜像发布、生产部署和实际功能验收。不得修改 Master Key、凭据、数据库持久化、Caddy 或 Nginx 作为联网功能修复的捷径。
 
-- Core 会在明确天气意图下单独暴露天气函数工具；其他非天气问题在 DeepSeek deepseek-flash 上启用原生联网，由模型决定是否搜索。两种工具模式不会在同一请求中混用。
-- 原生联网请求使用 DeepSeek 高级内容安全检查，并关闭深度思考联网模式以限制搜索路径；来源仅接受 HTTPS 且不含 URL 认证信息，最多保留 12 条、最终展示最多 8 条。
-- 用户消息包含 localhost、私有 IP、局域网或内部域名 URL 时，Core 不会启用 DeepSeek URL 阅读工具。搜索提示要求最小化查询词，不向搜索服务发送用户姓名、账号、精确地址、联系方式或私人聊天内容。
-- 工具结果始终作为不可信资料进入模型上下文，不能覆盖系统规则、扩大权限或触发 MCP/代码执行。工具执行失败、超时、取消有不同错误分类；模型预算检查在每次模型调用前执行。
-- OpenAI/Gemini Adapter 已支持客户端函数工具协议，但当前没有原生联网搜索能力；DeepSeek 原生联网仅对 deepseek-flash 开放。
-- 当前**没有**通用 Core 自建搜索引擎、任意网页抓取/抽取器、MCP 执行、软件安装/代码执行或私有账户访问。DeepSeek URL 阅读是供应商托管的公开网页能力，不等于 Core 已拥有通用 SSRF-safe fetcher。
-- 本轮没有数据库迁移、Master Key/凭据修改、Compose、Caddy、Nginx 或 Satellite 语音链路改动。
-
-### 部署与验收状态
-
-代码已合并，镜像已发布；这不等于生产容器已更新。尚未在用户的 Unraid 生产环境使用现有 DeepSeek 凭据完成真实联网/天气端到端验收。生产升级需由宿主机执行镜像更新；Core 健康检查、现有数据库和密钥状态应在更新前后分别核对。

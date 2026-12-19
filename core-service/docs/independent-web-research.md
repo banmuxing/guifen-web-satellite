@@ -11,10 +11,10 @@
 
 ## 配置
 
-管理员可以在 Core 容器环境中配置固定的 SearXNG 服务地址。推荐使用同一 Docker 网络中的服务名；也可以使用 Unraid 主机的局域网地址：
+管理员可以在 Core 容器环境中配置固定的 SearXNG 服务地址。当前 Unraid 部署使用 Core 与 SearXNG 共享的 Docker 网络服务名；SearXNG 没有发布宿主机端口：
 
 ```text
-CORE_SEARXNG_BASE_URL=http://192.168.0.2:8085/
+CORE_SEARXNG_BASE_URL=http://searxng:8080/
 ```
 
 这是管理员固定配置，不接受模型或用户动态指定。允许 HTTPS 服务，或仅限管理员明确配置的本机/私有网段/单标签 Docker 服务名 HTTP 地址；不允许 URL 凭据、查询参数、路径或重定向。搜索结果中的网页 URL 仍必须是 HTTPS 公网地址。未设置时不启用 SearXNG 搜索工具；DeepSeek 原生联网仍作为原有供应商能力保留。
@@ -29,9 +29,17 @@ CORE_SEARXNG_BASE_URL=http://192.168.0.2:8085/
 - 不读取请求中的认证信息或 Cookie，不保存页面原文到 SQLite。
 - 当前没有数据库迁移，没有 Master Key、生产凭据、Compose、Caddy 或 Nginx 变更。
 
+## 2026-12-19 运行与验收补充
+
+- SearXNG 与 Valkey 已在 Unraid 部署；SearXNG 仅在 Docker 内部网络可访问，未映射公网/宿主机公开端口。Core 容器可访问 http://searxng:8080/ 并取得 HTTP 200。
+- 当前 SearXNG 实例自身 limiter 配置为关闭；不能把 Core 的每轮工具调用上限描述为 SearXNG 上游限流。Valkey 的 memory-overcommit 提示不是服务不可用的直接证据。
+- 运行日志曾出现 DuckDuckGo 403/暂停和 Google CSE 超时；部分测试结果主要来自 Google CSE。当前搜索聚合不应被描述为已获得稳定、多引擎冗余。
+- PR #169 的 GitHub Releases 专用读取器使用 GitHub REST API；PR #175 在 /releases/latest 404 后读取 /releases?per_page=100，并用空数组区分“没有正式 Release”与 Git Tags/Commits。
+- 2026-12-19 生产测试中，GitHub Releases 页面读取成功；同轮模型随后另行读取 api.github.com URL 时，通用 HTML reader 收到 HTTP 415。审查分支增加了 GitHub Releases API URL 路由、未支持 API 路径的明确错误，并增加重复研究工具调用去重；这些修改在合并发布前不属于生产能力。
+
 ## 尚未完成
 
-- SearXNG 运行实例的部署和生产配置。
+- SearXNG 上游引擎可用性、限流与结果质量仍需持续观察；Core 生产环境的 CORE_SEARXNG_BASE_URL 配置应在部署记录中核对。
 - 独立来源快照与 claim-to-source 证据图。
 - 官方产品发布目录的确定性解析和日期排序。
 - 结构化研究 Trace、来源正文留存策略和回归评测集。

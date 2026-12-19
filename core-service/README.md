@@ -2,16 +2,14 @@
 
 独立于 Web Satellite 的 Core 1.0 服务。当前代码包含 Identity、Model、Dialogue、Cognition、Memory、设备配对认证、对话 HTTP API、设备授权的 Memory HTTP API，以及第一阶段 LAN 管理中心（Principal、设备、配对码、权限与审计）。Satellite 负责终端配对和交互，Core 是身份与授权的唯一权威。自动记忆候选提取、正式语音主链路切换和 Agency 仍未完成。
 
-**当前生产快照（2026-12-17；以本节为准）：**
-- Core 生产镜像：`ghcr.io/banmuxing/guifen-core:sha-932b57974067f8c2358f2aa37f9d8e123045d5bf`，RepoDigest：`sha256:973994873293fc2f55cc970159778d984b72df04d3854769a3167c7114e6fb9e`；容器 `guifen-core` 为 `running / healthy`，`/health/ready` 返回 HTTP 200，数据库与 Memory Ledger 均为 `ok`。
-- 生产数据库 `schema_migrations` 已连续应用 v1–v12；SQLite `integrity_check=ok`，`foreign_key_check=[]`。
-- Identity V3 已正式激活；V3 SHA-256：`07b8d680726e9ad21164a31aacb0f6a9f72ed88d8f4eeae2eabc2c2ebc5828ad`。V1 为 `review`，V2 为 `draft`。
-- 用户已明确授权并完成三轮真实文字对话；同一会话六条消息序号 1–6 连续，三次模型调用均 `completed`，刷新后历史可恢复。
-- 用户单独授权的一次 Core 正常重启验收已通过；重启后健康检查、Satellite 连通、Identity V3、三轮历史与数据库完整性均通过复核。
-- 生产 Memory 与 Growth 数据表目前仍为空；没有真实长期记忆写入。Memory 写入、纠正、撤回和删除的真实生产验收仍未进行，任何真实记忆写入/删除都需要单独授权。
-- Core 与 Satellite 的代码测试已覆盖：启动时 pending 转为 `indeterminate`、FIFO 屏障、同一 requestId 不重复调用模型、隔离测试环境中的 SIGKILL 崩溃恢复、浏览器 HTTP 连接中断后结果可查询、8 条容量边界及 9 条整批 fail-closed、非法恢复快照拒绝和 UI 明确告警。Memory 管理 HTTP 生命周期测试也覆盖确认、纠正、撤回、删除和删除后审计元数据保留。
-- **尚未验收：** 生产环境异常崩溃/真实网络故障注入，以及真实浏览器中超过 8 条 backlog 的 UI 行为。隔离浏览器验收栈已由 PR #107 合并，位于 `test-harness/recovery-overflow/`；它使用独立 Core/Satellite 容器、SQLite volume、HTTPS Gateway 和 9 条测试请求，尚待用户在 Unraid 上启动并完成浏览器目视验收。自动化测试和隔离栈准备完成不代表生产故障注入通过。
-- 当前生产容器仍运行 Core `sha-932b579...`、Satellite `sha-0705c69`，生产数据库仍为 schema v12。Core 代码主线已发布到 GHCR（截至 2026-12-17，最新已发布 Core 镜像为 `ghcr.io/banmuxing/guifen-core:sha-f617174ee1fde8f23277dbe31b15ad7803f30aa6`），但该镜像尚未部署到生产容器；代码合并/镜像发布不等于生产升级。
+**当前生产快照（2026-12-19；仅记录本轮已核验事实）：**
+- Core 生产镜像标签：ghcr.io/banmuxing/guifen-core:sha-ad1e76bf64d8d8032860977e791041424d4c0751。
+- 用户提供的 Unraid 只读检查：容器 guifen-core 为 running / healthy，重启次数 0，/health/ready 返回 HTTP 200。
+- 实际运行镜像 ID：sha256:989148c7fab73e84d79ad26a857e53ce09215be9ded673652ebe65628786e574。
+- Core 代码基线：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）。
+- 当前代码定义 schema migration v1–v17；本次生产检查未直接读取 schema_migrations，因此不将精确生产 schema 版本写成已核实事实。
+- PR #175 没有修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx 或 Satellite。
+- 基础健康检查通过不代表所有联网研究路径都通过端到端验收。2026-12-19 的 GitHub Releases 页面测试成功，但同轮对 GitHub API URL 的额外读取返回 HTTP 415；后续审查正在处理 API URL 路由和重复读取。
 
 **历史阶段记录说明：** 下文按阶段保留早期设计与实现记录，其中部分日期、镜像、测试数量和“尚未实现”状态属于当时快照；如与本节冲突，以本节和项目根目录最新闭环计划为准。
 
@@ -25,7 +23,7 @@
 - 仅允许一个 Core 实例访问这份 SQLite 数据库。
 - ASR、TTS、麦克风和扬声器仍属于 Satellite 及其外接服务。
 - 不依赖 Nestor；当前也不连接 Nestor。
-- 已有受设备 Cookie 认证保护的 Core Dialogue API 与 Memory API；没有公开匿名聊天接口，也没有 HTTP Identity/Model 配置管理接口。
+- 已有受设备 Cookie 认证保护的 Core Dialogue API 与 Memory API；没有公开匿名聊天接口，也没有面向普通设备的 Identity/Model 配置管理 API。管理员另通过 LAN-only、管理员会话保护的 /admin 管理接口维护 Identity 与 Model 配置。
 - Core LAN 管理中心默认仅授予 dialogue:read/dialogue:write；Memory scopes 必须由管理员单独选择，memory:write 与 memory:delete 必须同时包含 memory:read。宿主机 TTY CLI 保留为维护和恢复手段。
 - 不要将此端口直接发布到公网；Satellite 通过现有 Nginx `/core/` 同源代理访问，外层 Caddy 网络保持不变。
 
@@ -57,7 +55,7 @@ docker compose logs --tail=100 guifen-core
 
 ## 数据库注意事项
 
-数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Migration v12 新增成长事件、证据核实审计，并扩展 Memory 来源类别；Migration v14 新增模型供应商元数据、加密凭据和无秘密审计表（agent experience/preference/viewpoint）；Migration v15 新增 Core 服务端 allowlist 模型目录、持久化运行时模型选择和无秘密配置变更审计；Migration v16 新增 CNY 日/月预算、显式硬预算开关和无秘密预算变更审计；Migration v17 扩展服务端模型选择约束，保留既有 DeepSeek 选择并允许 OpenAI 与 Gemini allowlist；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
+数据库默认路径为 `/app/data/core.sqlite`。服务启动时创建迁移账本，并通过有序迁移执行 Identity v1、Dialogue v2、Cognition v3、Memory v4、FTS5 搜索 v5、Cognition Memory Context v6、Memory 删除账本 checkpoint v7、设备认证 v8、设备配对权限范围 v9、终端身份元数据 v10、Core LAN 管理员凭据 v11。Migration v7 新增 `memory_deletion_ledger_state`；Migration v12 新增成长事件、证据核实审计，并扩展 Memory 来源类别；Migration v13 增加 Growth audit 的 principal 归属约束；Migration v14 新增模型供应商元数据、加密凭据和无秘密审计表（agent experience/preference/viewpoint）；Migration v15 新增 Core 服务端 allowlist 模型目录、持久化运行时模型选择和无秘密配置变更审计；Migration v16 新增 CNY 日/月预算、显式硬预算开关和无秘密预算变更审计；Migration v17 扩展服务端模型选择约束，保留既有 DeepSeek 选择并允许 OpenAI 与 Gemini allowlist；Memory Repository 初始化时校验独立 JSONL 删除账本，并按需重放账本领先于 SQLite checkpoint 的事件。迁移版本必须连续且名称稳定；迁移失败时该迁移及账本记录整体回滚。服务请求 SQLite WAL 模式。WAL 不是备份：正式部署前仍需完成并发读写、容器重启、异常退出和备份恢复测试。模型网络请求不得在持有 SQLite 写事务时执行；外部模型调用与数据库不具备跨系统 exactly-once 保证。
 
 
 ## Memory 当前实现状态
@@ -346,24 +344,25 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 后续：在隔离 harness 中完成浏览器验收；再规划历史价格版本、余额快照、多供应商适配和真实账单来源。生产迁移、生产 Key 配置、真实余额查询与生产容器更新仍需单独授权。
 
 
-## 外部信息与受限工具（2026-12-18）
+## 外部信息与受限工具（截至 2026-12-19）
 
-当前 core/main 已合并并发布外部工具基础、模型函数调用协议、Cognition 工具循环、Open-Meteo 天气查询和 DeepSeek 原生网页搜索/URL 阅读。
+- 外部工具注册表仅允许 public_read / untrusted_public_data；参数由程序校验，执行有调用次数、超时、取消和输出大小上限。
+- Cognition 工具循环最多 3 轮；每轮最多 4 次工具执行。天气由 Core 确定性路由，在地点明确时调用 Open-Meteo；无地点或歧义时先询问。
+- 独立搜索采用 provider-neutral WebSearchProvider 和 SearXNG Adapter。搜索端点来自管理员固定的 CORE_SEARXNG_BASE_URL，模型不能控制主机、端口或路径。
+- 通用网页读取只允许 HTTPS 公网 HTML、XHTML 和纯文本；DNS 全量地址检查、连接 IP pinning、TLS 主机名验证、重定向逐跳复核、响应体/时间上限均由 Core 执行。阅读器不执行 JavaScript，不读取 PDF、图片、下载文件或登录后私有内容。
+- GitHub Releases、Tags 和 Commit 走 GitHub 官方 API 专用读取器；正式 Release、Git Tag、Git Commit 不混为一谈。GitHub Releases 空列表必须由官方 Releases 集合的空数组证据支持。
+- DeepSeek 原生联网保留供应商来源元数据和引用位置；来源追踪不是事实核验，供应商网页正文签名不提供给 Core 可审计明文。
+- 研究执行记录由 Core 根据实际工具结果生成；搜索摘要是发现线索，页面读取成功也不自动证明答案的每项事实均受页面支持。
+- OpenAI/Gemini 支持客户端函数工具协议，但没有与 DeepSeek 相同的原生联网搜索适配。
+- 当前没有 MCP 执行、Shell/代码执行、软件安装、私有账户访问或智能家居写操作。外部内容始终是不可信资料，不能扩大权限或触发执行。
 
-- 工具循环最多 3 轮、每轮最多 4 次实际工具执行；工具输出有单次和累计长度限制；模型预算保护在每次模型调用前执行。
-- 天气工具仅查询明确指定的地点；地点歧义时返回候选供用户确认。Open-Meteo 请求使用固定 HTTPS 域名、禁止重定向、8 秒工具超时和 128 KiB 响应体上限。
-- 天气意图与 DeepSeek 原生网页搜索分开路由，避免将 DeepSeek server tools 与客户端函数工具混在同一请求。
-- DeepSeek 原生联网仅对 deepseek-flash 开放，声明 deepseek_web_search 与 deepseek_read_url，使用高等级内容安全检查和非思考模式；只接受 HTTPS 来源引用并把来源 URL 保留在助手回复中。
-- 明确的 localhost、私有 IP、局域网和内部域名 URL 不会交给 DeepSeek URL 阅读。联网搜索指令要求最小化搜索词，不发送用户个人识别信息。
-- 外部页面、天气响应和工具结果均为不可信资料，不得覆盖系统规则、扩大授权或执行代码/MCP 操作。
-- OpenAI/Gemini 当前支持客户端函数调用协议，但尚无原生联网搜索适配。当前没有通用任意 URL fetcher、web_extract 或 MCP 执行器。
+详细网络边界见 docs/independent-web-research.md，来源追踪与核验限制见 ../docs/core-web-research-quality.md。 本轮完整审查记录见 docs/core-system-audit-2026-12-19.md。
 
-本轮未修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx 或 Satellite。代码合并提交为 f620519a083af8feb872aa02f1bb20b53d8c7173；镜像 ghcr.io/banmuxing/guifen-core:sha-f620519a083af8feb872aa02f1bb20b53d8c7173 已发布。**镜像发布不等于生产容器升级；真实 Unraid 天气与联网调用尚未完成验收。**
+### 当前已知运维边界
 
-## 联网研究来源追踪（2026-12-18）
+- openDatabase() 在服务启动时执行所有尚未应用的有序 migration；这意味着部署包含新 migration 的镜像本身会触发 schema 变更。生产部署前必须备份 SQLite 数据库和独立 JSONL Memory deletion ledger，并先审查迁移差异、在副本演练。当前实现没有独立的“启动但禁止迁移”开关。
+- Core 管理中心当前可通过可信 LAN HTTP 访问；在 HTTP 下管理员密码和会话 Cookie 不具备传输加密。LAN CIDR 白名单不是 TLS 替代品。不要将管理端口暴露到公网或不可信网络；内网 HTTPS 应单独规划。
+- SQLite 数据库本身没有透明静态加密层；Provider API Key 使用 AES-256-GCM 单独加密，不代表对话、记忆、Identity 和其他数据库记录也已加密。必须保护 appdata 目录、备份文件和备份传输；如需数据库整体加密，应作为独立迁移项目评估。
+- SearXNG 内部服务端点由管理员配置并通过 Docker 网络访问；其服务自身 limiter 当前配置为关闭，不能把 Core 的工具调用上限误称为 SearXNG 上游限流。
+- CI 和 Docker smoke tests 不等于 Unraid 生产功能验收；镜像发布也不等于部署。
 
-DeepSeek 原生联网响应现在会解析 `server_tool_calls` 中本轮实际返回的搜索来源与网页元数据，并将回答引用区间与来源 URL 建立可追溯关联。回答末尾会显示来源记录、可用的搜索摘要和来源关联数量。
-
-这只是**来源追踪**，不是独立事实核查：搜索摘要不是网页全文；DeepSeek Chat Completions 的网页阅读正文以加密 signature 形式返回，Core 不保存 signature，也拿不到可审计的明文正文；引用区间对应回答片段而不是来源原文。Core 不会因引用成功匹配就声称日期、数字或结论已被核实。
-
-详细证据等级、隐私边界和验收标准见 `docs/core-web-research-quality.md`。

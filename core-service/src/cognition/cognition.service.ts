@@ -120,7 +120,12 @@ function classifyFailure(error: unknown): { status: "failed" | "indeterminate"; 
   };
 }
 
-type ResearchExecutionRecord = { readonly toolId: string; readonly result: ExternalToolResult; readonly requestedUrl?: string };
+type ResearchExecutionRecord = {
+  readonly toolId: string;
+  readonly result: ExternalToolResult;
+  readonly requestedUrl?: string;
+  readonly reused?: boolean;
+};
 
 function safeResearchLabel(value: unknown, maxLength = 160): string {
   if (typeof value !== "string") return "";
@@ -148,6 +153,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
     const result = record.result;
     if (!result.ok) {
       lines.push("- **" + toolId + "：执行失败**（" + (result.error ?? "TOOL_EXECUTION_FAILED") + "；耗时 " + result.durationMs + " ms）");
+      if (record.reused) lines.push("  - 重复调用：复用本轮已有失败结果，未再次请求上游。");
       const failedUrl = safeResearchUrl(record.requestedUrl);
       if (failedUrl) lines.push("  - 失败的读取地址：" + failedUrl);
       continue;
@@ -158,6 +164,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
     if (toolId === "web_search") {
       const results = Array.isArray(data.results) ? data.results : [];
       lines.push("- **web_search：执行成功**，返回 " + results.length + " 条有效搜索结果（耗时 " + result.durationMs + " ms）。");
+      if (record.reused) lines.push("  - 重复调用：复用本轮已有结果，未再次请求上游。");
       if (results.length === 0) lines.push("  - 搜索服务没有返回有效结果；本轮不能据此声称已找到来源。");
       for (const item of results.slice(0, 3)) {
         if (typeof item !== "object" || item === null) continue;
@@ -172,6 +179,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       const count = typeof data.contentCharacters === "number" && Number.isFinite(data.contentCharacters)
         ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
       lines.push("- **read_public_page：正文读取成功**，" + title + "；正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
+      if (record.reused) lines.push("  - 重复调用：复用本轮已有结果，未再次请求上游。");
       if (url) lines.push("  - 实际读取地址：" + url);
       if (count === 0) lines.push("  - 警告：读取结果没有可用正文。");
     }
@@ -276,16 +284,56 @@ export class CognitionService {
     let toolResultCharacters = 0;
     let nativeSearchFallbackActivated = false;
     const researchExecutions: ResearchExecutionRecord[] = [];
+    const researchResultCache = new Map<string, ExternalToolResult>();
+    const researchCacheKey = (toolId: string, input: unknown): string => {
+      if (toolId === "read_public_page" && typeof input === "object" && input !== null &&
+          "url" in input && typeof input.url === "string") {
+        try {
+          const url = new URL(input.url);
+          const segments = url.pathname.split("/").filter(Boolean);
+          const query = [...url.searchParams.entries()];
+          const validCollectionQuery = query.length === 0 ||
+            (query.length === 1 && query[0]?.[0] === "per_page" && query[0]?.[1] === "100");
+          if (url.hostname.toLowerCase() === "github.com" && segments.length === 3 &&
+              segments[2] === "releases" && validCollectionQuery) {
+            return JSON.stringify([toolId, "github-releases", segments[0]!.toLowerCase(), segments[1]!.toLowerCase()]);
+          }
+          if (url.hostname.toLowerCase() === "api.github.com" && segments.length === 4 &&
+              segments[0] === "repos" && segments[3] === "releases" && validCollectionQuery) {
+            return JSON.stringify([toolId, "github-releases", segments[1]!.toLowerCase(), segments[2]!.toLowerCase()]);
+          }
+          return JSON.stringify([toolId, url.toString()]);
+        } catch {
+          return JSON.stringify([toolId, input]);
+        }
+      }
+      return JSON.stringify([toolId, input]);
+    };
+    const executeResearchTool = async (
+      toolId: string,
+      input: unknown,
+      callCount: number
+    ): Promise<{ result: ExternalToolResult; reused: boolean }> => {
+      const cacheKey = researchCacheKey(toolId, input);
+      if (callCount < 4) {
+        const cached = researchResultCache.get(cacheKey);
+        if (cached) return { result: { ...cached, durationMs: 0 }, reused: true };
+      }
+      const result = await this.tools.execute(
+        toolId,
+        input,
+        { requestId, signal: signal ?? new AbortController().signal },
+        callCount
+      );
+      if (callCount < 4) researchResultCache.set(cacheKey, result);
+      return { result, reused: false };
+    };
     if (explicitSearchQuery && !weatherIntent) {
       const toolCallId = ("core_web_search_" + requestId).slice(0, 128);
       const argumentsValue = { query: explicitSearchQuery };
-      const toolResult = await this.tools.execute(
-        "web_search",
-        argumentsValue,
-        { requestId, signal: signal ?? new AbortController().signal },
-        0
-      );
-      researchExecutions.push({ toolId: "web_search", result: toolResult });
+      const executedSearch = await executeResearchTool("web_search", argumentsValue, 0);
+      const toolResult = executedSearch.result;
+      researchExecutions.push({ toolId: "web_search", result: toolResult, reused: executedSearch.reused });
       toolCallsUsed = 1;
       if (!toolResult.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl) {
         webSearch = true;
@@ -321,13 +369,11 @@ export class CognitionService {
       for (const [index, url] of pageUrls.entries()) {
         const readToolCallId = ("core_read_page_" + requestId + "_" + index).slice(0, 128);
         const readArguments = { url };
-        const readResult = await this.tools.execute(
-          "read_public_page",
-          readArguments,
-          { requestId, signal: signal ?? new AbortController().signal },
-          toolCallsUsed
-        );
-        researchExecutions.push({ toolId: "read_public_page", result: readResult, requestedUrl: url });
+        const executedRead = await executeResearchTool("read_public_page", readArguments, toolCallsUsed);
+        const readResult = executedRead.result;
+        researchExecutions.push({
+          toolId: "read_public_page", result: readResult, requestedUrl: url, reused: executedRead.reused
+        });
         toolCallsUsed += 1;
         messages.push({
           role: "assistant",
@@ -378,16 +424,23 @@ export class CognitionService {
         }
         const callCount = toolCallsUsed;
         toolCallsUsed += 1;
-        const result = await this.tools.execute(
-          call.name,
-          argumentsValue,
-          { requestId, signal: signal ?? new AbortController().signal },
-          callCount
-        );
-        if (call.name === "web_search" || call.name === "read_public_page") {
+        const isResearchTool = call.name === "web_search" || call.name === "read_public_page";
+        const executed = isResearchTool
+          ? await executeResearchTool(call.name, argumentsValue, callCount)
+          : { result: await this.tools.execute(
+              call.name,
+              argumentsValue,
+              { requestId, signal: signal ?? new AbortController().signal },
+              callCount
+            ), reused: false };
+        const result = executed.result;
+        if (isResearchTool) {
           const requestedUrl = call.name === "read_public_page" && typeof argumentsValue === "object" && argumentsValue !== null &&
             "url" in argumentsValue && typeof argumentsValue.url === "string" ? argumentsValue.url : undefined;
-          researchExecutions.push({ toolId: call.name, result, ...(requestedUrl === undefined ? {} : { requestedUrl }) });
+          researchExecutions.push({
+            toolId: call.name, result, reused: executed.reused,
+            ...(requestedUrl === undefined ? {} : { requestedUrl })
+          });
         }
         let addNativeFallbackContext = false;
         if (call.name === "web_search" && !result.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl && !nativeSearchFallbackActivated) {

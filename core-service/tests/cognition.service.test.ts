@@ -794,4 +794,71 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+
+  it("reuses a GitHub Releases read result across browser and API URLs in one turn", async () => {
+    const tools = new ExternalToolRegistry();
+    let reads = 0;
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => ({ results: [] })
+    });
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => {
+        reads += 1;
+        return {
+          url: input.url, title: "Official page", contentCharacters: 42,
+          text: "This is the page body."
+        };
+      }
+    });
+
+    let modelCalls = 0;
+    const state = setup(async request => {
+      modelCalls += 1;
+      if (modelCalls <= 2) {
+        return {
+          ...response(request),
+          text: "",
+          toolCalls: [{
+            id: "read-page-" + modelCalls,
+            name: "read_public_page",
+            arguments: JSON.stringify({
+              url: modelCalls === 1
+                ? "https://github.com/example/project/releases"
+                : "https://api.github.com/repos/example/project/releases"
+            })
+          }]
+        };
+      }
+      return { ...response(request), text: "页面内容已经读取。" };
+    }, tools);
+
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-read-dedup-turn",
+      content: "请读取这个官方页面：https://github.com/example/project/releases"
+    });
+
+    assert.equal(result.status, "completed");
+    assert.equal(modelCalls, 3);
+    assert.equal(reads, 1);
+    assert.match(result.assistantMessage?.content ?? "", /重复调用：复用本轮已有结果，未再次请求上游/);
+    state.database.close();
+  });
+
+
 });
