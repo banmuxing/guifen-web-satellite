@@ -120,12 +120,18 @@ export function normalizeDeepSeekDsmlToolCalls(
       }
       offset += parameter.length;
 
-      const closeMarker = "</｜DSML｜ parameter>";
-      const alternateCloseMarker = "</｜｜DSML｜｜ parameter>";
-      const closeAt = source.indexOf(closeMarker, offset);
-      const alternateCloseAt = source.indexOf(alternateCloseMarker, offset);
-      const endAt = closeAt < 0 ? alternateCloseAt : alternateCloseAt < 0 ? closeAt : Math.min(closeAt, alternateCloseAt);
-      if (endAt < 0) throw new Error("MODEL_DSML_PARAMETER_UNCLOSED");
+      const closeMarkers = [
+        "</｜DSML｜ parameter>",
+        "</｜DSML｜parameter>",
+        "</｜｜DSML｜｜ parameter>",
+        "</｜｜DSML｜｜parameter>"
+      ];
+      const closing = closeMarkers
+        .map(marker => ({ marker, index: source.indexOf(marker, offset) }))
+        .filter(item => item.index >= 0)
+        .sort((left, right) => left.index - right.index)[0];
+      if (!closing) throw new Error("MODEL_DSML_PARAMETER_UNCLOSED");
+      const endAt = closing.index;
       const rawValue = source.slice(offset, endAt);
       if (rawValue.length > 16_384) throw new Error("MODEL_DSML_PARAMETER_TOO_LARGE");
       if (stringMode === "true") {
@@ -137,7 +143,7 @@ export function normalizeDeepSeekDsmlToolCalls(
           throw new Error("MODEL_DSML_PARAMETER_JSON_INVALID");
         }
       }
-      offset = endAt + (source.startsWith(closeMarker, endAt) ? closeMarker.length : alternateCloseMarker.length);
+      offset = endAt + closing.marker.length;
     }
 
     const argumentsText = JSON.stringify(parameters);
