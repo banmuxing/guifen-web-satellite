@@ -116,10 +116,18 @@ Core 使用普通 SQLite/WAL 文件；Provider API Key 由独立 AES-256-GCM 机
 
 ## 验证状态
 
-PR #176 已 squash 合并，Core CI run 50475360135 通过：381/381 测试成功、npm audit、Dockerfile/Compose healthcheck parity、Docker build 和持久化 smoke test 全部成功。镜像发布 run 50475479607 已成功，镜像标签为 ghcr.io/banmuxing/guifen-core:sha-8fb03a7d4b2a1b51543892adf2b064e44cae2897，Digest 为 sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae。生产容器仍为 PR #175，尚未完成 PR #176 生产部署与端到端验收。
+PR #176 已 squash 合并，Core CI run 50475360135 通过：381/381 测试成功、npm audit、Dockerfile/Compose healthcheck parity、Docker build 和持久化 smoke test 全部成功。镜像 sha-8fb03a7d4b2a1b51543892adf2b064e44cae2897 已发布，Digest sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae；用户随后在 Unraid 部署并确认 running / healthy、重启 0、/health/ready HTTP 200，实际镜像 ID sha256:87dbf13ee7fd09f79150d06603a4b8911b71bf868520897c548abae332d8f049。
 
 ## 补充审查：GitHub Releases 请求级证据追踪
 
 此前生产测试已确认 GitHub Releases 页面读取成功并发生同轮去重，但执行附录未展示专用 reader 内部 API 请求，因此用户无法区分 latest endpoint 的 404 与 Releases collection 的 200 空数组。此次补充将内部请求 URL、HTTP 状态、Content-Type、JSON 结果类型、条目数量及安全错误码随 GitHub 读取结果传递，并在最终执行附录中呈现。空数组以 `empty_array / 0 / []` 明确表示。
 
 新增回归测试覆盖：latest endpoint 404 后集合 endpoint HTTP 200 空数组；HTTP 415 保留为失败而不是空集合。生产验收仍须在新镜像部署后确认 Core 的实际输出包含这两条请求记录。GitHub API 文档明确区分 Releases API 与普通 Git tags；Draft 列表仅对具备 push 权限的调用方可见，因此匿名公开读取只能报告公开发布集合，不能推断隐藏 Draft。来源：GitHub REST API Releases 文档。
+
+
+## 后续补强：PR #178（2026-12-19）
+
+- 合并提交：be7df0d47ef5441f51024ac2b4cf7b36cf0f5578。
+- Core CI run 50476985227 成功：384/384 测试通过，npm audit 0 vulnerabilities，Dockerfile/Compose healthcheck parity、Docker build 与持久化 smoke test 全部通过。
+- 镜像发布 run 50476985238 成功；镜像标签 ghcr.io/banmuxing/guifen-core:sha-be7df0d47ef5441f51024ac2b4cf7b36cf0f5578；Digest sha256:fedc2de951e3ed426620c723305ad767bf29c38349d7ce002b404a442deedc70。
+- 生产环境当前仍为 PR #176 镜像；PR #178 生产部署与 GitHub API 请求级证据的端到端验收尚未完成。
