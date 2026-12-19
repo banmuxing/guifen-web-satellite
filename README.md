@@ -348,6 +348,7 @@ A4 前置代码审查与测试准备已完成；PR #79/#80 已合并；PR #79 �
 - **PR #170–#171：** Core Distroless 运行镜像体积优化和健康检查一致性修复。
 - **PR #173–#174：** 联网执行结果与安全错误原因可追踪、研究证据门控、DeepSeek DSML 前置自然语言兼容，以及轻量工具调用闭环。
 - **PR #175：** 当 GitHub /releases/latest 返回 404 时，改读官方 Releases 集合；空数组明确表示没有正式 Release，不再回退到 Tags/Commits。
+- **PR #176：** GitHub Releases API URL 走专用 JSON reader；同一轮重复读取相同研究资源会复用结果；稳定 Release、Pre-release 和 Draft 分别处理；修复 Memory API limit 参数，并加固 IPv6 特殊用途地址拦截。
 
 ### 当前联网能力与边界
 
@@ -361,9 +362,9 @@ A4 前置代码审查与测试准备已完成；PR #79/#80 已合并；PR #79 �
 
 ### 当前发布与生产状态
 
-- Core core/main 基线：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）。
+- Core core/main 最新合并基线：8fb03a7d4b2a1b51543892adf2b064e44cae2897（PR #176）。
 - 镜像：ghcr.io/banmuxing/guifen-core:sha-ad1e76bf64d8d8032860977e791041424d4c0751。
 - 2026-12-19 用户已在 Unraid 更新；容器 running / healthy、重启 0、/health/ready HTTP 200。
-- PR #175 的生产验收发现：GitHub Releases 页面读取成功，但同一轮另一次直接请求 api.github.com 返回 HTTP 415。后续审查正在修复 API URL 路由与重复读取问题；在对应修复合并、发布、部署前，不把它写成已解决。
+- PR #175 的生产验收曾发现：GitHub Releases 页面读取成功，但同一轮另一次直接请求 api.github.com 返回 HTTP 415。PR #176 已合并修复专用 API 路由与同资源去重，并补充 Pre-release 分类；PR #176 镜像发布流程正在执行，生产容器仍是 PR #175 镜像，尚未完成新版本生产验收。
 - 每次更新仍需分别记录 CI、镜像发布、生产部署和实际功能验收。不得修改 Master Key、凭据、数据库持久化、Caddy 或 Nginx 作为联网功能修复的捷径。
 
