@@ -65,6 +65,10 @@ Core 目前保持轻量模块化单体：Node.js 22、TypeScript、Fastify、SQL
 
 本轮不改 Caddy、Nginx 或网络配置。应继续避免公网暴露，并将内网 HTTPS 作为单独的部署改造评估。
 
+### C. SQLite 数据库未启用静态加密
+
+Core 使用普通 SQLite/WAL 文件；Provider API Key 由独立 AES-256-GCM 机制加密，但对话、记忆、Identity 和其他业务记录没有数据库级透明静态加密。必须将 appdata 目录、数据库备份和备份传输视为敏感数据并限制访问。本轮没有尝试给现有 SQLite 加密，因为这会涉及数据库格式、密钥管理、迁移和恢复流程，应单独设计与演练。
+
 ## 联网研究能力的真实边界
 
 - SearXNG 是聚合搜索服务，不是自建完整索引。运行日志曾出现 DuckDuckGo 403/暂停和 Google CSE 超时，部分测试结果主要来自 Google CSE；不能把当前实例描述为稳定的多引擎冗余。
