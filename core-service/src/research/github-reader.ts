@@ -17,6 +17,7 @@ export interface GitHubApiRequestTrace {
   readonly contentType: string;
   readonly resultKind: "empty_array" | "array" | "object" | "http_error" | "invalid_json";
   readonly itemCount?: number;
+  readonly responsePreview?: string;
   readonly errorCode?: string;
 }
 
@@ -92,7 +93,8 @@ async function requestJson(
       statusCode: response.statusCode,
       contentType,
       resultKind: Array.isArray(value) ? (value.length === 0 ? "empty_array" : "array") : "object",
-      ...(Array.isArray(value) ? { itemCount: value.length } : {})
+      ...(Array.isArray(value) ? { itemCount: value.length } : {}),
+      ...(Array.isArray(value) && value.length === 0 ? { responsePreview: "[]" } : {})
     });
     return value;
   } catch (error) {
@@ -103,7 +105,7 @@ async function requestJson(
       url: response.url || url,
       statusCode: response.statusCode,
       contentType,
-      resultKind: "http_error",
+      resultKind: response.statusCode < 200 || response.statusCode >= 300 ? "http_error" : "invalid_json",
       errorCode
     });
     throw error;
