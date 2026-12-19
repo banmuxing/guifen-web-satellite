@@ -410,15 +410,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
         pageCursor = { after: nextCursor, snapshot };
       }
       if (!recoveryComplete) throw new Error("CORE_PENDING_RECOVERY_INCOMPLETE");
-      // Keep one bounded global FIFO, but preserve each request's conversationId.
-      // The submit path and response callback use that identity to prevent cross-chat delivery.
-      const pendingConversationId = [...pendingByRequestId.values()][0]?.conversationId ?? null;
-      const conversation = pendingConversationId
-        ? listed.conversations.find((item) => item.id === pendingConversationId && item.status === "active") ?? null
-        : listed.conversations.find((item) => item.status === "active") ?? null;
-      if (pendingConversationId && !conversation) {
-        throw new Error("CORE_PENDING_RECOVERY_CONVERSATION_UNAVAILABLE");
-      }
+      // The active chat is selected independently of pending work. Pending requests
+      // keep their own conversationId and can be status-reconciled even if their
+      // original conversation has since been archived.
       // Map insertion order preserves Core's immutable FIFO page order.
       if (!this.historyLoaded) {
         const history = conversation

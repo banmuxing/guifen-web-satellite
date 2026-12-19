@@ -353,8 +353,7 @@ function initializeBackendSession(currentDeviceId: string): void {
         scrollChatToLatest(true);
       },
       onMessage: (text, responseConversationId, responseTurnId) => {
-        if (responseConversationId && activeConversationId.value
-          && responseConversationId !== activeConversationId.value) {
+        if (responseConversationId && responseConversationId !== activeConversationId.value) {
           // Core already persisted this reply under another conversation.
           // Never render or speak it in the currently open chat.
           void refreshConversations();
