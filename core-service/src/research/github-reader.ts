@@ -113,11 +113,11 @@ async function readTagFallback(
     const message = textValue(commit.message, 1_600);
     const commitUrl = textValue(commitValue.html_url, 500);
     return {
-      title: `${owner}/${repo} · latest Git tag ${tagName}`,
+      title: `${owner}/${repo} · Git tag ${tagName}`,
       text: [
         `Repository: ${owner}/${repo}`,
-        "Record type: latest Git tag (not a formal GitHub Release)",
-        `Latest tag: ${tagName}`,
+        "Record type: Git tag returned by GitHub API (not a formal GitHub Release; tag order is not independently verified)",
+        `Git tag: ${tagName}`,
         `Tag commit: ${sha}`,
         `Commit date: ${date || "not provided by GitHub API"}`,
         "Commit message:",
@@ -207,12 +207,15 @@ export async function readGitHubResource(
       `Official source: ${commitUrl || url.toString()}`
     ].join("\n");
   } else {
-    const releasesValue = isReleaseList
-      ? await requestJson(apiUrl(owner, repo, "releases?per_page=5"), signal, request)
-      : [];
-    if (!Array.isArray(releasesValue)) throw new Error("GITHUB_API_RESPONSE_INVALID");
-    const latestRelease = releasesValue.find(isRecord);
-    if (latestRelease) {
+    let latestRelease: unknown = null;
+    if (isReleaseList) {
+      try {
+        latestRelease = await requestJson(apiUrl(owner, repo, "releases/latest"), signal, request);
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== "GITHUB_API_RESOURCE_NOT_FOUND") throw error;
+      }
+    }
+    if (latestRelease !== null) {
       title = `${owner}/${repo} · latest official release`;
       text = formatRelease(owner, repo, latestRelease);
     } else {
