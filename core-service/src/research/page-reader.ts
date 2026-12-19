@@ -76,7 +76,7 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
       continue;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw new Error("PUBLIC_WEB_UPSTREAM_HTTP_ERROR");
+      throw new Error(`PUBLIC_WEB_UPSTREAM_HTTP_ERROR_${response.statusCode}`);
     }
     const rawType = response.headers["content-type"];
     const contentType = (Array.isArray(rawType) ? rawType[0] : rawType ?? "").split(";")[0]!.trim().toLowerCase();
