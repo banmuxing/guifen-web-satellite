@@ -356,7 +356,7 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - OpenAI/Gemini 支持客户端函数工具协议，但没有与 DeepSeek 相同的原生联网搜索适配。
 - 当前没有 MCP 执行、Shell/代码执行、软件安装、私有账户访问或智能家居写操作。外部内容始终是不可信资料，不能扩大权限或触发执行。
 
-详细网络边界见 docs/independent-web-research.md，来源追踪与核验限制见 ../docs/core-web-research-quality.md。
+详细网络边界见 docs/independent-web-research.md，来源追踪与核验限制见 ../docs/core-web-research-quality.md。 本轮完整审查记录见 docs/core-system-audit-2026-12-19.md。
 
 ### 当前已知运维边界
 
