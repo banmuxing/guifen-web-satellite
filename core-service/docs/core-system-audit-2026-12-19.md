@@ -39,11 +39,11 @@ Core 目前保持轻量模块化单体：Node.js 22、TypeScript、Fastify、SQL
 **问题：** Cognition 允许模型在同一轮再次请求已经读取过的相同页面，产生额外上游请求和不必要失败记录。
 
 **修复：**
-- 同一轮对 web_search 和 read_public_page 的相同工具参数复用先前结果。
+- 同一轮对 web_search 的相同查询复用先前结果；对 read_public_page，除完全相同 URL 外，也将 GitHub Releases 页面与对应 API collection URL 识别为同一资源并复用先前结果。
 - 重复调用仍计入工具调用上限，不会绕过每轮调用预算。
 - 执行记录明确标注复用结果，避免把缓存命中误报为新的网络请求。
 
-**回归测试：** 模型连续两轮请求同一 URL，断言底层工具只执行一次，并在执行记录中显示复用。
+**回归测试：** 模型连续两轮分别请求 GitHub Releases 浏览器 URL 与对应 API URL，断言底层工具只执行一次，并在执行记录中显示复用。
 
 ### 3. Memory API pagination limit 正则错误
 
