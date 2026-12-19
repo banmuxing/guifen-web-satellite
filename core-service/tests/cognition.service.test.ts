@@ -681,7 +681,21 @@ describe("CognitionService", () => {
       execute: async input => ({
         url: input.url, title: "Official release notes", contentType: "text/html; charset=utf-8",
         contentCharacters: 72,
-        text: "The release notes state the supported release information.",
+        text: "The release notes state the supported release information."
+      })
+    });
+    tools.register({
+      id: "read_github_releases",
+      description: "Read GitHub Releases through the official API",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({
+        url: input.url, sourceType: "github_api", title: "example/project · no GitHub Releases",
+        contentType: "application/vnd.github+json", contentCharacters: 32,
+        text: "Formal GitHub Releases: none; response []",
         apiRequests: [{
           url: "https://api.github.com/repos/example/project/releases?per_page=100",
           statusCode: 200,
@@ -692,7 +706,22 @@ describe("CognitionService", () => {
         }]
       })
     });
-    const state = setup(async request => response(request), tools);
+    let firstModelCall = true;
+    const state = setup(async request => {
+      if (firstModelCall) {
+        firstModelCall = false;
+        return {
+          ...response(request),
+          text: "",
+          finishReason: "tool_calls",
+          toolCalls: [
+            { id: "read-page", name: "read_public_page", arguments: JSON.stringify({ url: "https://example.com/releases" }) },
+            { id: "read-api", name: "read_github_releases", arguments: JSON.stringify({ url: "https://github.com/example/project/releases" }) }
+          ]
+        };
+      }
+      return response(request);
+    }, tools);
     const result = await state.cognition.respond({
       principalId: "principal-a",
       conversationId: state.conversation.id,
@@ -709,6 +738,9 @@ describe("CognitionService", () => {
     assert.match(answer, /实际正文摘录/);
     assert.match(answer, /The release notes state the supported release information/);
     assert.match(answer, /网页响应 Content-Type：text\/html/);
+    assert.match(answer, /GitHub Releases API：执行成功/);
+    assert.match(answer, /API 数据 Content-Type：application\/vnd\.github\+json/);
+    assert.match(answer, /API 结构化结果摘要（非网页正文）/);
     assert.match(answer, /GitHub API 请求：https:\/\/api\.github\.com\/repos\/example\/project\/releases\?per_page=100/);
     assert.match(answer, /Content-Type application\/json/);
     assert.match(answer, /响应正文 \[\]/);
