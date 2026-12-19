@@ -600,4 +600,82 @@ describe("CognitionService", () => {
   });
 
 
+
+  it("reports deterministic search and page-read execution outcomes from Core", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => ({ results: [{ title: "Official release notes", url: "https://example.com/releases" }] })
+    });
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({
+        url: input.url, title: "Official release notes", contentCharacters: 72,
+        text: "The release notes state the supported release information."
+      })
+    });
+    const state = setup(async request => response(request), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-trace-success",
+      content: "请联网搜索 Example 官方发布说明"
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /本轮联网工具执行记录/);
+    assert.match(result.assistantMessage?.content ?? "", /web_search：执行成功/);
+    assert.match(result.assistantMessage?.content ?? "", /返回 1 条有效搜索结果/);
+    assert.match(result.assistantMessage?.content ?? "", /正文读取成功/);
+    assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/releases/);
+    state.database.close();
+  });
+
+  it("shows a safe, specific page-reader failure instead of a generic tool failure", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => ({ results: [{ title: "GitHub release page", url: "https://github.com/example/project/releases" }] })
+    });
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async () => { throw new Error("PUBLIC_WEB_CONTENT_INCOMPLETE"); }
+    });
+    const state = setup(async request => response(request), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-trace-failure",
+      content: "请联网搜索 Example 官方发布说明"
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /read_public_page：执行失败/);
+    assert.match(result.assistantMessage?.content ?? "", /PUBLIC_WEB_CONTENT_INCOMPLETE/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /TOOL_EXECUTION_FAILED/);
+    state.database.close();
+  });
+
 });
