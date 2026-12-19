@@ -91,11 +91,11 @@ SQLite + WAL / 外部模型 API
 
 ### 当前生产镜像验收（2026-12-19）
 
-- Unraid Compose 已配置镜像：ghcr.io/banmuxing/guifen-core:sha-9d94d4e0c5b7c153680bbf1d3c7fffaa4c7dfe15（PR #176）。
-- 用户提供的生产只读检查结果：guifen-core 为 running / healthy，重启次数 0，/health/ready 返回 HTTP 200。
-- 实际运行镜像 ID：sha256:87dbf13ee7fd09f79150d06603a4b8911b71bf868520897c548abae332d8f049。
-- 以上证明 PR #176 镜像已部署并通过基础健康检查；联网端到端验收仍在继续，不能将健康检查等同于所有研究功能通过。
-- 当前生产数据库的精确 schema version 未在本次检查中读取；代码当前定义 migration v1–v17，不将健康检查结果冒充 schema 版本核验。
+- 用户已在 Unraid 部署 PR #181：`ghcr.io/banmuxing/guifen-core:sha-4efcf7ccf9d1d94423dde23f62a210f220b671be`。
+- Digest：`sha256:ba1a650941e76e5f89fa2e5c634fff01c14b501c2d161998b380a90b7f1f49e1`；实际运行镜像 ID：`sha256:27dc12b99cbab9e280818913b2df6f1c1e0356dc16eae9b624b79bdf3d965c5b`。
+- 用户提供的生产只读检查：容器 running / healthy，重启次数 0，`/health/ready` HTTP 200，数据库和 Memory Ledger 均为 ok。
+- 以上只证明 PR #181 已部署且基础健康检查通过。用户随后执行的网页/API双证据验收仍暴露网页正文输出与 GitHub API 结构化结果混淆；联网研究端到端验收不通过。
+- 生产基线代码定义 migration v1–v17；实际生产 schema version 尚未直接读取。第一阶段开发分支提出 migration v18，但未合并、未发布、未部署。
 
 ### 当前尚未完成
 
