@@ -19,15 +19,18 @@ function cleanResearchUrl(value: string): string {
 export function classifyResearchIntent(userText: string): ResearchIntent {
   const urls = [...userText.matchAll(URL_PATTERN)].map(match => cleanResearchUrl(match[0]));
   const noSearch = SEARCH_PROHIBITION_PATTERN.test(userText);
-  const pageRequested = urls.length > 0 && PAGE_READ_PATTERN.test(userText);
+  const explicitPageLanguage = /网页|页面|正文|网址|链接|webpage|page|URL/iu.test(userText);
+  const pageRequested = urls.length > 0 && PAGE_READ_PATTERN.test(userText) &&
+    (explicitPageLanguage || !API_CHECK_PATTERN.test(userText));
   const githubReleaseUrls = urls.filter(url =>
     /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(url)
   );
   const apiRequested = githubReleaseUrls.length > 0 && API_CHECK_PATTERN.test(userText);
+  const explicitResearch = /研究|核实|查证|检索|搜索|research|verify|investigate|look up/iu.test(userText);
   const allowSearch = !noSearch && /搜索|搜一下|查找|检索|联网研究|网上研究|research|search|look up/iu.test(userText) &&
     !/只读取|只做网页读取|仅读取|only read|read only/iu.test(userText);
   return {
-    required: pageRequested || apiRequested || allowSearch,
+    required: pageRequested || apiRequested || allowSearch || (noSearch && explicitResearch),
     allowSearch,
     requiredPageUrls: pageRequested ? urls : [],
     requiredGitHubApiUrls: apiRequested ? githubReleaseUrls : []
@@ -67,6 +70,9 @@ function sourceHasOfficialIndex(urlValue: string, rule: OfficialReleaseIndexRule
 }
 
 export function buildResearchTaskContext(userText: string, intent?: ResearchIntent): string | null {
+  if (intent?.required && !intent.allowSearch && !intent.requiredPageUrls.length && !intent.requiredGitHubApiUrls.length) {
+    return "用户要求研究但明确禁止搜索，且没有提供可读取的来源。不得调用任何搜索后备，也不得把模型记忆当作本轮研究结果；应说明缺少允许读取的来源。";
+  }
   if (intent?.requiredPageUrls.length || intent?.requiredGitHubApiUrls.length) {
     return [
       "本轮用户明确要求读取指定来源。Core 已在模型生成前独立执行必需读取；不得将未成功的读取描述为成功。",
