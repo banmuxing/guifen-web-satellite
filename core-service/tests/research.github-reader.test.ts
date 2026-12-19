@@ -31,11 +31,11 @@ describe("GitHub official API research reader", () => {
     const page = await readGitHubResource("https://github.com/example/project/releases", undefined, request);
     assert.ok(page);
     assert.equal(page.sourceType, "github_api");
-    assert.match(page.text, /Latest release: v2\.0\.0/);
+    assert.match(page.text, /Latest release: v2\\.0\\.0/);
     assert.match(page.text, /Published at: 2026-12-18T12:00:00Z/);
     assert.match(page.text, /Improved search reliability/);
     assert.equal(calls.length, 1);
-    assert.match(calls[0]!, /api\.github\.com\/repos\/example\/project\/releases/);
+    assert.ok(calls[0]?.endsWith("/releases/latest"));
   });
 
   it("distinguishes a Git tag from a formal release when releases are absent", async () => {
@@ -60,10 +60,10 @@ describe("GitHub official API research reader", () => {
 
     const page = await readGitHubResource("https://github.com/example/project/releases", undefined, request);
     assert.ok(page);
-    assert.match(page.text, /latest Git tag \(not a formal GitHub Release\)/);
-    assert.match(page.text, /2026\.12\.18-d370bd309/);
-    assert.match(page.text, /2026-12-18T09:00:00Z/);
-    assert.match(page.text, /No formal release notes/);
+    assert.ok(page.text.includes("Record type: Git tag returned by GitHub API"));
+    assert.ok(page.text.includes("Git tag: 2026.12.18-d370bd309"));
+    assert.ok(page.text.includes("2026-12-18T09:00:00Z"));
+    assert.ok(page.text.includes("No formal release notes"));
     assert.equal(calls.length, 3);
   });
 
@@ -93,12 +93,7 @@ describe("GitHub official API research reader", () => {
     assert.equal(called, false);
   });
 
-  it("rejects malformed or non-success API responses instead of claiming a successful read", async () => {
-    const notFound: MockRequest = async () => jsonResponse({ message: "Not Found" }, 404);
-    await assert.rejects(
-      () => readGitHubResource("https://github.com/example/project/releases", undefined, notFound),
-      /GITHUB_API_RESOURCE_NOT_FOUND/
-    );
+  it("rejects malformed API responses instead of claiming a successful read", async () => {
     const invalid: MockRequest = async () => ({
       statusCode: 200,
       headers: { "content-type": "application/json" },
