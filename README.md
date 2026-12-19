@@ -79,8 +79,8 @@ Nestor 是当前历史语音/后台链路中的适配对象，不是桂芬儿永
 
 | 阶段 | 目标 | 当前状态 |
 |---|---|---|
-| 0. 独立基础与双线分离 | Core 独立部署、Satellite 独立运行、建立认证与通信契约 | 双线独立运行；Core LAN 管理中心、设备配对与 Satellite 凭证刷新恢复已在 Unraid 真实设备验收；正式消息/多轮对话仍待后续授权与验收 |
-| 1. 独立身份、人格与长期记忆 | 身份生命周期、人格、对话连续性、记忆治理与上下文管理 | Identity 草稿尚未激活；Memory API 已实现但未进行真实设备闭环验收；保持用户明确授权门槛 |
+| 0. 独立基础与双线分离 | Core 独立部署、Satellite 独立运行、建立认证与通信契约 | 双线独立运行；Core 多轮文字对话与历史恢复已有真实设备验收；2026-12-20 阶段 A/B 请求交付与研究可靠性代码已合并并发布镜像，生产更新仍待备份和用户验收 |
+| 1. 独立身份、人格与长期记忆 | 身份生命周期、人格、对话连续性、记忆治理与上下文管理 | Identity V3 已激活；Memory API 与管理生命周期已实现，生产 Memory 写入/纠正/撤回/删除完整闭环仍待独立验收；保持用户明确授权门槛 |
 | 2. 说话人身份与授权 | 声纹登记/验证、未知说话人处理、身份与权限策略联动 | 计划中；优先于视觉感知 |
 | 3. 自主认知与规划 | 兴趣、目标、日程、学习、主动交流、长期任务与复盘 | 计划中 |
 | 4. 工具与现实系统连接 | MCP、外部软件、智能家居、分级权限、执行验证与审计 | 计划中；先完成安全基础 |
@@ -681,3 +681,42 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 - Core 管理中心现有代码包含凭据 API/UI 与 Token 用量只读统计页面；这些代码尚未部署到生产 Core。
 - 生产数据库仍按此前现场验收保持 schema v12；未配置 master key、未录入真实 API Key、未调用生产模型。
 - 后续先做真实浏览器验收，再独立安排生产备份、schema v14 迁移与部署授权。成本统计仍等待可信价格目录。
+
+
+---
+
+## 2026-12-20：阶段 A/B 请求交付与研究可靠性完成合并、发布
+
+本节为当前代码与镜像状态快照；较早日期章节保留历史追溯。**代码合并和镜像发布不等于生产部署。**
+
+### 已合并代码
+
+- **Core PR #183 已合并**至 `core/main`，合并提交 `1f864b5750d1188c9dec3cd3693b3ae0f289482e`。
+  - 阶段 A：新增 schema migration v19 `dialogue_delivery_dispositions`；对 indeterminate 请求提供显式、幂等、可审计的 `abandon_delivery` 处置；保留原 Turn 和 invocation 的不确定状态；释放同会话 FIFO 时不取消或重发原请求。
+  - 阶段 B：精确识别 GitHub Releases API URL，保留安全分页参数；重复来源去重；四次研究工具预算；必读来源超预算时整批拒绝，禁止部分读取后声称全部核实。
+- **Satellite PR #184 已合并**至 `satellite/main`，合并提交 `3db37134338f4b6895412497dad807aa121b0c6d`。
+  - 浏览器 Core Outbox 在网络提交前持久化稳定 requestId 和消息状态；刷新后对 in-flight 请求查询原 ID，绝不盲目重发。
+  - Outbox 同时按本地终端 ID 与已认证 Core device ID 隔离，避免重新配对后读取/发送其他 Core 设备的本地消息。
+  - 多会话恢复按原 conversationId 路由；回复不串入当前聊天；按 turnId 去重。
+  - 用户可以明确确认“放弃等待”，但这不代表 Core 请求取消、未执行或已完成。
+- **Core CI #852、Satellite CI #1781 均通过**；包含全量测试、类型检查/构建、架构边界检查和容器 Smoke Test。
+- **Core 镜像发布 #343、Satellite 镜像发布 #990 均成功**。
+
+### 已发布的 GHCR 镜像
+
+| 组件 | 固定 SHA 标签 | 滚动标签 | Manifest digest |
+|---|---|---|---|
+| Core | `ghcr.io/banmuxing/guifen-core:sha-1f864b5750d1188c9dec3cd3693b3ae0f289482e` | `ghcr.io/banmuxing/guifen-core:edge` | `sha256:60a7f2f8aec2e1c0ef9b1035d321e23de3c8487953ae85f0f8a43aea612a6824` |
+| Satellite | `ghcr.io/banmuxing/guifen-web-satellite:sha-3db3713` | `ghcr.io/banmuxing/guifen-web-satellite:satellite-edge` | `sha256:4a11ffaf8e379c0218d114813bd7920681cf5c39a1642716ecad550f6c88c0c1` |
+
+### 仍然明确存在的边界
+
+- 浏览器 Outbox 使用同源 `localStorage`，不是 ESP32 NVS；未来终端需实现相同交付语义。
+- 当前多个会话通过一个有界全局 FIFO 安全串行恢复；每会话并行队列尚未实现。
+- `abandon_delivery` 只记录用户不再等待，不取消后台任务、不改变原 Turn 状态，也不证明 Provider 没有收到请求。
+- Core migration v19 会随新 Core 版本启动迁移；生产升级前必须备份整个 Core 持久化目录，并在升级后只读核验 schema version、SQLite 完整性、外键与健康状态。
+- 自动化 CI 不能替代真实浏览器刷新/断网/重新配对、多设备会话和 Unraid 生产验收。
+
+### 生产部署边界
+
+本轮只合并 GitHub 代码并发布 GHCR 镜像。**没有拉取或更新 Unraid 容器，没有运行生产 migration，没有修改生产 SQLite、Caddy、Nginx、Docker 网络、设备 Scope 或密钥。** 实际生产更新由用户在完成备份与验收准备后手动执行。
