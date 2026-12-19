@@ -26,8 +26,9 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
     /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(url)
   );
   const apiRequested = githubReleaseUrls.length > 0 && API_CHECK_PATTERN.test(userText);
-  const explicitResearch = /研究|核实|查证|检索|搜索|research|verify|investigate|look up/iu.test(userText);
-  const allowSearch = !noSearch && /搜索|搜一下|查找|检索|联网研究|网上研究|research|search|look up/iu.test(userText) &&
+  const explicitResearch = /研究|核实|查证|检索|搜索|查一下|查询|查找|research|verify|investigate|look up/iu.test(userText);
+  const recentResearch = /最新|最近|近期|latest|recent|newest/iu.test(userText) && /新闻|版本|公告|更新|价格|政策|发布|release|news|version|updates/iu.test(userText);
+  const allowSearch = !noSearch && (/搜索|搜一下|查一下|查询|查找|检索|联网|网上|上网|研究|调查|调研|了解|research|search|look up/iu.test(userText) || recentResearch) &&
     !/只读取|只做网页读取|仅读取|only read|read only/iu.test(userText);
   return {
     required: pageRequested || apiRequested || allowSearch || (noSearch && explicitResearch),
