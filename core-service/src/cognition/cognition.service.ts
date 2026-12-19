@@ -144,6 +144,30 @@ function safeResearchUrl(value: unknown): string {
   }
 }
 
+function appendGitHubApiRequestTrace(lines: string[], data: unknown): void {
+  if (typeof data !== "object" || data === null) return;
+  const apiRequests = (data as Record<string, unknown>).apiRequests;
+  if (!Array.isArray(apiRequests)) return;
+  for (const item of apiRequests.slice(0, 8)) {
+    if (typeof item !== "object" || item === null) continue;
+    const request = item as Record<string, unknown>;
+    const apiUrl = safeResearchUrl(request.url);
+    const status = typeof request.statusCode === "number" ? Math.floor(request.statusCode) : null;
+    const resultKind = safeResearchLabel(request.resultKind, 40) || "unknown";
+    const itemCount = typeof request.itemCount === "number" ? Math.max(0, Math.floor(request.itemCount)) : null;
+    const errorCode = safeResearchLabel(request.errorCode, 100);
+    lines.push("  - GitHub API 请求：" + (apiUrl || "URL 未提供") +
+      "；HTTP " + (status ?? "未知") + "；结果 " + resultKind +
+      (itemCount === null ? "" : "（" + itemCount + " 条）") +
+      (request.responsePreview === "[]" ? "；响应正文 []" : "") +
+      (errorCode ? "；错误 " + errorCode : ""));
+  }
+  if (apiRequests.some(item => typeof item === "object" && item !== null &&
+      (item as Record<string, unknown>).resultKind === "empty_array")) {
+    lines.push("  - **GitHub Releases API 证据：** 官方 API 本轮实际返回空数组 []。");
+  }
+}
+
 /** Deterministic execution trace: it records what Core actually ran, not what the model claims it ran. */
 function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecord[]): string {
   if (records.length === 0) return "";
@@ -154,6 +178,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
     if (!result.ok) {
       lines.push("- **" + toolId + "：执行失败**（" + (result.error ?? "TOOL_EXECUTION_FAILED") + "；耗时 " + result.durationMs + " ms）");
       if (record.reused) lines.push("  - 重复调用：复用本轮已有失败结果，未再次请求上游。");
+      appendGitHubApiRequestTrace(lines, result.data);
       const failedUrl = safeResearchUrl(record.requestedUrl);
       if (failedUrl) lines.push("  - 失败的读取地址：" + failedUrl);
       continue;
@@ -181,6 +206,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       lines.push("- **read_public_page：正文读取成功**，" + title + "；正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
       if (record.reused) lines.push("  - 重复调用：复用本轮已有结果，未再次请求上游。");
       if (url) lines.push("  - 实际读取地址：" + url);
+      appendGitHubApiRequestTrace(lines, data);
       if (count === 0) lines.push("  - 警告：读取结果没有可用正文。");
     }
   }

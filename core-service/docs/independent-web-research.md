@@ -46,3 +46,14 @@ CORE_SEARXNG_BASE_URL=http://searxng:8080/
 - 搜索 Provider 故障切换与多 Provider 质量评分。
 
 本模块的代码实现和生产启用是两件事。CI 通过不代表 Unraid 已部署或 SearXNG 已连接。
+
+## GitHub API 请求级证据（2026-12-19）
+
+GitHub Releases 专用 reader 返回 `apiRequests` 记录，包括请求 URL、HTTP 状态码、Content-Type、结果类型、数组条目数和安全错误码。对于无稳定 Release 的仓库，预期流程可包含：
+
+1. `GET /repos/{owner}/{repo}/releases/latest` 返回 HTTP 404（无 latest stable Release）。
+2. `GET /repos/{owner}/{repo}/releases?per_page=100` 返回 HTTP 200 和 JSON `[]`（正式公开 Releases 集合为空）。
+
+只有第二步确实返回空数组时，才报告“没有公开发布的 GitHub Release”。HTTP 415、403、429、超时、响应类型错误和 JSON 解析失败均是读取失败，不是空集合。预发布版与稳定 Release 分开记录；Draft 只有具有相应权限的请求者才可能看到，匿名公共 API 不应据此推断私有草稿状态。
+
+执行记录中的重复调用复用标记说明 Core 未再次请求上游；缓存命中不增加网络请求次数。该功能仅为 GitHub 专用 API reader 的请求级审计，不构成通用网页抓取或事实核验。

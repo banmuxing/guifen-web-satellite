@@ -371,3 +371,8 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - SearXNG 内部服务端点由管理员配置并通过 Docker 网络访问；其服务自身 limiter 当前配置为关闭，不能把 Core 的工具调用上限误称为 SearXNG 上游限流。
 - CI 和 Docker smoke tests 不等于 Unraid 生产功能验收；镜像发布也不等于部署。
 
+## 2026-12-19：GitHub API 请求证据追踪
+
+GitHub 专用 Releases reader 除格式化的 Release 结果外，还返回本轮内部 API 请求记录：安全 URL、HTTP 状态码、Content-Type、JSON 结果类型、数组条目数，以及允许列表中的错误码。空数组会明确记录为 `empty_array`、`itemCount: 0`、`responsePreview: "[]"`。读取执行附录会展示内部 API URL 与 HTTP 状态，避免只显示浏览器 Releases 页面“读取成功”而隐藏底层 API 请求情况。
+
+注意：`/releases/latest` 的 404 是“没有可用的 latest stable release”信号；只有后续 Releases 集合 API 返回 HTTP 200 且 JSON 空数组，才可报告集合为空。API 失败、无效 Content-Type 或无效 JSON 均不得转换为空列表。该追踪是请求/结构证据，不是对 Release notes 语义的事实核验。

@@ -206,3 +206,48 @@ test("preserves allowlisted research diagnostics without leaking raw exception t
   assert.equal(hidden.error, "TOOL_EXECUTION_FAILED");
   assert.equal(JSON.stringify(hidden).includes("secret-hostname-and-token"), false);
 });
+
+test("preserves only validated public GitHub API diagnostics on tool failures", async () => {
+  const registry = new ExternalToolRegistry();
+  registry.register({
+    id: "github_reader",
+    description: "Read public GitHub metadata",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
+    inputSchema: (value): value is null => value === null,
+    execute: async () => {
+      const error = new Error("GITHUB_API_UPSTREAM_HTTP_ERROR_415") as Error & { publicDiagnostics?: unknown };
+      error.publicDiagnostics = {
+        apiRequests: [
+          {
+            url: "https://api.github.com/repos/example/project/releases",
+            statusCode: 415,
+            contentType: "text/html",
+            resultKind: "http_error",
+            errorCode: "GITHUB_API_UPSTREAM_HTTP_ERROR_415"
+          },
+          {
+            url: "http://127.0.0.1/private",
+            statusCode: 200,
+            contentType: "application/json",
+            resultKind: "object"
+          }
+        ]
+      };
+      throw error;
+    }
+  });
+  const result = await registry.execute("github_reader", null, context, 0);
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "GITHUB_API_UPSTREAM_HTTP_ERROR_415");
+  assert.deepEqual(result.data, {
+    apiRequests: [{
+      url: "https://api.github.com/repos/example/project/releases",
+      statusCode: 415,
+      contentType: "text/html",
+      resultKind: "http_error",
+      errorCode: "GITHUB_API_UPSTREAM_HTTP_ERROR_415"
+    }]
+  });
+});

@@ -49,12 +49,14 @@ export function createResearchTools(searchProvider?: WebSearchProvider): Array<E
     timeoutMs: 15_000,
     maxOutputCharacters: 3_400,
     execute: async (input, context) => {
-      const githubPage = await readGitHubResource(input.url, context.signal);
-      if (!githubPage && new URL(input.url).hostname.toLowerCase() === "api.github.com") {
-        throw new Error("GITHUB_API_ENDPOINT_NOT_SUPPORTED");
-      }
-      const page = githubPage ?? await readPublicPage(input.url, context.signal);
-      return {
+      const apiRequests: import("./github-reader.js").GitHubApiRequestTrace[] = [];
+      try {
+        const githubPage = await readGitHubResource(input.url, context.signal, undefined, apiRequests);
+        if (!githubPage && new URL(input.url).hostname.toLowerCase() === "api.github.com") {
+          throw new Error("GITHUB_API_ENDPOINT_NOT_SUPPORTED");
+        }
+        const page = githubPage ?? await readPublicPage(input.url, context.signal);
+        return {
         ok: true,
         trust: "untrusted_public_data",
         sourceType: "sourceType" in page ? page.sourceType : "html",
@@ -63,8 +65,19 @@ export function createResearchTools(searchProvider?: WebSearchProvider): Array<E
         contentType: page.contentType,
         fetchedAt: page.fetchedAt,
         contentCharacters: page.text.length,
+        ...( "apiRequests" in page ? { apiRequests: page.apiRequests } : {}),
         text: truncateUtf8(page.text, 2_100)
-      };
+        };
+      } catch (error) {
+        if (apiRequests.length > 0) {
+          const diagnosticError = new Error(
+            error instanceof Error ? error.message : "GITHUB_API_REQUEST_FAILED"
+          ) as Error & { publicDiagnostics?: unknown };
+          diagnosticError.publicDiagnostics = { apiRequests };
+          throw diagnosticError;
+        }
+        throw error;
+      }
     }
   };
   const tools: Array<ExternalToolDefinition<any, any>> = [readTool];
