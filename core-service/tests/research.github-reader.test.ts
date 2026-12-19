@@ -38,33 +38,39 @@ describe("GitHub official API research reader", () => {
     assert.ok(calls[0]?.endsWith("/releases/latest"));
   });
 
-  it("distinguishes a Git tag from a formal release when releases are absent", async () => {
+  it("reports an empty formal Releases collection without substituting tags or commits", async () => {
     const calls: string[] = [];
     const request: MockRequest = async url => {
       calls.push(url);
       if (url.endsWith("/releases/latest")) return jsonResponse({ message: "Not Found" }, 404);
-      if (url.includes("/tags?")) return jsonResponse([{
-        name: "2026.12.18-d370bd309",
-        commit: { sha: "abc123" }
-      }]);
-      if (url.endsWith("/commits/abc123")) return jsonResponse({
-        sha: "abc123",
-        html_url: "https://github.com/example/project/commit/abc123",
-        commit: {
-          message: "Document contributor testing expectations",
-          committer: { date: "2026-12-18T09:00:00Z" }
-        }
-      });
-      throw new Error("Unexpected GitHub API URL");
+      if (url.endsWith("/releases?per_page=100")) return jsonResponse([]);
+      throw new Error("Unexpected GitHub API URL: " + url);
     };
 
     const page = await readGitHubResource("https://github.com/example/project/releases", undefined, request);
     assert.ok(page);
-    assert.ok(page.text.includes("Record type: Git tag returned by GitHub API"));
-    assert.ok(page.text.includes("Git tag: 2026.12.18-d370bd309"));
-    assert.ok(page.text.includes("2026-12-18T09:00:00Z"));
-    assert.ok(page.text.includes("No formal release notes"));
-    assert.equal(calls.length, 3);
+    assert.equal(page.title, "example/project · no GitHub Releases");
+    assert.match(page.text, /Formal GitHub Releases: none/);
+    assert.match(page.text, /empty releases array \(\[\]\)/);
+    assert.match(page.text, /Git tags and commits are separate records/);
+    assert.equal(calls.length, 2);
+    assert.ok(calls[0]?.endsWith("/releases/latest"));
+    assert.ok(calls[1]?.endsWith("/releases?per_page=100"));
+  });
+
+  it("does not report draft-only entries as published Releases", async () => {
+    const request: MockRequest = async url => {
+      if (url.endsWith("/releases/latest")) return jsonResponse({ message: "Not Found" }, 404);
+      if (url.endsWith("/releases?per_page=100")) return jsonResponse([
+        { draft: true, tag_name: "draft-v1", published_at: null, html_url: "https://github.com/example/project/releases/tag/draft-v1" }
+      ]);
+      throw new Error("Unexpected GitHub API URL: " + url);
+    };
+
+    const page = await readGitHubResource("https://github.com/example/project/releases", undefined, request);
+    assert.ok(page);
+    assert.match(page.text, /Formal GitHub Releases: none published/);
+    assert.match(page.text, /all entries are drafts/);
   });
 
   it("reads a specific commit through the GitHub API", async () => {

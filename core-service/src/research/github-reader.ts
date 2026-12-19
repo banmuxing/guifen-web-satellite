@@ -228,9 +228,40 @@ export async function readGitHubResource(
       title = `${owner}/${repo} · latest official release`;
       text = formatRelease(owner, repo, latestRelease);
     } else {
-      const fallback = await readTagFallback(owner, repo, url.toString(), signal, request);
-      title = fallback.title;
-      text = fallback.text;
+      // A 404 from /releases/latest means there is no latest non-draft,
+      // non-prerelease release. Confirm the releases collection before
+      // reporting the repository's formal Releases list as empty. Do not
+      // substitute a Git tag or commit for a requested Releases page.
+      const releasesValue = await requestJson(
+        apiUrl(owner, repo, "releases?per_page=100"), signal, request
+      );
+      if (!Array.isArray(releasesValue)) throw new Error("GITHUB_API_RESPONSE_INVALID");
+      if (releasesValue.length === 0) {
+        title = `${owner}/${repo} · no GitHub Releases`;
+        text = [
+          `Repository: ${owner}/${repo}`,
+          "Record type: GitHub Releases API collection",
+          "Formal GitHub Releases: none",
+          "Evidence: GitHub returned an empty releases array ([]) for the official Releases API.",
+          "Meaning: this repository has no published GitHub Release entries. Git tags and commits are separate records and are not Releases.",
+          `Official source: ${url.toString()}`
+        ].join("\n");
+      } else {
+        const release = releasesValue.find(item => isRecord(item) && item.draft !== true);
+        if (!release) {
+          title = `${owner}/${repo} · no published GitHub Releases`;
+          text = [
+            `Repository: ${owner}/${repo}`,
+            "Record type: GitHub Releases API collection",
+            "Formal GitHub Releases: none published",
+            "Evidence: the GitHub Releases API returned entries, but all entries are drafts and are not publicly published Releases.",
+            `Official source: ${url.toString()}`
+          ].join("\n");
+        } else {
+          title = `${owner}/${repo} · GitHub Release`;
+          text = formatRelease(owner, repo, release);
+        }
+      }
     }
   }
 
