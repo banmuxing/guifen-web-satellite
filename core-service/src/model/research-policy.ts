@@ -23,7 +23,7 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
   const pageRequested = urls.length > 0 && PAGE_READ_PATTERN.test(userText) &&
     (explicitPageLanguage || !API_CHECK_PATTERN.test(userText));
   const githubReleaseUrls = urls.filter(url =>
-    /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(url)
+    /^https?:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(url)
   );
   const apiRequested = githubReleaseUrls.length > 0 && API_CHECK_PATTERN.test(userText);
   const explicitResearch = /研究|核实|查证|检索|搜索|查一下|查询|查找|research|verify|investigate|look up/iu.test(userText);
