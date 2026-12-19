@@ -215,6 +215,24 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("stores a safe specific diagnostic code for malformed provider JSON", async () => {
+    const state = setup(async () => {
+      throw new ModelProviderError("response_invalid", "Model provider returned invalid JSON");
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "turn-invalid-provider-json-diagnostic",
+      content: "请回答"
+    });
+
+    assert.equal(result.status, "indeterminate");
+    assert.equal(result.invocation?.errorKind, "response_invalid");
+    assert.equal(result.invocation?.errorCode, "MODEL_RESPONSE_INVALID_JSON");
+    assert.equal(state.getCalls(), 1);
+    state.database.close();
+  });
+
   it("rejects a current message larger than the context budget before creating an invocation", async () => {
     const state = setup(async request => response(request));
     const result = await state.cognition.respond({
