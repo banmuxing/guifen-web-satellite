@@ -587,6 +587,52 @@ export class CorrelatedMessageDeliveryManager {
     if (this.connected) void this.recoverUncertain();
   }
 
+  private restoreOutbox(): void {
+    if (!this.options.outbox) return;
+    let loaded;
+    try { loaded = this.options.outbox.load(); }
+    catch {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-unavailable", message: "浏览器本地 Outbox 无法读取；为避免重复执行，已暂停 Core 消息发送" });
+      return;
+    }
+    if (loaded.status !== "ok") {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-invalid", message: "浏览器本地 Outbox 格式无效；原记录未被覆盖，Core 消息发送已暂停" });
+      return;
+    }
+    for (const record of loaded.messages) {
+      this.messages.push(Object.freeze({ ...record }) as DeliveryMessage);
+      if (record.state === "uncertain") {
+        const requestId = record.requestId;
+        if (!requestId || !this.tracker.registerRequest(requestId)) {
+          this.recoveryIncomplete = true;
+          this.reportFault({ code: "delivery.outbox-recovery-capacity", message: "Outbox 不确定请求无法完整登记；已暂停发送", requestId });
+          return;
+        }
+        this.requestToMessage.set(requestId, record.messageId);
+        if (!this.blockedMessageId) this.blockedMessageId = record.messageId;
+      } else if (record.state === "failed" && !this.failedMessageId) {
+        this.failedMessageId = record.messageId;
+      }
+    }
+    // Persist the normalization of in-flight records to uncertain before any
+    // recovery query or new submission can occur.
+    if (loaded.messages.length > 0 && !this.persistOutbox()) this.recoveryIncomplete = true;
+  }
+
+  private persistOutbox(): boolean {
+    if (!this.options.outbox) return true;
+    try {
+      this.options.outbox.save(this.messages);
+      return true;
+    } catch {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-write-failed", message: "浏览器无法持久化 Core 交付日志；后续发送已暂停" });
+      return false;
+    }
+  }
+
   private createMessageId(): string {
     return globalThis.crypto?.randomUUID?.()
       ?? `message-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
