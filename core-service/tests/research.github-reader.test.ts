@@ -51,6 +51,8 @@ describe("GitHub official API research reader", () => {
     assert.ok(page);
     assert.equal(page.title, "example/project · no GitHub Releases");
     assert.match(page.text, /Formal GitHub Releases: none/);
+    assert.match(page.text, /Published stable releases in the returned collection: 0/);
+    assert.match(page.text, /Published pre-releases in the returned collection: 0/);
     assert.match(page.text, /empty releases array \(\[\]\)/);
     assert.match(page.text, /Git tags and commits are separate records/);
     assert.equal(calls.length, 2);
@@ -157,18 +159,21 @@ describe("GitHub official API research reader", () => {
     assert.deepEqual(trace.map(item => ({
       url: item.url,
       statusCode: item.statusCode,
+      contentType: item.contentType,
       resultKind: item.resultKind,
       itemCount: item.itemCount
     })), [
       {
         url: "https://api.github.com/repos/example/project/releases/latest",
         statusCode: 404,
+        contentType: "application/json",
         resultKind: "http_error",
         itemCount: undefined
       },
       {
         url: "https://api.github.com/repos/example/project/releases?per_page=100",
         statusCode: 200,
+        contentType: "application/json",
         resultKind: "empty_array",
         itemCount: 0
       }
