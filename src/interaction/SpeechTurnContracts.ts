@@ -105,7 +105,9 @@ export type DeliveryMessageState =
   | "waiting-reply"
   | "completed"
   | "failed"
-  | "uncertain";
+  | "uncertain"
+  | "abandoned"
+  | "skipped";
 
 interface DeliveryMessageBase {
   readonly messageId: string;
