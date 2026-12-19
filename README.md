@@ -97,6 +97,15 @@ SQLite + WAL / 外部模型 API
 - 以上只证明 PR #181 已部署且基础健康检查通过。用户随后执行的网页/API双证据验收仍暴露网页正文输出与 GitHub API 结构化结果混淆；联网研究端到端验收不通过。
 - 生产基线代码定义 migration v1–v17；实际生产 schema version 尚未直接读取。第一阶段开发分支提出 migration v18，但未合并、未发布、未部署。
 
+### 第一阶段：联网研究证据与工具执行完整性（已合并）
+
+- PR #182 已合并到 `core/main`，合并提交：`6988b7bec2c3298e3af436e1c9cba6c349b4405c`。
+- Core CI：399/399 测试通过，0 失败；`npm audit` 0 vulnerabilities；Dockerfile/Compose healthcheck parity、Docker 构建与持久化启动 smoke test 均通过。
+- Core 已确定性识别明确的网页读取、GitHub Releases API 核实和禁止搜索意图；明确禁止搜索时关闭外部搜索工具与供应商原生搜索后备。
+- 指定网页与 GitHub API 证据在模型生成前分别执行、分别验收；缺少任何一项必需证据时，不允许用另一类证据替代。
+- 新增 migration v18 `research_tool_executions` 持久化工具执行账本；不保存原始搜索词和网页正文，重启后未完成记录标记为 `indeterminate`。
+- **生产尚未部署 PR #182 镜像，migration v18 尚未在生产数据库应用。** 部署前必须备份整个 `/mnt/cache/appdata/guifen-core`，并将 Memory deletion ledger 纳入同一备份；部署后再执行网页/API故障注入验收。
+
 ### 当前尚未完成
 
 - Core/Satellite 请求可靠性代码已合并并通过 CI；真实设备已通过设备配对、权限显示和刷新后连接恢复验收。真实消息成功、多轮对话、历史恢复、Core 重启恢复仍未验收。
