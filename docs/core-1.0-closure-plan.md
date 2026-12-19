@@ -9,7 +9,7 @@
 - Core 生产镜像已由用户更新至 ghcr.io/banmuxing/guifen-core:sha-ad1e76bf64d8d8032860977e791041424d4c0751。
 - 用户提供的生产检查：容器 running / healthy、重启 0、/health/ready HTTP 200；实际镜像 ID 为 sha256:989148c7fab73e84d79ad26a857e53ce09215be9ded673652ebe65628786e574。
 - 这次检查没有直接读取生产 schema_migrations、Identity、Memory 或 Growth 数据；旧章节中的生产状态均为历史快照，不应覆盖本轮实际证据。
-- PR #175 GitHub Releases 空列表修复已部署；页面读取成功，但同轮额外 API URL 读取返回 HTTP 415。PR #176 已合并修复 GitHub Releases API URL 路由、同资源去重、Pre-release 分类、Memory API limit 校验和 IPv6 特殊用途地址拦截。PR #176 镜像已发布（sha-8fb03a7d4b2a1b51543892adf2b064e44cae2897，Digest sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae）；生产容器仍为 PR #175 版本，需另行更新并验收。
+- PR #176 GitHub API JSON 路由、研究资源去重、Pre-release 分类、Memory limit 和 IPv6 特殊用途地址修复已合并、发布并部署；用户核验容器 running / healthy、重启 0、/health/ready HTTP 200。PR #178 已合并并发布，增加 GitHub API 请求级证据（实际 URL、HTTP 状态、Content-Type、JSON 结果类型、空数组 `[]` 和失败诊断）；生产容器仍运行 PR #176，PR #178 需单独部署并验收。
 - Core 1.0 的真实对话、Memory CRUD 和完整故障恢复验收仍须按既定授权与验收步骤执行；容器健康不等于这些闭环已通过。
 
 ## 1. 本阶段完成定义
