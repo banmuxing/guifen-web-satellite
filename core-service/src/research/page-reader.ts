@@ -8,6 +8,7 @@ export interface PublicPage {
   readonly url: string;
   readonly title: string | null;
   readonly contentType: string;
+  readonly statusCode?: number;
   readonly text: string;
   readonly fetchedAt: string;
 }
@@ -100,6 +101,7 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
       url: response.url,
       title: extracted.title,
       contentType,
+      statusCode: response.statusCode,
       text,
       fetchedAt: new Date().toISOString()
     };
