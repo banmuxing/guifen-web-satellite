@@ -113,6 +113,8 @@ interface DeliveryMessageBase {
   readonly requestId?: string;
   /** Core conversation owning this restored request; absent for non-Core transports. */
   readonly conversationId?: string;
+  /** Core Turn identity when restored from server state. */
+  readonly turnId?: string;
   readonly state: DeliveryMessageState;
   readonly createdAt: number;
   readonly attemptedAt?: number;
