@@ -681,7 +681,21 @@ describe("CognitionService", () => {
       execute: async input => ({
         url: input.url, title: "Official release notes", contentType: "text/html; charset=utf-8",
         contentCharacters: 72,
-        text: "The release notes state the supported release information.",
+        text: "The release notes state the supported release information."
+      })
+    });
+    tools.register({
+      id: "read_github_releases",
+      description: "Read GitHub Releases through the official API",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({
+        url: input.url, sourceType: "github_api", title: "example/project · no GitHub Releases",
+        contentCharacters: 32,
+        text: "Formal GitHub Releases: none; response []",
         apiRequests: [{
           url: "https://api.github.com/repos/example/project/releases?per_page=100",
           statusCode: 200,
@@ -692,23 +706,39 @@ describe("CognitionService", () => {
         }]
       })
     });
-    const state = setup(async request => response(request), tools);
+    let firstModelCall = true;
+    const state = setup(async request => {
+      if (firstModelCall) {
+        firstModelCall = false;
+        return {
+          ...response(request),
+          text: "",
+          finishReason: "tool_calls",
+          toolCalls: [
+            { id: "read-page", name: "read_public_page", arguments: JSON.stringify({ url: "https://example.com/releases" }) },
+            { id: "read-api", name: "read_github_releases", arguments: JSON.stringify({ url: "https://github.com/example/project/releases" }) }
+          ]
+        };
+      }
+      return response(request);
+    }, tools);
     const result = await state.cognition.respond({
       principalId: "principal-a",
       conversationId: state.conversation.id,
       requestId: "research-trace-success",
-      content: "请联网搜索 Example 官方发布说明"
+      content: "请读取 Example 官方发布说明页面并核实 GitHub Releases API"
     });
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
     assert.match(answer, /本轮联网工具执行记录/);
-    assert.match(answer, /web_search：执行成功/);
-    assert.match(answer, /返回 1 条有效搜索结果/);
     assert.match(answer, /正文读取成功/);
     assert.match(answer, /https:\/\/example\.com\/releases/);
     assert.match(answer, /实际正文摘录/);
     assert.match(answer, /The release notes state the supported release information/);
     assert.match(answer, /网页响应 Content-Type：text\/html/);
+    assert.match(answer, /GitHub Releases API：执行成功/);
+    assert.match(answer, /API 输出类型：GitHub Releases 结构化 API 记录/);
+    assert.match(answer, /API 结构化结果摘要（非网页正文）/);
     assert.match(answer, /GitHub API 请求：https:\/\/api\.github\.com\/repos\/example\/project\/releases\?per_page=100/);
     assert.match(answer, /Content-Type application\/json/);
     assert.match(answer, /响应正文 \[\]/);
@@ -777,7 +807,7 @@ describe("CognitionService", () => {
       content: "请联网搜索 Example 项目的最新正式版本"
     });
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用来源正文或供应商引用/);
+    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /99\.99/);
     assert.match(result.assistantMessage?.content ?? "", /返回 0 条有效搜索结果/);
     state.database.close();
@@ -804,39 +834,52 @@ describe("CognitionService", () => {
       content: "请联网搜索最近的产品发布"
     });
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用来源正文或供应商引用/);
+    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /未经引用的模型声称/);
     assert.match(result.assistantMessage?.content ?? "", /搜索摘要（仅线索/);
     state.database.close();
   });
 
 
-  it("reuses a GitHub Releases read result across browser and API URLs in one turn", async () => {
+  it("keeps GitHub page and API cache entries separate while reusing same-tool API results", async () => {
     const tools = new ExternalToolRegistry();
-    let reads = 0;
-    tools.register({
-      id: "web_search",
-      description: "Search public sources",
-      permission: "public_read",
-      trust: "untrusted_public_data",
-      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
-      inputSchema: (value): value is { query: string } =>
-        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
-      execute: async () => ({ results: [] })
-    });
+    let pageReads = 0;
+    let apiReads = 0;
     tools.register({
       id: "read_public_page",
-      description: "Read public page text",
+      description: "Read actual public page text",
       permission: "public_read",
       trust: "untrusted_public_data",
       parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
       inputSchema: (value): value is { url: string } =>
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
-        reads += 1;
+        pageReads += 1;
         return {
-          url: input.url, title: "Official page", contentCharacters: 42,
-          text: "This is the page body."
+          url: input.url, title: "GitHub Releases page", sourceType: "html",
+          contentType: "text/html", contentCharacters: 42, text: "Actual GitHub HTML page body."
+        };
+      }
+    });
+    tools.register({
+      id: "read_github_releases",
+      description: "Read official GitHub Releases API data",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => {
+        apiReads += 1;
+        return {
+          url: input.url, title: "example/project · no GitHub Releases",
+          sourceType: "github_api", contentCharacters: 32,
+          text: "Formal GitHub Releases: none; response []",
+          apiRequests: [{
+            url: "https://api.github.com/repos/example/project/releases?per_page=100",
+            statusCode: 200, contentType: "application/json",
+            resultKind: "empty_array", itemCount: 0, responsePreview: "[]"
+          }]
         };
       }
     });
@@ -844,35 +887,37 @@ describe("CognitionService", () => {
     let modelCalls = 0;
     const state = setup(async request => {
       modelCalls += 1;
-      if (modelCalls <= 2) {
+      if (modelCalls <= 3) {
+        const name = modelCalls === 1 ? "read_public_page" : "read_github_releases";
         return {
           ...response(request),
           text: "",
           toolCalls: [{
-            id: "read-page-" + modelCalls,
-            name: "read_public_page",
-            arguments: JSON.stringify({
-              url: modelCalls === 1
-                ? "https://github.com/example/project/releases"
-                : "https://api.github.com/repos/example/project/releases"
-            })
+            id: "source-call-" + modelCalls,
+            name,
+            arguments: JSON.stringify({ url: "https://github.com/example/project/releases" })
           }]
         };
       }
-      return { ...response(request), text: "页面内容已经读取。" };
+      return { ...response(request), text: "网页和 API 证据已分别读取。" };
     }, tools);
 
     const result = await state.cognition.respond({
       principalId: "principal-a",
       conversationId: state.conversation.id,
       requestId: "research-read-dedup-turn",
-      content: "请读取这个官方页面：https://github.com/example/project/releases"
+      content: "请读取这个官方页面并核实 GitHub Releases API：https://github.com/example/project/releases"
     });
 
     assert.equal(result.status, "completed");
-    assert.equal(modelCalls, 3);
-    assert.equal(reads, 1);
-    assert.match(result.assistantMessage?.content ?? "", /重复调用：复用本轮已有结果，未再次请求上游/);
+    assert.equal(modelCalls, 4);
+    assert.equal(pageReads, 1);
+    assert.equal(apiReads, 1);
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /read_public_page：正文读取成功/);
+    assert.match(answer, /GitHub Releases API：执行成功/);
+    assert.match(answer, /重复调用：复用本轮已有 API 结果，未再次请求上游/);
+    assert.match(answer, /GitHub API 请求：https:\/\/api\.github\.com\/repos\/example\/project\/releases\?per_page=100/);
     state.database.close();
   });
 

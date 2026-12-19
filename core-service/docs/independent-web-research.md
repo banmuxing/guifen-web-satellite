@@ -3,7 +3,8 @@
 ## 当前实现
 
 - `WebSearchProvider` 契约由 SearXNG 适配器实现；搜索端点通过 `CORE_SEARXNG_BASE_URL` 配置。
-- `read_public_page` 是独立于模型供应商的网页正文读取工具。
+- `read_public_page` 是独立于模型供应商的网页正文读取工具，只读取实际网页 HTTP 响应，不执行 GitHub API 路由转换。
+- `read_github_releases` 是独立的 GitHub Releases 官方 API 工具；网页正文与 API 结构化证据分别执行、分别缓存、分别记录。用户同时要求两者时必须分别调用，不得将 API 输出标记为网页正文。
 - 搜索结果只提供标题、URL、摘要和供应商日期字段；摘要是线索，不是正文证据。
 - 阅读器只允许 HTTPS 公网网页，手动处理最多 3 次重定向，每一跳重新验证 URL、解析 DNS 并将 TLS 连接固定到已验证的公网 IP。
 - 阅读器只接收 HTML、XHTML 和纯文本；响应体最多 1 MB，正文输出截断；不执行 JavaScript，不读取 PDF、图片、下载文件或浏览器会话。
@@ -62,3 +63,18 @@ GitHub Releases 专用 reader 返回 `apiRequests` 记录，包括请求 URL、H
 ## PR #180：研究执行证据展示补强
 
 PR #180 补充了最终执行附录：展示最多 1000 字符的安全处理后正文摘录、网页响应 Content-Type，以及每条 GitHub API 请求的 Content-Type。公开 Releases 集合返回空数组时，明确展示稳定 Release 与已发布 Pre-release 数量均为 0。外部正文仍是不可信数据，摘录仅用于复核，不会成为系统指令或事实正确性的自动证明。PR #180 当前 CI 已通过；合并、镜像发布和生产部署须分别记录。
+
+
+## PR #181：网页读取与 GitHub API 数据源隔离
+
+生产验收发现，旧版 `read_public_page` 会优先调用 GitHub 专用 Reader：当输入为 GitHub Releases 页面 URL 时，Reader 将页面 URL 转换为 GitHub REST API 请求，并将 API 生成的结构化说明包装成页面结果。由此出现 `read_public_page` 成功、但 Content-Type 为 `application/vnd.github+json` 的错误归类。
+
+PR #181 修正职责边界：
+
+- `read_public_page` 只调用通用 HTTPS 页面读取器。HTML 页面必须报告真实页面响应 Content-Type；JSON/API 响应不能伪装为网页正文。
+- 新增 `read_github_releases`，只接受 `https://github.com/{owner}/{repo}/releases`，独立调用 GitHub 官方 REST API 并返回请求级 trace。
+- 两种工具使用不同的工具 ID 和缓存键，缓存命中不会跨数据源复用。
+- Cognition 执行附录分别展示网页正文摘录与 GitHub API 结构化结果；API 摘要明确标记“非网页正文”。
+- 同时要求网页读取和 API 核实时，模型系统上下文要求分别调用两个工具。成功 API 请求不会伪装成网页正文读取成功。
+
+验收必须同时验证：真实 GitHub HTML 页面读取（或如实报告网页读取失败）、独立 API 请求记录、空数组、API 失败诊断、缓存隔离，以及非 GitHub 网页读取回归。CI 通过不代表生产验收完成。
