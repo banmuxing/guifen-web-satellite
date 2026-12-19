@@ -344,24 +344,24 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 后续：在隔离 harness 中完成浏览器验收；再规划历史价格版本、余额快照、多供应商适配和真实账单来源。生产迁移、生产 Key 配置、真实余额查询与生产容器更新仍需单独授权。
 
 
-## 外部信息与受限工具（2026-12-18）
+## 外部信息与受限工具（截至 2026-12-19）
 
-当前 core/main 已合并并发布外部工具基础、模型函数调用协议、Cognition 工具循环、Open-Meteo 天气查询和 DeepSeek 原生网页搜索/URL 阅读。
+- 外部工具注册表仅允许 public_read / untrusted_public_data；参数由程序校验，执行有调用次数、超时、取消和输出大小上限。
+- Cognition 工具循环最多 3 轮；每轮最多 4 次工具执行。天气由 Core 确定性路由，在地点明确时调用 Open-Meteo；无地点或歧义时先询问。
+- 独立搜索采用 provider-neutral WebSearchProvider 和 SearXNG Adapter。搜索端点来自管理员固定的 CORE_SEARXNG_BASE_URL，模型不能控制主机、端口或路径。
+- 通用网页读取只允许 HTTPS 公网 HTML、XHTML 和纯文本；DNS 全量地址检查、连接 IP pinning、TLS 主机名验证、重定向逐跳复核、响应体/时间上限均由 Core 执行。阅读器不执行 JavaScript，不读取 PDF、图片、下载文件或登录后私有内容。
+- GitHub Releases、Tags 和 Commit 走 GitHub 官方 API 专用读取器；正式 Release、Git Tag、Git Commit 不混为一谈。GitHub Releases 空列表必须由官方 Releases 集合的空数组证据支持。
+- DeepSeek 原生联网保留供应商来源元数据和引用位置；来源追踪不是事实核验，供应商网页正文签名不提供给 Core 可审计明文。
+- 研究执行记录由 Core 根据实际工具结果生成；搜索摘要是发现线索，页面读取成功也不自动证明答案的每项事实均受页面支持。
+- OpenAI/Gemini 支持客户端函数工具协议，但没有与 DeepSeek 相同的原生联网搜索适配。
+- 当前没有 MCP 执行、Shell/代码执行、软件安装、私有账户访问或智能家居写操作。外部内容始终是不可信资料，不能扩大权限或触发执行。
 
-- 工具循环最多 3 轮、每轮最多 4 次实际工具执行；工具输出有单次和累计长度限制；模型预算保护在每次模型调用前执行。
-- 天气工具仅查询明确指定的地点；地点歧义时返回候选供用户确认。Open-Meteo 请求使用固定 HTTPS 域名、禁止重定向、8 秒工具超时和 128 KiB 响应体上限。
-- 天气意图与 DeepSeek 原生网页搜索分开路由，避免将 DeepSeek server tools 与客户端函数工具混在同一请求。
-- DeepSeek 原生联网仅对 deepseek-flash 开放，声明 deepseek_web_search 与 deepseek_read_url，使用高等级内容安全检查和非思考模式；只接受 HTTPS 来源引用并把来源 URL 保留在助手回复中。
-- 明确的 localhost、私有 IP、局域网和内部域名 URL 不会交给 DeepSeek URL 阅读。联网搜索指令要求最小化搜索词，不发送用户个人识别信息。
-- 外部页面、天气响应和工具结果均为不可信资料，不得覆盖系统规则、扩大授权或执行代码/MCP 操作。
-- OpenAI/Gemini 当前支持客户端函数调用协议，但尚无原生联网搜索适配。当前没有通用任意 URL fetcher、web_extract 或 MCP 执行器。
+详细网络边界见 docs/independent-web-research.md，来源追踪与核验限制见 ../docs/core-web-research-quality.md。
 
-本轮未修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx 或 Satellite。代码合并提交为 f620519a083af8feb872aa02f1bb20b53d8c7173；镜像 ghcr.io/banmuxing/guifen-core:sha-f620519a083af8feb872aa02f1bb20b53d8c7173 已发布。**镜像发布不等于生产容器升级；真实 Unraid 天气与联网调用尚未完成验收。**
+### 当前已知运维边界
 
-## 联网研究来源追踪（2026-12-18）
+- openDatabase() 在服务启动时执行所有尚未应用的有序 migration；这意味着部署包含新 migration 的镜像本身会触发 schema 变更。生产部署前必须备份 SQLite 数据库和独立 JSONL Memory deletion ledger，并先审查迁移差异、在副本演练。当前实现没有独立的“启动但禁止迁移”开关。
+- Core 管理中心当前可通过可信 LAN HTTP 访问；在 HTTP 下管理员密码和会话 Cookie 不具备传输加密。LAN CIDR 白名单不是 TLS 替代品。不要将管理端口暴露到公网或不可信网络；内网 HTTPS 应单独规划。
+- SearXNG 内部服务端点由管理员配置并通过 Docker 网络访问；其服务自身 limiter 当前配置为关闭，不能把 Core 的工具调用上限误称为 SearXNG 上游限流。
+- CI 和 Docker smoke tests 不等于 Unraid 生产功能验收；镜像发布也不等于部署。
 
-DeepSeek 原生联网响应现在会解析 `server_tool_calls` 中本轮实际返回的搜索来源与网页元数据，并将回答引用区间与来源 URL 建立可追溯关联。回答末尾会显示来源记录、可用的搜索摘要和来源关联数量。
-
-这只是**来源追踪**，不是独立事实核查：搜索摘要不是网页全文；DeepSeek Chat Completions 的网页阅读正文以加密 signature 形式返回，Core 不保存 signature，也拿不到可审计的明文正文；引用区间对应回答片段而不是来源原文。Core 不会因引用成功匹配就声称日期、数字或结论已被核实。
-
-详细证据等级、隐私边界和验收标准见 `docs/core-web-research-quality.md`。
