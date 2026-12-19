@@ -41,3 +41,11 @@ test("recognizes English web-search prohibitions", () => {
   assert.equal(intent.allowSearch, false);
   assert.deepEqual(intent.requiredPageUrls, [url]);
 });
+
+test("classifies an HTTP page URL as required evidence so Core can report rejection", () => {
+  const url = "http://example.com/releases";
+  const intent = classifyResearchIntent("请读取这个网页，不要搜索：" + url);
+  assert.equal(intent.required, true);
+  assert.equal(intent.allowSearch, false);
+  assert.deepEqual(intent.requiredPageUrls, [url]);
+});
