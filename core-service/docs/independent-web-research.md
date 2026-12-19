@@ -35,7 +35,7 @@ CORE_SEARXNG_BASE_URL=http://searxng:8080/
 - 当前 SearXNG 实例自身 limiter 配置为关闭；不能把 Core 的每轮工具调用上限描述为 SearXNG 上游限流。Valkey 的 memory-overcommit 提示不是服务不可用的直接证据。
 - 运行日志曾出现 DuckDuckGo 403/暂停和 Google CSE 超时；部分测试结果主要来自 Google CSE。当前搜索聚合不应被描述为已获得稳定、多引擎冗余。
 - PR #169 的 GitHub Releases 专用读取器使用 GitHub REST API；PR #175 在 /releases/latest 404 后读取 /releases?per_page=100，并用空数组区分“没有正式 Release”与 Git Tags/Commits。
-- 2026-12-19 生产测试中，GitHub Releases 页面读取成功；同轮模型随后另行读取 api.github.com URL 时，通用 HTML reader 收到 HTTP 415。PR #176 已合并 GitHub Releases API URL 专用 JSON 路由、未支持 API 路径的明确错误、同资源去重、Pre-release 分类、Memory limit 修复和 IPv6 特殊用途地址拦截。PR #176 镜像已发布（sha-8fb03a7d4b2a1b51543892adf2b064e44cae2897，Digest sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae）；在新镜像部署前，这些修复尚未进入生产运行容器。
+- 2026-12-19 生产测试中，PR #176 镜像已部署并通过基础健康检查；GitHub Releases 页面读取成功，同轮等价重复调用复用已有结果，没有再次访问上游。PR #178 已合并并发布（commit be7df0d47ef5441f51024ac2b4cf7b36cf0f5578，镜像 sha-be7df0d47ef5441f51024ac2b4cf7b36cf0f5578，Digest sha256:fedc2de951e3ed426620c723305ad767bf29c38349d7ce002b404a442deedc70），为成功和失败的 GitHub API 读取增加请求 URL、HTTP 状态、Content-Type、JSON 结果类型与空数组证据展示；PR #178 镜像尚未部署到生产。
 
 ## 尚未完成
 
