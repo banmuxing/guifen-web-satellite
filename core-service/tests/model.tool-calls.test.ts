@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeModelToolCalls } from "../src/model/model.tool-calls.js";
+import { normalizeDeepSeekDsmlToolCalls, normalizeModelToolCalls } from "../src/model/model.tool-calls.js";
 
 test("normalizes valid provider function calls without parsing arguments", () => {
   const calls = normalizeModelToolCalls([{
@@ -27,6 +27,51 @@ test("rejects malformed, duplicate, oversized and excessive tool calls", () => {
   }))));
 });
 
+test("parses DeepSeek V4.1 DSML calls with raw string parameters", () => {
+  const content = [
+    "<｜DSML｜ calls>",
+    '<｜DSML｜ invoke name="read_public_page">',
+    '<｜DSML｜ parameter name="url" string="true">https://github.com/searxng/searxng/releases</｜DSML｜ parameter>',
+    "</｜DSML｜ invoke>",
+    "</｜DSML｜ calls>"
+  ].join("\n");
+  const calls = normalizeDeepSeekDsmlToolCalls(content, new Set(["read_public_page"]), "request-123");
+  assert.deepEqual(calls, [{
+    id: "dsml_request-123_0",
+    name: "read_public_page",
+    arguments: "{\"url\":\"https://github.com/searxng/searxng/releases\"}"
+  }]);
+});
+
+test("parses legacy DSML tags and JSON parameters", () => {
+  const content = '<｜DSML｜tool_calls><｜DSML｜invoke name="example_tool"><｜DSML｜parameter name="options" string="false">{"limit":2,"enabled":true}</｜DSML｜parameter></｜DSML｜invoke></｜DSML｜tool_calls>';
+  const calls = normalizeDeepSeekDsmlToolCalls(content, new Set(["example_tool"]), "legacy");
+  assert.deepEqual(calls?.map(call => JSON.parse(call.arguments)), [{ options: { limit: 2, enabled: true } }]);
+});
+
+test("rejects unexposed tools, duplicate parameters, malformed JSON and trailing text", () => {
+  const allowed = new Set(["read_public_page"]);
+  assert.throws(() => normalizeDeepSeekDsmlToolCalls(
+    '<｜DSML｜ calls><｜DSML｜ invoke name="shell_exec"></｜DSML｜ invoke></｜DSML｜ calls>',
+    allowed, "bad-tool"
+  ));
+  assert.throws(() => normalizeDeepSeekDsmlToolCalls(
+    '<｜DSML｜ calls><｜DSML｜ invoke name="read_public_page"><｜DSML｜ parameter name="url" string="true">https://example.com</｜DSML｜ parameter><｜DSML｜ parameter name="url" string="true">https://other.com</｜DSML｜ parameter></｜DSML｜ invoke></｜DSML｜ calls>',
+    allowed, "duplicate"
+  ));
+  assert.throws(() => normalizeDeepSeekDsmlToolCalls(
+    '<｜DSML｜ calls><｜DSML｜ invoke name="read_public_page"><｜DSML｜ parameter name="url" string="false">not-json</｜DSML｜ parameter></｜DSML｜ invoke></｜DSML｜ calls>',
+    allowed, "bad-json"
+  ));
+  assert.throws(() => normalizeDeepSeekDsmlToolCalls(
+    '<｜DSML｜ calls><｜DSML｜ invoke name="read_public_page"></｜DSML｜ invoke></｜DSML｜ calls>extra text',
+    allowed, "trailing"
+  ));
+});
+
+test("returns null for ordinary assistant prose", () => {
+  assert.equal(normalizeDeepSeekDsmlToolCalls("我可以使用 read_public_page 工具。", new Set(["read_public_page"]), "plain"), null);
+});
 
 test("serializes assistant tool calls and tool results for compatible providers", async () => {
   const { serializeModelMessages } = await import("../src/model/model.tool-calls.js");
