@@ -363,8 +363,9 @@ A4 前置代码审查与测试准备已完成；PR #79/#80 已合并；PR #79 �
 ### 当前发布与生产状态
 
 - Core core/main 最新合并基线：8fb03a7d4b2a1b51543892adf2b064e44cae2897（PR #176）。
-- 镜像：ghcr.io/banmuxing/guifen-core:sha-ad1e76bf64d8d8032860977e791041424d4c0751。
-- 2026-12-19 用户已在 Unraid 更新；容器 running / healthy、重启 0、/health/ready HTTP 200。
-- PR #175 的生产验收曾发现：GitHub Releases 页面读取成功，但同一轮另一次直接请求 api.github.com 返回 HTTP 415。PR #176 已合并修复专用 API 路由与同资源去重，并补充 Pre-release 分类；PR #176 镜像发布流程正在执行，生产容器仍是 PR #175 镜像，尚未完成新版本生产验收。
+- PR #176 镜像已发布：ghcr.io/banmuxing/guifen-core:sha-8fb03a7d4b2a1b51543892adf2b064e44cae2897。
+- 镜像 Digest：sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae。
+- 2026-12-19 用户此前验收的生产容器仍是 PR #175 镜像；PR #176 新镜像尚未在 Unraid 部署。
+- PR #175 的生产验收曾发现：GitHub Releases 页面读取成功，但同一轮另一次直接请求 api.github.com 返回 HTTP 415。PR #176 已合并修复专用 API 路由与同资源去重，并补充 Pre-release 分类；PR #176 镜像已成功发布，生产容器仍是 PR #175 镜像，尚未完成新版本生产验收。
 - 每次更新仍需分别记录 CI、镜像发布、生产部署和实际功能验收。不得修改 Master Key、凭据、数据库持久化、Caddy 或 Nginx 作为联网功能修复的捷径。
 
