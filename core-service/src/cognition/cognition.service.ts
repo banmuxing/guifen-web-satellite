@@ -193,6 +193,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
         lines.push("  - GitHub API 请求：" + (apiUrl || "URL 未提供") +
           "；HTTP " + (status ?? "未知") + "；结果 " + resultKind +
           (itemCount === null ? "" : "（" + itemCount + " 条）") +
+          (typeof request.responsePreview === "string" ? "；响应正文 " + safeResearchLabel(request.responsePreview, 80) : "") +
           (errorCode ? "；错误 " + errorCode : ""));
       }
       if (apiRequests.some(item => typeof item === "object" && item !== null &&
