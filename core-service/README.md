@@ -6,10 +6,11 @@
 - Core 生产镜像标签：ghcr.io/banmuxing/guifen-core:sha-ad1e76bf64d8d8032860977e791041424d4c0751。
 - 用户提供的 Unraid 只读检查：容器 guifen-core 为 running / healthy，重启次数 0，/health/ready 返回 HTTP 200。
 - 实际运行镜像 ID：sha256:989148c7fab73e84d79ad26a857e53ce09215be9ded673652ebe65628786e574。
-- Core 代码基线：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）。
+- 生产镜像对应代码基线：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）。
+- Core 主线最新合并提交：8fb03a7d4b2a1b51543892adf2b064e44cae2897（PR #176）；PR #176 镜像发布流程正在执行，生产容器尚未更新。
 - 当前代码定义 schema migration v1–v17；本次生产检查未直接读取 schema_migrations，因此不将精确生产 schema 版本写成已核实事实。
 - PR #175 没有修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx 或 Satellite。
-- 基础健康检查通过不代表所有联网研究路径都通过端到端验收。2026-12-19 的 GitHub Releases 页面测试成功，但同轮对 GitHub API URL 的额外读取返回 HTTP 415；后续审查正在处理 API URL 路由和重复读取。
+- 基础健康检查通过不代表所有联网研究路径都通过端到端验收。2026-12-19 的 GitHub Releases 页面测试成功，但同轮对 GitHub API URL 的额外读取返回 HTTP 415；PR #176 已合并专用 JSON API 路由、同资源去重、Pre-release 分类和 Memory 分页修复。新镜像尚未在生产部署。
 
 **历史阶段记录说明：** 下文按阶段保留早期设计与实现记录，其中部分日期、镜像、测试数量和“尚未实现”状态属于当时快照；如与本节冲突，以本节和项目根目录最新闭环计划为准。
 
@@ -350,19 +351,21 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 - Cognition 工具循环最多 3 轮；每轮最多 4 次工具执行。天气由 Core 确定性路由，在地点明确时调用 Open-Meteo；无地点或歧义时先询问。
 - 独立搜索采用 provider-neutral WebSearchProvider 和 SearXNG Adapter。搜索端点来自管理员固定的 CORE_SEARXNG_BASE_URL，模型不能控制主机、端口或路径。
 - 通用网页读取只允许 HTTPS 公网 HTML、XHTML 和纯文本；DNS 全量地址检查、连接 IP pinning、TLS 主机名验证、重定向逐跳复核、响应体/时间上限均由 Core 执行。阅读器不执行 JavaScript，不读取 PDF、图片、下载文件或登录后私有内容。
-- GitHub Releases、Tags 和 Commit 走 GitHub 官方 API 专用读取器；正式 Release、Git Tag、Git Commit 不混为一谈。GitHub Releases 空列表必须由官方 Releases 集合的空数组证据支持。
+- GitHub Releases、Tags 和 Commit 走 GitHub 官方 API 专用读取器；正式稳定 Release、Pre-release、Git Tag、Git Commit 不混为一谈。空 Releases 集合必须由官方 API 空数组证据支持。
+- PR #176 已合并：支持受限的 GitHub Releases API URL，统一同一轮等价 Releases URL 的读取缓存；Pre-release-only 不再冒充稳定 Release；显式请求某个 tag 时不会错误标为 latest release。
+- PR #176 同时修复 Memory API 数字 limit 校验，并收紧 IPv6 2001::/23 特殊用途地址拦截。
 - DeepSeek 原生联网保留供应商来源元数据和引用位置；来源追踪不是事实核验，供应商网页正文签名不提供给 Core 可审计明文。
 - 研究执行记录由 Core 根据实际工具结果生成；搜索摘要是发现线索，页面读取成功也不自动证明答案的每项事实均受页面支持。
 - OpenAI/Gemini 支持客户端函数工具协议，但没有与 DeepSeek 相同的原生联网搜索适配。
 - 当前没有 MCP 执行、Shell/代码执行、软件安装、私有账户访问或智能家居写操作。外部内容始终是不可信资料，不能扩大权限或触发执行。
 
-详细网络边界见 docs/independent-web-research.md，来源追踪与核验限制见 ../docs/core-web-research-quality.md。 本轮完整审查记录见 docs/core-system-audit-2026-12-19.md。
+详细网络边界见 docs/independent-web-research.md，来源追踪与核验限制见 ../docs/core-web-research-quality.md。本轮完整审查记录见 docs/core-system-audit-2026-12-19.md。
 
 ### 当前已知运维边界
 
 - openDatabase() 在服务启动时执行所有尚未应用的有序 migration；这意味着部署包含新 migration 的镜像本身会触发 schema 变更。生产部署前必须备份 SQLite 数据库和独立 JSONL Memory deletion ledger，并先审查迁移差异、在副本演练。当前实现没有独立的“启动但禁止迁移”开关。
 - Core 管理中心当前可通过可信 LAN HTTP 访问；在 HTTP 下管理员密码和会话 Cookie 不具备传输加密。LAN CIDR 白名单不是 TLS 替代品。不要将管理端口暴露到公网或不可信网络；内网 HTTPS 应单独规划。
-- SQLite 数据库本身没有透明静态加密层；Provider API Key 使用 AES-256-GCM 单独加密，不代表对话、记忆、Identity 和其他数据库记录也已加密。必须保护 appdata 目录、备份文件和备份传输；如需数据库整体加密，应作为独立迁移项目评估。
+- SQLite 数据库本身没有透明静态加密层；Provider API Key 使用 AES-256-GCM 单独加密，不代表对话、记忆、Identity 和其他数据库记录也已加密。必须保护 appdata 目录、备份文件和备份传输。
 - SearXNG 内部服务端点由管理员配置并通过 Docker 网络访问；其服务自身 limiter 当前配置为关闭，不能把 Core 的工具调用上限误称为 SearXNG 上游限流。
 - CI 和 Docker smoke tests 不等于 Unraid 生产功能验收；镜像发布也不等于部署。
 
