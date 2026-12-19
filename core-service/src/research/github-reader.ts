@@ -239,16 +239,16 @@ function githubApiReleaseBrowserUrl(rawUrl: string): string | null {
 export async function readGitHubResource(
   rawUrl: string,
   signal?: AbortSignal,
-  request: JsonRequest = requestPublicHttps
+  request: JsonRequest = requestPublicHttps,
+  apiRequests: GitHubApiRequestTrace[] = []
 ): Promise<GitHubPage | null> {
   const apiBrowserUrl = githubApiReleaseBrowserUrl(rawUrl);
   if (apiBrowserUrl) {
-    const page = await readGitHubResource(apiBrowserUrl, signal, request, trace);
+    const page = await readGitHubResource(apiBrowserUrl, signal, request, apiRequests);
     if (!page) throw new Error("GITHUB_API_ENDPOINT_NOT_SUPPORTED");
     return { ...page, url: validatePublicHttpsUrl(rawUrl).toString() };
   }
 
-  const apiRequests: GitHubApiRequestTrace[] = [];
   const parsed = repositoryFromUrl(rawUrl);
   if (!parsed) return null;
   const { url, owner, repo, route } = parsed;
@@ -299,7 +299,7 @@ export async function readGitHubResource(
     let latestRelease: unknown = null;
     if (isReleaseList) {
       try {
-        latestRelease = await requestJson(apiUrl(owner, repo, "releases/latest"), signal, request, trace);
+        latestRelease = await requestJson(apiUrl(owner, repo, "releases/latest"), signal, request, apiRequests);
       } catch (error) {
         if (!(error instanceof Error) || error.message !== "GITHUB_API_RESOURCE_NOT_FOUND") throw error;
       }
