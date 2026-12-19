@@ -125,8 +125,7 @@ describe("GitHub official API research reader", () => {
     const calls: Array<{ url: string; accept: string }> = [];
     const request: MockRequest = async (url, options) => {
       calls.push({ url, accept: options.accept });
-      if (url.endsWith("/releases/latest")) return jsonResponse({ message: "Not Found" }, 404);
-      if (url.endsWith("/releases?per_page=100")) return jsonResponse([]);
+      if (url === requestedUrl) return jsonResponse([]);
       throw new Error("Unexpected GitHub API URL: " + url);
     };
 
@@ -134,10 +133,12 @@ describe("GitHub official API research reader", () => {
     const page = await readGitHubResource(requestedUrl, undefined, request);
     assert.ok(page);
     assert.equal(page.url, requestedUrl);
-    assert.equal(page.title, "example/project · no GitHub Releases");
-    assert.match(page.text, /empty releases array \(\[\]\)/);
-    assert.equal(calls.length, 2);
-    assert.ok(calls.every(call => call.accept === "application/vnd.github+json"));
+    assert.equal(page.title, "example/project · exact GitHub Releases API response");
+    assert.match(page.text, /Entries returned by this exact request: 0/);
+    assert.match(page.text, /empty JSON array/);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, requestedUrl);
+    assert.equal(calls[0]?.accept, "application/vnd.github+json");
   });
 
   it("returns auditable HTTP status and empty-array evidence for the Releases API", async () => {
@@ -241,6 +242,23 @@ describe("GitHub official API research reader", () => {
       () => readGitHubResource("https://github.com/example/project/releases/tag/v1.0.0", undefined, request),
       /GITHUB_API_TAG_NOT_FOUND/
     );
+  });
+
+  it("requests the exact GitHub Releases API URL including its allowed pagination query", async () => {
+    const requested: string[] = [];
+    const request: MockRequest = async url => {
+      requested.push(url);
+      const response = jsonResponse([{ tag_name: "v1.2.3", name: "v1.2.3", published_at: "2026-12-19T00:00:00Z", html_url: "https://github.com/example/project/releases/tag/v1.2.3", body: "Notes" }]);
+      return { ...response, url };
+    };
+    const exactUrl = "https://api.github.com/repos/example/project/releases?per_page=10&page=2";
+    const page = await readGitHubResource(exactUrl, undefined, request);
+    assert.ok(page);
+    assert.equal(page.url, exactUrl);
+    assert.match(page.text, /Entries returned by this exact request: 1/);
+    assert.match(page.text, /v1.2.3/);
+    assert.deepEqual(requested, [exactUrl]);
+    assert.equal(page.apiRequests[0]?.url, exactUrl);
   });
 
   it("rejects malformed API responses instead of claiming a successful read", async () => {

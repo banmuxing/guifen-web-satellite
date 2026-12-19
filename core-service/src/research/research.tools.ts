@@ -25,10 +25,22 @@ function isGitHubReleasesInput(value: unknown): value is ReadInput {
   if (!isReadInput(value)) return false;
   try {
     const url = new URL(value.url);
+    if (url.protocol !== "https:" || url.username || url.password || url.hash) return false;
     const segments = url.pathname.split("/").filter(Boolean);
-    return url.protocol === "https:" && url.hostname.toLowerCase() === "github.com" &&
-      !url.username && !url.password && !url.search && !url.hash &&
-      segments.length === 3 && segments[2] === "releases";
+    if (url.hostname.toLowerCase() === "github.com") {
+      return !url.search && segments.length === 3 && segments[2] === "releases";
+    }
+    if (url.hostname.toLowerCase() !== "api.github.com" || segments.length !== 4 ||
+        segments[0] !== "repos" || segments[3] !== "releases") return false;
+    const seen = new Set<string>();
+    for (const [key, entry] of url.searchParams.entries()) {
+      const pattern = key === "per_page" ? /^[1-9]\d{0,2}$/ : /^[1-9]\d{0,6}$/;
+      if ((key !== "per_page" && key !== "page") || seen.has(key) || !pattern.test(entry)) return false;
+      const number = Number(entry);
+      if (!Number.isSafeInteger(number) || (key === "per_page" && number > 100) || (key === "page" && number > 1_000_000)) return false;
+      seen.add(key);
+    }
+    return true;
   } catch {
     return false;
   }
@@ -90,7 +102,7 @@ export function createResearchTools(
 
   const githubReleasesTool: ExternalToolDefinition<ReadInput, unknown> = {
     id: "read_github_releases",
-    description: "通过 GitHub 官方 REST API 独立核实一个 GitHub 仓库的公开 Releases 集合。仅接受 https://github.com/{owner}/{repo}/releases 页面 URL；这不是网页正文读取工具。返回 API 请求 URL、HTTP 状态、Content-Type、JSON 结果类型、条目数量、空数组证据和结构化结果。用户同时要求读取网页时，必须另外调用 read_public_page，不得把 API 结果称为网页正文。",
+    description: "通过 GitHub 官方 REST API 独立核实公开 Releases 集合。接受 GitHub Releases 页面 URL，或 api.github.com/repos/{owner}/{repo}/releases 精确 API URL（仅允许 per_page/page 数字分页参数）；API URL 将按原样请求，不会改写成 HTML 页面读取。返回 API 请求 URL、HTTP 状态、Content-Type、JSON 结果类型、条目数量、空数组证据和结构化结果。用户同时要求读取网页时，必须另外调用 read_public_page，不得把 API 结果称为网页正文。",
     permission: "public_read",
     trust: "untrusted_public_data",
     parameters: {

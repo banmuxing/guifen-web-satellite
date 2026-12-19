@@ -379,3 +379,11 @@ Pending dialogue recovery uses snapshot-based FIFO keyset pagination. See [the p
 GitHub 专用 Releases reader 除格式化的 Release 结果外，还返回本轮内部 API 请求记录：安全 URL、HTTP 状态码、Content-Type、JSON 结果类型、数组条目数，以及允许列表中的错误码。空数组会明确记录为 `empty_array`、`itemCount: 0`、`responsePreview: "[]"`。读取执行附录会展示内部 API URL 与 HTTP 状态，避免只显示浏览器 Releases 页面“读取成功”而隐藏底层 API 请求情况。
 
 注意：`/releases/latest` 的 404 是“没有可用的 latest stable release”信号；只有后续 Releases 集合 API 返回 HTTP 200 且 JSON 空数组，才可报告集合为空。API 失败、无效 Content-Type 或无效 JSON 均不得转换为空列表。该追踪是请求/结构证据，不是对 Release notes 语义的事实核验。
+
+
+## 2026-12-20：精确 GitHub API URL 证据
+
+- Core 的 GitHub Releases 工具支持精确的官方 API collection URL，并只允许白名单分页参数 `per_page/page`。
+- 用户提供的 API URL 不会再被当作普通 HTML 页面读取，也不会被静默替换为 latest、默认分页或其他 API 端点。
+- 结果和审计记录保留精确请求范围；未知 query 参数不进入审计 URL。
+- 详见 [独立联网研究边界](docs/independent-web-research.md)。

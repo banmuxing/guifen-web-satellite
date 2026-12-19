@@ -344,6 +344,7 @@ export class CognitionService {
     let nativeSearchFallbackActivated = false;
     const researchExecutions: ResearchExecutionRecord[] = [];
     const researchResultCache = new Map<string, ExternalToolResult>();
+    let requiredSourceBudgetExceeded = false;
     const researchCacheKey = (toolId: string, input: unknown): string => {
       if ((toolId === "read_public_page" || toolId === "read_github_releases") &&
           typeof input === "object" && input !== null && "url" in input && typeof input.url === "string") {
@@ -386,7 +387,18 @@ export class CognitionService {
         ...researchIntent.requiredPageUrls.map(url => ({ toolId: "read_public_page", url })),
         ...researchIntent.requiredGitHubApiUrls.map(url => ({ toolId: "read_github_releases", url }))
       ];
-      for (const mandatory of mandatoryCalls) {
+      if (mandatoryCalls.length > 4) {
+        requiredSourceBudgetExceeded = true;
+        webSearch = false;
+        // Do not partially satisfy a user's explicit source list and then imply that
+        // every requested source was read. Reject the complete research batch before
+        // making any external request.
+        definitions = [];
+        messages.splice(Math.max(0, messages.length - 1), 0, {
+          role: "system",
+          content: "用户本轮明确要求读取的不同来源超过 Core 单轮最多 4 次的研究工具预算。Core 未执行任何必读来源读取，也不得声称已读取其中任何来源。请明确说明本轮没有执行来源读取，并请用户拆分任务；不得以搜索摘要、模型记忆或其他端点替代。"
+        });
+      } else for (const mandatory of mandatoryCalls) {
         const toolCallId = ("core_required_" + requestId + "_" + toolCallsUsed).slice(0, 128);
         const argumentsValue = { url: mandatory.url };
         const executed = await executeResearchTool(mandatory.toolId, argumentsValue, toolCallsUsed);
@@ -398,7 +410,12 @@ export class CognitionService {
         toolCallsUsed += 1;
       }
     }
-    if (explicitSearchQuery && !weatherIntent) {
+    if (explicitSearchQuery && !weatherIntent && (requiredSourceBudgetExceeded || toolCallsUsed >= 4)) {
+      messages.splice(Math.max(0, messages.length - 1), 0, {
+        role: "system",
+        content: "本轮研究工具预算已由必读来源读取用尽；web_search 未执行。不得声称进行了搜索或引用未读取来源。"
+      });
+    } else if (explicitSearchQuery && !weatherIntent) {
       const toolCallId = ("core_web_search_" + requestId).slice(0, 128);
       const argumentsValue = { query: explicitSearchQuery };
       const searchCallCount = toolCallsUsed;
@@ -431,11 +448,12 @@ export class CognitionService {
       const searchData = typeof toolResult.data === "object" && toolResult.data !== null
         ? (toolResult.data as { results?: unknown }).results
         : undefined;
+      const remainingPageReadBudget = Math.max(0, 4 - toolCallsUsed);
       const pageUrls = Array.isArray(searchData)
-        ? searchData.flatMap(item => typeof item === "object" && item !== null &&
+        ? [...new Set(searchData.flatMap(item => typeof item === "object" && item !== null &&
             typeof (item as { url?: unknown }).url === "string"
             ? [(item as { url: string }).url]
-            : []).slice(0, 2)
+            : []))].slice(0, Math.min(2, remainingPageReadBudget))
         : [];
       for (const [index, url] of pageUrls.entries()) {
         const readToolCallId = ("core_read_page_" + requestId + "_" + index).slice(0, 128);

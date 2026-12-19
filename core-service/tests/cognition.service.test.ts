@@ -601,6 +601,52 @@ describe("CognitionService", () => {
 
 
 
+  it("does not partially read more than four explicitly required sources", async () => {
+    const tools = new ExternalToolRegistry();
+    let pageReads = 0;
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => {
+        pageReads += 1;
+        return { url: input.url, title: "Page", text: "Page body" };
+      }
+    });
+    let captured: ModelRequest | undefined;
+    const state = setup(async request => {
+      captured = request;
+      return response(request);
+    }, tools);
+    const urls = [
+      "https://example.com/one",
+      "https://example.com/two",
+      "https://example.com/three",
+      "https://example.com/four",
+      "https://example.com/five",
+    ];
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-source-budget",
+      content: "请读取这些官方页面，不要搜索：" + urls.join(" "),
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(pageReads, 0, "the over-budget mandatory source batch must not be partially executed");
+    assert.ok(captured?.messages.some(message =>
+      message.role === "system" && message.content.includes("不同来源超过 Core 单轮最多 4 次")
+    ));
+    const exposedCalls = captured?.messages.flatMap(message =>
+      message.role === "assistant" ? (message.toolCalls ?? []).map(call => call.name) : []
+    ) ?? [];
+    assert.deepEqual(exposedCalls, []);
+    state.database.close();
+  });
+
   it("deterministically searches when the user asks to research a project", async () => {
     const tools = new ExternalToolRegistry();
     let searchQuery = "";
