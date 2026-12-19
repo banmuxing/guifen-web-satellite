@@ -95,7 +95,7 @@ SQLite + WAL / 外部模型 API
 - Digest：`sha256:ba1a650941e76e5f89fa2e5c634fff01c14b501c2d161998b380a90b7f1f49e1`；实际运行镜像 ID：`sha256:27dc12b99cbab9e280818913b2df6f1c1e0356dc16eae9b624b79bdf3d965c5b`。
 - 用户提供的生产只读检查：容器 running / healthy，重启次数 0，`/health/ready` HTTP 200，数据库和 Memory Ledger 均为 ok。
 - 以上只证明 PR #181 已部署且基础健康检查通过。用户随后执行的网页/API双证据验收仍暴露网页正文输出与 GitHub API 结构化结果混淆；联网研究端到端验收不通过。
-- 生产基线代码定义 migration v1–v17；实际生产 schema version 尚未直接读取。第一阶段开发分支提出 migration v18，但未合并、未发布、未部署。
+- Core 当前开发基线包含 migration v1–v18；本轮增加 migration v19 `dialogue_delivery_dispositions`。生产数据库的实际 schema version 必须以部署后只读查询为准，不能由代码版本推断。
 
 ### 第一阶段：联网研究证据与工具执行完整性（已合并）
 
@@ -103,8 +103,9 @@ SQLite + WAL / 外部模型 API
 - Core CI：399/399 测试通过，0 失败；`npm audit` 0 vulnerabilities；Dockerfile/Compose healthcheck parity、Docker 构建与持久化启动 smoke test 均通过。
 - Core 已确定性识别明确的网页读取、GitHub Releases API 核实和禁止搜索意图；明确禁止搜索时关闭外部搜索工具与供应商原生搜索后备。
 - 指定网页与 GitHub API 证据在模型生成前分别执行、分别验收；缺少任何一项必需证据时，不允许用另一类证据替代。
-- 新增 migration v18 `research_tool_executions` 持久化工具执行账本；不保存原始搜索词和网页正文，重启后未完成记录标记为 `indeterminate`。
-- **生产尚未部署 PR #182 镜像，migration v18 尚未在生产数据库应用。** 部署前必须备份整个 `/mnt/cache/appdata/guifen-core`，并将 Memory deletion ledger 纳入同一备份；部署后再执行网页/API故障注入验收。
+- migration v18 `research_tool_executions` 持久化工具执行账本；不保存原始搜索词和网页正文，重启后未完成记录标记为 `indeterminate`。
+- 本轮 migration v19 增加独立交付处置审计；`abandon_delivery` 不修改原 Turn 的 `indeterminate` 状态，不取消后台执行，也不重新提交请求。
+- 生产镜像和数据库迁移状态需在每次发布前重新核验。v18/v19 是否已应用不得根据镜像标签推断。部署前必须备份整个 `/mnt/cache/appdata/guifen-core`，并将 Memory deletion ledger 纳入同一备份；部署后再执行网页/API故障注入验收。
 
 ### 当前尚未完成
 

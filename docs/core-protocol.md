@@ -342,3 +342,19 @@ Dialogue 为每个会话维护单调递增的服务端消息/轮次顺序。同�
 - [x] 现有 Nestor 协议可经适配迁移，不成为 Core 的依赖。
 
 **验收状态：协议设计已建立，并在阶段 0 交叉审查中补齐会话串行、模型调用未知结果恢复和健康检查语义；API、认证、持久化和恢复机制尚未实现，必须在后续阶段通过代码与测试验收。**
+
+
+## 16. Indeterminate delivery disposition (Core API v1 extension)
+
+A device with `dialogue:write` may explicitly record that it no longer waits for delivery of an indeterminate request:
+
+- `POST /core/v1/requests/{requestId}/disposition`
+- Body: `{"action":"abandon_delivery","reason":null}` (reason is optional, at most 500 characters).
+- The route requires the configured allowed Origin, an authenticated device, write scope, and the existing per-device write rate limit.
+- The action is accepted only while the original turn is `indeterminate`. Repeating it is idempotent; the first audit record wins.
+- Migration v19 stores principal, turn, action, reason, acting device ID and creation time in `dialogue_delivery_dispositions`.
+- The turn and model invocation remain `indeterminate`. The disposition does not cancel a model task, prove non-execution, mark a turn complete, delete dialogue, or resubmit the request.
+- The request status endpoint continues to return the original turn and includes `deliveryDisposition`. The pending-turn scan excludes turns with a recorded disposition, so the terminal can move on without rewriting the original execution facts.
+- Cognition's same-conversation FIFO guard ignores only an earlier indeterminate turn with this explicit disposition. Earlier accepted or processing turns continue to block later work.
+
+The UI must require an explicit user action. A successful disposition releases only the local delivery queue; it must explain that the original Core request may already have executed or may have been executing. No automatic abandon, retry, cancellation, or status mutation is permitted.
