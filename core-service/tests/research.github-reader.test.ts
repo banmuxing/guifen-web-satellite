@@ -138,6 +138,69 @@ describe("GitHub official API research reader", () => {
     assert.ok(calls.every(call => call.accept === "application/vnd.github+json"));
   });
 
+  it("returns auditable HTTP status and empty-array evidence for the Releases API", async () => {
+    const trace: Array<{
+      url: string; statusCode: number; contentType: string;
+      resultKind: string; itemCount?: number; errorCode?: string;
+    }> = [];
+    const request: MockRequest = async url => {
+      if (url.endsWith("/releases/latest")) {
+        return { ...jsonResponse({ message: "Not Found" }, 404), url };
+      }
+      if (url.endsWith("/releases?per_page=100")) {
+        return { ...jsonResponse([]), url };
+      }
+      throw new Error("Unexpected GitHub API URL: " + url);
+    };
+
+    const page = await readGitHubResource(
+      "https://github.com/example/project/releases", undefined, request, trace
+    );
+    assert.ok(page);
+    assert.deepEqual(trace.map(item => ({
+      url: item.url,
+      statusCode: item.statusCode,
+      resultKind: item.resultKind,
+      itemCount: item.itemCount
+    })), [
+      {
+        url: "https://api.github.com/repos/example/project/releases/latest",
+        statusCode: 404,
+        resultKind: "http_error",
+        itemCount: undefined
+      },
+      {
+        url: "https://api.github.com/repos/example/project/releases?per_page=100",
+        statusCode: 200,
+        resultKind: "empty_array",
+        itemCount: 0
+      }
+    ]);
+    assert.deepEqual(page.apiRequests, trace);
+  });
+
+  it("preserves a safe HTTP 415 diagnostic in the API trace", async () => {
+    const trace: Array<{
+      url: string; statusCode: number; contentType: string;
+      resultKind: string; errorCode?: string;
+    }> = [];
+    const request: MockRequest = async url => ({
+      ...jsonResponse({ message: "Unsupported Media Type" }, 415),
+      url
+    });
+
+    await assert.rejects(
+      () => readGitHubResource(
+        "https://github.com/example/project/releases", undefined, request, trace
+      ),
+      /GITHUB_API_UPSTREAM_HTTP_ERROR_415/
+    );
+    assert.equal(trace.length, 1);
+    assert.equal(trace[0]?.statusCode, 415);
+    assert.equal(trace[0]?.resultKind, "http_error");
+    assert.equal(trace[0]?.errorCode, "GITHUB_API_UPSTREAM_HTTP_ERROR_415");
+  });
+
   it("reads a specific commit through the GitHub API", async () => {
     const request: MockRequest = async () => jsonResponse({
       sha: "0123456789abcdef",
