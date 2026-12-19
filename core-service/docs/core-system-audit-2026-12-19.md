@@ -96,6 +96,15 @@ Core 使用普通 SQLite/WAL 文件；Provider API Key 由独立 AES-256-GCM 机
 - Memory 删除使用独立 JSONL ledger 和 checkpoint；账本异常时应 fail-closed。
 - 外部网页、搜索摘要和工具结果均是不可信数据，不得成为系统指令或权限来源。
 
+## 后续工作优先级
+
+1. **P1：生产迁移门与恢复演练。** 增加 migration 预检/批准/执行流程，并验证 SQLite 与 Memory deletion ledger 的一致备份恢复；在设计完成前不应把 schema 迁移与普通镜像更新混为一谈。
+2. **P1：静态数据保护。** 评估 SQLite 数据库整体加密、密钥托管、轮换、备份加密和灾难恢复；不能只加密 Provider API Key 就认为业务数据已加密。
+3. **P2：管理端内网 HTTPS。** 在不改变现有 Caddy 网络约束的前提下，设计安全的内部 TLS 终止和 Cookie Secure 策略。
+4. **P2：SearXNG 搜索质量与可用性。** 重新评估上游引擎启用、超时、403/429、限流、结果多样性和 fallback；保持搜索摘要仅作为发现线索。
+5. **P2：研究证据增强。** 评估有限来源快照、claim-to-source 关联、来源独立性和人工可核验的引用片段；不要把“自动 fact-check”作为未经验证的能力承诺。
+6. **P3：高风险执行能力。** MCP、代码执行、软件安装和智能家居写操作必须在声纹/身份认证、权限分级、人工审批、沙箱、审计和撤销机制成熟后单独推进。
+
 ## 本轮未改变的内容
 
 - 没有数据库 schema migration。
