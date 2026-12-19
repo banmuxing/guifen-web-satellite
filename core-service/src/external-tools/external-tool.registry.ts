@@ -39,7 +39,11 @@ function safeToolError(error: unknown): string {
   const prefix = ["PUBLIC_WEB_UPSTREAM_HTTP_ERROR_", "GITHUB_API_UPSTREAM_HTTP_ERROR_", "WEB_SEARCH_UPSTREAM_HTTP_ERROR_"].find(value => code.startsWith(value));
   const status = prefix ? code.slice(prefix.length) : "";
   if (prefix && status.length === 3 && [...status].every(character => character >= "0" && character <= "9") && Number(status) >= 100 && Number(status) <= 599) return code;
-  const systemCode = "code" in error && typeof error.code === "string" ? error.code : "";
+  const cause = "cause" in error && typeof error.cause === "object" && error.cause !== null
+    ? error.cause as Record<string, unknown> : {};
+  const systemCode = "code" in error && typeof error.code === "string"
+    ? error.code
+    : typeof cause.code === "string" ? cause.code : "";
   if (["ENOTFOUND", "EAI_AGAIN", "ENODATA"].includes(systemCode)) return "PUBLIC_WEB_DNS_LOOKUP_FAILED";
   if (systemCode.startsWith("ERR_TLS") || systemCode.startsWith("CERT_")) return "PUBLIC_WEB_TLS_FAILED";
   if (["ECONNREFUSED", "ECONNRESET", "EHOSTUNREACH", "ENETUNREACH"].includes(systemCode)) return "PUBLIC_WEB_CONNECTION_FAILED";
