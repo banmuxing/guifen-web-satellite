@@ -92,3 +92,10 @@ test("serializes assistant tool calls and tool results for compatible providers"
     { role: "tool", tool_call_id: "call_1", content: "{\"ok\":true}" }
   ]);
 });
+
+
+test("accepts the doubled visible DSML delimiter used by the chat transcript and keeps prototype keys inert", () => {
+  const content = '<｜｜DSML｜｜ calls><｜｜DSML｜｜ invoke name="example_tool"><｜｜DSML｜｜ parameter name="__proto__" string="true">safe-value</｜｜DSML｜｜ parameter></｜｜DSML｜｜ invoke></｜｜DSML｜｜ calls>';
+  const calls = normalizeDeepSeekDsmlToolCalls(content, new Set(["example_tool"]), "double");
+  assert.equal(JSON.parse(calls?.[0]?.arguments ?? "{}")["__proto__"], "safe-value");
+});
