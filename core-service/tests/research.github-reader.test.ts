@@ -19,13 +19,13 @@ describe("GitHub official API research reader", () => {
     const calls: string[] = [];
     const request: MockRequest = async url => {
       calls.push(url);
-      return jsonResponse([{
+      return jsonResponse({
         tag_name: "v2.0.0",
         name: "Version 2.0.0",
         published_at: "2026-12-18T12:00:00Z",
         body: "## Highlights\n- Improved search reliability.",
         html_url: "https://github.com/example/project/releases/tag/v2.0.0"
-      }]);
+      });
     };
 
     const page = await readGitHubResource("https://github.com/example/project/releases", undefined, request);
@@ -38,11 +38,11 @@ describe("GitHub official API research reader", () => {
     assert.match(calls[0]!, /api\.github\.com\/repos\/example\/project\/releases/);
   });
 
-  it("distinguishes a latest Git tag from a formal release when releases are absent", async () => {
+  it("distinguishes a Git tag from a formal release when releases are absent", async () => {
     const calls: string[] = [];
     const request: MockRequest = async url => {
       calls.push(url);
-      if (url.includes("/releases?")) return jsonResponse([]);
+      if (url.endsWith("/releases/latest")) return jsonResponse({ message: "Not Found" }, 404);
       if (url.includes("/tags?")) return jsonResponse([{
         name: "2026.12.18-d370bd309",
         commit: { sha: "abc123" }
