@@ -98,7 +98,7 @@ export function normalizeDeepSeekDsmlToolCalls(
     }
     offset += invoke.length;
 
-    const parameters: Record<string, unknown> = {};
+    const parameters: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     while (true) {
       offset = skipWhitespace(source, offset);
       const parameterSource = source.slice(offset);
