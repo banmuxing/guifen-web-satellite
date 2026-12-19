@@ -76,7 +76,7 @@ jobs:
 
           wait_ready
 
-          docker exec guifen-core-smoke node --input-type=module -e '
+          docker exec guifen-core-smoke /nodejs/bin/node --input-type=module -e '
             import Database from "better-sqlite3";
             const db = new Database(":memory:");
             const quote = String.fromCharCode(39);
