@@ -73,6 +73,25 @@ describe("GitHub official API research reader", () => {
     assert.match(page.text, /all entries are drafts/);
   });
 
+  it("routes direct GitHub Releases API URLs through the JSON reader", async () => {
+    const calls: Array<{ url: string; accept: string }> = [];
+    const request: MockRequest = async (url, options) => {
+      calls.push({ url, accept: options.accept });
+      if (url.endsWith("/releases/latest")) return jsonResponse({ message: "Not Found" }, 404);
+      if (url.endsWith("/releases?per_page=100")) return jsonResponse([]);
+      throw new Error("Unexpected GitHub API URL: " + url);
+    };
+
+    const requestedUrl = "https://api.github.com/repos/example/project/releases";
+    const page = await readGitHubResource(requestedUrl, undefined, request);
+    assert.ok(page);
+    assert.equal(page.url, requestedUrl);
+    assert.equal(page.title, "example/project · no GitHub Releases");
+    assert.match(page.text, /empty releases array \(\[\]\)/);
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every(call => call.accept === "application/vnd.github+json"));
+  });
+
   it("reads a specific commit through the GitHub API", async () => {
     const request: MockRequest = async () => jsonResponse({
       sha: "0123456789abcdef",
