@@ -389,6 +389,7 @@ export class CognitionService {
       ];
       if (mandatoryCalls.length > 4) {
         requiredSourceBudgetExceeded = true;
+        webSearch = false;
         // Do not partially satisfy a user's explicit source list and then imply that
         // every requested source was read. Reject the complete research batch before
         // making any external request.
