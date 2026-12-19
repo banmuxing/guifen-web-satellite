@@ -281,7 +281,11 @@ export class CognitionService {
       : null;
     let definitions: ModelToolDefinition[] = (weatherIntent || webSearch ? [] : this.tools.list())
       .filter(tool => tool.id !== "weather_lookup")
-      .filter(tool => researchIntent.allowSearch || tool.id !== "web_search")
+      .filter(tool => !researchIntent.required ||
+        !["web_search", "read_public_page", "read_github_releases"].includes(tool.id) ||
+        (tool.id === "web_search" && researchIntent.allowSearch) ||
+        (tool.id === "read_public_page" && researchIntent.requiredPageUrls.length > 0) ||
+        (tool.id === "read_github_releases" && researchIntent.requiredGitHubApiUrls.length > 0))
       .map(tool => ({
         type: "function",
         function: { name: tool.id, description: tool.description, parameters: tool.parameters }
