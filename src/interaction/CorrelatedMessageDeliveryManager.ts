@@ -116,7 +116,10 @@ export class CorrelatedMessageDeliveryManager {
     const unique = new Map<string, CorrelatedPendingRequest>();
     for (const request of requests) {
       if (!request || typeof request.requestId !== "string" || !request.requestId.trim()
-        || typeof request.text !== "string" || !request.text.trim()) {
+        || typeof request.text !== "string" || !request.text.trim()
+        || (request.conversationId !== undefined && !request.conversationId.trim())
+        || (request.turnId !== undefined && !request.turnId.trim())
+        || (request.sequenceNo !== undefined && (!Number.isSafeInteger(request.sequenceNo) || request.sequenceNo <= 0))) {
         this.recoveryIncomplete = true;
         this.reportFault({ code: "delivery.pending-recovery-invalid", message: "后台待恢复请求数据无效；为避免漏发，已暂停发送" });
         this.emit();
@@ -175,6 +178,8 @@ export class CorrelatedMessageDeliveryManager {
         source: "user-text" as const,
         text: request.text,
         requestId: request.requestId,
+        ...(request.conversationId ? { conversationId: request.conversationId } : {}),
+        ...(request.turnId ? { turnId: request.turnId } : {}),
         state: "uncertain" as const,
         createdAt: now,
         attemptedAt: now,

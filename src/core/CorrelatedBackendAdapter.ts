@@ -20,6 +20,10 @@ export interface CorrelatedBackendTransport {
 }
 
 export interface CorrelatedConversationHistoryMessage {
+  /** Stable Core message identity; used to upsert history instead of duplicating it. */
+  readonly id?: string;
+  readonly conversationId?: string;
+  readonly turnId?: string;
   readonly sequenceNo: number;
   readonly role: "user" | "assistant";
   readonly content: string;
@@ -28,6 +32,9 @@ export interface CorrelatedConversationHistoryMessage {
 
 export interface CorrelatedPendingRequest {
   readonly requestId: string;
+  readonly conversationId?: string;
+  readonly turnId?: string;
+  readonly sequenceNo?: number;
   readonly text: string;
   readonly status: "accepted" | "processing" | "indeterminate";
 }

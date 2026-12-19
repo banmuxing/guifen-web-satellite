@@ -111,6 +111,8 @@ interface DeliveryMessageBase {
   readonly messageId: string;
   /** Backend correlation identity; absent on legacy-uncorrelated deliveries. */
   readonly requestId?: string;
+  /** Core conversation owning this restored request; absent for non-Core transports. */
+  readonly conversationId?: string;
   readonly state: DeliveryMessageState;
   readonly createdAt: number;
   readonly attemptedAt?: number;

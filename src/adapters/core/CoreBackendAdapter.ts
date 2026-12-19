@@ -195,6 +195,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     this.conversationId = conversationId;
     this.historyLoaded = true;
     return history.messages.map((message) => ({
+      id: message.id,
+      conversationId: message.conversationId,
+      turnId: message.turnId,
       sequenceNo: message.sequenceNo,
       role: message.role,
       content: message.content,
@@ -340,6 +343,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       // immutable insertion sequence; updated_at is deliberately not a FIFO key.
       const pendingByRequestId = new Map<string, {
         requestId: string;
+        conversationId: string;
+        turnId: string;
+        sequenceNo: number;
         text: string;
         status: "accepted" | "processing" | "indeterminate";
       }>();
@@ -380,6 +386,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
           if (!existing) {
             pendingByRequestId.set(turn.requestId, {
               requestId: turn.requestId,
+              conversationId: turn.conversationId,
+              turnId: turn.id,
+              sequenceNo: userMessage.sequenceNo,
               text: userMessage.content,
               status: turn.status,
             });
@@ -401,8 +410,23 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
         pageCursor = { after: nextCursor, snapshot };
       }
       if (!recoveryComplete) throw new Error("CORE_PENDING_RECOVERY_INCOMPLETE");
+      // The strict delivery manager is currently single-conversation. Never feed it
+      // pending work from multiple Core conversations: a later reply could otherwise
+      // be rendered into whichever conversation the UI currently has selected.
+      const pendingConversationIds = new Set(
+        [...pendingByRequestId.values()].map((request) => request.conversationId),
+      );
+      if (pendingConversationIds.size > 1) {
+        throw new Error("CORE_PENDING_RECOVERY_MULTIPLE_CONVERSATIONS");
+      }
+      const pendingConversationId = [...pendingConversationIds][0] ?? null;
+      const conversation = pendingConversationId
+        ? listed.conversations.find((item) => item.id === pendingConversationId && item.status === "active") ?? null
+        : listed.conversations.find((item) => item.status === "active") ?? null;
+      if (pendingConversationId && !conversation) {
+        throw new Error("CORE_PENDING_RECOVERY_CONVERSATION_UNAVAILABLE");
+      }
       // Map insertion order preserves Core's immutable FIFO page order.
-      const conversation = listed.conversations.find((item) => item.status === "active") ?? null;
       if (!this.historyLoaded) {
         const history = conversation
           ? await this.api.getMessages(conversation.id, 100)
@@ -413,6 +437,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
             && typeof message.content === "string"
             && Number.isSafeInteger(message.sequenceNo))
           .map((message) => ({
+            id: message.id,
+            conversationId: message.conversationId,
+            turnId: message.turnId,
             sequenceNo: message.sequenceNo,
             role: message.role,
             content: message.content,

@@ -31,7 +31,14 @@ function loadBackendMode(): BackendMode {
 
 const backendMode = ref<BackendMode>(loadBackendMode());
 const backendModeLabel = computed(() => backendMode.value === "core" ? "Core" : "Nestor");
-const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
+const messages = ref<{
+  role: "桂芬儿" | "我";
+  text: string;
+  id?: string;
+  conversationId?: string;
+  turnId?: string;
+  sequenceNo?: number;
+}[]>([]);
 const chatScrollElement = ref<HTMLElement | null>(null);
 const currentView = ref<"terminal" | "chat">("terminal");
 const conversations = ref<CoreConversation[]>([]);
@@ -276,6 +283,10 @@ async function openConversation(conversation: CoreConversation): Promise<void> {
     messages.value = history.map((message) => ({
       role: message.role === "user" ? "我" : "桂芬儿",
       text: message.content,
+      id: message.id,
+      conversationId: message.conversationId,
+      turnId: message.turnId,
+      sequenceNo: message.sequenceNo,
     }));
     activeConversationId.value = conversation.id;
     scrollChatToLatest(true);
@@ -334,6 +345,10 @@ function initializeBackendSession(currentDeviceId: string): void {
         messages.value = history.map((message) => ({
           role: message.role === "user" ? "我" : "桂芬儿",
           text: message.content,
+          id: message.id,
+          conversationId: message.conversationId,
+          turnId: message.turnId,
+          sequenceNo: message.sequenceNo,
         }));
         scrollChatToLatest(true);
       },
@@ -856,7 +871,7 @@ onUnmounted(() => {
 
       <div
         v-for="(message, index) in messages"
-        :key="index"
+        :key="message.id ?? index"
         class="message"
         :class="message.role === '我' ? 'mine' : 'theirs'"
       >
