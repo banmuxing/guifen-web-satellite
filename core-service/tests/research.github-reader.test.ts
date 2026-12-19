@@ -247,7 +247,8 @@ describe("GitHub official API research reader", () => {
     const requested: string[] = [];
     const request: MockRequest = async url => {
       requested.push(url);
-      return jsonResponse([{ tag_name: "v1.2.3", name: "v1.2.3", published_at: "2026-12-19T00:00:00Z", html_url: "https://github.com/example/project/releases/tag/v1.2.3", body: "Notes" }]);
+      const response = jsonResponse([{ tag_name: "v1.2.3", name: "v1.2.3", published_at: "2026-12-19T00:00:00Z", html_url: "https://github.com/example/project/releases/tag/v1.2.3", body: "Notes" }]);
+      return { ...response, url };
     };
     const exactUrl = "https://api.github.com/repos/example/project/releases?per_page=10&page=2";
     const page = await readGitHubResource(exactUrl, undefined, request);
