@@ -24,10 +24,15 @@ function textValue(value: unknown, maxLength = 500): string {
 }
 
 function decodeJson(response: PublicHttpResponse): unknown {
-  if (response.statusCode === 403) throw new Error("GITHUB_API_RATE_LIMITED");
+  if (response.statusCode === 401) throw new Error("GITHUB_API_AUTH_REQUIRED");
+  if (response.statusCode === 403 && response.headers["x-ratelimit-remaining"] === "0") {
+    throw new Error("GITHUB_API_RATE_LIMITED");
+  }
+  if (response.statusCode === 403) throw new Error("GITHUB_API_FORBIDDEN");
   if (response.statusCode === 404) throw new Error("GITHUB_API_RESOURCE_NOT_FOUND");
+  if (response.statusCode === 429) throw new Error("GITHUB_API_RATE_LIMITED");
   if (response.statusCode < 200 || response.statusCode >= 300) {
-    throw new Error("GITHUB_API_UPSTREAM_ERROR");
+    throw new Error("GITHUB_API_UPSTREAM_HTTP_ERROR_" + response.statusCode);
   }
   const rawType = response.headers["content-type"];
   const contentType = (Array.isArray(rawType) ? rawType[0] : rawType ?? "").toLowerCase();
