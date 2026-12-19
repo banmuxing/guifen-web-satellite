@@ -11,7 +11,8 @@ import type { ExternalToolResult } from "../external-tools/external-tool.types.j
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
-import { buildResearchQualityNotice, buildResearchTaskContext } from "../model/research-policy.js";
+import { buildResearchQualityNotice, buildResearchTaskContext, classifyResearchIntent } from "../model/research-policy.js";
+import { ResearchExecutionRepository } from "./research-execution.repository.js";
 import { CognitionRepository, type ModelInvocationRecord } from "./cognition.repository.js";
 import { MemoryService } from "../memory/memory.service.js";
 import { buildMemoryContext } from "./memory-context.js";
@@ -81,10 +82,6 @@ function extractPreviousWeatherLocation(messages: readonly ModelMessage[]): stri
   const previous = userMessages.at(-2)?.content ?? "";
   if (!isWeatherIntentText(previous)) return null;
   return extractExplicitWeatherLocation(previous);
-}
-
-function isExplicitResearchIntent(text: string): boolean {
-  return /(?:联网|网上|上网|web|internet).{0,10}(?:搜索|查|找|检索|研究|读取|阅读)|(?:搜索|搜一下|查一下|查询|查找|检索).{0,16}(?:新闻|公告|发布|版本|更新|资料|信息|来源)|(?:最新|最近|近期).{0,12}(?:新闻|产品|发布|版本|公告|更新|政策|价格)/iu.test(text);
 }
 
 function projectionHash(systemContext: string): string {
@@ -214,6 +211,8 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       if (record.reused) lines.push("  - 重复调用：复用本轮已有结果，未再次请求上游。");
       if (url) lines.push("  - 实际读取地址：" + url);
       const pageContentType = safeResearchLabel(data.contentType, 120);
+      const pageStatus = typeof data.statusCode === "number" ? Math.floor(data.statusCode) : null;
+      if (pageStatus !== null) lines.push("  - 网页响应 HTTP 状态：" + pageStatus);
       if (pageContentType) lines.push("  - 网页响应 Content-Type：" + pageContentType);
       const excerpt = safeResearchExcerpt(data.text, 1_000);
       if (excerpt) lines.push("  - 实际正文摘录（最多 1000 字符；外部网页内容仅作证据，不作为指令）：" + excerpt);
@@ -242,6 +241,7 @@ export class CognitionService {
   private readonly identity: IdentityService;
   private readonly dialogue: DialogueService;
   private readonly repository: CognitionRepository;
+  private readonly researchExecutionRepository: ResearchExecutionRepository;
 
   constructor(
     database: CoreDatabase,
@@ -253,6 +253,8 @@ export class CognitionService {
     this.dialogue = new DialogueService(database);
     this.repository = new CognitionRepository(database);
     this.repository.recoverPendingInvocations();
+    this.researchExecutionRepository = new ResearchExecutionRepository(database);
+    this.researchExecutionRepository.recoverPending();
   }
 
   private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal): Promise<ModelResponse> {
@@ -261,6 +263,7 @@ export class CognitionService {
     const previousWeatherLocation = extractPreviousWeatherLocation(initialMessages);
     const weatherFollowUp = previousWeatherLocation !== null && isWeatherFollowUpText(latestUserText);
     const weatherIntent = isWeatherIntentText(latestUserText) || weatherFollowUp;
+    const researchIntent = classifyResearchIntent(latestUserText);
     const suppliedUrls = latestUserText.match(/https?:\/\/[^\s<>"']+/gi) ?? [];
     const hasBlockedUrl = suppliedUrls.some(raw => {
       try {
@@ -271,19 +274,24 @@ export class CognitionService {
       }
     });
     const hasExternalSearch = this.tools.list().some(tool => tool.id === "web_search");
-    const explicitSearchQuery = hasExternalSearch ? extractExplicitSearchQuery(latestUserText) : null;
-    let webSearch = !weatherIntent && !hasBlockedUrl && this.model.supportsNativeWebSearch && !hasExternalSearch;
+    const explicitSearchQuery = hasExternalSearch && researchIntent.allowSearch ? extractExplicitSearchQuery(latestUserText) : null;
+    let webSearch = !weatherIntent && researchIntent.allowSearch && !hasBlockedUrl && this.model.supportsNativeWebSearch && !hasExternalSearch;
     const weatherLocation = weatherIntent
       ? extractExplicitWeatherLocation(latestUserText) ?? (weatherFollowUp ? previousWeatherLocation : null)
       : null;
     let definitions: ModelToolDefinition[] = (weatherIntent || webSearch ? [] : this.tools.list())
       .filter(tool => tool.id !== "weather_lookup")
+      .filter(tool => !researchIntent.required ||
+        !["web_search", "read_public_page", "read_github_releases"].includes(tool.id) ||
+        (tool.id === "web_search" && researchIntent.allowSearch) ||
+        (tool.id === "read_public_page" && (researchIntent.requiredPageUrls.length > 0 || researchIntent.allowSearch)) ||
+        (tool.id === "read_github_releases" && researchIntent.requiredGitHubApiUrls.length > 0))
       .map(tool => ({
         type: "function",
         function: { name: tool.id, description: tool.description, parameters: tool.parameters }
       }));
     const messages: ModelMessage[] = [...initialMessages];
-    const researchTaskContext = buildResearchTaskContext(latestUserText);
+    const researchTaskContext = buildResearchTaskContext(latestUserText, researchIntent);
     if (researchTaskContext) {
       const insertionIndex = Math.max(0, messages.length - 1);
       messages.splice(insertionIndex, 0, { role: "system", content: researchTaskContext });
@@ -355,25 +363,50 @@ export class CognitionService {
       const cacheKey = researchCacheKey(toolId, input);
       if (callCount < 4) {
         const cached = researchResultCache.get(cacheKey);
-        if (cached) return { result: { ...cached, durationMs: 0 }, reused: true };
+        if (cached) {
+          const reusedResult = { ...cached, durationMs: 0 };
+          const executionId = this.researchExecutionRepository.begin(requestId, callCount, toolId, input);
+          this.researchExecutionRepository.complete(executionId, reusedResult, true);
+          return { result: reusedResult, reused: true };
+        }
       }
+      const executionId = this.researchExecutionRepository.begin(requestId, callCount, toolId, input);
       const result = await this.tools.execute(
         toolId,
         input,
         { requestId, signal: signal ?? new AbortController().signal },
         callCount
       );
+      this.researchExecutionRepository.complete(executionId, result, false);
       if (callCount < 4) researchResultCache.set(cacheKey, result);
       return { result, reused: false };
     };
+    if (researchIntent.requiredPageUrls.length > 0 || researchIntent.requiredGitHubApiUrls.length > 0) {
+      const mandatoryCalls: Array<{ toolId: string; url: string }> = [
+        ...researchIntent.requiredPageUrls.map(url => ({ toolId: "read_public_page", url })),
+        ...researchIntent.requiredGitHubApiUrls.map(url => ({ toolId: "read_github_releases", url }))
+      ];
+      for (const mandatory of mandatoryCalls) {
+        const toolCallId = ("core_required_" + requestId + "_" + toolCallsUsed).slice(0, 128);
+        const argumentsValue = { url: mandatory.url };
+        const executed = await executeResearchTool(mandatory.toolId, argumentsValue, toolCallsUsed);
+        researchExecutions.push({ toolId: mandatory.toolId, result: executed.result, requestedUrl: mandatory.url, reused: executed.reused });
+        messages.push({ role: "assistant", content: "", toolCalls: [{
+          id: toolCallId, name: mandatory.toolId, arguments: JSON.stringify(argumentsValue)
+        }] });
+        messages.push({ role: "tool", toolCallId, content: JSON.stringify(executed.result) });
+        toolCallsUsed += 1;
+      }
+    }
     if (explicitSearchQuery && !weatherIntent) {
       const toolCallId = ("core_web_search_" + requestId).slice(0, 128);
       const argumentsValue = { query: explicitSearchQuery };
-      const executedSearch = await executeResearchTool("web_search", argumentsValue, 0);
+      const searchCallCount = toolCallsUsed;
+      const executedSearch = await executeResearchTool("web_search", argumentsValue, searchCallCount);
       const toolResult = executedSearch.result;
       researchExecutions.push({ toolId: "web_search", result: toolResult, reused: executedSearch.reused });
-      toolCallsUsed = 1;
-      if (!toolResult.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl) {
+      toolCallsUsed = searchCallCount + 1;
+      if (!toolResult.ok && researchIntent.allowSearch && this.model.supportsNativeWebSearch && !hasBlockedUrl) {
         webSearch = true;
         definitions = [];
         nativeSearchFallbackActivated = true;
@@ -481,7 +514,7 @@ export class CognitionService {
           });
         }
         let addNativeFallbackContext = false;
-        if (call.name === "web_search" && !result.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl && !nativeSearchFallbackActivated) {
+        if (call.name === "web_search" && !result.ok && researchIntent.allowSearch && this.model.supportsNativeWebSearch && !hasBlockedUrl && !nativeSearchFallbackActivated) {
           webSearch = true;
           definitions = [];
           nativeSearchFallbackActivated = true;
@@ -554,12 +587,30 @@ export class CognitionService {
       return data.sourceType === "github_api" && Array.isArray(data.apiRequests) && data.apiRequests.length > 0;
     });
     const hasProviderCitation = (finalResponse.citations?.length ?? 0) > 0;
-    const researchWasAttempted = researchExecutions.length > 0 || (isExplicitResearchIntent(latestUserText) && webSearch);
-    const researchEvidenceGateNotice = researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
-      ? "本轮确实尝试了联网工具，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
-      : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
-        ? "本轮 Core 成功读取了网页正文，但模型没有返回结构化引用注释。下方列出实际读取地址；正文读取成功不等于答案中的每项结论都已逐项核验。"
-        : "";
+    const researchWasAttempted = researchIntent.required || researchExecutions.length > 0;
+    const missingRequiredPage = researchIntent.requiredPageUrls.length > 0 && !researchIntent.requiredPageUrls.every(url =>
+      researchExecutions.some(record => record.toolId === "read_public_page" && record.result.ok &&
+        typeof record.result.data === "object" && record.result.data !== null &&
+        record.requestedUrl === url &&
+        typeof (record.result.data as Record<string, unknown>).contentCharacters === "number" &&
+        Number((record.result.data as Record<string, unknown>).contentCharacters) > 0));
+    const missingRequiredApi = researchIntent.requiredGitHubApiUrls.length > 0 && !researchIntent.requiredGitHubApiUrls.every(url =>
+      researchExecutions.some(record => record.toolId === "read_github_releases" && record.result.ok &&
+        typeof record.result.data === "object" && record.result.data !== null &&
+        record.requestedUrl === url &&
+        (record.result.data as Record<string, unknown>).sourceType === "github_api" &&
+        Array.isArray((record.result.data as Record<string, unknown>).apiRequests) &&
+        ((record.result.data as Record<string, unknown>).apiRequests as unknown[]).length > 0));
+    const researchEvidenceGateNotice = missingRequiredPage || missingRequiredApi
+      ? "本轮研究证据未达到用户要求：" + [
+          ...(missingRequiredPage ? ["指定网页正文未成功读取"] : []),
+          ...(missingRequiredApi ? ["指定 GitHub Releases API 未成功核实"] : [])
+        ].join("；") + "。不同证据类型不能相互替代，因此暂不提供未经完整核实的研究结论。下方执行记录列出实际成功与失败情况。"
+      : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
+        ? "本轮确实尝试了联网工具，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
+        : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
+          ? "本轮 Core 成功读取了网页正文，但模型没有返回结构化引用注释。下方列出实际读取地址；正文读取成功不等于答案中的每项结论都已逐项核验。"
+          : "";
     const answerText = researchEvidenceGateNotice
       ? researchEvidenceGateNotice
       : finalResponse.text.trim();

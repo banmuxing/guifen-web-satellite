@@ -130,4 +130,11 @@ PR #176 已 squash 合并，Core CI run 50475360135 通过：381/381 测试成�
 - 合并提交：be7df0d47ef5441f51024ac2b4cf7b36cf0f5578。
 - Core CI run 50476985227 成功：384/384 测试通过，npm audit 0 vulnerabilities，Dockerfile/Compose healthcheck parity、Docker build 与持久化 smoke test 全部通过。
 - 镜像发布 run 50476985238 成功；镜像标签 ghcr.io/banmuxing/guifen-core:sha-be7df0d47ef5441f51024ac2b4cf7b36cf0f5578；Digest sha256:fedc2de951e3ed426620c723305ad767bf29c38349d7ce002b404a442deedc70。
-- 生产环境当前仍为 PR #176 镜像；PR #178 生产部署与 GitHub API 请求级证据的端到端验收尚未完成。
+- **当时状态（PR #178 合并时）：** 生产环境仍为 PR #176 镜像；PR #178 的生产部署与 GitHub API 请求级证据端到端验收尚未完成。该快照已由 PR #181 生产部署记录取代；PR #181 的网页/API双证据验收仍未通过。
+
+
+## 第一阶段实施状态校正（2026-12-19）
+
+原审查发现的研究证据门控缺口已进入独立开发分支 `feat/core-research-integrity-phase1`，不直接修改生产分支。该分支增加确定性研究意图解析、禁止搜索约束、必需证据分别验收、网页 HTTP 状态展示，以及 migration v18 持久化工具执行账本。账本不保存原始查询或网页正文，进程中断时 pending 记录转为 indeterminate。
+
+本节是实施计划，不是完成证明。必须以 PR 合并状态、CI 结果、镜像发布记录、Unraid 实际部署与逐项端到端验收分别更新状态；这些状态不可互相替代。生产数据库实际 schema version 尚未读取，migration v18 不得提前标记为已应用。

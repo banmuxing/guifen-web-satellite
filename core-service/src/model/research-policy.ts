@@ -1,5 +1,44 @@
 import type { ModelCitation, ModelResearchSource } from "./model.types.js";
 
+export interface ResearchIntent {
+  readonly required: boolean;
+  readonly allowSearch: boolean;
+  readonly requiredPageUrls: string[];
+  readonly requiredGitHubApiUrls: string[];
+}
+
+const URL_PATTERN = /https?:\/\/[^\s<>"']+/giu;
+const SEARCH_PROHIBITION_PATTERN = /不要搜索|不需要搜索|无需搜索|禁止搜索|别搜索|不搜索|不进行搜索|不要进行搜索|不要联网搜索|禁止联网搜索|只做网页读取|只读取|仅读取|只读网页|只读页面|no\s+search|no\s+web\s+search|do not search|do not use web search|don't search|don't use web search|only read the page/iu;
+const PAGE_READ_PATTERN = /读取|阅读|打开|访问|查看|读一下|read|open|visit|fetch/iu;
+const API_CHECK_PATTERN = /(?:GitHub.{0,30}(?:Releases|发布).{0,12}(?:API|接口)|(?:Releases|发布).{0,12}(?:API|接口)|GitHub.{0,12}API|官方 API|官方接口)/iu;
+
+function cleanResearchUrl(value: string): string {
+  return value.replace(/[),.;，。！？!]+$/u, "");
+}
+
+export function classifyResearchIntent(userText: string): ResearchIntent {
+  const urls = [...userText.matchAll(URL_PATTERN)].map(match => cleanResearchUrl(match[0]));
+  const noSearch = SEARCH_PROHIBITION_PATTERN.test(userText);
+  const explicitPageLanguage = /网页|页面|正文|网址|链接|webpage|page|URL/iu.test(userText);
+  const pageRequested = urls.length > 0 && PAGE_READ_PATTERN.test(userText) &&
+    (explicitPageLanguage || !API_CHECK_PATTERN.test(userText));
+  const githubReleaseUrls = urls.filter(url =>
+    /^https?:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(url)
+  );
+  const apiRequested = githubReleaseUrls.length > 0 && API_CHECK_PATTERN.test(userText);
+  const explicitResearch = /研究|核实|查证|检索|搜索|查一下|查询|查找|research|verify|investigate|look up/iu.test(userText);
+  const recentResearch = /最新|最近|近期|latest|recent|newest/iu.test(userText) && /新闻|版本|公告|更新|价格|政策|发布|release|news|version|updates/iu.test(userText);
+  const allowSearch = !noSearch && (/搜索|搜一下|查一下|查询|查找|检索|联网|网上|上网|研究|调查|调研|了解|research|search|look up/iu.test(userText) || recentResearch) &&
+    !/只读取|只做网页读取|仅读取|only read|read only/iu.test(userText);
+  return {
+    required: pageRequested || apiRequested || allowSearch || (noSearch && explicitResearch),
+    allowSearch,
+    requiredPageUrls: pageRequested ? urls : [],
+    requiredGitHubApiUrls: apiRequested ? githubReleaseUrls : []
+  };
+}
+
+
 interface OfficialReleaseIndexRule {
   readonly label: string;
   readonly host: string;
@@ -31,7 +70,18 @@ function sourceHasOfficialIndex(urlValue: string, rule: OfficialReleaseIndexRule
   }
 }
 
-export function buildResearchTaskContext(userText: string): string | null {
+export function buildResearchTaskContext(userText: string, intent?: ResearchIntent): string | null {
+  if (intent?.required && !intent.allowSearch && !intent.requiredPageUrls.length && !intent.requiredGitHubApiUrls.length) {
+    return "用户要求研究但明确禁止搜索，且没有提供可读取的来源。不得调用任何搜索后备，也不得把模型记忆当作本轮研究结果；应说明缺少允许读取的来源。";
+  }
+  if (intent?.requiredPageUrls.length || intent?.requiredGitHubApiUrls.length) {
+    return [
+      "本轮用户明确要求读取指定来源。Core 已在模型生成前独立执行必需读取；不得将未成功的读取描述为成功。",
+      "用户明确禁止搜索时，不得要求搜索、不得调用供应商联网搜索，也不得使用搜索后备。",
+      "网页正文、GitHub Releases API 结构化结果和搜索摘要是不同证据类型，不能互相替代。",
+      "只依据本轮工具执行结果陈述读取状态；失败时说明失败，不得使用模型记忆填补。"
+    ].join("\n");
+  }
   if (!isRecentReleaseRequest(userText)) return null;
   const rule = OFFICIAL_RELEASE_INDEX_RULES.find(item => matchesRule(userText, item));
   if (!rule) {
