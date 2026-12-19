@@ -84,10 +84,6 @@ function extractPreviousWeatherLocation(messages: readonly ModelMessage[]): stri
   return extractExplicitWeatherLocation(previous);
 }
 
-function isExplicitResearchIntent(text: string): boolean {
-  return /(?:联网|网上|上网|web|internet).{0,10}(?:搜索|查|找|检索|研究|读取|阅读)|(?:搜索|搜一下|查一下|查询|查找|检索).{0,16}(?:新闻|公告|发布|版本|更新|资料|信息|来源)|(?:最新|最近|近期).{0,12}(?:新闻|产品|发布|版本|公告|更新|政策|价格)/iu.test(text);
-}
-
 function projectionHash(systemContext: string): string {
   return createHash("sha256").update(systemContext, "utf8").digest("hex");
 }
