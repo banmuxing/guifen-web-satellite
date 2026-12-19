@@ -80,6 +80,7 @@ export function createResearchTools(
         url: page.url,
         title: page.title?.slice(0, 100) ?? null,
         contentType: page.contentType,
+        statusCode: page.statusCode,
         fetchedAt: page.fetchedAt,
         contentCharacters: page.text.length,
         text: truncateUtf8(page.text, 2_100)
