@@ -81,7 +81,7 @@ async function resolvePinnedAddress(hostname: string): Promise<{ address: string
 export function createPinnedLookup(
   expectedHostname: string,
   pinned: { readonly address: string; readonly family: 4 | 6 }
-): import("node:dns").LookupFunction {
+): NonNullable<import("node:https").RequestOptions["lookup"]> {
   return (hostname, options, callback) => {
     if (hostname.toLowerCase() !== expectedHostname.toLowerCase()) {
       const error = Object.assign(new Error("PUBLIC_WEB_DNS_PIN_MISMATCH"), {
