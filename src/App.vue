@@ -352,7 +352,14 @@ function initializeBackendSession(currentDeviceId: string): void {
         }));
         scrollChatToLatest(true);
       },
-      onMessage: (text) => {
+      onMessage: (text, responseConversationId) => {
+        if (responseConversationId && activeConversationId.value
+          && responseConversationId !== activeConversationId.value) {
+          // Core already persisted this reply under another conversation.
+          // Never render or speak it in the currently open chat.
+          void refreshConversations();
+          return;
+        }
         addMessage("桂芬儿", text);
         void refreshConversations();
         audioController.markAssistantActivity();

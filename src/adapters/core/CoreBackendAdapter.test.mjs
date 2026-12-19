@@ -694,4 +694,44 @@ describe("CoreBackendAdapter", () => {
     adapter.dispose();
   });
 
+  it("restores pending turns from multiple conversations and routes new work to its requested conversation", async () => {
+    const secondConversationId = "conversation-2";
+    const makePending = (conversationId, requestId, turnId) => ({
+      turn: {
+        id: turnId, conversationId, requestId, status: "indeterminate", errorCode: null,
+        createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:01.000Z", completedAt: null,
+      },
+      userMessage: {
+        id: "message-" + turnId, conversationId, turnId, sequenceNo: 1,
+        role: "user", content: "请求 " + turnId, status: "accepted", createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+    const sentTo = [];
+    const adapter = new CoreBackendAdapter({
+      baseUrl: "https://guifen.example.test",
+      client: makeClient({
+        listConversations: async () => ({ conversations: [conversation, { ...conversation, id: secondConversationId }] }),
+        listPendingTurns: async () => ({
+          turns: [makePending(conversation.id, "request-a", "turn-a"), makePending(secondConversationId, "request-b", "turn-b")],
+          snapshot: 2, nextCursor: null,
+        }),
+        sendMessage: async (conversationId, requestId) => {
+          sentTo.push(conversationId);
+          return completed(requestId);
+        },
+      }),
+    });
+    const state = await connect(adapter);
+    assert.equal(state.connected, true);
+    assert.equal(state.error, null);
+    assert.equal(adapter.getCurrentConversationId(), conversation.id);
+    assert.equal(adapter.submit({
+      type: "request.submit", protocolVersion: 1, requestId: "new-request",
+      kind: "user-message", text: "发给第二个会话", conversationId: secondConversationId,
+    }), true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(sentTo, [secondConversationId]);
+    adapter.dispose();
+  });
+
 });
