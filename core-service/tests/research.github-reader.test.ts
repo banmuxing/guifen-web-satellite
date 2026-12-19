@@ -93,6 +93,21 @@ describe("GitHub official API research reader", () => {
     assert.equal(called, false);
   });
 
+  it("does not substitute a different tag for a specifically requested release tag", async () => {
+    const request: MockRequest = async url => {
+      if (url.endsWith("/releases/tags/v1.0.0")) return jsonResponse({ message: "Not Found" }, 404);
+      if (url.includes("/tags?")) return jsonResponse([{
+        name: "v2.0.0",
+        commit: { sha: "newer-tag" }
+      }]);
+      throw new Error("Unexpected GitHub API URL");
+    };
+    await assert.rejects(
+      () => readGitHubResource("https://github.com/example/project/releases/tag/v1.0.0", undefined, request),
+      /GITHUB_API_TAG_NOT_FOUND/
+    );
+  });
+
   it("rejects malformed API responses instead of claiming a successful read", async () => {
     const invalid: MockRequest = async () => ({
       statusCode: 200,
