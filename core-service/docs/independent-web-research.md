@@ -80,9 +80,9 @@ PR #181 修正职责边界：
 PR #181 合并提交：`4efcf7ccf9d1d94423dde23f62a210f220b671be`。用户已在 Unraid 部署对应镜像 `sha-4efcf7ccf9d1d94423dde23f62a210f220b671be`（Digest `sha256:ba1a650941e76e5f89fa2e5c634fff01c14b501c2d161998b380a90b7f1f49e1`）。但用户的生产端到端验收仍出现网页正文输出与 API 结构化内容混淆，因此不能把 PR #181 的合并、CI 和基础健康检查等同于联网研究验收通过。验收必须同时验证：真实 GitHub HTML 页面读取（或如实报告网页读取失败）、独立 API 请求记录、空数组、API 失败诊断、缓存隔离，以及非 GitHub 网页读取回归。
 
 
-## 第一阶段实现候选：确定性意图与执行账本（2026-12-19）
+## 第一阶段已合并：确定性意图与执行账本（2026-12-19）
 
-开发分支 `feat/core-research-integrity-phase1` 正在实现以下约束：
+PR #182 已合并至 `core/main`（合并提交 `6988b7bec2c3298e3af436e1c9cba6c349b4405c`），并实现以下约束：
 
 - Core 识别用户明确指定的网页读取和 GitHub Releases API 核实目标，并在模型生成前分别执行。
 - “不要搜索 / 只读取网页”等明确限制会在程序层关闭搜索工具及供应商原生搜索后备；API-only 请求不会被误判为网页正文读取。
@@ -90,7 +90,7 @@ PR #181 合并提交：`4efcf7ccf9d1d94423dde23f62a210f220b671be`。用户已在
 - Migration v18 增加 `research_tool_executions`，记录 invocation、序号、工具、输入哈希、经过公网 URL 校验的目标、执行状态、耗时、错误码、结果哈希及受限摘要。原始搜索词和网页正文不持久化。
 - 启动时将遗留 pending 工具执行标记为 `indeterminate`，不自动重放。
 
-**状态：开发分支实现与 CI 验证中。** 未合并前不代表 `core/main` 已包含这些改动；未发布/部署前不代表生产已启用 migration v18。生产验收必须覆盖禁止搜索、只读网页、API-only、网页/API双证据、任一证据失败以及进程中断恢复。
+**CI 状态：** 399/399 测试通过，0 失败；npm audit 0 vulnerabilities；Dockerfile/Compose healthcheck parity、Docker 构建和持久化启动 smoke test 全部通过。代码已进入 `core/main`，但生产镜像尚未完成本轮发布与部署，migration v18 尚未在生产应用。生产验收必须覆盖禁止搜索、只读网页、API-only、网页/API双证据、任一证据失败以及进程中断恢复。
 
 
 ### 工具执行账本只读核查
