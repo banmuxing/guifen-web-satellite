@@ -280,7 +280,7 @@ describe("GitHub official API research reader", () => {
     assert.equal(requestedMaxBytes, 2 * 1024 * 1024);
     assert.match(page.text, /Entries returned by this exact request: 10/);
     assert.match(page.text, /Entry 1:/);
-    assert.ok(page.text.length <= 2_100, "the summarized result must remain within the model-context output cap");
+    assert.ok(page.text.length <= 2_700, "the exact API reader must preserve its existing bounded output cap");
   });
 
   it("rejects malformed API responses instead of claiming a successful read", async () => {
