@@ -324,6 +324,8 @@ export async function readGitHubResource(
           `Repository: ${owner}/${repo}`,
           "Record type: GitHub Releases API collection",
           "Formal GitHub Releases: none",
+          "Published stable releases in the returned collection: 0",
+          "Published pre-releases in the returned collection: 0",
           "Evidence: GitHub returned an empty releases array ([]) for the official Releases API.",
           "Meaning: this repository has no published GitHub Release entries. Git tags and commits are separate records and are not Releases.",
           `Official source: ${url.toString()}`
