@@ -72,7 +72,11 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
       if (typeof location !== "string" || redirect === MAX_REDIRECTS) {
         throw new Error("PUBLIC_WEB_REDIRECT_NOT_ALLOWED");
       }
-      currentUrl = new URL(location, response.url).toString();
+      try {
+        currentUrl = new URL(location, response.url).toString();
+      } catch {
+        throw new Error("PUBLIC_WEB_REDIRECT_INVALID");
+      }
       continue;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
