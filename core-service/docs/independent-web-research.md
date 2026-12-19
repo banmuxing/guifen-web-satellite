@@ -116,3 +116,17 @@ LIMIT 50;
 ```
 
 `input_sha256` 和 `result_sha256` 用于比对输入/输出是否变化；摘要只保留受限元数据。搜索原文和网页正文不进入此表。若 Core 在执行期间退出，重启时遗留的 `pending` 会变为 `indeterminate`，需要结合 invocation 状态调查，不自动重放。
+
+
+## 2026-12-20：精确 GitHub Releases API URL 读取
+
+Core 现在把用户明确提供的 `https://api.github.com/repos/{owner}/{repo}/releases` URL 识别为 GitHub API 证据，而不是普通网页正文：
+
+- `read_github_releases` 接受 GitHub Releases 页面 URL，或精确的 API Releases collection URL。
+- API collection 只允许 `per_page`（1–100）和 `page`（1–1,000,000）两个数字分页参数；重复参数、未知参数、凭据和 fragment 均拒绝。
+- 对 API URL 直接请求用户提供的 URL，保留原始分页语义；不擅自改成 `/releases/latest`、`per_page=100`、其他页、Tags 或 Commits。
+- 结果明确标注“exact API collection response”和本次实际返回条目数。空数组只证明该精确请求页返回空数组，不自动证明其他分页也为空。
+- 执行账本对 GitHub Releases API URL 仅保留经过白名单验证的 `per_page/page` 参数；其他网页查询参数仍从审计 URL 中移除，避免记录访问令牌或其他敏感 query。
+- `read_public_page` 仍只负责网页 HTTP 正文，不能用 API JSON 冒充 HTML 页面读取成功。
+
+本轮增加意图分类、精确 URL 请求、分页参数白名单和网页/API 工具分离回归。CI 必须以 PR #183 最新提交的实际运行结果为准；代码合并、镜像发布、生产部署和真实端到端验收仍是不同阶段。
