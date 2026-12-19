@@ -129,9 +129,10 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
   if (records.length === 0) return "";
   const lines = ["", "", "---", "**本轮联网工具执行记录（由 Core 实际执行状态生成）**"];
   for (const record of records.slice(0, 8)) {
-    const { toolId, result } = record;
+    const toolId = record.toolId;
+    const result = record.result;
     if (!result.ok) {
-      lines.push(\`- **\${toolId}：执行失败**（\${result.error ?? "TOOL_EXECUTION_FAILED"}；耗时 \${result.durationMs} ms）\`);
+      lines.push("- **" + toolId + "：执行失败**（" + (result.error ?? "TOOL_EXECUTION_FAILED") + "；耗时 " + result.durationMs + " ms）");
       continue;
     }
     const data = typeof result.data === "object" && result.data !== null
@@ -139,22 +140,22 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       : {};
     if (toolId === "web_search") {
       const results = Array.isArray(data.results) ? data.results : [];
-      lines.push(\`- **web_search：执行成功**，返回 \${results.length} 条有效搜索结果（耗时 \${result.durationMs} ms）。\`);
+      lines.push("- **web_search：执行成功**，返回 " + results.length + " 条有效搜索结果（耗时 " + result.durationMs + " ms）。");
       if (results.length === 0) lines.push("  - 搜索服务没有返回有效结果；本轮不能据此声称已找到来源。");
       for (const item of results.slice(0, 3)) {
         if (typeof item !== "object" || item === null) continue;
         const entry = item as Record<string, unknown>;
         const title = safeResearchLabel(entry.title, 120) || "未提供标题";
         const url = safeResearchLabel(entry.url, 500);
-        if (url) lines.push(\`  - 搜索线索：\${title}（\${url}）\`);
+        if (url) lines.push("  - 搜索线索：" + title + "（" + url + "）");
       }
     } else if (toolId === "read_public_page") {
       const url = safeResearchLabel(data.url, 500);
       const title = safeResearchLabel(data.title, 120) || "未提供标题";
       const count = typeof data.contentCharacters === "number" && Number.isFinite(data.contentCharacters)
         ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
-      lines.push(\`- **read_public_page：正文读取成功**，\${title}；正文字符数 \${count}；耗时 \${result.durationMs} ms。\`);
-      if (url) lines.push(\`  - 实际读取地址：\${url}\`);
+      lines.push("- **read_public_page：正文读取成功**，" + title + "；正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
+      if (url) lines.push("  - 实际读取地址：" + url);
       if (count === 0) lines.push("  - 警告：读取结果没有可用正文。");
     }
   }
@@ -256,7 +257,8 @@ export class CognitionService {
     }
     let toolCallsUsed = 0;
     let toolResultCharacters = 0;
-    let nativeSearchFallbackActivated = false;\n    const researchExecutions: ResearchExecutionRecord[] = [];
+    let nativeSearchFallbackActivated = false;
+    const researchExecutions: ResearchExecutionRecord[] = [];
     if (explicitSearchQuery && !weatherIntent) {
       const toolCallId = ("core_web_search_" + requestId).slice(0, 128);
       const argumentsValue = { query: explicitSearchQuery };
