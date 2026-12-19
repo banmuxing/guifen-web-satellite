@@ -268,6 +268,7 @@ export class CognitionService {
         { requestId, signal: signal ?? new AbortController().signal },
         0
       );
+      researchExecutions.push({ toolId: "web_search", result: toolResult });
       toolCallsUsed = 1;
       if (!toolResult.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl) {
         webSearch = true;
@@ -309,6 +310,7 @@ export class CognitionService {
           { requestId, signal: signal ?? new AbortController().signal },
           toolCallsUsed
         );
+        researchExecutions.push({ toolId: "read_public_page", result: readResult });
         toolCallsUsed += 1;
         messages.push({
           role: "assistant",
@@ -365,6 +367,9 @@ export class CognitionService {
           { requestId, signal: signal ?? new AbortController().signal },
           callCount
         );
+        if (call.name === "web_search" || call.name === "read_public_page") {
+          researchExecutions.push({ toolId: call.name, result });
+        }
         let addNativeFallbackContext = false;
         if (call.name === "web_search" && !result.ok && this.model.supportsNativeWebSearch && !hasBlockedUrl && !nativeSearchFallbackActivated) {
           webSearch = true;
