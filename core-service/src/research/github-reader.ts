@@ -75,7 +75,7 @@ async function requestJson(
   return decodeJson(response);
 }
 
-function formatRelease(owner: string, repo: string, value: unknown): string {
+function formatRelease(owner: string, repo: string, value: unknown, versionLabel = "Release tag"): string {
   if (!isRecord(value)) throw new Error("GITHUB_API_RESPONSE_INVALID");
   const tag = textValue(value.tag_name, 120);
   const title = textValue(value.name, 200) || tag;
@@ -88,7 +88,7 @@ function formatRelease(owner: string, repo: string, value: unknown): string {
     value.prerelease === true
       ? "Record type: GitHub pre-release (not a stable Release)"
       : "Record type: official GitHub Release",
-    `Latest release: ${tag}`,
+    `${versionLabel}: ${tag}`,
     `Title: ${title}`,
     `Published at: ${publishedAt}`,
     "Release notes:",
@@ -269,7 +269,7 @@ export async function readGitHubResource(
     }
     if (latestRelease !== null) {
       title = `${owner}/${repo} · latest official release`;
-      text = formatRelease(owner, repo, latestRelease);
+      text = formatRelease(owner, repo, latestRelease, "Latest release");
     } else {
       // A 404 from /releases/latest means there is no latest non-draft,
       // non-prerelease release. Confirm the releases collection before
@@ -323,7 +323,7 @@ export async function readGitHubResource(
           }
         } else {
           title = `${owner}/${repo} · GitHub Release`;
-          text = formatRelease(owner, repo, release);
+          text = formatRelease(owner, repo, release, "Latest release");
         }
       }
     }
