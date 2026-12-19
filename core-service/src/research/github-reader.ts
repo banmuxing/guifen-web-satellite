@@ -245,7 +245,7 @@ export async function readGitHubResource(
           "Evidence: GitHub returned an empty releases array ([]) for the official Releases API.",
           "Meaning: this repository has no published GitHub Release entries. Git tags and commits are separate records and are not Releases.",
           `Official source: ${url.toString()}`
-        ].join("\\n");
+        ].join("\n");
       } else {
         const release = releasesValue.find(item => isRecord(item) && item.draft !== true);
         if (!release) {
@@ -256,7 +256,7 @@ export async function readGitHubResource(
             "Formal GitHub Releases: none published",
             "Evidence: the GitHub Releases API returned entries, but all entries are drafts and are not publicly published Releases.",
             `Official source: ${url.toString()}`
-          ].join("\\n");
+          ].join("\n");
         } else {
           title = `${owner}/${repo} · GitHub Release`;
           text = formatRelease(owner, repo, release);
