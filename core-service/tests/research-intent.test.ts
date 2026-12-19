@@ -66,3 +66,10 @@ test("classifies an exact GitHub Releases API URL as API evidence, not an HTML p
   assert.deepEqual(intent.requiredPageUrls, []);
   assert.deepEqual(intent.requiredGitHubApiUrls, [url]);
 });
+
+
+test("deduplicates repeated explicit source URLs before applying the tool budget", () => {
+  const url = "https://example.com/releases";
+  const intent = classifyResearchIntent("请读取这两个链接并核实内容，不要搜索：" + url + " " + url);
+  assert.deepEqual(intent.requiredPageUrls, [url]);
+});
