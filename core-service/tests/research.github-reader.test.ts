@@ -279,8 +279,8 @@ describe("GitHub official API research reader", () => {
     assert.ok(page);
     assert.equal(requestedMaxBytes, 2 * 1024 * 1024);
     assert.match(page.text, /Entries returned by this exact request: 10/);
-    assert.match(page.text, /Entry 10:/);
-    assert.ok(page.text.length < 12_000, "large upstream bodies must be summarized before model context");
+    assert.match(page.text, /Entry 1:/);
+    assert.ok(page.text.length <= 2_100, "the summarized result must remain within the model-context output cap");
   });
 
   it("rejects malformed API responses instead of claiming a successful read", async () => {
