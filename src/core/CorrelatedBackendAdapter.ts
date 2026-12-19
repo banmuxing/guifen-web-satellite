@@ -46,6 +46,8 @@ export interface CorrelatedBackendAdapterCallbacks {
   onHistory?(messages: readonly CorrelatedConversationHistoryMessage[]): void;
   /** Pending server-owned requests discovered during session initialization. */
   onPendingRequests?(requests: readonly CorrelatedPendingRequest[]): void;
+  /** Authenticated Core device identity; used to isolate the local Outbox across principals/pairings. */
+  onDeviceIdentity?(coreDeviceId: string): void;
   /**
    * Unknown is intentional: the manager validates every event at the trust boundary.
    * Forward all events from the same global stream in source order, including

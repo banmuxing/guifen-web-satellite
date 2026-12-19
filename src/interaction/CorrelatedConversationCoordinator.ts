@@ -65,6 +65,9 @@ export class CorrelatedConversationCoordinator {
         onEvent: (event) => {
           if (!this.disposed) this.manager.handleBackendEvent(event);
         },
+        onDeviceIdentity: (coreDeviceId) => {
+          if (!this.disposed) this.manager.bindOutboxOwner(coreDeviceId);
+        },
         onPendingRequests: (requests: readonly CorrelatedPendingRequest[]) => {
           if (!this.disposed) this.manager.restorePending(requests);
         },

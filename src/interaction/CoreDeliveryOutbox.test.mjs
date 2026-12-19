@@ -21,8 +21,10 @@ const message = (overrides = {}) => ({
 
 test("writes and restores the same request identity in a device-scoped journal", () => {
   const storage = new FakeStorage();
-  const first = new BrowserCoreDeliveryOutbox(storage, "device-a");
-  const second = new BrowserCoreDeliveryOutbox(storage, "device-b");
+  const first = new BrowserCoreDeliveryOutbox(storage, "terminal-a");
+  const second = new BrowserCoreDeliveryOutbox(storage, "terminal-b");
+  first.bindOwner("core-device-a");
+  second.bindOwner("core-device-a");
   first.save([message()]);
   assert.deepEqual(first.load(), { status: "ok", messages: [message()] });
   assert.deepEqual(second.load(), { status: "ok", messages: [] });
@@ -33,7 +35,8 @@ test("writes and restores the same request identity in a device-scoped journal",
 
 test("converts any persisted in-flight state to uncertain without changing requestId", () => {
   const storage = new FakeStorage();
-  const outbox = new BrowserCoreDeliveryOutbox(storage, "device-a");
+  const outbox = new BrowserCoreDeliveryOutbox(storage, "terminal-a");
+  outbox.bindOwner("core-device-a");
   outbox.save([message({ state: "sending", attemptedAt: 1001 })]);
   const loaded = outbox.load();
   assert.equal(loaded.status, "ok");
@@ -41,12 +44,12 @@ test("converts any persisted in-flight state to uncertain without changing reque
   assert.equal(loaded.messages[0].requestId, "stable-request-1");
   assert.equal(loaded.messages[0].failure.code, "delivery.outbox-recovery");
   outbox.save(loaded.messages);
-  assert.equal(JSON.parse(storage.getItem("guifen-core-outbox:v1:device-a")).messages[0].state, "uncertain");
+  assert.equal(JSON.parse([...storage.values.values()][0]).messages[0].state, "uncertain");
 });
 
 test("fails closed on corrupt journals and never overwrites the original bytes", () => {
   const storage = new FakeStorage();
-  const key = "guifen-core-outbox:v1:device-a";
+  const key = "guifen-core-outbox:v1:terminal-a:core-device-a";
   const corrupt = "{not-json";
   storage.setItem(key, corrupt);
   const outbox = new BrowserCoreDeliveryOutbox(storage, "device-a");
@@ -56,7 +59,8 @@ test("fails closed on corrupt journals and never overwrites the original bytes",
 
 test("rejects duplicate request identities and oversized records", () => {
   const storage = new FakeStorage();
-  const outbox = new BrowserCoreDeliveryOutbox(storage, "device-a");
+  const outbox = new BrowserCoreDeliveryOutbox(storage, "terminal-a");
+  outbox.bindOwner("core-device-a");
   assert.throws(() => outbox.save([message(), message({ messageId: "local-message-2" })]), /CORE_OUTBOX_DUPLICATE_ID/);
   assert.throws(() => outbox.save([message({ text: "x".repeat(16_001) })]), /CORE_OUTBOX_RECORD_INVALID/);
 });

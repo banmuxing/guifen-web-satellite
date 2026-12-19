@@ -358,6 +358,7 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
         this.api.getCapabilities(),
       ]);
       if (!this.isCurrent(generation)) return;
+      this.callbacks?.onDeviceIdentity?.(me.device.id);
       assertCoreCapabilities(rawCapabilities);
       if (!me.device.scopes.includes("dialogue:read")
         || !me.device.scopes.includes("dialogue:write")) {

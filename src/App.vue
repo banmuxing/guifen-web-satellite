@@ -15,7 +15,7 @@ import { browserSpeechTurnPolicy } from "./terminal/browser/browserSpeechTurnPol
 import { createBrowserTimerScheduler } from "./terminal/browser/createBrowserTimerScheduler";
 import CoreTextPanel from "./components/CoreTextPanel.vue";
 import type { CoreConversation } from "./core/CoreApiClient.ts";
-import { BrowserCoreDeliveryOutbox } from "./interaction/CoreDeliveryOutbox.ts";
+import { createBrowserCoreDeliveryOutbox } from "./interaction/CoreDeliveryOutbox.ts";
 
 const ROOM = "study";
 const BACKEND_MODE_KEY = "guifen-satellite-backend-mode";
@@ -335,7 +335,7 @@ function initializeBackendSession(currentDeviceId: string): void {
     deviceId: currentDeviceId,
     coreOrigin: window.location.origin,
     ...(backendMode.value === "core" ? {
-      coreOutbox: new BrowserCoreDeliveryOutbox(window.localStorage, currentDeviceId),
+      coreOutbox: createBrowserCoreDeliveryOutbox(currentDeviceId),
     } : {}),
     nestorRoom: ROOM,
     createNestorAdapter: (options) => createNestorBackendAdapter({

@@ -592,6 +592,7 @@ test("persists the stable requestId and sending state before the transport is in
   const writes = [];
   let observedState = null;
   const outbox = {
+    bindOwner: () => undefined,
     load: () => ({ status: "ok", messages: [] }),
     save: messages => writes.push(messages.map(message => ({ ...message }))),
   };
@@ -604,6 +605,7 @@ test("persists the stable requestId and sending state before the transport is in
     },
   });
   const hSubmitted = h.submitted;
+  h.manager.bindOutboxOwner("core-device-a");
   h.manager.setConnectionState(true);
   const id = h.manager.enqueue({ source: "user-text", text: "必须先写入 Outbox" });
   assert.ok(id);
@@ -622,10 +624,12 @@ test("restores an in-flight Outbox record as uncertain and never resubmits it", 
   }];
   const writes = [];
   const outbox = {
+    bindOwner: () => undefined,
     load: () => ({ status: "ok", messages: stored }),
     save: messages => writes.push(messages.map(message => ({ ...message }))),
   };
   const h = createHarness({ outbox });
+  h.manager.bindOutboxOwner("core-device-a");
   const snapshot = h.manager.getSnapshot();
   assert.equal(snapshot.messages.length, 1);
   assert.equal(snapshot.messages[0].state, "uncertain");

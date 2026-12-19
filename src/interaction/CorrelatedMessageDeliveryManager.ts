@@ -45,6 +45,8 @@ export class CorrelatedMessageDeliveryManager {
   private disposed = false;
   private dispatching = false;
   private recoveryIncomplete = false;
+  private outboxOwnerId: string | null = null;
+  private outboxLoaded = false;
   private readonly options: CorrelatedMessageDeliveryOptions;
 
   constructor(options: CorrelatedMessageDeliveryOptions) {
@@ -80,7 +82,28 @@ export class CorrelatedMessageDeliveryManager {
       onNotificationAccepted: (id) => options.onNotificationAccepted?.(id),
       onProtocolFault: (fault) => this.reportFault(fault),
     });
-    this.restoreOutbox();
+  }
+
+  bindOutboxOwner(coreDeviceId: string): void {
+    if (this.disposed || !this.options.outbox) return;
+    if (this.outboxOwnerId && this.outboxOwnerId !== coreDeviceId) {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-owner-changed", message: "Core 配对身份发生变化；为防止跨账户发送，已暂停本地 Outbox" });
+      this.emit();
+      return;
+    }
+    if (this.outboxLoaded) return;
+    try {
+      this.options.outbox.bindOwner(coreDeviceId);
+      this.outboxOwnerId = coreDeviceId;
+      this.outboxLoaded = true;
+      this.restoreOutbox();
+      this.emit();
+    } catch {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-owner-bind-failed", message: "无法将本地 Outbox 绑定到当前 Core 设备身份；已暂停发送" });
+      this.emit();
+    }
   }
 
   enqueue(message: NewDeliveryMessage): string | null {
