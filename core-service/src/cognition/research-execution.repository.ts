@@ -57,16 +57,16 @@ export class ResearchExecutionRepository {
     return result.changes;
   }
 
-  begin(requestId: string, sequenceNo: number, toolId: string, input: unknown): string {
+  begin(invocationId: string, sequenceNo: number, toolId: string, input: unknown): string {
     const id = randomUUID();
     const serialized = JSON.stringify(input ?? null);
     const targetUrl = safeTargetUrl(input);
     this.database.prepare(`
       INSERT INTO research_tool_executions (
-        id, request_id, sequence_no, tool_id, input_sha256, target_url,
+        id, invocation_id, sequence_no, tool_id, input_sha256, target_url,
         status, started_at
       ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
-    `).run(id, requestId, sequenceNo, toolId, sha256(serialized), targetUrl, new Date().toISOString());
+    `).run(id, invocationId, sequenceNo, toolId, sha256(serialized), targetUrl, new Date().toISOString());
     return id;
   }
 
