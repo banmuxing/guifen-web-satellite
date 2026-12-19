@@ -7,7 +7,9 @@
 - 用户提供的 Unraid 只读检查：容器 guifen-core 为 running / healthy，重启次数 0，/health/ready 返回 HTTP 200。
 - 实际运行镜像 ID：sha256:989148c7fab73e84d79ad26a857e53ce09215be9ded673652ebe65628786e574。
 - 生产镜像对应代码基线：ad1e76bf64d8d8032860977e791041424d4c0751（PR #175）。
-- Core 主线最新合并提交：8fb03a7d4b2a1b51543892adf2b064e44cae2897（PR #176）；PR #176 镜像发布流程正在执行，生产容器尚未更新。
+- Core 主线最新合并提交：8fb03a7d4b2a1b51543892adf2b064e44cae2897（PR #176）。
+- PR #176 镜像已发布：ghcr.io/banmuxing/guifen-core:sha-8fb03a7d4b2a1b51543892adf2b064e44cae2897；Digest sha256:9cc97698130b265dcbe2be0a0f2d5c502cfc4346cf119f9422be6592bcdd15ae。
+- PR #176 新镜像尚未在 Unraid 部署；生产容器仍为 PR #175 版本。
 - 当前代码定义 schema migration v1–v17；本次生产检查未直接读取 schema_migrations，因此不将精确生产 schema 版本写成已核实事实。
 - PR #175 没有修改数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx 或 Satellite。
 - 基础健康检查通过不代表所有联网研究路径都通过端到端验收。2026-12-19 的 GitHub Releases 页面测试成功，但同轮对 GitHub API URL 的额外读取返回 HTTP 415；PR #176 已合并专用 JSON API 路由、同资源去重、Pre-release 分类和 Memory 分页修复。新镜像尚未在生产部署。
