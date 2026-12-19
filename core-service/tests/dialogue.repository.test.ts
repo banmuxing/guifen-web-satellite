@@ -14,43 +14,6 @@ function openTestDatabase() {
 }
 afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
-  it("records abandon-delivery separately without changing an indeterminate turn", () => {
-    const { databasePath } = openTestDatabase();
-    const db = openDatabase(databasePath);
-    const repository = new DialogueRepository(db);
-    repository.createPrincipal("principal-a");
-    repository.createPrincipal("principal-b");
-    const conversation = repository.createConversation("principal-a");
-    const accepted = repository.acceptUserTurn("principal-a", conversation.id, "req-disposition", "请求结果未知");
-    repository.markProcessing("principal-a", accepted.turn.id);
-    repository.markIndeterminate("principal-a", accepted.turn.id, "MODEL_RESPONSE_UNKNOWN");
-
-    const disposition = repository.abandonDelivery("principal-a", accepted.turn.requestId, "device-a", "用户决定不再等待");
-    const repeated = repository.abandonDelivery("principal-a", accepted.turn.requestId, "device-b", "重复提交");
-    assert.equal(disposition.action, "abandon_delivery");
-    assert.equal(disposition.reason, "用户决定不再等待");
-    assert.equal(repeated.id, disposition.id, "the action is idempotent and first audit record wins");
-    assert.equal(repository.getTurn("principal-a", accepted.turn.id)?.status, "indeterminate");
-    assert.equal(repository.getDeliveryDisposition("principal-b", accepted.turn.id), null);
-    assert.equal(repository.listPendingTurnsPage("principal-a").turns.length, 0);
-    db.close();
-  });
-
-  it("rejects abandoning a completed turn", () => {
-    const { databasePath } = openTestDatabase();
-    const db = openDatabase(databasePath);
-    const repository = new DialogueRepository(db);
-    repository.createPrincipal("principal-a");
-    const conversation = repository.createConversation("principal-a");
-    const accepted = repository.acceptUserTurn("principal-a", conversation.id, "req-disposition-completed", "已完成");
-    repository.markProcessing("principal-a", accepted.turn.id);
-    repository.completeTurn("principal-a", accepted.turn.id, "完成");
-    assert.throws(
-      () => repository.abandonDelivery("principal-a", accepted.turn.requestId, "device-a"),
-      /DIALOGUE_DISPOSITION_NOT_ALLOWED/
-    );
-    db.close();
-  });
 
 });
 
@@ -258,4 +221,42 @@ describe("DialogueRepository", () => {
     db.close();
   });
 
+
+  it("records abandon-delivery separately without changing an indeterminate turn", () => {
+    const { databasePath } = openTestDatabase();
+    const db = openDatabase(databasePath);
+    const repository = new DialogueRepository(db);
+    repository.createPrincipal("principal-a");
+    repository.createPrincipal("principal-b");
+    const conversation = repository.createConversation("principal-a");
+    const accepted = repository.acceptUserTurn("principal-a", conversation.id, "req-disposition", "请求结果未知");
+    repository.markProcessing("principal-a", accepted.turn.id);
+    repository.markIndeterminate("principal-a", accepted.turn.id, "MODEL_RESPONSE_UNKNOWN");
+
+    const disposition = repository.abandonDelivery("principal-a", accepted.turn.requestId, "device-a", "用户决定不再等待");
+    const repeated = repository.abandonDelivery("principal-a", accepted.turn.requestId, "device-b", "重复提交");
+    assert.equal(disposition.action, "abandon_delivery");
+    assert.equal(disposition.reason, "用户决定不再等待");
+    assert.equal(repeated.id, disposition.id, "the action is idempotent and first audit record wins");
+    assert.equal(repository.getTurn("principal-a", accepted.turn.id)?.status, "indeterminate");
+    assert.equal(repository.getDeliveryDisposition("principal-b", accepted.turn.id), null);
+    assert.equal(repository.listPendingTurnsPage("principal-a").turns.length, 0);
+    db.close();
+  });
+
+  it("rejects abandoning a completed turn", () => {
+    const { databasePath } = openTestDatabase();
+    const db = openDatabase(databasePath);
+    const repository = new DialogueRepository(db);
+    repository.createPrincipal("principal-a");
+    const conversation = repository.createConversation("principal-a");
+    const accepted = repository.acceptUserTurn("principal-a", conversation.id, "req-disposition-completed", "已完成");
+    repository.markProcessing("principal-a", accepted.turn.id);
+    repository.completeTurn("principal-a", accepted.turn.id, "完成");
+    assert.throws(
+      () => repository.abandonDelivery("principal-a", accepted.turn.requestId, "device-a"),
+      /DIALOGUE_DISPOSITION_NOT_ALLOWED/
+    );
+    db.close();
+  });
 });
