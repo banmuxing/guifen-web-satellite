@@ -23,11 +23,14 @@ test("writes and restores the same request identity in a device-scoped journal",
   const storage = new FakeStorage();
   const first = new BrowserCoreDeliveryOutbox(storage, "terminal-a");
   const second = new BrowserCoreDeliveryOutbox(storage, "terminal-b");
+  const differentCoreDevice = new BrowserCoreDeliveryOutbox(storage, "terminal-a");
   first.bindOwner("core-device-a");
   second.bindOwner("core-device-a");
+  differentCoreDevice.bindOwner("core-device-b");
   first.save([message()]);
   assert.deepEqual(first.load(), { status: "ok", messages: [message()] });
   assert.deepEqual(second.load(), { status: "ok", messages: [] });
+  assert.deepEqual(differentCoreDevice.load(), { status: "ok", messages: [] }, "a new Core pairing cannot load another account's local messages");
   const raw = [...storage.values.values()][0];
   assert.equal(raw.includes("authorization"), false);
   assert.equal(raw.includes("device-token"), false);
@@ -52,7 +55,8 @@ test("fails closed on corrupt journals and never overwrites the original bytes",
   const key = "guifen-core-outbox:v1:terminal-a:core-device-a";
   const corrupt = "{not-json";
   storage.setItem(key, corrupt);
-  const outbox = new BrowserCoreDeliveryOutbox(storage, "device-a");
+  const outbox = new BrowserCoreDeliveryOutbox(storage, "terminal-a");
+  outbox.bindOwner("core-device-a");
   assert.deepEqual(outbox.load(), { status: "invalid", messages: [] });
   assert.equal(storage.getItem(key), corrupt);
 });
