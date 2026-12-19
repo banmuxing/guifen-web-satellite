@@ -141,7 +141,12 @@ describe("BackendSessionController", () => {
     session.connect();
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(state.connected, true);
-    assert.deepEqual(history, restoredHistory);
+    assert.deepEqual(history, restoredHistory.map((message, index) => ({
+      ...message,
+      id: "history-" + index,
+      conversationId: conversation.id,
+      turnId: "turn-history",
+    })));
     session.dispose();
   });
 

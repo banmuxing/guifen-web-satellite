@@ -105,12 +105,18 @@ export type DeliveryMessageState =
   | "waiting-reply"
   | "completed"
   | "failed"
-  | "uncertain";
+  | "uncertain"
+  | "abandoned"
+  | "skipped";
 
 interface DeliveryMessageBase {
   readonly messageId: string;
   /** Backend correlation identity; absent on legacy-uncorrelated deliveries. */
   readonly requestId?: string;
+  /** Core conversation owning this restored request; absent for non-Core transports. */
+  readonly conversationId?: string;
+  /** Core Turn identity when restored from server state. */
+  readonly turnId?: string;
   readonly state: DeliveryMessageState;
   readonly createdAt: number;
   readonly attemptedAt?: number;
@@ -133,7 +139,7 @@ export type DeliveryMessage =
   | (DeliveryMessageBase & { readonly source: "wake-notification" });
 
 export type NewDeliveryMessage =
-  | { readonly source: "user-text" | "user-speech"; readonly turnId?: string; readonly text: string }
+  | { readonly source: "user-text" | "user-speech"; readonly turnId?: string; readonly conversationId?: string; readonly text: string }
   | { readonly source: "wake-notification" };
 
 export interface MessageDeliverySnapshot {

@@ -244,3 +244,18 @@ test("unrelated request events advance the global stream cursor without changing
   })), "duplicate");
 });
 
+
+
+test("records explicit delivery abandonment as a terminal disposition without treating it as failure", () => {
+  const { tracker, updates } = createTracker();
+  tracker.registerRequest("r-abandoned");
+  const result = tracker.handleEvent(event("request.delivery-abandoned", "abandoned-event", {
+    requestId: "r-abandoned", action: "abandon_delivery",
+    reason: "用户不再等待", createdAt: "2026-12-20T00:00:00.000Z",
+  }));
+  assert.equal(result, "applied");
+  assert.equal(tracker.getRequest("r-abandoned")?.status, "abandoned");
+  assert.equal(tracker.releaseRequest("r-abandoned"), true);
+  assert.equal(updates.at(-1).status, "abandoned");
+});
+

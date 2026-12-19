@@ -6,6 +6,7 @@ import { ConversationController } from "../interaction/ConversationController.ts
 import { ConversationDeliveryCoordinator } from "../interaction/ConversationDeliveryCoordinator.ts";
 import { CorrelatedConversationCoordinator } from "../interaction/CorrelatedConversationCoordinator.ts";
 import type { CorrelatedConversationHistoryMessage } from "../core/CorrelatedBackendAdapter.ts";
+import type { CoreDeliveryOutboxStore } from "../interaction/CoreDeliveryOutbox.ts";
 
 export type BackendMode = "nestor" | "core";
 
@@ -16,13 +17,14 @@ export interface BackendSessionState {
 }
 
 export interface BackendSessionCallbacks {
-  readonly onMessage: (text: string) => void;
+  readonly onMessage: (text: string, conversationId?: string, turnId?: string) => void;
   readonly onHistory?: (messages: readonly CorrelatedConversationHistoryMessage[]) => void;
   readonly onPairingCode: (code: string | null, message: string) => void;
   readonly onPaired: (paired: boolean) => void;
   readonly onConnectionChange: (connected: boolean) => void;
   readonly onError: (error: unknown) => void;
   readonly onRequestFailed: (failure: { code: string; message: string }) => void;
+  readonly onRequestAbandoned?: (message: string) => void;
 }
 
 export interface BackendSessionOptions {
@@ -31,6 +33,7 @@ export interface BackendSessionOptions {
   readonly deviceId: string;
   readonly coreOrigin: string;
   readonly coreClient?: CoreApiClient;
+  readonly coreOutbox?: CoreDeliveryOutboxStore;
   readonly nestorRoom: string;
   readonly createNestorAdapter: (options: {
     deviceId: string;
@@ -71,13 +74,13 @@ export class BackendSessionController {
   enqueueUserText(text: string): string | null {
     if (this.disposed) return null;
     if (this.legacyDelivery) return this.legacyDelivery.enqueueUserText(text);
-    return this.correlatedDelivery?.enqueueUserText(text) ?? null;
+    return this.correlatedDelivery?.enqueueUserText(text, this.coreAdapter?.getCurrentConversationId() ?? undefined) ?? null;
   }
 
   enqueueUserSpeech(turn: Pick<UserTurn, "turnId" | "text" | "state">): string | null {
     if (this.disposed || turn.state !== "finalized") return null;
     if (this.legacyDelivery) return this.legacyDelivery.enqueueUserSpeech(turn);
-    return this.correlatedDelivery?.enqueueUserSpeech(turn) ?? null;
+    return this.correlatedDelivery?.enqueueUserSpeech(turn, this.coreAdapter?.getCurrentConversationId() ?? undefined) ?? null;
   }
 
   notifyWakeWithoutCommand(notificationId?: string): boolean {
@@ -132,6 +135,10 @@ export class BackendSessionController {
 
   recoverUncertain(): Promise<void> {
     return this.correlatedDelivery?.recoverUncertain() ?? Promise.resolve();
+  }
+
+  abandonUncertain(messageId: string, reason: string | null = null): Promise<boolean> {
+    return this.correlatedDelivery?.abandonUncertain(messageId, reason) ?? Promise.resolve(false);
   }
 
   dispose(): void {
@@ -201,15 +208,18 @@ export class BackendSessionController {
       replyTimeoutMs: 90_000,
       now: () => Date.now(),
       scheduler: this.options.scheduler,
+      ...(this.options.coreOutbox ? { outbox: this.options.coreOutbox } : {}),
       createRequestId: () => {
         if (!globalThis.crypto?.randomUUID) throw new Error("SECURE_REQUEST_ID_UNAVAILABLE");
         return globalThis.crypto.randomUUID();
       },
       onHistory: (messages) => this.options.callbacks.onHistory?.(messages),
-      onRequestUpdate: (request) => {
+      onRequestUpdate: (request, message) => {
         if (request.status === "completed") {
           const text = request.outputs.map((output) => output.text).join("");
-          if (text) this.options.callbacks.onMessage(text);
+          if (text) this.options.callbacks.onMessage(text, message?.conversationId, message?.turnId);
+        } else if (request.status === "abandoned") {
+          this.options.callbacks.onRequestAbandoned?.("已记录放弃等待。原 Core 请求仍保持不确定状态，可能已经执行或仍在处理；后续消息可以继续。");
         } else if (request.status === "failed" && request.failure) {
           this.options.callbacks.onRequestFailed({
             code: request.failure.code,

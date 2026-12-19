@@ -4,6 +4,7 @@ import type { CorrelatedBackendTransport } from "../core/CorrelatedBackendAdapte
 import { isBackendEvent, isRequestIdCorrelation } from "../core/BackendProtocol.ts";
 import { BackendRequestTracker, type TrackedBackendRequest } from "../core/BackendRequestTracker.ts";
 import type { DeliveryMessage, MessageDeliverySnapshot, NewDeliveryMessage, UserTurnTimerScheduler } from "./SpeechTurnContracts.ts";
+import type { CoreDeliveryOutboxStore } from "./CoreDeliveryOutbox.ts";
 
 export interface CorrelatedMessageDeliveryOptions extends CorrelatedBackendTransport {
   readonly maxPendingMessages: number;
@@ -15,8 +16,9 @@ export interface CorrelatedMessageDeliveryOptions extends CorrelatedBackendTrans
   readonly now: () => number;
   readonly scheduler: UserTurnTimerScheduler;
   readonly createRequestId: () => string;
+  readonly outbox?: CoreDeliveryOutboxStore;
   /** Full ordered request snapshot; consumers replace the rendered reply for this requestId. */
-  readonly onRequestUpdate?: (request: TrackedBackendRequest) => void;
+  readonly onRequestUpdate?: (request: TrackedBackendRequest, message?: DeliveryMessage) => void;
   readonly onUnsolicited?: (event: Extract<BackendEvent, { type: "assistant.unsolicited" }>) => void;
   readonly onNotificationAccepted?: (notificationId: string) => void;
   readonly onFault?: (fault: { readonly code: string; readonly message: string; readonly requestId?: string }) => void;
@@ -43,6 +45,8 @@ export class CorrelatedMessageDeliveryManager {
   private disposed = false;
   private dispatching = false;
   private recoveryIncomplete = false;
+  private outboxOwnerId: string | null = null;
+  private outboxLoaded = false;
   private readonly options: CorrelatedMessageDeliveryOptions;
 
   constructor(options: CorrelatedMessageDeliveryOptions) {
@@ -68,7 +72,9 @@ export class CorrelatedMessageDeliveryManager {
       maxTrackedRequests: options.maxTrackedRequests,
       maxSeenEventIds: options.maxSeenEventIds,
       onRequestUpdate: (request) => {
-        try { options.onRequestUpdate?.(request); }
+        const messageId = this.requestToMessage.get(request.requestId);
+        const message = messageId ? this.find(messageId) : undefined;
+        try { options.onRequestUpdate?.(request, message); }
         catch { this.reportFault({ code: "delivery.output-observer-failed", message: "助手回复观察器发生异常" }); }
         this.onRequestUpdate(request);
       },
@@ -76,6 +82,28 @@ export class CorrelatedMessageDeliveryManager {
       onNotificationAccepted: (id) => options.onNotificationAccepted?.(id),
       onProtocolFault: (fault) => this.reportFault(fault),
     });
+  }
+
+  bindOutboxOwner(coreDeviceId: string): void {
+    if (this.disposed || !this.options.outbox) return;
+    if (this.outboxOwnerId && this.outboxOwnerId !== coreDeviceId) {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-owner-changed", message: "Core 配对身份发生变化；为防止跨账户发送，已暂停本地 Outbox" });
+      this.emit();
+      return;
+    }
+    if (this.outboxLoaded) return;
+    try {
+      this.options.outbox.bindOwner(coreDeviceId);
+      this.outboxOwnerId = coreDeviceId;
+      this.outboxLoaded = true;
+      this.restoreOutbox();
+      this.emit();
+    } catch {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-owner-bind-failed", message: "无法将本地 Outbox 绑定到当前 Core 设备身份；已暂停发送" });
+      this.emit();
+    }
   }
 
   enqueue(message: NewDeliveryMessage): string | null {
@@ -96,15 +124,36 @@ export class CorrelatedMessageDeliveryManager {
       this.reportFault({ code: "delivery.queue-full", message: "请求队列已满，本条消息未被接收" });
       return null;
     }
+    let requestIdBase: string;
+    try { requestIdBase = this.options.createRequestId(); }
+    catch {
+      this.reportFault({ code: "delivery.request-id-invalid", message: "无法生成安全 requestId；消息未进入队列" });
+      return null;
+    }
+    if (!requestIdBase.trim() || !Number.isSafeInteger(this.requestSequence + 1)) {
+      this.reportFault({ code: "delivery.request-id-invalid", message: "请求 ID 生成器返回空值，或本地请求序号已耗尽" });
+      return null;
+    }
+    const requestId = `${requestIdBase}:${++this.requestSequence}`;
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(requestId)) {
+      this.reportFault({ code: "delivery.request-id-invalid", message: "生成的 requestId 超出协议限制" });
+      return null;
+    }
     const record = Object.freeze({
       messageId: this.createMessageId(),
+      requestId,
       source: message.source,
       ...("turnId" in message && message.turnId ? { turnId: message.turnId } : {}),
+      ...("conversationId" in message && message.conversationId ? { conversationId: message.conversationId } : {}),
       text,
       state: "queued" as const,
       createdAt: this.options.now(),
     }) as DeliveryMessage;
     this.messages.push(record);
+    if (!this.persistOutbox()) {
+      this.messages.pop();
+      return null;
+    }
     this.emit();
     this.pump();
     return record.messageId;
@@ -116,13 +165,23 @@ export class CorrelatedMessageDeliveryManager {
     const unique = new Map<string, CorrelatedPendingRequest>();
     for (const request of requests) {
       if (!request || typeof request.requestId !== "string" || !request.requestId.trim()
-        || typeof request.text !== "string" || !request.text.trim()) {
+        || typeof request.text !== "string" || !request.text.trim()
+        || (request.conversationId !== undefined && !request.conversationId.trim())
+        || (request.turnId !== undefined && !request.turnId.trim())
+        || (request.sequenceNo !== undefined && (!Number.isSafeInteger(request.sequenceNo) || request.sequenceNo <= 0))) {
         this.recoveryIncomplete = true;
         this.reportFault({ code: "delivery.pending-recovery-invalid", message: "后台待恢复请求数据无效；为避免漏发，已暂停发送" });
         this.emit();
         return;
       }
-      if (!unique.has(request.requestId) && !this.requestToMessage.has(request.requestId)) {
+      if (this.messages.some(item => item.requestId === request.requestId)) {
+        if (!this.requestToMessage.has(request.requestId)) {
+          this.recoveryIncomplete = true;
+          this.reportFault({ code: "delivery.outbox-server-conflict", message: "本地 Outbox 与 Core 待恢复状态冲突；为避免重复执行，已暂停发送", requestId: request.requestId });
+          this.emit();
+          return;
+        }
+      } else if (!unique.has(request.requestId) && !this.requestToMessage.has(request.requestId)) {
         unique.set(request.requestId, request);
       }
     }
@@ -175,6 +234,8 @@ export class CorrelatedMessageDeliveryManager {
         source: "user-text" as const,
         text: request.text,
         requestId: request.requestId,
+        ...(request.conversationId ? { conversationId: request.conversationId } : {}),
+        ...(request.turnId ? { turnId: request.turnId } : {}),
         state: "uncertain" as const,
         createdAt: now,
         attemptedAt: now,
@@ -188,6 +249,7 @@ export class CorrelatedMessageDeliveryManager {
       restoredRequestIds.push(request.requestId);
       if (!this.blockedMessageId) this.blockedMessageId = messageId;
     }
+    if (!this.persistOutbox()) return;
     this.emit();
     if (this.connected && this.blockedMessageId) void this.recoverUncertain();
   }
@@ -208,13 +270,41 @@ export class CorrelatedMessageDeliveryManager {
 
   skipFailed(messageId: string): boolean {
     if (this.disposed || this.failedMessageId !== messageId) return false;
-    this.failedMessageId = null;
+    const failed = this.find(messageId);
+    if (failed) this.replace(messageId, { ...failed, state: "skipped" } as DeliveryMessage);
+    this.failedMessageId = this.messages.find((item) => item.state === "failed")?.messageId ?? null;
     this.blockedMessageId = this.messages.find((item) => item.state === "uncertain")?.messageId ?? null;
     this.pruneTerminalHistory();
+    if (!this.persistOutbox()) return false;
     this.emit();
     if (this.blockedMessageId && this.connected) void this.recoverUncertain();
     else this.pump();
     return true;
+  }
+
+  /** Explicitly stop waiting for an indeterminate Core request; never cancels or retries it. */
+  async abandonUncertain(messageId: string, reason: string | null = null): Promise<boolean> {
+    if (this.disposed || this.blockedMessageId !== messageId || !this.connected
+      || typeof this.options.abandonDelivery !== "function") return false;
+    const message = this.find(messageId);
+    if (!message?.requestId) return false;
+    try {
+      const event = await this.options.abandonDelivery(message.requestId, reason);
+      if (this.disposed || this.blockedMessageId !== messageId) return false;
+      if (!isBackendEvent(event) || event.type !== "request.delivery-abandoned"
+        || event.requestId !== message.requestId) {
+        this.reportFault({ code: "delivery.disposition-invalid", message: "Core 没有返回有效的交付处置记录", requestId: message.requestId });
+        return false;
+      }
+      return this.handleBackendEvent(event);
+    } catch (error) {
+      this.reportFault({
+        code: "delivery.disposition-failed",
+        message: error instanceof Error ? error.message : "Core 交付处置失败；原请求仍保持不确定状态",
+        requestId: message.requestId,
+      });
+      return false;
+    }
   }
 
   /**
@@ -345,21 +435,20 @@ export class CorrelatedMessageDeliveryManager {
     const queued = this.messages.find((item) => item.state === "queued");
     if (!queued || !("text" in queued)) return;
 
-    const requestIdBase = this.options.createRequestId();
-    if (!requestIdBase.trim() || !Number.isSafeInteger(this.requestSequence + 1)) {
-      this.reportFault({ code: "delivery.request-id-invalid", message: "请求 ID 生成器返回空值，或本地请求序号已耗尽" });
+    const requestId = queued.requestId;
+    if (!requestId || !/^[A-Za-z0-9._:-]{1,128}$/.test(requestId)) {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-request-id-missing", message: "持久化消息缺少有效 requestId；为避免重复发送，已暂停队列" });
+      this.emit();
       return;
     }
-    // The injected base must be globally collision-resistant across manager lifetimes;
-    // the monotonic suffix guarantees uniqueness within this manager without an
-    // ever-growing historical Set.
-    const requestId = `${requestIdBase}:${++this.requestSequence}`;
     const request: Extract<BackendRequest, { type: "request.submit" }> = {
       type: "request.submit",
       protocolVersion: 1,
       requestId,
       kind: "user-message",
       text: queued.text,
+      ...("conversationId" in queued && queued.conversationId ? { conversationId: queued.conversationId } : {}),
     };
     if (!this.tracker.registerRequest(requestId)) {
       this.reportFault({ code: "delivery.tracker-capacity", message: "请求关联器容量不足，消息仍保留在队列中", requestId });
@@ -369,6 +458,15 @@ export class CorrelatedMessageDeliveryManager {
     this.requestToMessage.set(requestId, queued.messageId);
     this.activeMessageId = queued.messageId;
     this.replace(queued.messageId, { ...queued, requestId, state: "sending", attemptedAt: this.options.now() });
+    if (!this.persistOutbox()) {
+      this.activeMessageId = null;
+      this.blockedMessageId = queued.messageId;
+      this.replace(queued.messageId, { ...queued, requestId, state: "uncertain", failure: {
+        code: "delivery.outbox-write-failed", message: "无法确认本地交付日志已持久化；未向 Core 提交本条消息。" } } as DeliveryMessage);
+      this.recoveryIncomplete = true;
+      this.emit();
+      return;
+    }
     this.emit();
 
     let accepted: boolean;
@@ -404,6 +502,7 @@ export class CorrelatedMessageDeliveryManager {
       // The local transport explicitly rejected submission; no backend request exists.
       this.tracker.discardUnsubmittedRequest(requestId);
       this.pruneTerminalHistory();
+      this.persistOutbox();
       this.emit();
       this.pump();
       return;
@@ -431,6 +530,11 @@ export class CorrelatedMessageDeliveryManager {
       this.replace(messageId, { ...message, state: "completed", completedAt: this.options.now(),
         failure: undefined } as DeliveryMessage);
       this.finishRequest(request.requestId, messageId);
+    } else if (request.status === "abandoned") {
+      this.cancelTimeout();
+      this.replace(messageId, { ...message, state: "abandoned", completedAt: this.options.now(),
+        failure: { code: "delivery.abandoned", message: "已放弃等待；Core 原请求仍保留为不确定状态，未被取消或重新提交。" } } as DeliveryMessage);
+      this.finishRequest(request.requestId, messageId);
     } else if (request.status === "failed") {
       this.cancelTimeout();
       const failure = request.failure!;
@@ -443,6 +547,7 @@ export class CorrelatedMessageDeliveryManager {
       this.tracker.releaseRequest(request.requestId);
       this.failedMessageId = messageId;
       this.pruneTerminalHistory();
+      this.persistOutbox();
     } else if (request.status === "accepted" || request.status === "awaiting-output") {
       // Acknowledgement/output progress is not a terminal resolution. In
       // particular, never clear an uncertainty block on accepted/partial data.
@@ -455,6 +560,7 @@ export class CorrelatedMessageDeliveryManager {
           message: "Core 已确认接收原请求，但尚未返回完成结果；后续交付继续暂停，不会重新提交。",
         } } as DeliveryMessage);
       }
+      this.persistOutbox();
     }
     this.emit();
   }
@@ -468,6 +574,7 @@ export class CorrelatedMessageDeliveryManager {
     this.observedRequestIds.delete(requestId);
     this.tracker.releaseRequest(requestId);
     this.pruneTerminalHistory();
+    if (!this.persistOutbox()) return;
     if (this.blockedMessageId && this.connected && !this.recoveryPromise) {
       void this.recoverUncertain();
     } else if (!this.blockedMessageId && !this.dispatching) {
@@ -477,7 +584,8 @@ export class CorrelatedMessageDeliveryManager {
 
   private pruneTerminalHistory(): void {
     const terminalIds = this.messages
-      .filter((message) => message.state === "completed" || message.state === "failed")
+      .filter((message) => message.state === "completed" || message.state === "failed"
+        || message.state === "abandoned" || message.state === "skipped")
       .map((message) => message.messageId);
     const excess = terminalIds.length - this.options.maxHistoryMessages;
     if (excess <= 0) return;
@@ -497,8 +605,61 @@ export class CorrelatedMessageDeliveryManager {
     this.activeMessageId = null;
     this.blockedMessageId = id;
     this.reportFault({ code, message });
+    this.persistOutbox();
     this.emit();
     if (this.connected) void this.recoverUncertain();
+  }
+
+  private restoreOutbox(): void {
+    if (!this.options.outbox) return;
+    let loaded;
+    try { loaded = this.options.outbox.load(); }
+    catch {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-unavailable", message: "浏览器本地 Outbox 无法读取；为避免重复执行，已暂停 Core 消息发送" });
+      return;
+    }
+    if (loaded.status !== "ok") {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-invalid", message: "浏览器本地 Outbox 格式无效；原记录未被覆盖，Core 消息发送已暂停" });
+      return;
+    }
+    for (const stored of loaded.messages) {
+      const record = stored.state === "sending" || stored.state === "waiting-reply"
+        ? Object.freeze({ ...stored, state: "uncertain" as const, failure: {
+            code: "delivery.outbox-recovery",
+            message: "页面关闭前请求已进入提交阶段；正在查询原 requestId，绝不自动重新提交。",
+          } }) as DeliveryMessage
+        : Object.freeze({ ...stored }) as DeliveryMessage;
+      this.messages.push(record);
+      if (record.state === "uncertain") {
+        const requestId = record.requestId;
+        if (!requestId || !this.tracker.registerRequest(requestId)) {
+          this.recoveryIncomplete = true;
+          this.reportFault({ code: "delivery.outbox-recovery-capacity", message: "Outbox 不确定请求无法完整登记；已暂停发送", requestId });
+          return;
+        }
+        this.requestToMessage.set(requestId, record.messageId);
+        if (!this.blockedMessageId) this.blockedMessageId = record.messageId;
+      } else if (record.state === "failed" && !this.failedMessageId) {
+        this.failedMessageId = record.messageId;
+      }
+    }
+    // Persist the normalization of in-flight records to uncertain before any
+    // recovery query or new submission can occur.
+    if (loaded.messages.length > 0 && !this.persistOutbox()) this.recoveryIncomplete = true;
+  }
+
+  private persistOutbox(): boolean {
+    if (!this.options.outbox) return true;
+    try {
+      this.options.outbox.save(this.messages);
+      return true;
+    } catch {
+      this.recoveryIncomplete = true;
+      this.reportFault({ code: "delivery.outbox-write-failed", message: "浏览器无法持久化 Core 交付日志；后续发送已暂停" });
+      return false;
+    }
   }
 
   private createMessageId(): string {

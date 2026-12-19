@@ -35,6 +35,7 @@ export class CorrelatedConversationCoordinator {
       now: options.now,
       scheduler: options.scheduler,
       createRequestId: options.createRequestId,
+      ...(options.outbox ? { outbox: options.outbox } : {}),
       onUnsolicited: options.onUnsolicited,
       onNotificationAccepted: options.onNotificationAccepted,
       onRequestUpdate: options.onRequestUpdate,
@@ -46,6 +47,9 @@ export class CorrelatedConversationCoordinator {
       submit: (request) => this.adapter.submit(request),
       recoverRequest: (requestId, afterStreamCursor) =>
         this.adapter.recoverRequest(requestId, afterStreamCursor),
+      ...(this.adapter.abandonDelivery ? {
+        abandonDelivery: (requestId, reason) => this.adapter.abandonDelivery!(requestId, reason),
+      } : {}),
     });
   }
 
@@ -63,6 +67,9 @@ export class CorrelatedConversationCoordinator {
         },
         onEvent: (event) => {
           if (!this.disposed) this.manager.handleBackendEvent(event);
+        },
+        onDeviceIdentity: (coreDeviceId) => {
+          if (!this.disposed) this.manager.bindOutboxOwner(coreDeviceId);
         },
         onPendingRequests: (requests: readonly CorrelatedPendingRequest[]) => {
           if (!this.disposed) this.manager.restorePending(requests);
@@ -84,14 +91,14 @@ export class CorrelatedConversationCoordinator {
     }
   }
 
-  enqueueUserText(text: string): string | null {
+  enqueueUserText(text: string, conversationId?: string): string | null {
     if (this.disposed) return null;
-    return this.manager.enqueue({ source: "user-text", text });
+    return this.manager.enqueue({ source: "user-text", text, ...(conversationId ? { conversationId } : {}) });
   }
 
-  enqueueUserSpeech(turn: Pick<UserTurn, "turnId" | "text" | "state">): string | null {
+  enqueueUserSpeech(turn: Pick<UserTurn, "turnId" | "text" | "state">, conversationId?: string): string | null {
     if (this.disposed || turn.state !== "finalized") return null;
-    return this.manager.enqueue({ source: "user-speech", turnId: turn.turnId, text: turn.text });
+    return this.manager.enqueue({ source: "user-speech", turnId: turn.turnId, text: turn.text, ...(conversationId ? { conversationId } : {}) });
   }
 
   /** Wake notifications bypass the user-request FIFO and have their own acknowledgement. */
@@ -111,6 +118,10 @@ export class CorrelatedConversationCoordinator {
 
   skipFailed(messageId: string): boolean {
     return this.manager.skipFailed(messageId);
+  }
+
+  abandonUncertain(messageId: string, reason: string | null = null): Promise<boolean> {
+    return this.manager.abandonUncertain(messageId, reason);
   }
 
   getSnapshot(): MessageDeliverySnapshot {

@@ -17,9 +17,15 @@ export interface CorrelatedBackendTransport {
    * still advancing the global recovery cursor.
    */
   recoverRequest(requestId: string, afterStreamCursor: string | null): Promise<readonly BackendEvent[]>;
+  /** Explicit user-authorized disposition; it never cancels the remote execution. */
+  abandonDelivery?(requestId: string, reason: string | null): Promise<BackendEvent>;
 }
 
 export interface CorrelatedConversationHistoryMessage {
+  /** Stable Core message identity; used to upsert history instead of duplicating it. */
+  readonly id?: string;
+  readonly conversationId?: string;
+  readonly turnId?: string;
   readonly sequenceNo: number;
   readonly role: "user" | "assistant";
   readonly content: string;
@@ -28,6 +34,9 @@ export interface CorrelatedConversationHistoryMessage {
 
 export interface CorrelatedPendingRequest {
   readonly requestId: string;
+  readonly conversationId?: string;
+  readonly turnId?: string;
+  readonly sequenceNo?: number;
   readonly text: string;
   readonly status: "accepted" | "processing" | "indeterminate";
 }
@@ -37,6 +46,8 @@ export interface CorrelatedBackendAdapterCallbacks {
   onHistory?(messages: readonly CorrelatedConversationHistoryMessage[]): void;
   /** Pending server-owned requests discovered during session initialization. */
   onPendingRequests?(requests: readonly CorrelatedPendingRequest[]): void;
+  /** Authenticated Core device identity; used to isolate the local Outbox across principals/pairings. */
+  onDeviceIdentity?(coreDeviceId: string): void;
   /**
    * Unknown is intentional: the manager validates every event at the trust boundary.
    * Forward all events from the same global stream in source order, including

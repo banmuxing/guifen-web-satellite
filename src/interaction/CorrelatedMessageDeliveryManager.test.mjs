@@ -95,6 +95,14 @@ test("submits each FIFO message with its own requestId and waits for matching co
   h.manager.dispose();
 });
 
+test("preserves the Core conversation routing identity through enqueue and submit", () => {
+  const h = createHarness();
+  h.manager.setConnectionState(true);
+  h.manager.enqueue({ source: "user-text", text: "发给旧会话", conversationId: "conversation-old" });
+  assert.equal(h.submitted[0].conversationId, "conversation-old");
+  h.manager.dispose();
+});
+
 test("plain legacy text cannot complete a request in strict correlation mode", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);
@@ -575,6 +583,103 @@ test("restores server-owned pending requests after reload without creating new r
   assert.equal(snapshot.messages[0].state, "completed");
   assert.equal(snapshot.blockedByUncertainMessageId, snapshot.messages[1].messageId);
   assert.deepEqual(h.recoveryCalls.map(call => call.requestId), ["persisted-1", "persisted-2"]);
+  assert.equal(h.submitted.length, 0);
+  h.manager.dispose();
+});
+
+
+test("persists the stable requestId and sending state before the transport is invoked", () => {
+  const writes = [];
+  let observedState = null;
+  const outbox = {
+    bindOwner: () => undefined,
+    load: () => ({ status: "ok", messages: [] }),
+    save: messages => writes.push(messages.map(message => ({ ...message }))),
+  };
+  const h = createHarness({
+    outbox,
+    submit: request => {
+      observedState = writes.at(-1)?.find(message => message.requestId === request.requestId)?.state ?? null;
+      hSubmitted.push(request);
+      return true;
+    },
+  });
+  const hSubmitted = h.submitted;
+  h.manager.bindOutboxOwner("core-device-a");
+  h.manager.setConnectionState(true);
+  const id = h.manager.enqueue({ source: "user-text", text: "必须先写入 Outbox" });
+  assert.ok(id);
+  assert.equal(writes[0][0].state, "queued");
+  assert.equal(writes[1][0].state, "sending");
+  assert.equal(observedState, "sending");
+  assert.equal(hSubmitted[0].requestId, writes[0][0].requestId);
+  h.manager.dispose();
+});
+
+test("restores an in-flight Outbox record as uncertain and never resubmits it", async () => {
+  const stored = [{
+    messageId: "local-message-1", requestId: "stable-request-1",
+    source: "user-text", text: "刷新前正在提交", state: "sending",
+    createdAt: 1000, attemptedAt: 1001, conversationId: "conversation-1",
+  }];
+  const writes = [];
+  const outbox = {
+    bindOwner: () => undefined,
+    load: () => ({ status: "ok", messages: stored }),
+    save: messages => writes.push(messages.map(message => ({ ...message }))),
+  };
+  const h = createHarness({ outbox });
+  h.manager.bindOutboxOwner("core-device-a");
+  const snapshot = h.manager.getSnapshot();
+  assert.equal(snapshot.messages.length, 1);
+  assert.equal(snapshot.messages[0].state, "uncertain");
+  assert.equal(snapshot.messages[0].requestId, "stable-request-1");
+  assert.equal(snapshot.blockedByUncertainMessageId, "local-message-1");
+  assert.equal(writes[0][0].state, "uncertain");
+  h.manager.setConnectionState(true);
+  await h.manager.recoverUncertain();
+  assert.deepEqual(h.recoveryCalls.map(call => call.requestId), ["stable-request-1"]);
+  assert.equal(h.submitted.length, 0);
+  h.manager.dispose();
+});
+
+test("explicitly abandons an uncertain request and continues with the next queued message", async () => {
+  const h = createHarness({
+    abandonDelivery: async (requestId, reason) => ({
+      protocolVersion: 1, eventId: "abandon:" + requestId,
+      type: "request.delivery-abandoned", requestId,
+      action: "abandon_delivery", reason, createdAt: "2026-12-20T00:00:00.000Z",
+    }),
+  });
+  h.manager.restorePending([{ requestId: "old-request", text: "结果未知的旧请求", status: "indeterminate" }]);
+  const blockedId = h.manager.getSnapshot().blockedByUncertainMessageId;
+  h.manager.setConnectionState(true);
+  h.manager.enqueue({ source: "user-text", text: "后续新请求" });
+  assert.equal(h.submitted.length, 0);
+  assert.equal(await h.manager.abandonUncertain(blockedId, "用户明确选择放弃等待"), true);
+  assert.equal(h.manager.getSnapshot().messages[0].state, "abandoned");
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, null);
+  assert.equal(h.submitted.length, 1);
+  assert.equal(h.submitted[0].text, "后续新请求");
+  assert.notEqual(h.submitted[0].requestId, "old-request");
+  h.manager.dispose();
+});
+
+
+test("refuses to reuse an Outbox after its authenticated Core device identity changes", () => {
+  const outbox = {
+    owner: null,
+    bindOwner(owner) {
+      if (this.owner && this.owner !== owner) throw new Error("CORE_OUTBOX_OWNER_CHANGED");
+      this.owner = owner;
+    },
+    load: () => ({ status: "ok", messages: [] }),
+    save: () => undefined,
+  };
+  const h = createHarness({ outbox });
+  h.manager.bindOutboxOwner("core-device-a");
+  h.manager.bindOutboxOwner("core-device-b");
+  assert.equal(h.manager.getSnapshot().recoveryIncomplete, true);
   assert.equal(h.submitted.length, 0);
   h.manager.dispose();
 });

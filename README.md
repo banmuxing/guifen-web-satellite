@@ -374,3 +374,19 @@ Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新�
 - 当前 Core 公开 API 没有会话重命名、删除/归档的设备端接口；本轮不展示伪造按钮，也不改 Core。
 - Nestor 兼容模式保留单会话聊天能力；多会话功能提示需选择 Core。
 - 本轮只修改 Satellite，不改 Core、数据库、设备权限、Caddy/Nginx 或生产部署。
+
+## 2026-12-20：Core 恢复会话归属防护
+
+- 恢复记录保留 Core 的 conversationId、turnId 和原始 sequenceNo；历史消息保留 messageId，供 UI 使用稳定身份。
+- 当前仍是单一全局关联 FIFO，但每条恢复请求保留原始 conversationId，并按该会话提交；多个会话可安全串行恢复。
+- 回复携带会话归属，当前聊天不会显示/播报其他会话的回复；Core 历史是最终依据。
+- 这不等于每会话独立并行队列。持久化 Outbox 与 Core disposition API 仍需后续实现和验收。
+
+
+## 2026-12-20：Core 多会话请求恢复与回复路由
+
+- 恢复记录保留 Core 的 conversationId、turnId 和原始 sequenceNo；历史消息保留 messageId 和 turnId。
+- 多个会话的 pending 请求可以进入一个有界全局 FIFO，但每条请求都携带原始 conversationId 提交给 Core，不再依赖当前聊天窗口。
+- 回复携带会话归属；当前打开的聊天只显示本会话回复，其他会话的回复留在 Core 历史中，切换过去后读取。
+- 若恢复时历史快照已包含该 Turn 的助手消息，通过 turnId 去重，避免再次追加。
+- 当前仍是全局串行队列，尚非每会话独立并行队列；浏览器本地 Outbox 与 Core disposition API 已在阶段 A 扩展中实现，仍需真实浏览器/多设备故障场景验收。

@@ -13,6 +13,8 @@ export type BackendRequest =
       readonly requestId: string;
       readonly kind: "user-message";
       readonly text: string;
+      /** Local Core routing identity; not sent as a separate HTTP body field. */
+      readonly conversationId?: string;
     }
   | {
       readonly type: "notification.wake";
@@ -44,6 +46,13 @@ export type BackendEvent =
       readonly requestId: string;
       /** -1 means the request completed without text output. */
       readonly finalSequence: number;
+    })
+  | (BackendEventBase & {
+      readonly type: "request.delivery-abandoned";
+      readonly requestId: string;
+      readonly action: "abandon_delivery";
+      readonly reason: string | null;
+      readonly createdAt: string;
     })
   | (BackendEventBase & {
       readonly type: "request.failed";
@@ -95,7 +104,8 @@ export function isBackendRequest(value: unknown): value is BackendRequest {
   if (value.type === "request.submit") {
     return isNonEmptyString(value.requestId)
       && value.kind === "user-message"
-      && isNonEmptyString(value.text);
+      && isNonEmptyString(value.text)
+      && (value.conversationId === undefined || isNonEmptyString(value.conversationId));
   }
 
   if (value.type === "notification.wake") {
@@ -124,6 +134,12 @@ export function isBackendEvent(value: unknown): value is BackendEvent {
       return isNonEmptyString(value.requestId)
         && Number.isSafeInteger(value.finalSequence)
         && (value.finalSequence as number) >= -1;
+
+    case "request.delivery-abandoned":
+      return isNonEmptyString(value.requestId)
+        && value.action === "abandon_delivery"
+        && (value.reason === null || typeof value.reason === "string")
+        && isNonEmptyString(value.createdAt);
 
     case "request.failed":
       return isNonEmptyString(value.requestId)

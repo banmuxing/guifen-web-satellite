@@ -15,6 +15,7 @@ import { browserSpeechTurnPolicy } from "./terminal/browser/browserSpeechTurnPol
 import { createBrowserTimerScheduler } from "./terminal/browser/createBrowserTimerScheduler";
 import CoreTextPanel from "./components/CoreTextPanel.vue";
 import type { CoreConversation } from "./core/CoreApiClient.ts";
+import { createBrowserCoreDeliveryOutbox } from "./interaction/CoreDeliveryOutbox.ts";
 
 const ROOM = "study";
 const BACKEND_MODE_KEY = "guifen-satellite-backend-mode";
@@ -31,7 +32,14 @@ function loadBackendMode(): BackendMode {
 
 const backendMode = ref<BackendMode>(loadBackendMode());
 const backendModeLabel = computed(() => backendMode.value === "core" ? "Core" : "Nestor");
-const messages = ref<{ role: "桂芬儿" | "我"; text: string }[]>([]);
+const messages = ref<{
+  role: "桂芬儿" | "我";
+  text: string;
+  id?: string;
+  conversationId?: string;
+  turnId?: string;
+  sequenceNo?: number;
+}[]>([]);
 const chatScrollElement = ref<HTMLElement | null>(null);
 const currentView = ref<"terminal" | "chat">("terminal");
 const conversations = ref<CoreConversation[]>([]);
@@ -276,6 +284,10 @@ async function openConversation(conversation: CoreConversation): Promise<void> {
     messages.value = history.map((message) => ({
       role: message.role === "user" ? "我" : "桂芬儿",
       text: message.content,
+      id: message.id,
+      conversationId: message.conversationId,
+      turnId: message.turnId,
+      sequenceNo: message.sequenceNo,
     }));
     activeConversationId.value = conversation.id;
     scrollChatToLatest(true);
@@ -322,6 +334,9 @@ function initializeBackendSession(currentDeviceId: string): void {
     state: connectionState,
     deviceId: currentDeviceId,
     coreOrigin: window.location.origin,
+    ...(backendMode.value === "core" ? {
+      coreOutbox: createBrowserCoreDeliveryOutbox(currentDeviceId),
+    } : {}),
     nestorRoom: ROOM,
     createNestorAdapter: (options) => createNestorBackendAdapter({
       core: window.location.origin,
@@ -334,10 +349,25 @@ function initializeBackendSession(currentDeviceId: string): void {
         messages.value = history.map((message) => ({
           role: message.role === "user" ? "我" : "桂芬儿",
           text: message.content,
+          id: message.id,
+          conversationId: message.conversationId,
+          turnId: message.turnId,
+          sequenceNo: message.sequenceNo,
         }));
         scrollChatToLatest(true);
       },
-      onMessage: (text) => {
+      onMessage: (text, responseConversationId, responseTurnId) => {
+        if (responseConversationId && responseConversationId !== activeConversationId.value) {
+          // Core already persisted this reply under another conversation.
+          // Never render or speak it in the currently open chat.
+          void refreshConversations();
+          return;
+        }
+        if (responseTurnId && messages.value.some(message =>
+          message.role === "桂芬儿" && message.turnId === responseTurnId)) {
+          // The restored response was already present in the history snapshot.
+          return;
+        }
         addMessage("桂芬儿", text);
         void refreshConversations();
         audioController.markAssistantActivity();
@@ -371,6 +401,10 @@ function initializeBackendSession(currentDeviceId: string): void {
       },
       onRequestFailed: (failure) => {
         statusText.value = failure.message || failure.code;
+      },
+      onRequestAbandoned: (message) => {
+        statusText.value = message;
+        audioController.setSpeechState("idle");
       },
     },
   });
@@ -564,6 +598,17 @@ function sendMessage() {
 
 function recoverCoreUncertain(): void {
   void backendSession.recoverUncertain();
+}
+
+async function abandonCoreUncertain(): Promise<void> {
+  const messageId = deliverySnapshot.value.blockedByUncertainMessageId;
+  if (!messageId) return;
+  const confirmed = window.confirm(
+    "这只表示不再等待这条请求的交付结果。Core 原请求仍保留为不确定状态，可能已经执行，也可能仍在后台处理；此操作不会取消任务、不会把它标记为完成，也不会重新发送。确定继续吗？",
+  );
+  if (!confirmed) return;
+  const completed = await backendSession.abandonUncertain(messageId, "用户在 Satellite 界面明确选择放弃等待");
+  if (!completed) statusText.value = "Core 尚未确认交付处置；原请求仍保持不确定状态，队列继续暂停。";
 }
 
 function resolveUncertainAsCompleted() {
@@ -856,7 +901,7 @@ onUnmounted(() => {
 
       <div
         v-for="(message, index) in messages"
-        :key="index"
+        :key="message.id ?? index"
         class="message"
         :class="message.role === '我' ? 'mine' : 'theirs'"
       >
@@ -875,6 +920,8 @@ onUnmounted(() => {
       </div>
       <div v-else class="delivery-actions">
         <button type="button" @click="recoverCoreUncertain">查询 Core 原请求状态</button>
+        <button type="button" @click="abandonCoreUncertain">放弃等待这条请求，继续后续消息</button>
+        <p>放弃等待只解除本终端的交付阻塞，不代表任务已取消或没有执行；Core 会保留原请求和处置审计。</p>
       </div>
     </section>
     <section v-else-if="deliverySnapshot.blockedByFailedMessageId" class="delivery-warning">
@@ -892,7 +939,7 @@ onUnmounted(() => {
     </section>
     <section v-else-if="deliverySnapshot.recoveryIncomplete" class="delivery-warning">
       <strong>待恢复请求未能完整装载，所有新指令已暂停</strong>
-      <p>Core 返回的待恢复请求超过本地安全容量，或恢复数据未通过完整性校验。系统没有部分恢复请求，也不会自动重发或丢弃请求。</p>
+      <p>Core 返回的待恢复请求超过本地安全容量、恢复数据未通过完整性校验，或浏览器 Outbox 无法安全读取/写入。系统没有部分恢复请求，也不会自动重发或丢弃请求。</p>
       <p>请暂时不要切换后台或重复提交这些指令。需要先检查 Core 待恢复队列并确认每条原请求的状态，再决定如何继续。</p>
     </section>
     <p v-else-if="deliverySnapshot.queuedCount > 0" class="delivery-queue-status">

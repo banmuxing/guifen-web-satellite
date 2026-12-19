@@ -71,6 +71,17 @@ function makeEventId(requestId: string, suffix: string): string {
 
 function resultToEvents(result: CoreMessageResult): BackendEvent[] {
   const { turn, assistantMessage } = result;
+  if (result.deliveryDisposition?.action === "abandon_delivery") {
+    return [{
+      protocolVersion: 1,
+      eventId: `core:${turn.requestId}:delivery-abandoned:${result.deliveryDisposition.id}`,
+      type: "request.delivery-abandoned",
+      requestId: turn.requestId,
+      action: "abandon_delivery",
+      reason: result.deliveryDisposition.reason,
+      createdAt: result.deliveryDisposition.createdAt,
+    }];
+  }
   if (turn.status === "completed") {
     if (!assistantMessage || assistantMessage.role !== "assistant") {
       throw new Error("CORE_COMPLETED_WITHOUT_ASSISTANT_MESSAGE");
@@ -195,6 +206,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     this.conversationId = conversationId;
     this.historyLoaded = true;
     return history.messages.map((message) => ({
+      id: message.id,
+      conversationId: message.conversationId,
+      turnId: message.turnId,
       sequenceNo: message.sequenceNo,
       role: message.role,
       content: message.content,
@@ -213,14 +227,14 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     request: Extract<BackendRequest, { type: "request.submit" }>,
     generation: number,
   ): Promise<void> {
-    let conversationId = this.conversationId;
+    let conversationId = request.conversationId ?? this.conversationId;
     if (!conversationId) {
       try {
         const created = await this.api.createConversation("桂芬儿");
         if (!this.isCurrent(generation)) return;
         conversationId = created.conversation.id;
         if (!conversationId) throw new Error("CORE_CONVERSATION_CREATE_FAILED");
-        this.conversationId = conversationId;
+        if (!request.conversationId && !this.conversationId) this.conversationId = conversationId;
       } catch (error) {
         if (!this.isCurrent(generation)) return;
         // The user message has not been posted yet. Even if the conversation
@@ -304,6 +318,22 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     }
   }
 
+  async abandonDelivery(requestId: string, reason: string | null): Promise<BackendEvent> {
+    if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
+    const result = await this.api.abandonDelivery(requestId, reason);
+    const disposition = result.deliveryDisposition;
+    if (!disposition || disposition.action !== "abandon_delivery") throw new Error("CORE_DISPOSITION_RESPONSE_INVALID");
+    return {
+      protocolVersion: 1,
+      eventId: `core:${requestId}:delivery-abandoned:${disposition.id}`,
+      type: "request.delivery-abandoned",
+      requestId,
+      action: disposition.action,
+      reason: disposition.reason,
+      createdAt: disposition.createdAt,
+    };
+  }
+
   notifyWake(_notificationId: string): boolean {
     // Core v1 does not declare a wake-notification channel. Do not fabricate a
     // user message or smuggle a wake event into the dialogue API.
@@ -328,6 +358,7 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
         this.api.getCapabilities(),
       ]);
       if (!this.isCurrent(generation)) return;
+      this.callbacks?.onDeviceIdentity?.(me.device.id);
       assertCoreCapabilities(rawCapabilities);
       if (!me.device.scopes.includes("dialogue:read")
         || !me.device.scopes.includes("dialogue:write")) {
@@ -336,10 +367,14 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
 
       const listed = await this.api.listConversations();
       if (!this.isCurrent(generation)) return;
+      const conversation = listed.conversations.find((item) => item.status === "active") ?? null;
       // Read a fixed server snapshot in bounded pages. Core orders these by
       // immutable insertion sequence; updated_at is deliberately not a FIFO key.
       const pendingByRequestId = new Map<string, {
         requestId: string;
+        conversationId: string;
+        turnId: string;
+        sequenceNo: number;
         text: string;
         status: "accepted" | "processing" | "indeterminate";
       }>();
@@ -380,6 +415,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
           if (!existing) {
             pendingByRequestId.set(turn.requestId, {
               requestId: turn.requestId,
+              conversationId: turn.conversationId,
+              turnId: turn.id,
+              sequenceNo: userMessage.sequenceNo,
               text: userMessage.content,
               status: turn.status,
             });
@@ -401,8 +439,10 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
         pageCursor = { after: nextCursor, snapshot };
       }
       if (!recoveryComplete) throw new Error("CORE_PENDING_RECOVERY_INCOMPLETE");
+      // The active chat is selected independently of pending work. Pending requests
+      // keep their own conversationId and can be status-reconciled even if their
+      // original conversation has since been archived.
       // Map insertion order preserves Core's immutable FIFO page order.
-      const conversation = listed.conversations.find((item) => item.status === "active") ?? null;
       if (!this.historyLoaded) {
         const history = conversation
           ? await this.api.getMessages(conversation.id, 100)
@@ -413,6 +453,9 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
             && typeof message.content === "string"
             && Number.isSafeInteger(message.sequenceNo))
           .map((message) => ({
+            id: message.id,
+            conversationId: message.conversationId,
+            turnId: message.turnId,
             sequenceNo: message.sequenceNo,
             role: message.role,
             content: message.content,
