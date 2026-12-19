@@ -90,7 +90,7 @@ PR #182 已合并至 `core/main`（合并提交 `6988b7bec2c3298e3af436e1c9cba6c
 - Migration v18 增加 `research_tool_executions`，记录 invocation、序号、工具、输入哈希、经过公网 URL 校验的目标、执行状态、耗时、错误码、结果哈希及受限摘要。原始搜索词和网页正文不持久化。
 - 启动时将遗留 pending 工具执行标记为 `indeterminate`，不自动重放。
 
-**CI 状态：** 399/399 测试通过，0 失败；npm audit 0 vulnerabilities；Dockerfile/Compose healthcheck parity、Docker 构建和持久化启动 smoke test 全部通过。代码已进入 `core/main`，但生产镜像尚未完成本轮发布与部署，migration v18 尚未在生产应用。生产验收必须覆盖禁止搜索、只读网页、API-only、网页/API双证据、任一证据失败以及进程中断恢复。
+**CI 状态：** 399/399 测试通过，0 失败；npm audit 0 vulnerabilities；Dockerfile/Compose healthcheck parity、Docker 构建和持久化启动 smoke test 全部通过。代码已进入 `core/main`。镜像发布、生产部署和端到端验收必须分别核实；镜像发布不代表生产已部署，migration v18 仅会在新镜像启动后应用。生产验收必须覆盖禁止搜索、只读网页、API-only、网页/API双证据、任一证据失败以及进程中断恢复。
 
 
 ### 工具执行账本只读核查
