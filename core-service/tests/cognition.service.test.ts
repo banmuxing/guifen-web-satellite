@@ -679,8 +679,17 @@ describe("CognitionService", () => {
       inputSchema: (value): value is { url: string } =>
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => ({
-        url: input.url, title: "Official release notes", contentCharacters: 72,
-        text: "The release notes state the supported release information."
+        url: input.url, title: "Official release notes", contentType: "text/html; charset=utf-8",
+        contentCharacters: 72,
+        text: "The release notes state the supported release information.",
+        apiRequests: [{
+          url: "https://api.github.com/repos/example/project/releases?per_page=100",
+          statusCode: 200,
+          contentType: "application/json",
+          resultKind: "empty_array",
+          itemCount: 0,
+          responsePreview: "[]"
+        }]
       })
     });
     const state = setup(async request => response(request), tools);
@@ -691,11 +700,18 @@ describe("CognitionService", () => {
       content: "请联网搜索 Example 官方发布说明"
     });
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /本轮联网工具执行记录/);
-    assert.match(result.assistantMessage?.content ?? "", /web_search：执行成功/);
-    assert.match(result.assistantMessage?.content ?? "", /返回 1 条有效搜索结果/);
-    assert.match(result.assistantMessage?.content ?? "", /正文读取成功/);
-    assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/releases/);
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /本轮联网工具执行记录/);
+    assert.match(answer, /web_search：执行成功/);
+    assert.match(answer, /返回 1 条有效搜索结果/);
+    assert.match(answer, /正文读取成功/);
+    assert.match(answer, /https:\/\/example\.com\/releases/);
+    assert.match(answer, /实际正文摘录/);
+    assert.match(answer, /The release notes state the supported release information/);
+    assert.match(answer, /网页响应 Content-Type：text\/html/);
+    assert.match(answer, /GitHub API 请求：https:\/\/api\.github\.com\/repos\/example\/project\/releases\?per_page=100/);
+    assert.match(answer, /Content-Type application\/json/);
+    assert.match(answer, /响应正文 \[\]/);
     state.database.close();
   });
 
