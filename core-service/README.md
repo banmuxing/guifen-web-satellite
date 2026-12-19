@@ -11,6 +11,12 @@
 - `core/main` 生产基线代码定义 schema migration v1–v17；第一阶段分支拟新增 v18 工具执行账本。生产数据库的实际 schema version 尚未直接读取，不得将候选迁移写成已部署。
 - PR #181 没有修改生产数据库 schema、Master Key、Provider 凭据、Compose、Caddy、Nginx、Docker 网络、端口或持久化路径。
 
+**第一阶段状态（PR #182，2026-12-19）：**
+- 已合并至 `core/main`，提交：`6988b7bec2c3298e3af436e1c9cba6c349b4405c`。
+- CI：399/399 测试通过，0 失败；npm audit 0 vulnerabilities；Dockerfile/Compose healthcheck parity、镜像构建与持久化启动 smoke test 通过。
+- Migration v18 `research_tool_execution_audit` 已进入代码主线，但尚未在生产数据库应用；只有部署新镜像并启动 Core 后才会执行。
+- 生产端到端验收尚未完成。部署前备份整个 appdata 目录及独立 Memory deletion ledger；部署后需验证禁止搜索、只读网页、API-only、网页/API双证据、证据失败和中断恢复。
+
 **历史阶段记录说明：** 下文按阶段保留早期设计与实现记录，其中部分日期、镜像、测试数量和“尚未实现”状态属于当时快照；如与本节冲突，以本节和项目根目录最新闭环计划为准。
 
 隔离浏览器验收步骤见 [`test-harness/recovery-overflow/README.md`](test-harness/recovery-overflow/README.md)。该栈不会自动启动；只有用户明确执行测试步骤后才会创建测试容器和测试 volumes。
