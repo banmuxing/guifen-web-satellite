@@ -13,6 +13,8 @@ export type BackendRequest =
       readonly requestId: string;
       readonly kind: "user-message";
       readonly text: string;
+      /** Local Core routing identity; not sent as a separate HTTP body field. */
+      readonly conversationId?: string;
     }
   | {
       readonly type: "notification.wake";

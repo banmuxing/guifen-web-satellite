@@ -135,7 +135,7 @@ export type DeliveryMessage =
   | (DeliveryMessageBase & { readonly source: "wake-notification" });
 
 export type NewDeliveryMessage =
-  | { readonly source: "user-text" | "user-speech"; readonly turnId?: string; readonly text: string }
+  | { readonly source: "user-text" | "user-speech"; readonly turnId?: string; readonly conversationId?: string; readonly text: string }
   | { readonly source: "wake-notification" };
 
 export interface MessageDeliverySnapshot {
