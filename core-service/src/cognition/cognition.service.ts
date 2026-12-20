@@ -506,6 +506,7 @@ export class CognitionService {
     let requiredSourceBudgetExceeded = false;
     let ignoredToolCallsAfterBudget = false;
     let toolOutputBudgetExceeded = false;
+    let requiredSourceDeliveryIncomplete = false;
     const researchCacheKey = (toolId: string, input: unknown): string => {
       if ((toolId === "read_public_page" || toolId === "read_github_releases") &&
           typeof input === "object" && input !== null && "url" in input && typeof input.url === "string") {
@@ -549,6 +550,13 @@ export class CognitionService {
       if (appended.truncated) {
         toolOutputBudgetExceeded = true;
         if (required) requiredSourceBudgetExceeded = true;
+      }
+      if (required && toolId === "read_public_page" &&
+          typeof result.data === "object" && result.data !== null) {
+        const pageData = result.data as Record<string, unknown>;
+        if (pageData.contentTruncated === true || pageData.excerptTruncated === true) {
+          requiredSourceDeliveryIncomplete = true;
+        }
       }
       messages.push({ role: "tool", toolCallId, content: appended.content });
     };
@@ -820,11 +828,12 @@ export class CognitionService {
         (record.result.data as Record<string, unknown>).sourceType === "github_api" &&
         Array.isArray((record.result.data as Record<string, unknown>).apiRequests) &&
         ((record.result.data as Record<string, unknown>).apiRequests as unknown[]).length > 0));
-    const researchEvidenceGateNotice = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded
+    const researchEvidenceGateNotice = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete
       ? "本轮研究证据未达到用户要求：" + [
           ...(missingRequiredPage ? ["指定网页正文未成功读取"] : []),
           ...(missingRequiredApi ? ["指定 GitHub Releases API 未成功核实"] : []),
-          ...(requiredSourceBudgetExceeded ? ["必需来源未能完整进入本轮模型请求（来源数量或工具结果预算超限）"] : [])
+          ...(requiredSourceBudgetExceeded ? ["必需来源未能完整进入本轮模型请求（来源数量或工具结果预算超限）"] : []),
+          ...(requiredSourceDeliveryIncomplete ? ["指定网页正文在提取或模型交付阶段发生截断，不能按完整正文验收"] : [])
         ].join("；") + "。不同证据类型不能相互替代，因此暂不提供未经完整核实的研究结论。下方执行记录列出实际成功与失败情况。"
       : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
         ? "本轮确实尝试了联网工具，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
@@ -837,7 +846,7 @@ export class CognitionService {
           ...(toolOutputBudgetExceeded ? ["至少一项工具结果超过单轮交付预算，Core 以明确错误标记替代了超限正文；未将其伪装为完整交付。"] : [])
         ].join("\n\n")
       : "";
-    const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded ||
+    const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete ||
       (researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation);
     const answerText = [
       evidenceGateBlocksAnswer ? researchEvidenceGateNotice : finalResponse.text.trim(),
