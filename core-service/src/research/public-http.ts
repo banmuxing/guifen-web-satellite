@@ -60,32 +60,47 @@ export function isPublicInternetAddress(address: string): boolean {
   return false;
 }
 
-async function resolvePinnedAddress(hostname: string): Promise<{ address: string; family: 4 | 6 }> {
+async function resolvePinnedAddresses(
+  hostname: string,
+  timeoutMs: number
+): Promise<Array<{ address: string; family: 4 | 6 }>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let answers: LookupAddress[];
   try {
     answers = await Promise.race([
       lookup(hostname, { all: true, verbatim: true }),
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error("PUBLIC_WEB_DNS_TIMEOUT")), 3_000);
+        timer = setTimeout(() => reject(Object.assign(new Error("PUBLIC_WEB_DNS_TIMEOUT"), { code: "PUBLIC_WEB_DNS_TIMEOUT" })), timeoutMs);
       })
     ]);
+  } catch (error) {
+    if (error instanceof Error && error.message === "PUBLIC_WEB_DNS_TIMEOUT") throw error;
+    const code = error && typeof error === "object" && "code" in error && typeof error.code === "string"
+      ? error.code : "";
+    if (["ENOTFOUND", "EAI_AGAIN", "ENODATA"].includes(code)) {
+      throw Object.assign(new Error("PUBLIC_WEB_DNS_LOOKUP_FAILED"), { code: "PUBLIC_WEB_DNS_LOOKUP_FAILED", cause: error });
+    }
+    throw error;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
   if (answers.length === 0 || answers.some(answer => !isPublicInternetAddress(answer.address))) {
     throw new Error("PUBLIC_WEB_DESTINATION_NOT_ALLOWED");
   }
-  const selected = answers[0]!;
-  const family = isIP(selected.address);
-  if (family !== 4 && family !== 6) throw new Error("PUBLIC_WEB_DNS_INVALID");
-  return { address: selected.address, family };
+  const pinned = answers.map(answer => {
+    const family = isIP(answer.address);
+    if (family !== 4 && family !== 6) throw new Error("PUBLIC_WEB_DNS_INVALID");
+    return { address: answer.address, family };
+  });
+  return pinned;
 }
 
 export function createPinnedLookup(
   expectedHostname: string,
-  pinned: { readonly address: string; readonly family: 4 | 6 }
+  pinnedInput: { readonly address: string; readonly family: 4 | 6 } |
+    ReadonlyArray<{ readonly address: string; readonly family: 4 | 6 }>
 ): NonNullable<import("node:https").RequestOptions["lookup"]> {
+  const pinned = Array.isArray(pinnedInput) ? [...pinnedInput] : [pinnedInput];
   return (hostname, options, callback) => {
     if (hostname.toLowerCase() !== expectedHostname.toLowerCase()) {
       const error = Object.assign(new Error("PUBLIC_WEB_DNS_PIN_MISMATCH"), {
@@ -96,10 +111,15 @@ export function createPinnedLookup(
       return;
     }
     if (options.all) {
-      callback(null, [{ address: pinned.address, family: pinned.family }]);
+      callback(null, pinned.map(item => ({ address: item.address, family: item.family })));
       return;
     }
-    callback(null, pinned.address, pinned.family);
+    const selected = pinned[0];
+    if (!selected) {
+      callback(Object.assign(new Error("PUBLIC_WEB_DNS_INVALID"), { code: "PUBLIC_WEB_DNS_INVALID" }), "", 0);
+      return;
+    }
+    callback(null, selected.address, selected.family);
   };
 }
 
@@ -118,6 +138,10 @@ function readResponse(response: IncomingMessage, maxBytes: number): Promise<Uint
     });
     response.once("end", () => resolve(new Uint8Array(Buffer.concat(chunks, total))));
     response.once("error", reject);
+    response.once("aborted", () => reject(Object.assign(new Error("PUBLIC_WEB_RESPONSE_ABORTED"), { code: "PUBLIC_WEB_RESPONSE_ABORTED" })));
+    response.once("close", () => {
+      if (!response.complete) reject(Object.assign(new Error("PUBLIC_WEB_RESPONSE_INCOMPLETE"), { code: "PUBLIC_WEB_RESPONSE_INCOMPLETE" }));
+    });
   });
 }
 
@@ -131,8 +155,11 @@ export async function requestPublicHttps(
     throw new Error("PUBLIC_WEB_URL_CREDENTIALS_NOT_ALLOWED");
   }
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
-  const pinned = await resolvePinnedAddress(url.hostname);
+  const deadlineAt = Date.now() + options.timeoutMs;
+  const dnsBudgetMs = Math.max(1, Math.min(3_000, deadlineAt - Date.now()));
+  const pinned = await resolvePinnedAddresses(url.hostname, dnsBudgetMs);
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
+  const remainingMs = Math.max(1, deadlineAt - Date.now());
   return await new Promise<PublicHttpResponse>((resolve, reject) => {
     let settled = false;
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -150,7 +177,11 @@ export async function requestPublicHttps(
       lookup: createPinnedLookup(url.hostname, pinned),
       servername: url.hostname,
       rejectUnauthorized: true,
-      maxHeaderSize: 16 * 1024
+      maxHeaderSize: 16 * 1024,
+      // Preserve the SSRF-safe DNS pin while allowing Node's Happy Eyeballs
+      // connection strategy to try every validated public A/AAAA answer.
+      autoSelectFamily: true,
+      autoSelectFamilyAttemptTimeout: 250
     }, response => {
       void (async () => {
         try {
@@ -174,8 +205,8 @@ export async function requestPublicHttps(
     // ClientRequest.setTimeout() only covers socket inactivity after a socket is
     // connected. It does not bound DNS-independent TCP/TLS connection setup.
     // Keep an absolute deadline from request creation through response-body read.
-    deadlineTimer = setTimeout(() => req.destroy(timeoutError()), options.timeoutMs);
-    req.setTimeout(options.timeoutMs, () => req.destroy(timeoutError()));
+    deadlineTimer = setTimeout(() => req.destroy(timeoutError()), remainingMs);
+    req.setTimeout(remainingMs, () => req.destroy(timeoutError()));
     req.once("error", error => finishError(error));
     req.once("close", () => options.signal?.removeEventListener("abort", onAbort));
     req.end();
