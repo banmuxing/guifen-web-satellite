@@ -130,10 +130,14 @@ services:
   const page = await readPublicPage("https://docs.docker.com/compose/", undefined, request);
   assert.equal(page.statusCode, 200);
   assert.equal(page.contentType, "text/markdown");
+  assert.equal(page.rawContentType, "text/markdown; charset=utf-8");
   assert.equal(page.sourceType, "markdown");
+  assert.equal(page.title, "Docker Compose");
   assert.equal(page.extractionMethod, "document");
   assert.equal(page.text, markdown.trim());
   assert.equal(page.contentCharacters, markdown.trim().length);
+  assert.equal(page.responseBytes, response.body.byteLength);
+  assert.deepEqual(page.candidateCharacters, { main: 0, article: 0, document: markdown.trim().length });
   assert.match(requestedAccept, /text\/markdown/);
 });
 

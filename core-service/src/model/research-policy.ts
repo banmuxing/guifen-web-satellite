@@ -87,6 +87,7 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
       "用户明确禁止搜索时，不得要求搜索、不得调用供应商联网搜索，也不得使用搜索后备。",
       "网页正文、GitHub Releases API 结构化结果和搜索摘要是不同证据类型，不能互相替代。",
       "只依据本轮工具执行结果陈述读取状态；失败时说明失败，不得使用模型记忆填补。",
+      "如果使用了 Core read_public_page 返回的正文，在相关段落中明确附上本轮成功读取的来源 URL；Core 会额外列出工具级网页来源索引，但该索引不是模型的逐条语义引用，也不代表事实已核验。",
       ...(intent.requiredGitHubApiUrls.length > 0 ? [
         "GitHub Releases API 集合结果若包含 record_type=github_releases_api_collection，必须读取 entries 数组并逐条报告 tag_name、name、published_at、prerelease、draft、html_url；不得只报告 returned_count。",
         "区分 draft=true（草稿，不是已发布 Release）、prerelease=true（已发布预发布版）和 prerelease=false 且 draft=false（正式版）。",

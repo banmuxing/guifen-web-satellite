@@ -56,6 +56,38 @@ function summarize(result: ExternalToolResult): string {
     ...(data.sourceType === "github_api" && typeof data.text === "string" ? { apiEvidenceExcerpt: data.text.slice(0, 9_000) } : {}),
     ...(Array.isArray(data.results) ? { resultCount: data.results.length } : {})
   };
+  if ((data.sourceType === "html" || data.sourceType === "markdown" || data.sourceType === "text") &&
+      typeof data.url === "string") {
+    const url = safeAuditUrl(data.url);
+    const candidate = typeof data.candidateCharacters === "object" && data.candidateCharacters !== null
+      ? data.candidateCharacters as Record<string, unknown> : {};
+    const safeCount = (value: unknown): number | undefined =>
+      Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 1_000_000 ? Number(value) : undefined;
+    const responseBytes = safeCount(data.responseBytes);
+    const statusCode = Number.isInteger(data.statusCode) && Number(data.statusCode) >= 100 && Number(data.statusCode) <= 599
+      ? Number(data.statusCode) : undefined;
+    if (url && responseBytes !== undefined && statusCode !== undefined) {
+      summary.publicPage = {
+        url,
+        sourceType: data.sourceType,
+        statusCode,
+        contentType: typeof data.contentType === "string" ? data.contentType.slice(0, 100) : "",
+        rawContentType: typeof data.rawContentType === "string" ? data.rawContentType.slice(0, 200) : "",
+        responseBytes,
+        title: typeof data.title === "string" ? data.title.slice(0, 240) : null,
+        extractionMethod: ["main", "article", "document"].includes(String(data.extractionMethod)) ? data.extractionMethod : "document",
+        candidateCharacters: {
+          main: safeCount(candidate.main) ?? 0,
+          article: safeCount(candidate.article) ?? 0,
+          document: safeCount(candidate.document) ?? 0
+        },
+        contentCharacters: typeof data.contentCharacters === "number" ? Math.max(0, Math.floor(data.contentCharacters)) : 0,
+        contentTruncated: data.contentTruncated === true,
+        excerptTruncated: data.excerptTruncated === true,
+        fetchedAt: typeof data.fetchedAt === "string" ? data.fetchedAt.slice(0, 40) : null
+      };
+    }
+  }
   if (typeof data.publicPage === "object" && data.publicPage !== null) {
     const page = data.publicPage as Record<string, unknown>;
     const url = typeof page.url === "string" ? safeAuditUrl(page.url) : null;
