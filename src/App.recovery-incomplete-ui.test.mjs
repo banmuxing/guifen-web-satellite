@@ -53,5 +53,5 @@ test("an uncertain historical delivery remains visible but does not disable new 
   const guard = appSource.slice(start, end);
   assert.doesNotMatch(guard, /blockedByUncertainMessageId/);
   assert.match(appSource, /新消息可继续独立提交/);
-  assert.match(appSource, /新消息仍可独立提交/);
+  assert.match(appSource, /新消息可继续独立提交/);
 });

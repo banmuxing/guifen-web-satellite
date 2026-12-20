@@ -260,7 +260,9 @@ export class CorrelatedMessageDeliveryManager {
     this.emit();
     if (connected) {
       if (this.blockedMessageId) void this.recoverUncertain();
-      else this.pump();
+      // Reconnection status reconciliation is independent; do not wait for
+      // the network query to finish before dispatching a fresh requestId.
+      this.pump();
     }
   }
 
