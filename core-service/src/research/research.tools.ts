@@ -96,7 +96,7 @@ export function createResearchTools(
         fetchedAt: page.fetchedAt,
         contentCharacters: page.contentCharacters,
         contentTruncated: page.contentTruncated,
-        excerptTruncated: page.text.length > 7_500,
+        excerptTruncated: Buffer.byteLength(page.text, "utf8") > 7_500,
         extractionMethod: page.extractionMethod,
         text: truncateUtf8(page.text, 7_500)
       };
