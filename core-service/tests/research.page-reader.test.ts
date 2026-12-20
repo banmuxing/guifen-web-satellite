@@ -29,7 +29,7 @@ test("falls back to an article or document when a main element is absent", () =>
 });
 
  
-it("falls back to document content when a GitHub main container exists but is empty", () => {
+test("falls back to document content when a GitHub main container exists but is empty", () => {
   const page = htmlToText(`<!doctype html><html><head><title>GitHub - example/project</title></head>
     <body>
       <header>Global header</header>

@@ -164,7 +164,7 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
     }
     const source = new TextDecoder("utf-8", { fatal: false }).decode(response.body);
     const extracted = contentType === "text/plain"
-      ? { title: null, text: source.replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const }
+      ? { title: null, text: source.replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const, candidateCharacters: { main: 0, article: 0, document: source.trim().length } }
       : htmlToText(source);
     const contentCharacters = extracted.text.length;
     const text = extracted.text.slice(0, MAX_PAGE_TEXT_CHARACTERS);
