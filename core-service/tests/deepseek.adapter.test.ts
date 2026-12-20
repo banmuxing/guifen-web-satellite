@@ -443,3 +443,29 @@ test("rejects DSML calls to tools not exposed in the current request", async () 
     (error: unknown) => error instanceof ModelProviderError && error.kind === "response_invalid"
   );
 });
+
+test("reports the exact serialized provider body and HTTP response to request audit hooks", async () => {
+  let capturedBody = "";
+  let dispatchedBody = "";
+  let httpStatus: number | null = null;
+  const client = adapter(async (_input, init) => {
+    capturedBody = String(init?.body);
+    return response({
+      id: "audit-response",
+      model: "deepseek-flash",
+      choices: [{ message: { content: "audit ok" }, finish_reason: "stop" }]
+    });
+  });
+  await client.generate({
+    ...request,
+    audit: {
+      onDispatch: body => { dispatchedBody = body; },
+      onHttpResponse: status => { httpStatus = status; },
+      onComplete: () => undefined,
+      onFailure: () => undefined
+    }
+  });
+  assert.equal(dispatchedBody, capturedBody);
+  assert.equal(httpStatus, 200);
+  assert.equal(dispatchedBody.includes("test-secret"), false);
+});
