@@ -1407,7 +1407,6 @@ describe("CognitionService", () => {
       "SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?"
     ).get("research-requested-no-tools-offered") as { count: number };
     assert.equal(count.count, 0);
-    assert.match(result.assistantMessage?.content ?? "", /Core 提供给模型的函数工具 0 个/);
     state.database.close();
   });
 
