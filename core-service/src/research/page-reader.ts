@@ -212,6 +212,87 @@ function measureHtmlNode(root: HtmlTreeNode): HtmlTextMetrics {
   };
 }
 
+
+function extractStructuredHtmlText(html: string): string {
+  const values: string[] = [];
+  const seen = new Set<string>();
+  const add = (value: unknown): void => {
+    if (typeof value !== "string" || value.length < 80) return;
+    const looksLikeHtml = /<\/?[a-z][\s>]/i.test(value);
+    const normalized = looksLikeHtml ? visibleHtmlText(value) : normalizeHtmlText(value);
+    if (normalized.length < 80 || seen.has(normalized)) return;
+    seen.add(normalized);
+    values.push(normalized);
+  };
+
+  const wantedKey = /^(?:description|full_description|long_description|readme|readme_content|overview|documentation|markdown|body)$/i;
+  const visit = (value: unknown, key: string, depth: number, budget: { nodes: number }): void => {
+    if (depth > 12 || budget.nodes >= 20_000 || values.join("").length >= MAX_HTML_CANDIDATE_TEXT_CHARACTERS) return;
+    budget.nodes += 1;
+    if (typeof value === "string") {
+      if (wantedKey.test(key)) add(value);
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value.slice(0, 2_000)) visit(item, key, depth + 1, budget);
+      return;
+    }
+    if (typeof value !== "object" || value === null) return;
+    for (const [childKey, childValue] of Object.entries(value as Record<string, unknown>)) {
+      visit(childValue, childKey, depth + 1, budget);
+    }
+  };
+
+  const scripts = html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi);
+  let inspectedScripts = 0;
+  for (const match of scripts) {
+    if (inspectedScripts >= 24) break;
+    const attributes = match[1] ?? "";
+    const body = match[2] ?? "";
+    const type = attributes.match(/\btype\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() ?? "";
+    const id = attributes.match(/\bid\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() ?? "";
+    const isStructuredScript = type === "application/ld+json" ||
+      type === "application/json" ||
+      /(?:next|initial|apollo|state|page|data|payload)/.test(id);
+    if (!isStructuredScript || body.length > 750_000) continue;
+    inspectedScripts += 1;
+    const firstObject = body.indexOf("{");
+    const lastObject = body.lastIndexOf("}");
+    const firstArray = body.indexOf("[");
+    const lastArray = body.lastIndexOf("]");
+    const start = firstObject >= 0 && (firstArray < 0 || firstObject < firstArray) ? firstObject : firstArray;
+    const end = start === firstObject ? lastObject : lastArray;
+    if (start < 0 || end <= start) continue;
+    try {
+      const parsed: unknown = JSON.parse(body.slice(start, end + 1));
+      visit(parsed, "", 0, { nodes: 0 });
+    } catch {
+      // Embedded application state is untrusted input. Ignore malformed JSON.
+    }
+  }
+
+  for (const match of html.matchAll(/<meta\b([^>]*)>/gi)) {
+    const attributes = match[1] ?? "";
+    const key = attributes.match(/\b(?:name|property)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() ?? "";
+    if (!["description", "og:description", "twitter:description"].includes(key)) continue;
+    const content = attributes.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    add(content?.[1] ?? content?.[2] ?? content?.[3] ?? "");
+  }
+
+  return values.sort((left, right) => right.length - left.length)
+    .join("\n\n")
+    .slice(0, MAX_HTML_CANDIDATE_TEXT_CHARACTERS);
+}
+
+function isSubstantiveHtmlText(value: string): boolean {
+  const text = normalizeHtmlText(value);
+  if (text.length < 120) return false;
+  const words = text.match(/[\p{L}\p{N}]{2,}/gu)?.length ?? 0;
+  const sentences = text.match(/[.!?。！？](?:["')\]]*)?(?=\s|$)/gu)?.length ?? 0;
+  return (text.length >= 420 && words >= 35) ||
+    (text.length >= 180 && words >= 22 && sentences >= 2);
+}
+
 function candidateIdentity(node: HtmlTreeNode): string {
   const values = [
     node.attributes.match(/\bid\s*=\s*["']([^"']+)["']/i)?.[1] ?? "",
@@ -277,12 +358,19 @@ export function htmlToText(html: string): HtmlTextExtraction {
     if (!selected || score > selected.score) selected = { node: candidate, metrics, score };
   }
   const selectedCandidate = selected !== null && selected.score > -5 ? selected : null;
-  const chosenText = selectedCandidate?.metrics.text ?? documentMetrics.text;
-  const method: HtmlTextExtraction["extractionMethod"] = selectedCandidate === null
-    ? "document"
-    : selectedCandidate.node.tag === "main" || /\brole\s*=\s*["']main["']/i.test(selectedCandidate.node.attributes)
-      ? "main"
-      : selectedCandidate.node.tag === "article" ? "article" : "content";
+  const documentCandidate = selectedCandidate?.metrics.text ?? documentMetrics.text;
+  const structuredText = extractStructuredHtmlText(html);
+  const useStructured = !isSubstantiveHtmlText(documentCandidate) && isSubstantiveHtmlText(structuredText);
+  const chosenText = useStructured
+    ? structuredText
+    : documentCandidate.length >= structuredText.length ? documentCandidate : structuredText;
+  const method: HtmlTextExtraction["extractionMethod"] = useStructured
+    ? "content"
+    : selectedCandidate === null
+      ? "document"
+      : selectedCandidate.node.tag === "main" || /\brole\s*=\s*["']main["']/i.test(selectedCandidate.node.attributes)
+        ? "main"
+        : selectedCandidate.node.tag === "article" ? "article" : "content";
   return {
     title: title ? decodeHtmlText(title).replace(/\s+/g, " ").trim().slice(0, 240) || null : null,
     text: chosenText,
@@ -290,7 +378,7 @@ export function htmlToText(html: string): HtmlTextExtraction {
     candidateCharacters: {
       main: mainCharacters,
       article: articleCharacters,
-      document: documentMetrics.text.length
+      document: Math.max(documentMetrics.text.length, structuredText.length)
     }
   };
 }
@@ -380,8 +468,10 @@ export async function readPublicPage(
     const emptyContent = !text;
     const navigationOnly = !emptyContent && isNavigationOnlyText(text);
     const incompleteGitHubShell = !emptyContent && !navigationOnly && isGitHubNavigationShell(response.url, text);
-    if (emptyContent || navigationOnly || incompleteGitHubShell) {
-      const errorCode = emptyContent ? "PUBLIC_WEB_CONTENT_EMPTY" : "PUBLIC_WEB_CONTENT_INCOMPLETE";
+    const lowQualityHtml = isHtml && !isSubstantiveHtmlText(text);
+    if (emptyContent || navigationOnly || incompleteGitHubShell || lowQualityHtml) {
+      const errorCode = emptyContent ? "PUBLIC_WEB_CONTENT_EMPTY" :
+        lowQualityHtml ? "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT" : "PUBLIC_WEB_CONTENT_INCOMPLETE";
       const error = new Error(errorCode) as Error & { publicDiagnostics?: unknown };
       error.publicDiagnostics = {
         publicPage: {
@@ -391,6 +481,8 @@ export async function readPublicPage(
           responseBytes: response.body.byteLength,
           title: extracted.title,
           extractionMethod: extracted.extractionMethod,
+          qualityStatus: "rejected",
+          extractedCharacters: contentCharacters,
           candidateCharacters: extracted.candidateCharacters
         }
       };

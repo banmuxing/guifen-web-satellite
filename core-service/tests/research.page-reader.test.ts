@@ -93,7 +93,7 @@ test("accepts an HTML document with a mislabeled generic MIME type only when its
   const response: PublicHttpResponse = {
     statusCode: 200,
     headers: { "content-type": "application/octet-stream" },
-    body: new TextEncoder().encode("<!doctype html><html><head><title>Docker Docs</title></head><body><main><h1>Compose</h1><p>Real documentation content.</p></main></body></html>"),
+    body: new TextEncoder().encode("<!doctype html><html><head><title>Docker Docs</title></head><body><main><h1>Compose</h1><p>Docker Compose defines and runs multi-container applications. It uses a YAML file to configure services, networks, and persistent volumes. Teams can start and manage the complete application stack with a single command.</p></main></body></html>"),
     url: "https://docs.example.test/compose/"
   };
   const request = async (_url: string, _options: PublicHttpOptions) => response;
@@ -209,4 +209,44 @@ test("caps oversized extracted pages and explicitly reports that the body was tr
   assert.equal(page.text.length, 16_000);
   assert.equal(page.contentTruncated, true);
   assert.equal(page.extractionMethod, "content");
+});
+test("uses server-rendered structured application data when the HTML shell contains only navigation labels", () => {
+  const description = [
+    "The PostgreSQL Official Image provides a ready-to-run PostgreSQL database server for containerized applications.",
+    "The image supports initialization through environment configuration and initialization scripts.",
+    "Persistent database files must be stored in the configured data directory so container replacement does not discard database state.",
+    "Operators should review the image documentation for supported variables, initialization behavior, and version-specific storage paths."
+  ].join(" ");
+  const payload = JSON.stringify({ props: { pageProps: { repository: { name: "postgres", description } } } });
+  const html = "<!doctype html><html><head><title>postgres - Docker Official Image</title></head><body>" +
+    "<div class=\"app-shell\">postgres Docker Official Image • 1B+ • 10K+ Databases &amp; storage Overview</div>" +
+    "<script id=\"__NEXT_DATA__\" type=\"application/json\">" + payload + "</script></body></html>";
+  const page = htmlToText(html);
+  assert.equal(page.extractionMethod, "content");
+  assert.match(page.text, /ready-to-run PostgreSQL database server/);
+  assert.match(page.text, /Persistent database files/);
+  assert.ok(page.text.length > 420);
+});
+
+test("rejects an HTTP-200 HTML shell when extraction contains only labels and a single short description", async () => {
+  const html = "<!doctype html><html><head><title>postgres - Docker Official Image</title></head><body>" +
+    "<div>postgres Docker Official Image • 1B+ • 10K+ The PostgreSQL object-relational database system provides reliability and data integrity. Databases &amp; storage Overview</div>" +
+    "</body></html>";
+  const response: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "text/html; charset=utf-8" },
+    body: new TextEncoder().encode(html),
+    url: "https://hub.example.test/_/postgres"
+  };
+  const request = async (_url: string, _options: PublicHttpOptions) => response;
+  await assert.rejects(
+    () => readPublicPage("https://hub.example.test/_/postgres", undefined, request),
+    (error: Error & { publicDiagnostics?: { publicPage?: Record<string, unknown> } }) => {
+      assert.equal(error.message, "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT");
+      assert.equal(error.publicDiagnostics?.publicPage?.statusCode, 200);
+      assert.equal(error.publicDiagnostics?.publicPage?.qualityStatus, "rejected");
+      assert.ok(Number(error.publicDiagnostics?.publicPage?.extractedCharacters) > 0);
+      return true;
+    }
+  );
 });

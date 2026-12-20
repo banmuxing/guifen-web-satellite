@@ -72,7 +72,7 @@ export function createResearchTools(
   const readGitHub = dependencies.readGitHubResource ?? readGitHubResource;
   const readTool: ExternalToolDefinition<ReadInput, unknown> = {
     id: "read_public_page",
-    description: "读取 HTTPS 公网网页的实际 HTTP 响应与正文。此工具只读取用户提供的网页，不会将 GitHub 网页转换为 GitHub API 请求；接受 HTML、XHTML、Markdown 和纯文本。HTML 使用不执行脚本、不加载远程资源的树结构启发式正文提取；优先语义 main/article，其次评分选择内容容器，最后回退 document。最多提取 16,000 字符，并向模型传递最多 44,000 UTF-8 字节；超过上限时明确标记截断。",
+    description: "读取 HTTPS 公网网页的实际 HTTP 响应与正文。此工具只读取用户提供的网页，不会将 GitHub 网页转换为 GitHub API 请求；接受 HTML、XHTML、Markdown 和纯文本。HTML 优先提取 main/article 和高质量内容容器；当动态站点的 HTML 外壳缺少正文时，只解析 application/json、JSON-LD 和受限 hydration 数据中的 description/readme/overview 等正文候选，不执行脚本、不加载远程资源。HTML 正文需通过最低实质内容质量检查；HTTP 200 但只有导航、标签或短简介时明确失败。最多提取 16,000 字符，并向模型传递最多 44,000 UTF-8 字节；超过上限时明确标记截断。",
     permission: "public_read",
     trust: "untrusted_public_data",
     parameters: {
@@ -100,6 +100,7 @@ export function createResearchTools(
         candidateCharacters: page.candidateCharacters,
         fetchedAt: page.fetchedAt,
         contentCharacters: page.contentCharacters,
+        contentQuality: "substantive",
         contentUtf8Bytes: Buffer.byteLength(page.text, "utf8"),
         contentSha256: createHash("sha256").update(page.text, "utf8").digest("hex"),
         contentTruncated: page.contentTruncated,

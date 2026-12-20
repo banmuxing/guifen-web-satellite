@@ -177,3 +177,21 @@ test("persists bounded failed public-page extraction diagnostics", () => {
   assert.equal(summary.publicPage?.candidateCharacters.document, 17);
   database.close();
 });
+test("reports Research execution totals directly from database rows for one model invocation", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ResearchExecutionRepository(database);
+  const succeeded = repository.begin("invocation-a", 0, "read_public_page", { url: "https://example.com/" });
+  repository.complete(succeeded, { toolId: "read_public_page", ok: true, trust: "untrusted_public_data", data: {}, durationMs: 1 }, false);
+  const failed = repository.begin("invocation-a", 1, "read_public_page", { url: "https://example.com/fail" });
+  repository.complete(failed, { toolId: "read_public_page", ok: false, error: "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT", trust: "untrusted_public_data", data: {}, durationMs: 2 }, false);
+  repository.begin("invocation-a", 2, "web_search", { query: "public query" });
+  const interrupted = repository.begin("invocation-a", 3, "read_github_releases", { url: "https://api.github.com/repos/example/project/releases" });
+  database.prepare("UPDATE research_tool_executions SET status = 'indeterminate', error_code = 'TEST_INTERRUPTED' WHERE id = ?").run(interrupted);
+  const report = repository.formatForInvocation("invocation-a");
+  assert.match(report, /执行记录总数：4；成功：1；失败：1；待完成：1；状态不确定：1/);
+  assert.match(report, /read_public_page：2 条/);
+  assert.match(report, /web_search：1 条/);
+  assert.match(report, /read_github_releases：1 条/);
+  assert.match(repository.formatForInvocation("invocation-empty"), /没有该 invocation 的 Research 工具执行记录/);
+  database.close();
+});

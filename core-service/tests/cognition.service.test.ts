@@ -928,6 +928,8 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
     assert.match(answer, /本轮联网工具执行记录/);
+    assert.match(answer, /Research 数据库级审计统计/);
+    assert.match(answer, /执行记录总数：2；成功：2；失败：0/);
     assert.match(answer, /正文读取成功/);
     assert.match(answer, /https:\/\/example\.com\/releases/);
     assert.match(answer, /实际正文摘录/);
