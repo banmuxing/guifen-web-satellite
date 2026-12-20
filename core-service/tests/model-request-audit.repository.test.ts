@@ -137,3 +137,55 @@ test("does not claim page delivery when the serialized provider body omits the p
   assert.equal(row.delivery_integrity_match, 0);
   database.close();
 });
+
+
+test("records offered function tools, provider-native mode and normalized response tool calls without arguments", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ModelRequestAuditRepository(database);
+  const request: ModelRequest = {
+    requestId: "request-tool-pipeline-audit",
+    model: "deepseek-flash",
+    messages: [{ role: "user", content: "请查证公开资料" }],
+    tools: [{
+      type: "function",
+      function: { name: "read_public_page", description: "Read a page", parameters: { type: "object" } }
+    }],
+    webSearch: false,
+    maxOutputTokens: 256,
+    reasoning: "disabled",
+    stream: false,
+    timeoutMs: 1000
+  };
+  const hooks = repository.begin(request, "deepseek");
+  hooks.onDispatch(JSON.stringify({ model: request.model, messages: request.messages, tools: request.tools }));
+  hooks.onHttpResponse(200);
+  const response: ModelResponse = {
+    requestId: request.requestId,
+    provider: "deepseek",
+    model: "deepseek-flash",
+    providerResponseId: "tool-audit-response",
+    text: "",
+    finishReason: "tool_calls",
+    usage,
+    durationMs: 9,
+    toolCalls: [{ id: "call-1", name: "read_public_page", arguments: "{\\"url\\":\\"https://example.com\\"}" }],
+    providerToolCalls: [{ type: "deepseek_web_search", kind: "search", status: "completed", sourceCount: 2 }]
+  };
+  hooks.onComplete(response);
+  const row = database.prepare("SELECT * FROM model_request_audits WHERE request_id = ?")
+    .get(request.requestId) as Record<string, unknown>;
+  assert.equal(row.native_web_search_enabled, 0);
+  assert.deepEqual(JSON.parse(String(row.offered_tool_names_json)), ["read_public_page"]);
+  assert.equal(row.response_finish_reason, "tool_calls");
+  assert.equal(row.response_tool_call_count, 1);
+  assert.deepEqual(JSON.parse(String(row.response_tool_names_json)), ["read_public_page"]);
+  assert.deepEqual(JSON.parse(String(row.provider_native_tool_calls_json)), [{
+    type: "deepseek_web_search", kind: "search", status: "completed", sourceCount: 2
+  }]);
+  const report = repository.formatForRequest(request.requestId);
+  assert.match(report, /Core 提供给模型的函数工具 1 个/);
+  assert.match(report, /finish_reason=tool_calls/);
+  assert.match(report, /deepseek_web_search\/search\/completed/);
+  assert.equal(JSON.stringify(row).includes("https://example.com"), false);
+  database.close();
+});
