@@ -260,3 +260,74 @@ test("keeps substantive DOM prose instead of a longer but non-prose hydration fi
   assert.match(page.text, /Docker Compose defines and runs multi-container applications/);
   assert.doesNotMatch(page.text, /^x{100}/);
 });
+
+test("follows Docker Hub's explicit full-description link when its HTTP shell has no substantive body", async () => {
+  const hubHtml = "<!doctype html><html><head><title>postgres - Official Image | Docker Hub</title></head><body>" +
+    "<div>postgres Docker Official Image • 1B+ • 10K+ The PostgreSQL object-relational database system provides reliability and data integrity.</div>" +
+    "<p>Note: the description for this image is longer than the Hub length limit, so it has been trimmed. " +
+    "The full description can be found at <a href=\"https://github.com/docker-library/docs/tree/master/postgres/README.md\">the full description</a>.</p>" +
+    "</body></html>";
+  const officialReadme = [
+    "# PostgreSQL Official Image",
+    "The PostgreSQL image initializes a database when the data directory is empty.",
+    "## PGDATA and persistent storage",
+    "For PostgreSQL 18 and above, PGDATA is version-specific and defaults to /var/lib/postgresql/18/docker.",
+    "The declared volume is /var/lib/postgresql. For PostgreSQL 17 and below, mount the data volume at /var/lib/postgresql/data.",
+    "Mounting only /var/lib/postgresql for PostgreSQL 17 and below will not persist database data when the container is recreated.",
+    "Initialization scripts under /docker-entrypoint-initdb.d run only when the data directory is empty."
+  ].join("\n\n");
+  const hubResponse: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "text/html; charset=utf-8" },
+    body: new TextEncoder().encode(hubHtml),
+    url: "https://hub.docker.com/_/postgres"
+  };
+  const readmeResponse: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+    body: new TextEncoder().encode(officialReadme),
+    url: "https://raw.githubusercontent.com/docker-library/docs/master/postgres/README.md"
+  };
+  const requested: string[] = [];
+  const request = async (url: string, _options: PublicHttpOptions) => {
+    requested.push(url);
+    if (url === hubResponse.url) return hubResponse;
+    if (url === readmeResponse.url) return readmeResponse;
+    throw new Error("unexpected request URL");
+  };
+  const page = await readPublicPage(hubResponse.url, undefined, request);
+  assert.deepEqual(requested, [hubResponse.url, readmeResponse.url]);
+  assert.equal(page.url, hubResponse.url);
+  assert.equal(page.statusCode, 200);
+  assert.equal(page.extractionMethod, "linked-content");
+  assert.equal(page.linkedContentSource?.url, readmeResponse.url);
+  assert.equal(page.linkedContentSource?.statusCode, 200);
+  assert.match(page.text, /Docker Hub 页面未在当前 HTTP 响应中提供完整说明/);
+  assert.match(page.text, /PGDATA is version-specific/);
+  assert.match(page.text, /will not persist database data/);
+  assert.equal(page.contentTruncated, false);
+});
+
+test("does not follow unrelated or non-official links from a low-quality Docker Hub page", async () => {
+  const html = "<!doctype html><html><body>" +
+    "<div>postgres Docker Official Image • 1B+ • 10K+ A short description only.</div>" +
+    "<p>The full description can be found at <a href=\"https://evil.example/postgres/README.md\">here</a>.</p>" +
+    "</body></html>";
+  const response: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "text/html; charset=utf-8" },
+    body: new TextEncoder().encode(html),
+    url: "https://hub.docker.com/_/postgres"
+  };
+  let calls = 0;
+  const request = async (_url: string, _options: PublicHttpOptions) => {
+    calls += 1;
+    return response;
+  };
+  await assert.rejects(
+    () => readPublicPage(response.url, undefined, request),
+    (error: Error) => error.message === "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT"
+  );
+  assert.equal(calls, 1);
+});
+
