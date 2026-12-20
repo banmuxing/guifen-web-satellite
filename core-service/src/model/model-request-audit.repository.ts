@@ -9,7 +9,12 @@ type AuditRow = {
   public_page_count: number; public_page_extracted_characters: number; public_page_extracted_utf8_bytes: number | null;
   public_page_extracted_sha256: string | null; public_page_delivered_characters: number;
   public_page_delivered_utf8_bytes: number; public_page_delivered_sha256: string | null;
-  request_body_bytes: number | null; request_body_sha256: string | null; dispatch_status: string;
+  request_body_bytes: number | null; request_body_sha256: string | null;
+  wire_message_count: number | null; wire_tool_message_count: number | null;
+  wire_tool_message_characters: number | null; wire_tool_message_utf8_bytes: number | null;
+  wire_public_page_count: number | null; wire_public_page_delivered_characters: number | null;
+  wire_public_page_delivered_utf8_bytes: number | null; wire_public_page_delivered_sha256: string | null;
+  delivery_integrity_match: number | null; dispatch_status: string;
   http_status: number | null; provider_response_id: string | null; input_tokens: number | null;
   output_tokens: number | null; total_tokens: number | null; error_kind: string | null;
   started_at: string; dispatched_at: string | null; http_response_at: string | null; completed_at: string | null;
@@ -90,6 +95,8 @@ export class ModelRequestAuditRepository {
       }
     }
 
+    const extractedSha256 = publicPageCount > 0 && extractedHashComplete ? extractedHash.digest("hex") : null;
+    const deliveredSha256 = publicPageCount > 0 ? deliveredHash.digest("hex") : null;
     this.database.prepare(`
       INSERT INTO model_request_audits (
         id, request_id, attempt_no, provider_id, model_id, stream,
@@ -104,19 +111,73 @@ export class ModelRequestAuditRepository {
       safeModelId(request.model), request.stream ? 1 : 0, request.messages.length,
       messageCharacters, messageUtf8Bytes, toolMessageCount, toolMessageCharacters, toolMessageUtf8Bytes,
       publicPageCount, extractedCharacters, extractedBytes,
-      publicPageCount > 0 && extractedHashComplete ? extractedHash.digest("hex") : null,
-      deliveredCharacters, deliveredBytes, publicPageCount > 0 ? deliveredHash.digest("hex") : null,
+      extractedSha256,
+      deliveredCharacters, deliveredBytes, deliveredSha256,
       new Date().toISOString()
     );
 
     return {
       onDispatch: body => {
+        let wireMessageCount: number | null = null;
+        let wireToolMessageCount: number | null = null;
+        let wireToolMessageCharacters: number | null = null;
+        let wireToolMessageBytes: number | null = null;
+        let wirePageCount: number | null = null;
+        let wirePageCharacters: number | null = null;
+        let wirePageBytes: number | null = null;
+        let wirePageSha256: string | null = null;
+        let deliveryIntegrityMatch = false;
+        try {
+          const parsedBody = JSON.parse(body) as unknown;
+          const wireMessages = isRecord(parsedBody) && Array.isArray(parsedBody.messages) ? parsedBody.messages : null;
+          if (wireMessages) {
+            wireMessageCount = wireMessages.length;
+            wireToolMessageCount = 0;
+            wireToolMessageCharacters = 0;
+            wireToolMessageBytes = 0;
+            wirePageCount = 0;
+            wirePageCharacters = 0;
+            wirePageBytes = 0;
+            const wirePageHash = createHash("sha256");
+            for (const item of wireMessages) {
+              if (!isRecord(item) || item.role !== "tool" || typeof item.content !== "string") continue;
+              wireToolMessageCount += 1;
+              wireToolMessageCharacters += item.content.length;
+              wireToolMessageBytes += Buffer.byteLength(item.content, "utf8");
+              let toolResult: unknown;
+              try { toolResult = JSON.parse(item.content) as unknown; } catch { continue; }
+              if (!isRecord(toolResult)) continue;
+              const data = isRecord(toolResult.data) ? toolResult.data : toolResult;
+              const toolId = typeof toolResult.toolId === "string" ? toolResult.toolId : "";
+              if (toolId !== "read_public_page" && !["html", "markdown", "text"].includes(String(data.sourceType))) continue;
+              if (typeof data.text !== "string") continue;
+              wirePageCount += 1;
+              wirePageCharacters += data.text.length;
+              wirePageBytes += Buffer.byteLength(data.text, "utf8");
+              wirePageHash.update(data.text, "utf8").update("\\0");
+            }
+            wirePageSha256 = wirePageCount > 0 ? wirePageHash.digest("hex") : null;
+            deliveryIntegrityMatch =
+              wirePageCount === publicPageCount &&
+              wirePageCharacters === deliveredCharacters &&
+              wirePageBytes === deliveredBytes &&
+              wirePageSha256 === deliveredSha256;
+          }
+        } catch { /* Keep the body digest, but never claim message-level integrity if parsing failed. */ }
         this.database.prepare(`
           UPDATE model_request_audits
           SET dispatch_status = 'dispatch_attempted', request_body_bytes = ?,
-              request_body_sha256 = ?, dispatched_at = ?
+              request_body_sha256 = ?, wire_message_count = ?, wire_tool_message_count = ?,
+              wire_tool_message_characters = ?, wire_tool_message_utf8_bytes = ?,
+              wire_public_page_count = ?, wire_public_page_delivered_characters = ?,
+              wire_public_page_delivered_utf8_bytes = ?, wire_public_page_delivered_sha256 = ?,
+              delivery_integrity_match = ?, dispatched_at = ?
           WHERE id = ? AND dispatch_status = 'prepared'
-        `).run(Buffer.byteLength(body, "utf8"), sha256(body), new Date().toISOString(), id);
+        `).run(
+          Buffer.byteLength(body, "utf8"), sha256(body), wireMessageCount, wireToolMessageCount,
+          wireToolMessageCharacters, wireToolMessageBytes, wirePageCount, wirePageCharacters,
+          wirePageBytes, wirePageSha256, deliveryIntegrityMatch ? 1 : 0, new Date().toISOString(), id
+        );
       },
       onHttpResponse: status => {
         const safeStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : null;
@@ -202,6 +263,25 @@ export class ModelRequestAuditRepository {
         (row.request_body_bytes === null ? "未能从适配器取得请求体凭据" :
           row.request_body_bytes + " 字节；SHA-256 " + row.request_body_sha256) + "。"
       );
+      if (row.wire_message_count !== null) {
+        lines.push(
+          "  - HTTP body 实际消息：" + row.wire_message_count + " 条；tool 消息 " +
+          row.wire_tool_message_count + " 条（" + row.wire_tool_message_characters +
+          " 字符 / " + row.wire_tool_message_utf8_bytes + " UTF-8 字节）。"
+        );
+      }
+      if (row.wire_public_page_count !== null && row.wire_public_page_count > 0) {
+        lines.push(
+          "  - HTTP body 中的网页正文：" + row.wire_public_page_count + " 个；" +
+          row.wire_public_page_delivered_characters + " 字符 / " +
+          row.wire_public_page_delivered_utf8_bytes + " UTF-8 字节；SHA-256 " +
+          row.wire_public_page_delivered_sha256 + "。"
+        );
+      }
+      if (row.delivery_integrity_match !== null) {
+        lines.push("  - ModelRequest 与实际 HTTP body 的网页正文一致性：" +
+          (row.delivery_integrity_match === 1 ? "匹配" : "不匹配或无法验证") + "。");
+      }
       if (row.provider_response_id) lines.push("  - 供应商响应 ID：" + row.provider_response_id + "。");
       if (row.input_tokens !== null) lines.push("  - 供应商返回 input_tokens=" + row.input_tokens + "。");
       if (row.error_kind) lines.push("  - 调用错误类型：" + row.error_kind + "。");
