@@ -346,6 +346,10 @@ test("captures provider-returned search sources and page metadata without retain
     startIndex: start,
     endIndex: start + Array.from("2026 年 12 月 11 日").length
   }]);
+  assert.deepEqual(result.providerToolCalls, [
+    { type: "deepseek_web_search", kind: "search", status: "completed", sourceCount: 2 },
+    { type: "deepseek_read_url", kind: "read_link", status: "completed", sourceCount: 0 }
+  ]);
   assert.deepEqual(result.researchSources, [{
     url: "https://openai.com/news/product-releases/",
     title: "Product releases",
