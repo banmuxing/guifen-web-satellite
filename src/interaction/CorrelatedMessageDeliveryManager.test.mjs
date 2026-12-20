@@ -328,7 +328,7 @@ test("publishes complete ordered assistant output snapshots to the conversation 
   h.manager.dispose();
 });
 
-test("accepted and partial recovery events do not release an uncertain FIFO block", async () => {
+test("accepted and partial recovery events keep the old request uncertain while allowing a new request", async () => {
   const h = createHarness({
     recoverRequest: async () => [
       event("request.accepted", "recovered-accepted", { requestId: "request-1:1" }),
@@ -347,7 +347,9 @@ test("accepted and partial recovery events do not release an uncertain FIFO bloc
   const snapshot = h.manager.getSnapshot();
   assert.equal(snapshot.messages[0].state, "uncertain");
   assert.equal(snapshot.blockedByUncertainMessageId, first);
-  assert.equal(h.submitted.length, 1);
+  assert.equal(h.submitted.length, 2);
+  assert.equal(h.submitted[0].requestId, "request-1:1");
+  assert.equal(h.submitted[1].requestId, "request-2:2");
   h.manager.dispose();
 });
 
@@ -379,7 +381,7 @@ test("recovery resolves the original request with matching replayed events and n
   h.manager.dispose();
 });
 
-test("recovery failure preserves uncertainty and blocks later requests", async () => {
+test("recovery failure preserves uncertainty without blocking a new independent request", async () => {
   const h = createHarness({ recoverRequest: async () => { throw new Error("status endpoint offline"); } });
   h.manager.setConnectionState(true);
   const first = h.manager.enqueue({ source: "user-text", text: "第一条" });
@@ -389,7 +391,8 @@ test("recovery failure preserves uncertainty and blocks later requests", async (
   await h.manager.recoverUncertain();
   assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, first);
   assert.equal(h.manager.getSnapshot().messages[0].state, "uncertain");
-  assert.equal(h.submitted.length, 1);
+  assert.equal(h.submitted.length, 2);
+  assert.equal(h.submitted[1].text, "第二条");
   assert.equal(h.faults.some((fault) => fault.code === "delivery.recovery-failed"), true);
   h.manager.dispose();
 });
@@ -463,7 +466,7 @@ test("terminal delivery history is bounded without evicting pending requests", (
 });
 
 
-test("a backend event observed before submit returns false makes the outcome uncertain", () => {
+test("contradictory submit outcomes remain uncertain without blocking a second independent request", () => {
   const clock = new FakeClock();
   const submitted = [];
   let manager;
@@ -493,7 +496,8 @@ test("a backend event observed before submit returns false makes the outcome unc
   assert.equal(snapshot.messages[0].messageId, first);
   assert.equal(snapshot.messages[0].state, "uncertain");
   assert.equal(snapshot.blockedByUncertainMessageId, first);
-  assert.equal(submitted.length, 1);
+  assert.equal(submitted.length, 2);
+  assert.equal(snapshot.messages[1].state, "uncertain");
   manager.dispose();
 });
 
@@ -668,7 +672,7 @@ test("restores an in-flight Outbox record as uncertain and never resubmits it", 
   h.manager.dispose();
 });
 
-test("explicitly abandons an uncertain request and continues with the next queued message", async () => {
+test("explicit abandon remains an audited option after a new request has already continued", async () => {
   const h = createHarness({
     abandonDelivery: async (requestId, reason) => ({
       protocolVersion: 1, eventId: "abandon:" + requestId,
@@ -680,7 +684,8 @@ test("explicitly abandons an uncertain request and continues with the next queue
   const blockedId = h.manager.getSnapshot().blockedByUncertainMessageId;
   h.manager.setConnectionState(true);
   h.manager.enqueue({ source: "user-text", text: "后续新请求" });
-  assert.equal(h.submitted.length, 0);
+  assert.equal(h.submitted.length, 1);
+  assert.equal(h.submitted[0].text, "后续新请求");
   assert.equal(await h.manager.abandonUncertain(blockedId, "用户明确选择放弃等待"), true);
   assert.equal(h.manager.getSnapshot().messages[0].state, "abandoned");
   assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, null);

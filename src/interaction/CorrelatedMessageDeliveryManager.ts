@@ -602,7 +602,7 @@ export class CorrelatedMessageDeliveryManager {
     if (!active) { this.activeMessageId = null; return; }
     this.replace(id, { ...active, state: "uncertain", failure: { code, message } } as DeliveryMessage);
     this.activeMessageId = null;
-    this.blockedMessageId = id;
+    if (!this.blockedMessageId) this.blockedMessageId = id;
     this.reportFault({ code, message });
     this.persistOutbox();
     this.emit();
