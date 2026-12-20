@@ -32,7 +32,7 @@ Repeated requests are idempotent. The first disposition and audit reason are ret
 
 Migration v19 creates `dialogue_delivery_dispositions`, recording principal, turn, action, optional reason, acting device ID and timestamp. It is independent of `dialogue_turns.status` and `model_invocations.status`.
 
-The pending-turn scan omits turns with a disposition. Cognition's conversation-order guard ignores only disposed earlier indeterminate turns. Accepted and processing turns remain blocking. The original request remains queryable; its status is still `indeterminate`, and its request response includes the disposition.
+The pending-turn scan omits turns with a disposition for terminals that choose to stop tracking that historical request. Cognition's conversation-order guard blocks earlier `accepted` and any `processing` turn, but does not block on an earlier `indeterminate` turn: indeterminate is a terminal, audited outcome whose delivery status is unresolved, not an active Core execution lock. A later request receives a new requestId and is claimed in normal FIFO order once no earlier accepted/processing turn remains. The original request remains queryable; its status is still `indeterminate`, and its request response includes any optional disposition.
 
 ## Explicit non-semantics
 

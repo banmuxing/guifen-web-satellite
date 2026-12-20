@@ -60,7 +60,7 @@ after(() => {
   }
 });
 
-it("recovers a real SIGKILL during a model request as indeterminate and preserves the FIFO barrier", async () => {
+it("recovers a real SIGKILL as indeterminate history and allows a later turn", async () => {
   const directory = mkdtempSync(join(tmpdir(), "guifen-process-crash-"));
   directories.push(directory);
   const databasePath = join(directory, "core.sqlite");
@@ -128,7 +128,12 @@ it("recovers a real SIGKILL during a model request as indeterminate and preserve
       },
       modelFetch: async () => {
         restartModelCalls += 1;
-        return new Response("{}", { status: 200 });
+        return new Response(JSON.stringify({
+          id: "post-crash-response",
+          model: "deepseek-flash",
+          choices: [{ message: { content: "桂芬儿：旧请求仍待核实，但新消息可以继续。" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 12, completion_tokens: 10, total_tokens: 22 }
+        }), { status: 200, headers: { "content-type": "application/json" } });
       }
     });
     const restartedAddress = await restartedApp.listen({ host: "127.0.0.1", port: 0 });
@@ -148,12 +153,17 @@ it("recovers a real SIGKILL during a model request as indeterminate and preserve
       },
       body: JSON.stringify({
         requestId: "process-crash-request-002",
-        content: "后续请求不能越过不确定请求"
+        content: "旧请求结果未知后继续发送新消息"
       })
     });
-    assert.equal(laterRequest.status, 503);
-    assert.equal((await laterRequest.json() as { error: string }).error, "CORE_REQUEST_UNAVAILABLE");
-    assert.equal(restartModelCalls, 0);
+    assert.equal(laterRequest.status, 200);
+    const laterResult = await laterRequest.json() as {
+      turn: { status: string };
+      assistantMessage: { content: string } | null;
+    };
+    assert.equal(laterResult.turn.status, "completed");
+    assert.equal(laterResult.assistantMessage?.content, "桂芬儿：旧请求仍待核实，但新消息可以继续。");
+    assert.equal(restartModelCalls, 1);
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
       child.kill("SIGKILL");

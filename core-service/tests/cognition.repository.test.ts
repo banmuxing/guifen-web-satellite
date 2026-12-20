@@ -87,7 +87,7 @@ describe("CognitionRepository", () => {
     database.close();
   });
 
-  it("keeps later turns queued behind an earlier indeterminate turn", () => {
+  it("allows later turns after an earlier indeterminate turn without rewriting its audit record", () => {
     const { database, dialogue, conversation, accepted, repository } = prepare();
     const firstClaim = repository.claimInvocation("principal-a", accepted.turn.id, identity);
     const uncertain = repository.failInvocation(
@@ -97,30 +97,30 @@ describe("CognitionRepository", () => {
     assert.equal(uncertain.turn.status, "indeterminate");
 
     const later = dialogue.acceptUserMessage(
-      "principal-a", conversation.id, "request-after-unknown", "不能越过不确定请求"
+      "principal-a", conversation.id, "request-after-unknown", "继续新的对话"
     );
-    assert.throws(
-      () => repository.claimInvocation("principal-a", later.turn.id, identity),
-      /COGNITION_CONVERSATION_BUSY/
-    );
-    assert.equal(repository.getInvocationByTurn("principal-a", later.turn.id), null);
+    const next = repository.claimInvocation("principal-a", later.turn.id, identity);
+
+    assert.equal(next.claimed, true);
+    assert.equal(next.turn.status, "processing");
+    assert.equal(repository.getInvocationByTurn("principal-a", accepted.turn.id)?.status, "indeterminate");
+    assert.equal(repository.getInvocationByTurn("principal-a", later.turn.id)?.status, "pending");
     database.close();
   });
 
 
-  it("allows the next conversation turn after explicit abandon-delivery disposition without rewriting the old turn", () => {
+  it("keeps explicit abandon-delivery as an optional audit record, not a prerequisite for later turns", () => {
     const { database, dialogue, conversation, accepted, repository } = prepare();
     repository.claimInvocation("principal-a", accepted.turn.id, identity);
     repository.failInvocation("principal-a", accepted.turn.id, "indeterminate", "unknown", "MODEL_RESULT_UNKNOWN");
     const later = dialogue.acceptUserMessage("principal-a", conversation.id, "request-after-disposition", "新的请求");
-    assert.throws(
-      () => repository.claimInvocation("principal-a", later.turn.id, identity),
-      /COGNITION_CONVERSATION_BUSY/
-    );
-    dialogue.abandonDelivery("principal-a", accepted.turn.requestId, "device-a", "不再等待旧请求");
     const next = repository.claimInvocation("principal-a", later.turn.id, identity);
     assert.equal(next.claimed, true);
-    assert.equal(next.turn.status, "processing");
+
+    const disposition = dialogue.abandonDelivery(
+      "principal-a", accepted.turn.requestId, "device-a", "用户选择不再等待旧请求"
+    );
+    assert.equal(disposition.action, "abandon_delivery");
     assert.equal(dialogue.getTurn("principal-a", accepted.turn.id)?.status, "indeterminate");
     database.close();
   });
