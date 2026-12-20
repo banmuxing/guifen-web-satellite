@@ -195,7 +195,7 @@ test("selects a generic documentation content container and excludes CMS navigat
 
 
 test("caps oversized extracted pages and explicitly reports that the body was truncated", async () => {
-  const body = "Docker Compose 用于定义和运行多容器应用程序，并通过 YAML 配置服务、网络与持久化卷。".repeat(500);
+  const body = "Docker Compose 用于定义和运行多容器应用程序，并通过 YAML 配置服务、网络与持久化卷。".repeat(1_000);
   const html = "<html><body><div id=\"content\"><p>" + body + "</p></div></body></html>";
   const response: PublicHttpResponse = {
     statusCode: 200,
@@ -206,7 +206,7 @@ test("caps oversized extracted pages and explicitly reports that the body was tr
   const request = async (_url: string, _options: PublicHttpOptions) => response;
   const page = await readPublicPage("https://docs.example.test/large/", undefined, request);
   assert.equal(page.contentCharacters, body.length);
-  assert.equal(page.text.length, 16_000);
+  assert.equal(page.text.length, 32_000);
   assert.equal(page.contentTruncated, true);
   assert.equal(page.extractionMethod, "content");
 });
