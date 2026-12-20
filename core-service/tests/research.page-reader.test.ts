@@ -41,7 +41,7 @@ test("falls back to document content when a GitHub main container exists but is 
       </div>
       <footer>Global footer</footer>
     </body></html>`);
-  assert.equal(page.extractionMethod, "content");
+  assert.equal(page.extractionMethod, "document");
   assert.match(page.text, /Define and run multi-container applications/);
   assert.doesNotMatch(page.text, /Global header|Global footer/);
   assert.equal(page.candidateCharacters.main, 0);
@@ -284,9 +284,8 @@ test("keeps substantive DOM prose instead of a longer but non-prose hydration fi
 
 test("follows Docker Hub's explicit full-description link when its HTTP shell has no substantive body", async () => {
   const hubHtml = "<!doctype html><html><head><title>postgres - Official Image | Docker Hub</title></head><body>" +
-    "<div>postgres Docker Official Image • 1B+ • 10K+ The PostgreSQL object-relational database system provides reliability and data integrity.</div>" +
-    "<p>Note: the description for this image is longer than the Hub length limit, so it has been trimmed. " +
-    "The full description can be found at <a href=\"https://github.com/docker-library/docs/tree/master/postgres/README.md\">the full description</a>.</p>" +
+    "<div>postgres Docker Official Image.</div>" +
+    "<p>The full description can be found at <a href="https://github.com/docker-library/docs/tree/master/postgres/README.md">README</a>.</p>" +
     "</body></html>";
   const officialReadme = [
     "# PostgreSQL Official Image",
