@@ -209,7 +209,7 @@ export async function readPublicPage(
     }
     const sourceType: PublicPage["sourceType"] = isHtml ? "html" : isMarkdown ? "markdown" : "text";
     const extracted = isPlainText || isMarkdown
-      ? { title: null, text: source.replace(/^\\uFEFF/, "").replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const, candidateCharacters: { main: 0, article: 0, document: source.trim().length } }
+      ? { title: null, text: source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const, candidateCharacters: { main: 0, article: 0, document: source.trim().length } }
       : htmlToText(source);
     const contentCharacters = extracted.text.length;
     const text = extracted.text.slice(0, MAX_PAGE_TEXT_CHARACTERS);

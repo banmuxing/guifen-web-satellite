@@ -134,7 +134,7 @@ services:
   assert.equal(page.extractionMethod, "document");
   assert.equal(page.text, markdown.trim());
   assert.equal(page.contentCharacters, markdown.trim().length);
-  assert.match(requestedAccept, /text\\/markdown/);
+  assert.match(requestedAccept, /text\/markdown/);
 });
 
 test("reports MIME diagnostics for non-HTML responses instead of silently discarding response metadata", async () => {
