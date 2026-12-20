@@ -1236,7 +1236,9 @@ describe("CognitionService", () => {
     assert.equal(first.status, "completed");
     assert.equal(second.status, "completed");
     assert.equal(captured.length, 2);
-    assert.deepEqual(captured[1].messages.filter(message => message.role === "user" || message.role === "assistant")
+    const secondInvocation = captured[1];
+    assert.ok(secondInvocation);
+    assert.deepEqual(secondInvocation.messages.filter(message => message.role === "user" || message.role === "assistant")
       .map(message => [message.role, message.content]), [
       ["user", "第一条消息"],
       ["assistant", "第一轮已完成"],
