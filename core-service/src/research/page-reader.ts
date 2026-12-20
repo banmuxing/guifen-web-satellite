@@ -313,8 +313,8 @@ function extractStructuredHtmlText(html: string): string {
 
 function htmlContentQuality(value: string): { quality: "substantive" | "limited"; reasons: string[] } {
   const text = normalizeHtmlText(value);
-  const paragraphs = text.split(/\\n{1,2}/).map(part => part.trim()).filter(part => part.length >= 35).length;
-  const headings = (text.match(/^#{1,6}\\s|^[^\\n]{1,100}\\n[-=]{3,}$/gm) ?? []).length;
+  const paragraphs = text.split(/\n{1,2}/).map(part => part.trim()).filter(part => part.length >= 35).length;
+  const headings = (text.match(/^#{1,6}\s|^[^\n]{1,100}\n[-=]{3,}$/gm) ?? []).length;
   const codeBlocks = /<code|<pre/i.test(value);
   const reasons: string[] = [];
   if (text.length < 900) reasons.push("short_body");
@@ -350,7 +350,7 @@ function scoreContentCandidate(node: HtmlTreeNode, metrics: HtmlTextMetrics): nu
   const negative = /nav|menu|sidebar|breadcrumb|header|footer|toolbar|topbar|bottom|toc|table[-_ ]?of[-_ ]?contents|comment|related|recommend|share|pagination|advert|banner|widget|catalog|search|float|aside/.test(identity);
   const lengthScore = Math.min(metrics.text.length, 8_000) / 200;
   const linkDensity = metrics.linkCharacters / Math.max(1, metrics.totalCharacters);
-  const words = metrics.text.match(/[\\p{L}\\p{N}]{2,}/gu) ?? [];
+  const words = metrics.text.match(/[\p{L}\p{N}]{2,}/gu) ?? [];
   const uniqueWordRatio = new Set(words.map(word => word.toLowerCase())).size / Math.max(1, words.length);
   const sentenceCount = metrics.text.match(/[.!?。！？]/gu)?.length ?? 0;
   let score = lengthScore + Math.min(metrics.paragraphCount, 20) * 0.75 +
