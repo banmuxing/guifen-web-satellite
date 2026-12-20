@@ -1,4 +1,4 @@
-import { requestPublicHttps } from "./public-http.js";
+import { requestPublicHttps, type PublicHttpOptions, type PublicHttpResponse } from "./public-http.js";
 
 const MAX_REDIRECTS = 3;
 const MAX_PAGE_BYTES = 1_000_000;
@@ -160,10 +160,16 @@ function isGitHubNavigationShell(url: string, text: string): boolean {
   return hasGlobalNavigation && !hasRepositoryContent && text.length < 3_000;
 }
 
-export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Promise<PublicPage> {
+type PageRequest = (url: string, options: PublicHttpOptions) => Promise<PublicHttpResponse>;
+
+export async function readPublicPage(
+  rawUrl: string,
+  signal?: AbortSignal,
+  request: PageRequest = requestPublicHttps
+): Promise<PublicPage> {
   let currentUrl = rawUrl;
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
-    const response = await requestPublicHttps(currentUrl, {
+    const response = await request(currentUrl, {
       maxBytes: MAX_PAGE_BYTES,
       timeoutMs: PAGE_TIMEOUT_MS,
       accept: "text/html, application/xhtml+xml, text/plain;q=0.9",
