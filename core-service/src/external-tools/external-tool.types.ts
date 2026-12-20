@@ -1,3 +1,6 @@
+/** Hard ceiling shared by the tool registry and cognition scheduler. */
+export const MAX_EXTERNAL_TOOL_CALLS_PER_TURN = 8;
+
 export type ExternalToolTrust = "untrusted_public_data";
 export type ExternalToolPermission = "public_read";
 
