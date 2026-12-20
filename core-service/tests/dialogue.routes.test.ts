@@ -476,9 +476,9 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       method: "POST",
       url: "/core/v1/conversations/" + conversation.id + "/messages",
       headers: { ...headers, origin: allowedOrigin },
-      payload: { requestId: "startup-pending-002", content: "不能越过前一条不确定请求" }
+      payload: { requestId: "startup-pending-002", content: "旧请求结果未知后继续新消息" }
     });
-    assert.equal(blockedLater.statusCode, 200);
+    assert.equal(blockedLater.statusCode, 200, JSON.stringify(blockedLater.json()));
     assert.equal(blockedLater.json().turn.status, "completed");
     assert.equal(blockedLater.json().assistantMessage.content, "桂芬儿：收到，我在呢。");
 
