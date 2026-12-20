@@ -59,6 +59,7 @@ function summarize(result: ExternalToolResult): string {
     ...(typeof data.contentTruncated === "boolean" ? { contentTruncated: data.contentTruncated } : {}),
     ...(typeof data.excerptTruncated === "boolean" ? { excerptTruncated: data.excerptTruncated } : {}),
     ...(typeof data.extractionMethod === "string" ? { extractionMethod: data.extractionMethod } : {}),
+    ...(typeof data.linkedContentSource === "object" && data.linkedContentSource !== null ? { linkedContentSource: data.linkedContentSource } : {}),
     ...(data.sourceType === "github_api" && typeof data.text === "string" ? { apiEvidenceExcerpt: data.text.slice(0, 9_000) } : {}),
     ...(Array.isArray(data.results) ? { resultCount: data.results.length } : {})
   };
@@ -81,7 +82,7 @@ function summarize(result: ExternalToolResult): string {
         rawContentType: typeof data.rawContentType === "string" ? data.rawContentType.slice(0, 200) : "",
         responseBytes,
         title: typeof data.title === "string" ? data.title.slice(0, 240) : null,
-        extractionMethod: ["main", "article", "content", "document"].includes(String(data.extractionMethod)) ? data.extractionMethod : "document",
+        extractionMethod: ["main", "article", "content", "document", "linked-content"].includes(String(data.extractionMethod)) ? data.extractionMethod : "document",
         candidateCharacters: {
           main: safeCount(candidate.main) ?? 0,
           article: safeCount(candidate.article) ?? 0,

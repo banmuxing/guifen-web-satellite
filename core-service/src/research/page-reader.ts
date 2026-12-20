@@ -2,7 +2,7 @@ import { requestPublicHttps, type PublicHttpOptions, type PublicHttpResponse } f
 
 const MAX_REDIRECTS = 3;
 const MAX_PAGE_BYTES = 1_000_000;
-const MAX_PAGE_TEXT_CHARACTERS = 16_000;
+const MAX_PAGE_TEXT_CHARACTERS = 32_000;
 const MAX_HTML_CANDIDATES = 256;
 const MAX_HTML_CANDIDATE_TEXT_CHARACTERS = 48_000;
 const PAGE_TIMEOUT_MS = 8_000;
@@ -23,7 +23,18 @@ export interface PublicPage {
   readonly text: string;
   readonly contentCharacters: number;
   readonly contentTruncated: boolean;
-  readonly extractionMethod: "main" | "article" | "content" | "document";
+  readonly extractionMethod: "main" | "article" | "content" | "document" | "linked-content";
+  readonly linkedContentSource?: {
+    readonly url: string;
+    readonly discoveryMethod: "explicit-link" | "official-image-path";
+    readonly title: string | null;
+    readonly statusCode: number;
+    readonly contentType: string;
+    readonly responseBytes: number;
+    readonly contentCharacters: number;
+    readonly contentTruncated: boolean;
+    readonly fetchedAt: string;
+  };
   readonly fetchedAt: string;
 }
 
@@ -413,6 +424,63 @@ function isGitHubNavigationShell(url: string, text: string): boolean {
   return hasGlobalNavigation && !hasRepositoryContent && text.length < 3_000;
 }
 
+interface DockerHubLinkedContent {
+  readonly url: string;
+  readonly discoveryMethod: "explicit-link" | "official-image-path";
+  readonly title: string | null;
+  readonly statusCode: number;
+  readonly contentType: string;
+  readonly responseBytes: number;
+  readonly contentCharacters: number;
+  readonly contentTruncated: boolean;
+  readonly fetchedAt: string;
+}
+
+/**
+ * Docker Hub's Official Image pages may return a client-rendered shell to a
+ * non-browser HTTP client. When that page explicitly says its full description
+ * is hosted in docker-library/docs, follow only that first-party documentation
+ * link and preserve its URL as separate provenance in the tool result.
+ */
+function dockerHubFullDescriptionRawUrl(html: string, pageUrl: string): { url: string; discoveryMethod: "explicit-link" | "official-image-path" } | null {
+  let page: URL;
+  try { page = new URL(pageUrl); } catch { return null; }
+  if (page.hostname.toLowerCase() !== "hub.docker.com" ||
+      !/^\/_\/[a-z0-9][a-z0-9._-]*$/i.test(page.pathname)) return null;
+  const imageName = page.pathname.split("/").filter(Boolean)[1]?.toLowerCase();
+  if (!imageName) return null;
+  const hasTrimmedDescriptionNotice = /full description can be found at/i.test(html);
+  if (hasTrimmedDescriptionNotice) {
+    const normalizedHtml = html.replace(/\\\//g, "/");
+    const hrefs = [...normalizedHtml.matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)')[^>]*>/gi)];
+    for (const match of hrefs) {
+      const rawHref = match[1] ?? match[2] ?? "";
+      let linked: URL;
+      try { linked = new URL(rawHref, pageUrl); } catch { continue; }
+      if (linked.hostname.toLowerCase() !== "github.com" || linked.protocol !== "https:") continue;
+      const linkedPath = linked.pathname.match(/^\/docker-library\/docs\/(?:tree|blob)\/([^/]+)\/([^/]+)\/README\.md$/i);
+      if (!linkedPath || linkedPath[2]?.toLowerCase() !== imageName) continue;
+      return {
+        url: "https://raw.githubusercontent.com/docker-library/docs/" +
+          encodeURIComponent(linkedPath[1]!) + "/" + encodeURIComponent(linkedPath[2]!) + "/README.md",
+        discoveryMethod: "explicit-link"
+      };
+    }
+  }
+  // Docker Official Images use the matching image directory in docker-library/docs.
+  // This narrowly-scoped fallback is attempted only for the special /_/ namespace
+  // and a page whose own title identifies it as an Official Image.
+  const title = html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1] ?? "";
+  if (/official image/i.test(title)) {
+    return {
+      url: "https://raw.githubusercontent.com/docker-library/docs/master/" +
+        encodeURIComponent(imageName) + "/README.md",
+      discoveryMethod: "official-image-path"
+    };
+  }
+  return null;
+}
+
 type PageRequest = (url: string, options: PublicHttpOptions) => Promise<PublicHttpResponse>;
 
 export async function readPublicPage(
@@ -475,6 +543,49 @@ export async function readPublicPage(
     const navigationOnly = !emptyContent && isNavigationOnlyText(text);
     const incompleteGitHubShell = !emptyContent && !navigationOnly && isGitHubNavigationShell(response.url, text);
     const lowQualityHtml = isHtml && !isSubstantiveHtmlText(text);
+    if (lowQualityHtml) {
+      const linkedSource = dockerHubFullDescriptionRawUrl(source, response.url);
+      if (linkedSource) {
+        try {
+          const linkedPage = await readPublicPage(linkedSource.url, signal, request);
+          const provenance = "[Docker Hub 页面未在当前 HTTP 响应中提供完整说明；以下正文来自该页面明确链接的 Docker 官方镜像文档：" +
+            linkedPage.url + "]\n\n";
+          const linkedText = provenance + linkedPage.text;
+          const linkedContentTruncated = linkedPage.contentTruncated || linkedText.length > MAX_PAGE_TEXT_CHARACTERS;
+          const linkedTextCapped = linkedText.slice(0, MAX_PAGE_TEXT_CHARACTERS);
+          const linkedContentSource: DockerHubLinkedContent = {
+            url: linkedPage.url,
+            discoveryMethod: linkedSource.discoveryMethod,
+            title: linkedPage.title,
+            statusCode: linkedPage.statusCode ?? 200,
+            contentType: linkedPage.rawContentType,
+            responseBytes: linkedPage.responseBytes,
+            contentCharacters: linkedPage.contentCharacters,
+            contentTruncated: linkedPage.contentTruncated,
+            fetchedAt: linkedPage.fetchedAt
+          };
+          return {
+            url: response.url,
+            title: extracted.title,
+            contentType,
+            rawContentType: rawContentType.slice(0, 200) || contentType,
+            sourceType,
+            statusCode: response.statusCode,
+            responseBytes: response.body.byteLength,
+            candidateCharacters: extracted.candidateCharacters,
+            text: linkedTextCapped,
+            contentCharacters: linkedText.length,
+            contentTruncated: linkedContentTruncated,
+            extractionMethod: "linked-content",
+            linkedContentSource,
+            fetchedAt: new Date().toISOString()
+          };
+        } catch {
+          // Keep the original low-quality page failure. A broken supplemental
+          // link must never turn an incomplete Docker Hub response into success.
+        }
+      }
+    }
     if (emptyContent || navigationOnly || incompleteGitHubShell || lowQualityHtml) {
       const errorCode = emptyContent ? "PUBLIC_WEB_CONTENT_EMPTY" :
         lowQualityHtml ? "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT" : "PUBLIC_WEB_CONTENT_INCOMPLETE";
