@@ -260,6 +260,10 @@ export class CognitionService {
   private readonly dialogue: DialogueService;
   private readonly repository: CognitionRepository;
   private readonly researchExecutionRepository: ResearchExecutionRepository;
+  /** Serialize model execution per conversation so independently correlated requests
+   * cannot build context from the same stale history or commit assistant replies out of order.
+   */
+  private readonly conversationTails = new Map<string, Promise<void>>();
 
   constructor(
     database: CoreDatabase,
@@ -726,6 +730,22 @@ export class CognitionService {
   }
 
   async respond(input: CognitionInput): Promise<CognitionResult> {
+    const key = JSON.stringify([input.principalId, input.conversationId]);
+    const previous = this.conversationTails.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const tail = previous.catch(() => undefined).then(() => gate);
+    this.conversationTails.set(key, tail);
+    await previous.catch(() => undefined);
+    try {
+      return await this.respondInConversation(input);
+    } finally {
+      release();
+      if (this.conversationTails.get(key) === tail) this.conversationTails.delete(key);
+    }
+  }
+
+  private async respondInConversation(input: CognitionInput): Promise<CognitionResult> {
     const activeIdentity = this.identity.getCurrent();
     if (!activeIdentity || activeIdentity.status !== "active") {
       throw new Error("COGNITION_ACTIVE_IDENTITY_REQUIRED");

@@ -387,3 +387,12 @@ A4 前置代码审查与测试准备已完成；PR #79/#80 已合并；PR #79 �
 - 重复请求复用已有结果时仍标记为缓存复用，不会伪装成第二次上游请求。
 - 该证据追踪仅覆盖 GitHub 专用 API reader；不代表通用网页都能提供 HTTP 响应头或正文快照，也不等于自动事实核验。
 - 本项代码合并、镜像发布、Unraid 部署和生产端到端验收需分别记录。
+
+## Conversation sequencing and delivery independence
+
+Core serializes model execution per principal and conversation. Each new turn builds its context only after the previous turn's Core processing path has completed, preventing concurrent turns from using the same stale history or committing assistant replies out of order. Different conversations remain independent.
+
+An indeterminate request remains indeterminate and auditable; it is never automatically replayed or relabeled as completed. A later message uses a new requestId and proceeds against the actual persisted Core history. Satellite delivery uncertainty is not a conversation-wide lock.
+
+See [Conversation history and delivery state are independent](docs/conversation-history-delivery-decoupling-2026-12-20.md).
+
