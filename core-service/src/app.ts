@@ -26,7 +26,8 @@ import { loadCredentialMasterKeyFile } from "./model/provider-secret-encryption.
 import { ModelCredentialRepository } from "./model/model-credential.repository.js";
 import { ModelRuntimeSettingsRepository } from "./model/model-runtime-settings.repository.js";
 import { ModelBudgetRepository } from "./model/model-budget.repository.js";
-import { ModelBudgetGuard } from "./model/model-budget.guard.js";\nimport { ModelRequestAuditRepository } from "./model/model-request-audit.repository.js";
+import { ModelBudgetGuard } from "./model/model-budget.guard.js";
+import { ModelRequestAuditRepository } from "./model/model-request-audit.repository.js";
 import { ExternalToolRegistry } from "./external-tools/external-tool.registry.js";
 import { createWeatherTool } from "./external-tools/weather.tool.js";
 import { SearXNGSearchProvider } from "./research/searxng.provider.js";
