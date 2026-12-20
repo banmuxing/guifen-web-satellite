@@ -108,7 +108,7 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
       "区分来源直接陈述、跨来源归纳和自己的推论；只有证据真正独立时才称为交叉验证。来源冲突时并列说明，不擅自抹平差异。",
       "对否定结论必须确认本轮完整正文覆盖范围；正文截断或仅有摘录时，只能说“在已交付内容中未发现”，不得推断全文不存在。",
       "逐项回答用户提出的全部问题；如果某项证据不足，保留该项并明确标注证据不足，不得跳过或用一般知识补齐。"
-    ].join("\\n");
+    ].join("\n");
   }
   if (!isRecentReleaseRequest(userText)) return null;
   const rule = OFFICIAL_RELEASE_INDEX_RULES.find(item => matchesRule(userText, item));

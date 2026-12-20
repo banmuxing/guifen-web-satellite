@@ -28,14 +28,14 @@ test("keeps generic engineering tasks separate from Compose-specific rules", () 
 test("automatically warns about common Compose deployment hazards", () => {
   const answer = [
     fence + "yaml",
-    "version: \\"3.8\\"",
+    'version: "3.8"',
     "services:",
     "  web:",
     "    image: example/web:latest",
     "    privileged: true",
     "    network_mode: host",
     "    ports:",
-    "      - \\"8080:80\\"",
+    '      - "8080:80"',
     "    depends_on:",
     "      - db",
     "    volumes:",
