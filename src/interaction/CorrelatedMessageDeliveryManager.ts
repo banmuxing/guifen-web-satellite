@@ -539,7 +539,7 @@ export class CorrelatedMessageDeliveryManager {
       const failure = request.failure!;
       this.replace(messageId, { ...message, state: "failed",
         failure: { code: failure.code, message: failure.message } } as DeliveryMessage);
-      this.activeMessageId = null;
+      if (this.activeMessageId === messageId) this.activeMessageId = null;
       if (this.blockedMessageId === messageId) this.blockedMessageId = null;
       this.requestToMessage.delete(request.requestId);
       this.observedRequestIds.delete(request.requestId);

@@ -182,6 +182,21 @@ test("timeout preserves the old request as uncertain but does not block a new in
   h.manager.dispose();
 });
 
+test("a late failure for an old uncertain request cannot clear a newer active request", () => {
+  const h = createHarness();
+  h.manager.setConnectionState(true);
+  const first = h.manager.enqueue({ source: "user-text", text: "旧请求结果未知" });
+  const second = h.manager.enqueue({ source: "user-text", text: "新请求正在处理" });
+  h.clock.advanceBy(500);
+  assert.equal(h.manager.getSnapshot().activeMessageId, second);
+  h.manager.handleBackendEvent(event("request.failed", "old-failed-late", {
+    requestId: "request-1:1", code: "old-failure", message: "旧请求失败",
+    outcome: "execution-failed", retryable: false,
+  }));
+  assert.equal(h.manager.getSnapshot().messages.find(message => message.messageId === first).state, "failed");
+  assert.equal(h.manager.getSnapshot().activeMessageId, second);
+  h.manager.dispose();
+});
 test("restored uncertain Core history does not resubmit old work and allows a new request", async () => {
   const h = createHarness();
   h.manager.restorePending([{
