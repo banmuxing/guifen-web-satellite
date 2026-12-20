@@ -160,7 +160,7 @@ describe("CognitionService", () => {
   });
 
 
-  it("does not send a later turn ahead of an earlier in-flight turn", async () => {
+  it("queues a later turn behind an earlier in-flight turn", async () => {
     let releaseFirst: (() => void) | undefined;
     let providerCalls = 0;
     const state = setup(async request => {
@@ -181,17 +181,14 @@ describe("CognitionService", () => {
 
     const firstPromise = state.cognition.respond(firstInput);
     await Promise.resolve();
-    await assert.rejects(
-      state.cognition.respond(secondInput),
-      /COGNITION_CONVERSATION_BUSY/
-    );
+    const secondPromise = state.cognition.respond(secondInput);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(providerCalls, 1, "the later turn waits for the first provider call");
     releaseFirst?.();
-    const first = await firstPromise;
+    const [first, second] = await Promise.all([firstPromise, secondPromise]);
     assert.equal(first.status, "completed");
-
-    const second = await state.cognition.respond(secondInput);
     assert.equal(second.status, "completed");
-    assert.equal(state.getCalls(), 2);
+    assert.equal(providerCalls, 2);
     state.database.close();
   });
 
