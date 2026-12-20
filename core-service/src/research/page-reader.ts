@@ -92,20 +92,38 @@ function visibleHtmlText(fragment: string): string {
     .trim();
 }
 
-export function htmlToText(html: string): {
-  title: string | null;
-  text: string;
-  extractionMethod: "main" | "article" | "document";
-} {
+export interface HtmlTextExtraction {
+  readonly title: string | null;
+  readonly text: string;
+  readonly extractionMethod: "main" | "article" | "document";
+  readonly candidateCharacters: {
+    readonly main: number;
+    readonly article: number;
+    readonly document: number;
+  };
+}
+
+export function htmlToText(html: string): HtmlTextExtraction {
   const title = html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1];
   const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1];
   const article = html.match(/<article\b[^>]*>([\s\S]*?)<\/article\s*>/i)?.[1];
   const body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1];
-  const fragment = main ?? article ?? body ?? html;
+  const mainText = main === undefined ? "" : visibleHtmlText(main);
+  const articleText = article === undefined ? "" : visibleHtmlText(article);
+  const documentText = visibleHtmlText(body ?? html);
+  const selected = mainText
+    ? { text: mainText, extractionMethod: "main" as const }
+    : articleText
+      ? { text: articleText, extractionMethod: "article" as const }
+      : { text: documentText, extractionMethod: "document" as const };
   return {
     title: title ? decodeHtmlText(title).replace(/\s+/g, " ").trim().slice(0, 240) || null : null,
-    text: visibleHtmlText(fragment),
-    extractionMethod: main ? "main" : article ? "article" : "document"
+    ...selected,
+    candidateCharacters: {
+      main: mainText.length,
+      article: articleText.length,
+      document: documentText.length
+    }
   };
 }
 
@@ -146,11 +164,25 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
     }
     const source = new TextDecoder("utf-8", { fatal: false }).decode(response.body);
     const extracted = contentType === "text/plain"
-      ? { title: null, text: source.replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const }
+      ? { title: null, text: source.replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const, candidateCharacters: { main: 0, article: 0, document: source.trim().length } }
       : htmlToText(source);
     const contentCharacters = extracted.text.length;
     const text = extracted.text.slice(0, MAX_PAGE_TEXT_CHARACTERS);
-    if (!text) throw new Error("PUBLIC_WEB_CONTENT_EMPTY");
+    if (!text) {
+      const error = new Error("PUBLIC_WEB_CONTENT_EMPTY") as Error & { publicDiagnostics?: unknown };
+      error.publicDiagnostics = {
+        publicPage: {
+          url: response.url.slice(0, 500),
+          statusCode: response.statusCode,
+          contentType,
+          responseBytes: response.body.byteLength,
+          title: extracted.title,
+          extractionMethod: extracted.extractionMethod,
+          candidateCharacters: extracted.candidateCharacters
+        }
+      };
+      throw error;
+    }
     if (isGitHubNavigationShell(response.url, text)) throw new Error("PUBLIC_WEB_CONTENT_INCOMPLETE");
     return {
       url: response.url,
