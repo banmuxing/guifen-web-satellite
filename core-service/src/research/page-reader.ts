@@ -288,9 +288,12 @@ function isSubstantiveHtmlText(value: string): boolean {
   const text = normalizeHtmlText(value);
   if (text.length < 120) return false;
   const words = text.match(/[\p{L}\p{N}]{2,}/gu)?.length ?? 0;
+  const cjkCharacters = text.match(/[\u3400-\u9fff]/gu) ?? [];
+  const cjkDiversity = new Set(cjkCharacters).size;
+  const substantiveCjk = cjkCharacters.length >= 120 && cjkDiversity >= 20;
   const sentences = text.match(/[.!?。！？](?:["')\]]*)?(?=\s|$)/gu)?.length ?? 0;
-  return (text.length >= 420 && words >= 35) ||
-    (text.length >= 180 && words >= 22 && sentences >= 2);
+  return (text.length >= 420 && (words >= 35 || substantiveCjk)) ||
+    (text.length >= 180 && (words >= 22 || (cjkCharacters.length >= 60 && cjkDiversity >= 20)) && sentences >= 2);
 }
 
 function candidateIdentity(node: HtmlTreeNode): string {

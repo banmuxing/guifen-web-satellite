@@ -100,7 +100,7 @@ test("accepts an HTML document with a mislabeled generic MIME type only when its
   const page = await readPublicPage("https://docs.example.test/compose/", undefined, request);
   assert.equal(page.title, "Docker Docs");
   assert.equal(page.contentType, "application/octet-stream");
-  assert.match(page.text, /Real documentation content/);
+  assert.match(page.text, /Docker Compose defines and runs/);
 });
 
 test("accepts text/markdown responses as Markdown documents and preserves their source text", async () => {
@@ -195,7 +195,7 @@ test("selects a generic documentation content container and excludes CMS navigat
 
 
 test("caps oversized extracted pages and explicitly reports that the body was truncated", async () => {
-  const body = "正文内容".repeat(5_000);
+  const body = "Docker Compose 用于定义和运行多容器应用程序，并通过 YAML 配置服务、网络与持久化卷。".repeat(5_000);
   const html = "<html><body><div id=\"content\"><p>" + body + "</p></div></body></html>";
   const response: PublicHttpResponse = {
     statusCode: 200,
