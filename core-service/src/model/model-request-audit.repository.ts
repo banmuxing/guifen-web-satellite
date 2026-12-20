@@ -1,0 +1,201 @@
+import { createHash, randomUUID } from "node:crypto";
+import type { CoreDatabase } from "../database.js";
+import type { ModelRequest, ModelRequestAuditHooks, ModelResponse, ModelStreamEvent } from "./model.types.js";
+
+type AuditRow = {
+  id: string; request_id: string; attempt_no: number; provider_id: string; model_id: string;
+  stream: number; message_count: number; message_characters: number; message_utf8_bytes: number;
+  tool_message_count: number; tool_message_characters: number; tool_message_utf8_bytes: number;
+  public_page_count: number; public_page_extracted_characters: number; public_page_extracted_utf8_bytes: number;
+  public_page_extracted_sha256: string | null; public_page_delivered_characters: number;
+  public_page_delivered_utf8_bytes: number; public_page_delivered_sha256: string | null;
+  request_body_bytes: number | null; request_body_sha256: string | null; dispatch_status: string;
+  http_status: number | null; provider_response_id: string | null; input_tokens: number | null;
+  output_tokens: number | null; total_tokens: number | null; error_kind: string | null;
+  started_at: string; dispatched_at: string | null; http_response_at: string | null; completed_at: string | null;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function sha256(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+function safeProviderId(value: string): string {
+  return /^[a-z0-9_-]{1,40}$/i.test(value) ? value : "unknown";
+}
+function safeModelId(value: string): string {
+  return typeof value === "string" ? value.slice(0, 128) : "unknown";
+}
+
+export class ModelRequestAuditRepository {
+  constructor(private readonly database: CoreDatabase) {}
+
+  begin(request: ModelRequest): ModelRequestAuditHooks {
+    const id = randomUUID();
+    const attempt = this.database.prepare(
+      "SELECT COALESCE(MAX(attempt_no), -1) + 1 AS attempt_no FROM model_request_audits WHERE request_id = ?"
+    ).get(request.requestId) as { attempt_no: number };
+    let messageCharacters = 0;
+    let messageUtf8Bytes = 0;
+    let toolMessageCount = 0;
+    let toolMessageCharacters = 0;
+    let toolMessageUtf8Bytes = 0;
+    let publicPageCount = 0;
+    let extractedCharacters = 0;
+    let extractedBytes = 0;
+    let deliveredCharacters = 0;
+    let deliveredBytes = 0;
+    const extractedHash = createHash("sha256");
+    const deliveredHash = createHash("sha256");
+
+    for (const message of request.messages) {
+      const characters = message.content.length;
+      const bytes = Buffer.byteLength(message.content, "utf8");
+      messageCharacters += characters;
+      messageUtf8Bytes += bytes;
+      if (message.role !== "tool") continue;
+      toolMessageCount += 1;
+      toolMessageCharacters += characters;
+      toolMessageUtf8Bytes += bytes;
+      let parsed: unknown;
+      try { parsed = JSON.parse(message.content) as unknown; } catch { continue; }
+      if (!isRecord(parsed)) continue;
+      const data = isRecord(parsed.data) ? parsed.data : parsed;
+      const toolId = typeof parsed.toolId === "string" ? parsed.toolId : "";
+      if (toolId !== "read_public_page" && !["html", "markdown", "text"].includes(String(data.sourceType))) continue;
+      if (typeof data.text !== "string") continue;
+      publicPageCount += 1;
+      const deliveredText = data.text;
+      deliveredCharacters += deliveredText.length;
+      deliveredBytes += Buffer.byteLength(deliveredText, "utf8");
+      deliveredHash.update(deliveredText, "utf8").update("\0");
+      if (typeof data.contentCharacters === "number" && Number.isSafeInteger(data.contentCharacters) && data.contentCharacters >= 0) {
+        extractedCharacters += data.contentCharacters;
+      }
+      if (typeof data.contentUtf8Bytes === "number" && Number.isSafeInteger(data.contentUtf8Bytes) && data.contentUtf8Bytes >= 0) {
+        extractedBytes += data.contentUtf8Bytes;
+      } else {
+        extractedBytes += Buffer.byteLength(deliveredText, "utf8");
+      }
+      if (typeof data.contentSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.contentSha256)) {
+        extractedHash.update(data.contentSha256);
+      } else {
+        extractedHash.update(deliveredText, "utf8");
+      }
+    }
+
+    this.database.prepare(`
+      INSERT INTO model_request_audits (
+        id, request_id, attempt_no, provider_id, model_id, stream,
+        message_count, message_characters, message_utf8_bytes,
+        tool_message_count, tool_message_characters, tool_message_utf8_bytes,
+        public_page_count, public_page_extracted_characters, public_page_extracted_utf8_bytes,
+        public_page_extracted_sha256, public_page_delivered_characters, public_page_delivered_utf8_bytes,
+        public_page_delivered_sha256, dispatch_status, started_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', ?)
+    `).run(
+      id, request.requestId, attempt.attempt_no, safeProviderId(request.auditProviderId ?? "unknown"),
+      safeModelId(request.model), request.stream ? 1 : 0, request.messages.length,
+      messageCharacters, messageUtf8Bytes, toolMessageCount, toolMessageCharacters, toolMessageUtf8Bytes,
+      publicPageCount, extractedCharacters, extractedBytes,
+      publicPageCount > 0 ? extractedHash.digest("hex") : null,
+      deliveredCharacters, deliveredBytes, publicPageCount > 0 ? deliveredHash.digest("hex") : null,
+      new Date().toISOString()
+    );
+
+    return {
+      onDispatch: body => {
+        this.database.prepare(`
+          UPDATE model_request_audits
+          SET dispatch_status = 'dispatch_attempted', request_body_bytes = ?,
+              request_body_sha256 = ?, dispatched_at = ?
+          WHERE id = ? AND dispatch_status = 'prepared'
+        `).run(Buffer.byteLength(body, "utf8"), sha256(body), new Date().toISOString(), id);
+      },
+      onHttpResponse: status => {
+        const safeStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : null;
+        this.database.prepare(`
+          UPDATE model_request_audits
+          SET dispatch_status = 'http_response_received', http_status = ?, http_response_at = ?
+          WHERE id = ? AND dispatch_status IN ('dispatch_attempted', 'prepared')
+        `).run(safeStatus, new Date().toISOString(), id);
+      },
+      onComplete: result => {
+        const response = result as ModelResponse | ModelStreamEvent;
+        const completed = "type" in response ? response.type === "completed" : true;
+        if (!completed) return;
+        const usage = response.usage;
+        const responseId = "providerResponseId" in response ? response.providerResponseId : null;
+        this.database.prepare(`
+          UPDATE model_request_audits
+          SET dispatch_status = 'completed', provider_response_id = ?,
+              input_tokens = ?, output_tokens = ?, total_tokens = ?, completed_at = ?
+          WHERE id = ?
+        `).run(
+          responseId, usage.inputTokens, usage.outputTokens, usage.totalTokens,
+          new Date().toISOString(), id
+        );
+      },
+      onFailure: kind => {
+        this.database.prepare(`
+          UPDATE model_request_audits
+          SET dispatch_status = CASE
+                WHEN http_status IS NOT NULL THEN 'failed'
+                WHEN dispatched_at IS NOT NULL THEN 'indeterminate'
+                ELSE 'failed'
+              END,
+              error_kind = ?, completed_at = ?
+          WHERE id = ? AND dispatch_status <> 'completed'
+        `).run(kind.slice(0, 80), new Date().toISOString(), id);
+      }
+    };
+  }
+
+  formatForRequest(requestId: string): string {
+    const rows = this.database.prepare(
+      "SELECT * FROM model_request_audits WHERE request_id = ? ORDER BY attempt_no"
+    ).all(requestId) as AuditRow[];
+    if (rows.length === 0) return "";
+    const lines = [
+      "",
+      "",
+      "---",
+      "**Core 模型请求交付审计（不保存请求正文或密钥）**",
+      "- 本记录统计的是 Core 实际构造并交给模型适配器的消息，以及适配器实际构造的 HTTP 请求体摘要；不代表供应商内部模型对内容的语义理解。"
+    ];
+    for (const row of rows) {
+      lines.push(
+        "- **模型请求轮次 " + (row.attempt_no + 1) + "：** provider=" + row.provider_id +
+        "；model=" + row.model_id + "；状态=" + row.dispatch_status +
+        "；HTTP=" + (row.http_status ?? "未收到响应") + "。"
+      );
+      lines.push(
+        "  - 消息：" + row.message_count + " 条；总计 " + row.message_characters +
+        " 字符 / " + row.message_utf8_bytes + " UTF-8 字节。工具消息 " +
+        row.tool_message_count + " 条；" + row.tool_message_characters + " 字符 / " +
+        row.tool_message_utf8_bytes + " 字节。"
+      );
+      if (row.public_page_count > 0) {
+        lines.push(
+          "  - 网页正文：" + row.public_page_count + " 个读取结果；提取正文 " +
+          row.public_page_extracted_characters + " 字符 / " + row.public_page_extracted_utf8_bytes +
+          " 字节；进入工具消息的正文 " + row.public_page_delivered_characters +
+          " 字符 / " + row.public_page_delivered_utf8_bytes + " 字节。"
+        );
+        lines.push("  - 提取正文摘要 SHA-256：" + (row.public_page_extracted_sha256 ?? "未提供") +
+          "；请求消息中正文摘要 SHA-256：" + (row.public_page_delivered_sha256 ?? "未提供") + "。");
+      }
+      lines.push(
+        "  - 实际 HTTP 请求体：" +
+        (row.request_body_bytes === null ? "未能从适配器取得请求体凭据" :
+          row.request_body_bytes + " 字节；SHA-256 " + row.request_body_sha256) + "。"
+      );
+      if (row.provider_response_id) lines.push("  - 供应商响应 ID：" + row.provider_response_id + "。");
+      if (row.input_tokens !== null) lines.push("  - 供应商返回 input_tokens=" + row.input_tokens + "。");
+      if (row.error_kind) lines.push("  - 调用错误类型：" + row.error_kind + "。");
+    }
+    lines.push("- **证据边界：** dispatch_attempted 表示 Core 调用了 fetch；HTTP 响应状态表示收到上游响应；completed 表示 Core 成功解析了模型响应。即使 HTTP 200，也不能证明模型内部逐字读取或正确使用了全部正文。");
+    return lines.join("\n");
+  }
+}
