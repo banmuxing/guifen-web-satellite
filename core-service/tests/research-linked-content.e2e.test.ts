@@ -115,7 +115,7 @@ test("end-to-end: Docker Hub linked README is read, returned, audited in SQLite 
     ).get(modelRequest.requestId) as Record<string, unknown>;
     assert.equal(audit.request_body_bytes, Buffer.byteLength(actualHttpBody, "utf8"));
     assert.equal(audit.request_body_sha256, createHash("sha256").update(actualHttpBody, "utf8").digest("hex"));
-    assert.equal(audit.delivery_integrity_match, 1);
+    assert.equal(audit.delivery_integrity_match, 1, JSON.stringify({ sourceHashes: audit.public_page_source_hashes_json, wireHashes: audit.wire_public_page_source_hashes_json, bodyBytes: audit.request_body_bytes, actualBodyBytes: Buffer.byteLength(actualHttpBody, "utf8") }));
     assert.deepEqual(JSON.parse(String(audit.public_page_source_hashes_json)), JSON.parse(String(audit.wire_public_page_source_hashes_json)));
     const hashes = JSON.parse(String(audit.public_page_source_hashes_json)) as Array<Record<string, unknown>>;
     assert.equal(hashes.length, 2);
