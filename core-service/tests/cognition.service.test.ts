@@ -160,7 +160,7 @@ describe("CognitionService", () => {
   });
 
 
-  it("does not send a later turn ahead of an earlier in-flight turn", async () => {
+  it("queues a later turn behind an earlier in-flight turn", async () => {
     let releaseFirst: (() => void) | undefined;
     let providerCalls = 0;
     const state = setup(async request => {
@@ -181,17 +181,14 @@ describe("CognitionService", () => {
 
     const firstPromise = state.cognition.respond(firstInput);
     await Promise.resolve();
-    await assert.rejects(
-      state.cognition.respond(secondInput),
-      /COGNITION_CONVERSATION_BUSY/
-    );
+    const secondPromise = state.cognition.respond(secondInput);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(providerCalls, 1, "the later turn waits for the first provider call");
     releaseFirst?.();
-    const first = await firstPromise;
+    const [first, second] = await Promise.all([firstPromise, secondPromise]);
     assert.equal(first.status, "completed");
-
-    const second = await state.cognition.respond(secondInput);
     assert.equal(second.status, "completed");
-    assert.equal(state.getCalls(), 2);
+    assert.equal(providerCalls, 2);
     state.database.close();
   });
 
@@ -1201,6 +1198,56 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     assert.notEqual(captured?.webSearch, true);
     assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用网页正文/);
+    state.database.close();
+  });
+
+
+  it("serializes independent requests per conversation and builds each turn from the preceding committed history", async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+    const captured: ModelRequest[] = [];
+    const state = setup(async request => {
+      captured.push(request);
+      if (captured.length === 1) await firstGate;
+      return { ...response(request), text: captured.length === 1 ? "第一轮已完成" : "第二轮基于第一轮继续" };
+    });
+
+    const firstPromise = state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "serialized-first",
+      content: "第一条消息"
+    });
+    await Promise.resolve();
+    const secondPromise = state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "serialized-second",
+      content: "接着上一条继续"
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(captured.length, 1, "the second model invocation must wait for the first turn");
+    releaseFirst();
+
+    const [first, second] = await Promise.all([firstPromise, secondPromise]);
+    assert.equal(first.status, "completed");
+    assert.equal(second.status, "completed");
+    assert.equal(captured.length, 2);
+    const secondInvocation = captured[1];
+    assert.ok(secondInvocation);
+    assert.deepEqual(secondInvocation.messages.filter(message => message.role === "user" || message.role === "assistant")
+      .map(message => [message.role, message.content]), [
+      ["user", "第一条消息"],
+      ["assistant", "第一轮已完成"],
+      ["user", "接着上一条继续"]
+    ]);
+    const history = state.dialogue.getHistory("principal-a", state.conversation.id);
+    assert.deepEqual(history.map(message => [message.sequenceNo, message.role, message.content]), [
+      [1, "user", "第一条消息"],
+      [2, "assistant", "第一轮已完成"],
+      [3, "user", "接着上一条继续"],
+      [4, "assistant", "第二轮基于第一轮继续"]
+    ]);
     state.database.close();
   });
 
