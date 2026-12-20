@@ -64,6 +64,12 @@ test("audits actual provider body digest and page-text delivery without storing 
   assert.equal(row.public_page_extracted_utf8_bytes, 30);
   assert.equal(row.public_page_delivered_characters, pageText.length);
   assert.equal(row.public_page_delivered_utf8_bytes, Buffer.byteLength(pageText, "utf8"));
+  assert.equal(row.wire_message_count, 2);
+  assert.equal(row.wire_tool_message_count, 1);
+  assert.equal(row.wire_public_page_count, 1);
+  assert.equal(row.wire_public_page_delivered_characters, pageText.length);
+  assert.equal(row.wire_public_page_delivered_utf8_bytes, Buffer.byteLength(pageText, "utf8"));
+  assert.equal(row.delivery_integrity_match, 1);
   assert.equal(row.provider_response_id, "provider-response-1");
   assert.equal(row.input_tokens, 20);
 
@@ -74,6 +80,8 @@ test("audits actual provider body digest and page-text delivery without storing 
   const appendix = repository.formatForRequest(request.requestId);
   assert.match(appendix, /实际 HTTP 请求体/);
   assert.match(appendix, /SHA-256/);
+  assert.match(appendix, /HTTP body 实际消息/);
+  assert.match(appendix, /网页正文一致性：匹配/);
   assert.match(appendix, /不能证明模型内部/);
   assert.equal(appendix.includes(pageText), false);
   database.close();
