@@ -6,7 +6,7 @@ type AuditRow = {
   id: string; request_id: string; attempt_no: number; provider_id: string; model_id: string;
   stream: number; message_count: number; message_characters: number; message_utf8_bytes: number;
   tool_message_count: number; tool_message_characters: number; tool_message_utf8_bytes: number;
-  public_page_count: number; public_page_extracted_characters: number; public_page_extracted_utf8_bytes: number;
+  public_page_count: number; public_page_extracted_characters: number; public_page_extracted_utf8_bytes: number | null;
   public_page_extracted_sha256: string | null; public_page_delivered_characters: number;
   public_page_delivered_utf8_bytes: number; public_page_delivered_sha256: string | null;
   request_body_bytes: number | null; request_body_sha256: string | null; dispatch_status: string;
@@ -43,7 +43,7 @@ export class ModelRequestAuditRepository {
     let toolMessageUtf8Bytes = 0;
     let publicPageCount = 0;
     let extractedCharacters = 0;
-    let extractedBytes = 0;
+    let extractedBytes: number | null = 0;
     let deliveredCharacters = 0;
     let deliveredBytes = 0;
     const extractedHash = createHash("sha256");
@@ -74,9 +74,9 @@ export class ModelRequestAuditRepository {
         extractedCharacters += data.contentCharacters;
       }
       if (typeof data.contentUtf8Bytes === "number" && Number.isSafeInteger(data.contentUtf8Bytes) && data.contentUtf8Bytes >= 0) {
-        extractedBytes += data.contentUtf8Bytes;
+        if (extractedBytes !== null) extractedBytes += data.contentUtf8Bytes;
       } else {
-        extractedBytes += Buffer.byteLength(deliveredText, "utf8");
+        extractedBytes = null;
       }
       if (typeof data.contentSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.contentSha256)) {
         extractedHash.update(data.contentSha256);
@@ -185,7 +185,7 @@ export class ModelRequestAuditRepository {
       if (row.public_page_count > 0) {
         lines.push(
           "  - 网页正文：" + row.public_page_count + " 个读取结果；提取正文 " +
-          row.public_page_extracted_characters + " 字符 / " + row.public_page_extracted_utf8_bytes +
+          row.public_page_extracted_characters + " 字符 / " + (row.public_page_extracted_utf8_bytes ?? "未提供") +
           " 字节；进入工具消息的正文 " + row.public_page_delivered_characters +
           " 字符 / " + row.public_page_delivered_utf8_bytes + " 字节。"
         );
