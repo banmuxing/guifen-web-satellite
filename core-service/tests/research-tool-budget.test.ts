@@ -26,7 +26,7 @@ test("reserves enough room for explicit error markers across the maximum tool ca
 });
 
 test("preserves only bounded extraction metadata when an HTML page body exceeds the budget", () => {
-  const budget = new ResearchToolResultBudget(2_000, 4);
+  const budget = new ResearchToolResultBudget(500, 4);
   const pageText = "PRIVATE_PAGE_BODY";
   const result = budget.append("read_public_page", JSON.stringify({
     toolId: "read_public_page",
