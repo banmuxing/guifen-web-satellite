@@ -182,6 +182,26 @@ test("timeout preserves the old request as uncertain but does not block a new in
   h.manager.dispose();
 });
 
+test("a completed new request continues dispatching while an older request remains uncertain", () => {
+  const h = createHarness();
+  h.manager.setConnectionState(true);
+  const old = h.manager.enqueue({ source: "user-text", text: "旧请求结果未知" });
+  h.manager.enqueue({ source: "user-text", text: "第二条新消息" });
+  h.clock.advanceBy(500);
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, old);
+  assert.equal(h.submitted.length, 2);
+  h.manager.handleBackendEvent(event("request.completed", "new-done-2", {
+    requestId: "request-2:2", finalSequence: -1,
+  }));
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, old);
+  const third = h.manager.enqueue({ source: "user-text", text: "第三条新消息" });
+  assert.ok(third);
+  assert.equal(h.submitted.length, 3);
+  assert.equal(h.submitted[2].requestId, "request-3:3");
+  assert.equal(h.submitted[2].text, "第三条新消息");
+  h.manager.dispose();
+});
+
 test("a late failure for an old uncertain request cannot clear a newer active request", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);

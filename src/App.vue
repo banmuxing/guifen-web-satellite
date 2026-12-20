@@ -147,7 +147,6 @@ const interactionStatus = computed(() => {
   const snapshot = deliverySnapshot.value;
 
   if (snapshot.recoveryIncomplete
-    || snapshot.blockedByUncertainMessageId
     || snapshot.blockedByFailedMessageId
     || speechState.value === "error") {
     return {
@@ -415,9 +414,8 @@ function initializeBackendSession(currentDeviceId: string): void {
     if (snapshot.blockedByUncertainMessageId) {
       const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByUncertainMessageId);
       statusText.value = message && "text" in message
-        ? `“${message.text}”的交付结果仍待核实；新消息会使用独立 requestId 继续提交`
-        : "有一条历史请求的交付结果待核实；新消息仍可独立提交";
-      audioController.setSpeechState("error");
+        ? `“${message.text}”的交付结果仍待核实；新消息可继续独立提交`
+        : "有一条历史请求的交付结果待核实；新消息可继续独立提交";
     } else if (snapshot.blockedByFailedMessageId) {
       const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByFailedMessageId);
       const failure = message?.failure;
@@ -632,7 +630,7 @@ function handleBackendModeChange(value: string): void {
   if (nextMode === backendMode.value) return;
   const snapshot = deliverySnapshot.value;
   if (snapshot.activeMessageId || snapshot.queuedCount > 0
-    || snapshot.blockedByUncertainMessageId || snapshot.blockedByFailedMessageId
+    || snapshot.blockedByFailedMessageId
     || snapshot.recoveryIncomplete
     || speaking.value || microphoneRecording.value || asrProcessing.value
     || continuousListeningEnabled.value) {
@@ -740,11 +738,7 @@ onUnmounted(() => {
         </select>
       </label>
       <p>{{ statusText }}</p>
-      <div v-if="backendMode === 'core' && deliverySnapshot.blockedByUncertainMessageId" class="delivery-actions">
-        <button type="button" @click="abandonCoreUncertain">放弃等待这条旧请求，继续交流</button>
-        <small>只记录 Core 交付处置并解除本终端阻塞；不会取消、重发或删除原请求，也不会声称它已完成。</small>
-      </div>
-      <div v-else-if="backendMode === 'core' && deliverySnapshot.blockedByFailedMessageId" class="delivery-actions">
+      <div v-if="backendMode === 'core' && deliverySnapshot.blockedByFailedMessageId" class="delivery-actions">
         <button type="button" @click="skipFailedDelivery">跳过这条已确认未执行的消息，继续交流</button>
         <small>原失败记录仍保留在本地有限历史中；跳过不会重新提交该消息。</small>
       </div>
@@ -916,8 +910,8 @@ onUnmounted(() => {
     </section>
 
     <section v-if="deliverySnapshot.blockedByUncertainMessageId" class="delivery-warning">
-      <strong>消息交付暂停</strong>
-      <p>这条历史请求可能已执行，但终端没有收到可确认的回复。Core 会保留原 requestId 和审计状态；新消息使用独立 requestId 提交，不会自动重发这条旧请求。</p>
+      <strong>历史请求结果待核实</strong>
+      <p>这条请求可能已执行，但终端没有收到可确认的回复。Core 会保留原 requestId 和审计状态；它不会阻止新消息提交，也不会被自动重发。</p>
       <p v-if="uncertainDelivery && 'text' in uncertainDelivery">待确认内容：{{ uncertainDelivery.text }}</p>
       <div v-if="backendMode === 'nestor'" class="delivery-actions">
         <button type="button" @click="resolveUncertainAsCompleted">我已收到回复，继续队列</button>
@@ -925,8 +919,7 @@ onUnmounted(() => {
       </div>
       <div v-else class="delivery-actions">
         <button type="button" @click="recoverCoreUncertain">查询 Core 原请求状态</button>
-        <button type="button" @click="abandonCoreUncertain">放弃等待这条请求，继续后续消息</button>
-        <p>放弃等待只解除本终端的交付阻塞，不代表任务已取消或没有执行；Core 会保留原请求和处置审计。</p>
+        <p>无需放弃等待即可继续聊天。可以查询原请求状态，查询不会重新提交它。</p>
       </div>
     </section>
     <section v-else-if="deliverySnapshot.blockedByFailedMessageId" class="delivery-warning">

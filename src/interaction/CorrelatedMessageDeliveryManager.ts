@@ -539,12 +539,15 @@ export class CorrelatedMessageDeliveryManager {
       const failure = request.failure!;
       this.replace(messageId, { ...message, state: "failed",
         failure: { code: failure.code, message: failure.message } } as DeliveryMessage);
-      if (this.activeMessageId === messageId) this.activeMessageId = null;
+      const failedActiveRequest = this.activeMessageId === messageId;
+      if (failedActiveRequest) this.activeMessageId = null;
       if (this.blockedMessageId === messageId) this.blockedMessageId = null;
       this.requestToMessage.delete(request.requestId);
       this.observedRequestIds.delete(request.requestId);
       this.tracker.releaseRequest(request.requestId);
-      this.failedMessageId = messageId;
+      // A late failure for an older uncertain request is historical information,
+      // not a reason to block a newer independent request already in progress.
+      if (failedActiveRequest) this.failedMessageId = messageId;
       this.pruneTerminalHistory();
       this.persistOutbox();
     } else if (request.status === "accepted" || request.status === "awaiting-output") {
@@ -556,7 +559,7 @@ export class CorrelatedMessageDeliveryManager {
       } else if (message.state === "uncertain" && request.status === "accepted") {
         this.replace(messageId, { ...message, failure: {
           code: "delivery.request-still-accepted",
-          message: "Core 已确认接收原请求，但尚未返回完成结果；后续交付继续暂停，不会重新提交。",
+          message: "Core 已确认接收原请求，但尚未返回完成结果；新请求仍可使用独立 requestId 提交，不会重发原请求。",
         } } as DeliveryMessage);
       }
       this.persistOutbox();
@@ -576,9 +579,10 @@ export class CorrelatedMessageDeliveryManager {
     if (!this.persistOutbox()) return;
     if (this.blockedMessageId && this.connected && !this.recoveryPromise) {
       void this.recoverUncertain();
-    } else if (!this.blockedMessageId && !this.dispatching) {
-      this.pump();
     }
+    // An older uncertain request is not a global FIFO lock. Always continue
+    // with queued independent requestIds after this request reaches terminal state.
+    if (!this.dispatching) this.pump();
   }
 
   private pruneTerminalHistory(): void {
