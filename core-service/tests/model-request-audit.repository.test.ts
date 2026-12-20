@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createHash } from "node:crypto";
+import { openDatabase } from "../src/database.js";
+import { ModelRequestAuditRepository } from "../src/model/model-request-audit.repository.js";
+import type { ModelRequest, ModelResponse } from "../src/model/model.types.js";
+
+const usage = {
+  inputTokens: 20, outputTokens: 5, totalTokens: 25,
+  cacheHitInputTokens: null, cacheMissInputTokens: null, reasoningTokens: null
+};
+
+test("audits actual provider body digest and page-text delivery without storing content", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ModelRequestAuditRepository(database);
+  const pageText = "截断片段";
+  const toolResult = JSON.stringify({
+    toolId: "read_public_page",
+    ok: true,
+    data: {
+      sourceType: "html",
+      contentCharacters: 10,
+      contentUtf8Bytes: 30,
+      contentSha256: "a".repeat(64),
+      text: pageText
+    }
+  });
+  const request: ModelRequest = {
+    requestId: "request-audit-1",
+    model: "deepseek-flash",
+    messages: [
+      { role: "system", content: "system" },
+      { role: "tool", toolCallId: "tool-call-1", content: toolResult }
+    ],
+    maxOutputTokens: 256,
+    reasoning: "disabled",
+    stream: false,
+    timeoutMs: 1000
+  };
+  const hooks = repository.begin(request, "deepseek");
+  const wireBody = JSON.stringify({ model: request.model, messages: request.messages });
+  hooks.onDispatch(wireBody);
+  hooks.onHttpResponse(200);
+  const response: ModelResponse = {
+    requestId: request.requestId,
+    provider: "deepseek",
+    model: "deepseek-flash",
+    providerResponseId: "provider-response-1",
+    text: "已完成",
+    finishReason: "stop",
+    usage,
+    durationMs: 12
+  };
+  hooks.onComplete(response);
+
+  const row = database.prepare("SELECT * FROM model_request_audits WHERE request_id = ?")
+    .get(request.requestId) as Record<string, unknown>;
+  assert.equal(row.dispatch_status, "completed");
+  assert.equal(row.http_status, 200);
+  assert.equal(row.request_body_bytes, Buffer.byteLength(wireBody, "utf8"));
+  assert.equal(row.request_body_sha256, createHash("sha256").update(wireBody, "utf8").digest("hex"));
+  assert.equal(row.public_page_count, 1);
+  assert.equal(row.public_page_extracted_characters, 10);
+  assert.equal(row.public_page_extracted_utf8_bytes, 30);
+  assert.equal(row.public_page_delivered_characters, pageText.length);
+  assert.equal(row.public_page_delivered_utf8_bytes, Buffer.byteLength(pageText, "utf8"));
+  assert.equal(row.provider_response_id, "provider-response-1");
+  assert.equal(row.input_tokens, 20);
+
+  const stored = JSON.stringify(row);
+  assert.equal(stored.includes(pageText), false);
+  assert.equal(stored.includes("截断片段"), false);
+  assert.equal(stored.includes("system"), false);
+  const appendix = repository.formatForRequest(request.requestId);
+  assert.match(appendix, /实际 HTTP 请求体/);
+  assert.match(appendix, /SHA-256/);
+  assert.match(appendix, /不能证明模型内部/);
+  assert.equal(appendix.includes(pageText), false);
+  database.close();
+});
+
+test("marks a dispatched request without an HTTP response as indeterminate", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ModelRequestAuditRepository(database);
+  const request: ModelRequest = {
+    requestId: "request-audit-timeout",
+    model: "deepseek-flash",
+    messages: [{ role: "user", content: "test" }],
+    maxOutputTokens: 128,
+    reasoning: "disabled",
+    stream: false,
+    timeoutMs: 1000
+  };
+  const hooks = repository.begin(request, "deepseek");
+  hooks.onDispatch('{"model":"deepseek-flash"}');
+  hooks.onFailure("timeout");
+  const row = database.prepare("SELECT dispatch_status, http_status, error_kind FROM model_request_audits WHERE request_id = ?")
+    .get(request.requestId) as Record<string, unknown>;
+  assert.deepEqual(row, { dispatch_status: "indeterminate", http_status: null, error_kind: "timeout" });
+  database.close();
+});
