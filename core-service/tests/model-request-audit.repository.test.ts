@@ -142,6 +142,58 @@ test("does not claim page delivery when the serialized provider body omits the p
 });
 
 
+
+test("records when tools were sent to DeepSeek but the model returned no tool call", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ModelRequestAuditRepository(database);
+  const tools = [{
+    type: "function" as const,
+    function: {
+      name: "read_public_page",
+      description: "Read a public page",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] }
+    }
+  }];
+  const request: ModelRequest = {
+    requestId: "request-tool-not-called",
+    model: "deepseek-flash",
+    messages: [{ role: "user", content: "请核实这个页面" }],
+    tools,
+    maxOutputTokens: 256,
+    reasoning: "disabled",
+    stream: false,
+    timeoutMs: 1000
+  };
+  const hooks = repository.begin(request, "deepseek");
+  hooks.onDispatch(JSON.stringify({
+    model: request.model, messages: request.messages, tools, tool_choice: "auto"
+  }));
+  hooks.onHttpResponse(200);
+  hooks.onComplete({
+    requestId: request.requestId,
+    provider: "deepseek",
+    model: "deepseek-flash",
+    providerResponseId: "tool-not-called-response",
+    text: "我会核实。",
+    finishReason: "stop",
+    usage,
+    durationMs: 8
+  });
+  const row = database.prepare("SELECT * FROM model_request_audits WHERE request_id = ?")
+    .get(request.requestId) as Record<string, unknown>;
+  assert.deepEqual(JSON.parse(String(row.offered_tool_names_json)), ["read_public_page"]);
+  assert.deepEqual(JSON.parse(String(row.wire_tool_names_json)), ["read_public_page"]);
+  assert.equal(row.wire_tool_choice, "auto");
+  assert.equal(row.response_finish_reason, "stop");
+  assert.equal(row.response_tool_call_count, 0);
+  assert.deepEqual(JSON.parse(String(row.response_tool_names_json)), []);
+  const report = repository.formatForRequest(request.requestId);
+  assert.match(report, /实际 HTTP body 工具定义：函数工具 1 个/);
+  assert.match(report, /Core 解析出的函数工具调用=0/);
+  database.close();
+});
+
+
 test("records offered function tools, provider-native mode and normalized response tool calls without arguments", () => {
   const database = openDatabase(":memory:");
   const repository = new ModelRequestAuditRepository(database);
