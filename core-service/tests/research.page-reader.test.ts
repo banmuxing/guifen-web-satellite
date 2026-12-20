@@ -362,6 +362,6 @@ test("uses the canonical docker-library docs path for an Official Image shell wi
   assert.deepEqual(requested, [hub.url, docs.url]);
   assert.equal(page.extractionMethod, "linked-content");
   assert.equal(page.linkedContentSource?.discoveryMethod, "official-image-path");
-  assert.match(page.text, /Mount \\/var\\/lib\\/postgresql to persist the database/);
+  assert.match(page.text, /Mount \/var\/lib\/postgresql to persist the database/);
 });
 
