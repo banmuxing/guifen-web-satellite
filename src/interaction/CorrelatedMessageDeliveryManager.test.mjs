@@ -160,21 +160,61 @@ test("unsolicited output and notification acknowledgements never complete user r
   h.manager.dispose();
 });
 
-test("timeout blocks later messages; a late matching terminal event resolves the uncertainty", () => {
+test("timeout preserves the old request as uncertain but does not block a new independent requestId", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);
-  const first = h.manager.enqueue({ source: "user-text", text: "超时请求" });
-  h.manager.enqueue({ source: "user-text", text: "不能越过" });
+  const first = h.manager.enqueue({ source: "user-text", text: "结果未知的旧请求" });
+  const second = h.manager.enqueue({ source: "user-text", text: "新的独立请求" });
   h.clock.advanceBy(500);
   assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, first);
-  assert.equal(h.submitted.length, 1);
-  h.manager.handleBackendEvent(event("request.completed", "late-done", { requestId: "request-1:1", finalSequence: -1 }));
-  assert.equal(h.manager.getSnapshot().messages[0].state, "completed");
-  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, null);
   assert.equal(h.submitted.length, 2);
+  assert.equal(h.submitted[0].requestId, "request-1:1");
+  assert.equal(h.submitted[1].requestId, "request-2:2");
+  assert.equal(h.submitted[1].text, "新的独立请求");
+  assert.equal(h.manager.getSnapshot().activeMessageId, second);
+  h.manager.handleBackendEvent(event("request.completed", "late-done", { requestId: "request-1:1", finalSequence: -1 }));
+  assert.equal(h.manager.getSnapshot().messages.find(message => message.messageId === first).state, "completed");
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, null);
+  assert.equal(h.manager.getSnapshot().activeMessageId, second);
+  h.clock.advanceBy(500);
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, second,
+    "late completion of the old request must not cancel the new request timeout");
   h.manager.dispose();
 });
 
+test("a late failure for an old uncertain request cannot clear a newer active request", () => {
+  const h = createHarness();
+  h.manager.setConnectionState(true);
+  const first = h.manager.enqueue({ source: "user-text", text: "旧请求结果未知" });
+  const second = h.manager.enqueue({ source: "user-text", text: "新请求正在处理" });
+  h.clock.advanceBy(500);
+  assert.equal(h.manager.getSnapshot().activeMessageId, second);
+  h.manager.handleBackendEvent(event("request.failed", "old-failed-late", {
+    requestId: "request-1:1", code: "old-failure", message: "旧请求失败",
+    outcome: "execution-failed", retryable: false,
+  }));
+  assert.equal(h.manager.getSnapshot().messages.find(message => message.messageId === first).state, "failed");
+  assert.equal(h.manager.getSnapshot().activeMessageId, second);
+  h.manager.dispose();
+});
+test("restored uncertain Core history does not resubmit old work and allows a new request", async () => {
+  const h = createHarness();
+  h.manager.restorePending([{
+    requestId: "server-old-request", conversationId: "conversation-1", turnId: "turn-1",
+    sequenceNo: 1, text: "Core 中的旧请求", status: "indeterminate",
+  }]);
+  h.manager.setConnectionState(true);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(h.recoveryCalls[0].requestId, "server-old-request");
+  assert.equal(h.submitted.length, 0);
+  const next = h.manager.enqueue({ source: "user-text", text: "刷新后继续的新消息", conversationId: "conversation-1" });
+  assert.ok(next);
+  assert.equal(h.submitted.length, 1);
+  assert.notEqual(h.submitted[0].requestId, "server-old-request");
+  assert.equal(h.submitted[0].text, "刷新后继续的新消息");
+  assert.notEqual(h.manager.getSnapshot().blockedByUncertainMessageId, null);
+  h.manager.dispose();
+});
 test("connection loss does not trigger retry and a correlated late failure requires explicit skip", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);
@@ -303,7 +343,7 @@ test("publishes complete ordered assistant output snapshots to the conversation 
   h.manager.dispose();
 });
 
-test("accepted and partial recovery events do not release an uncertain FIFO block", async () => {
+test("accepted and partial recovery events keep the old request uncertain while allowing a new request", async () => {
   const h = createHarness({
     recoverRequest: async () => [
       event("request.accepted", "recovered-accepted", { requestId: "request-1:1" }),
@@ -322,7 +362,9 @@ test("accepted and partial recovery events do not release an uncertain FIFO bloc
   const snapshot = h.manager.getSnapshot();
   assert.equal(snapshot.messages[0].state, "uncertain");
   assert.equal(snapshot.blockedByUncertainMessageId, first);
-  assert.equal(h.submitted.length, 1);
+  assert.equal(h.submitted.length, 2);
+  assert.equal(h.submitted[0].requestId, "request-1:1");
+  assert.equal(h.submitted[1].requestId, "request-2:2");
   h.manager.dispose();
 });
 
@@ -354,7 +396,7 @@ test("recovery resolves the original request with matching replayed events and n
   h.manager.dispose();
 });
 
-test("recovery failure preserves uncertainty and blocks later requests", async () => {
+test("recovery failure preserves uncertainty without blocking a new independent request", async () => {
   const h = createHarness({ recoverRequest: async () => { throw new Error("status endpoint offline"); } });
   h.manager.setConnectionState(true);
   const first = h.manager.enqueue({ source: "user-text", text: "第一条" });
@@ -364,7 +406,8 @@ test("recovery failure preserves uncertainty and blocks later requests", async (
   await h.manager.recoverUncertain();
   assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, first);
   assert.equal(h.manager.getSnapshot().messages[0].state, "uncertain");
-  assert.equal(h.submitted.length, 1);
+  assert.equal(h.submitted.length, 2);
+  assert.equal(h.submitted[1].text, "第二条");
   assert.equal(h.faults.some((fault) => fault.code === "delivery.recovery-failed"), true);
   h.manager.dispose();
 });
@@ -438,7 +481,7 @@ test("terminal delivery history is bounded without evicting pending requests", (
 });
 
 
-test("a backend event observed before submit returns false makes the outcome uncertain", () => {
+test("contradictory submit outcomes remain uncertain without blocking a second independent request", () => {
   const clock = new FakeClock();
   const submitted = [];
   let manager;
@@ -468,7 +511,8 @@ test("a backend event observed before submit returns false makes the outcome unc
   assert.equal(snapshot.messages[0].messageId, first);
   assert.equal(snapshot.messages[0].state, "uncertain");
   assert.equal(snapshot.blockedByUncertainMessageId, first);
-  assert.equal(submitted.length, 1);
+  assert.equal(submitted.length, 2);
+  assert.equal(snapshot.messages[1].state, "uncertain");
   manager.dispose();
 });
 
@@ -643,7 +687,7 @@ test("restores an in-flight Outbox record as uncertain and never resubmits it", 
   h.manager.dispose();
 });
 
-test("explicitly abandons an uncertain request and continues with the next queued message", async () => {
+test("explicit abandon remains an audited option after a new request has already continued", async () => {
   const h = createHarness({
     abandonDelivery: async (requestId, reason) => ({
       protocolVersion: 1, eventId: "abandon:" + requestId,
@@ -655,7 +699,8 @@ test("explicitly abandons an uncertain request and continues with the next queue
   const blockedId = h.manager.getSnapshot().blockedByUncertainMessageId;
   h.manager.setConnectionState(true);
   h.manager.enqueue({ source: "user-text", text: "后续新请求" });
-  assert.equal(h.submitted.length, 0);
+  assert.equal(h.submitted.length, 1);
+  assert.equal(h.submitted[0].text, "后续新请求");
   assert.equal(await h.manager.abandonUncertain(blockedId, "用户明确选择放弃等待"), true);
   assert.equal(h.manager.getSnapshot().messages[0].state, "abandoned");
   assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, null);
