@@ -145,7 +145,7 @@ type ResearchExecutionRecord = {
 function safeResearchLabel(value: unknown, maxLength = 160): string {
   if (typeof value !== "string") return "";
   const normalized = value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
-  const markdown = new Set(["\\", String.fromCharCode(96), "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", ".", "!", "<", ">", "|"]);
+  const markdown = new Set(["\\", String.fromCharCode(96), "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", "!", "<", ">", "|"]);
   return Array.from(normalized, character => markdown.has(character) ? " " : character)
     .join("").replace(/\s+/g, " ").trim().slice(0, maxLength);
 }
@@ -163,6 +163,32 @@ function safeResearchExcerpt(value: unknown, maxLength = 1_000): string {
   if (typeof value !== "string") return "";
   return safeResearchLabel(value.replace(/<[^>]*>/g, " "), maxLength);
 }
+function appendPublicPageFailureDiagnostics(lines: string[], data: unknown): void {
+  if (typeof data !== "object" || data === null) return;
+  const page = (data as Record<string, unknown>).publicPage;
+  if (typeof page !== "object" || page === null) return;
+  const value = page as Record<string, unknown>;
+  const url = safeResearchUrl(value.url);
+  const status = typeof value.statusCode === "number" && Number.isInteger(value.statusCode) ? value.statusCode : null;
+  const contentType = safeResearchLabel(value.contentType, 100);
+  const bytes = typeof value.responseBytes === "number" && Number.isSafeInteger(value.responseBytes) ? value.responseBytes : null;
+  const title = safeResearchLabel(value.title, 160);
+  const method = ["main", "article", "document"].includes(String(value.extractionMethod)) ? String(value.extractionMethod) : "unknown";
+  const candidates = typeof value.candidateCharacters === "object" && value.candidateCharacters !== null
+    ? value.candidateCharacters as Record<string, unknown> : {};
+  const count = (candidate: unknown): number =>
+    typeof candidate === "number" && Number.isSafeInteger(candidate) && candidate >= 0 ? candidate : 0;
+  lines.push("  - **网页失败诊断：**" +
+    (status === null ? "" : " HTTP " + status) +
+    (contentType ? "；Content-Type " + contentType : "") +
+    (bytes === null ? "" : "；响应字节数 " + bytes) +
+    (title ? "；标题 " + title : "") +
+    "；提取范围 " + method +
+    "；候选正文字符数 main/article/document=" +
+    count(candidates.main) + "/" + count(candidates.article) + "/" + count(candidates.document) + "。");
+  if (url) lines.push("  - 失败响应地址：" + url);
+}
+
 function appendGitHubApiRequestTrace(lines: string[], data: unknown): void {
   if (typeof data !== "object" || data === null) return;
   const apiRequests = (data as Record<string, unknown>).apiRequests;
@@ -200,6 +226,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
     if (!result.ok) {
       lines.push("- **" + toolId + "：执行失败**（" + (result.error ?? "TOOL_EXECUTION_FAILED") + "；耗时 " + result.durationMs + " ms）");
       if (record.reused) lines.push("  - 重复调用：复用本轮已有失败结果，未再次请求上游。");
+      appendPublicPageFailureDiagnostics(lines, result.data);
       appendGitHubApiRequestTrace(lines, result.data);
       const failedUrl = safeResearchUrl(record.requestedUrl);
       if (failedUrl) lines.push("  - 失败的读取地址：" + failedUrl);

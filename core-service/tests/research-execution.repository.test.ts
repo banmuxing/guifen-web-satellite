@@ -98,3 +98,35 @@ test("retains bounded structured GitHub release evidence in the execution audit"
   assert.equal(summary.apiEvidenceExcerpt, evidence);
   database.close();
 });
+
+test("persists bounded failed public-page extraction diagnostics", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ResearchExecutionRepository(database);
+  const id = repository.begin("request-page-failure", 0, "read_public_page", {
+    url: "https://github.com/example/project/releases"
+  });
+  repository.complete(id, {
+    toolId: "read_public_page",
+    ok: false,
+    error: "PUBLIC_WEB_CONTENT_INCOMPLETE",
+    trust: "untrusted_public_data",
+    data: {
+      publicPage: {
+        url: "https://github.com/example/project/releases",
+        statusCode: 200,
+        contentType: "text/html",
+        responseBytes: 18342,
+        title: "Releases · example/project",
+        extractionMethod: "document",
+        candidateCharacters: { main: 0, article: 0, document: 17 }
+      }
+    },
+    durationMs: 17
+  }, false);
+  const row = database.prepare("SELECT result_summary_json FROM research_tool_executions WHERE id = ?").get(id) as { result_summary_json: string };
+  const summary = JSON.parse(row.result_summary_json) as { publicPage?: { statusCode: number; responseBytes: number; candidateCharacters: { document: number } } };
+  assert.equal(summary.publicPage?.statusCode, 200);
+  assert.equal(summary.publicPage?.responseBytes, 18342);
+  assert.equal(summary.publicPage?.candidateCharacters.document, 17);
+  database.close();
+});

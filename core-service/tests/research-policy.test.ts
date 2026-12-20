@@ -32,3 +32,22 @@ test("does not add research policy to ordinary non-recency questions", () => {
   assert.equal(buildResearchTaskContext("解释一下什么是大语言模型"), null);
   assert.equal(buildResearchQualityNotice("解释一下什么是大语言模型"), "");
 });
+
+test("uses an explicitly supplied GitHub Releases API URL without deriving a redundant latest endpoint", async () => {
+  const { classifyResearchIntent } = await import("../src/model/research-policy.js");
+  const intent = classifyResearchIntent([
+    "请读取项目主页和 Releases 页面，并核实 GitHub Releases API",
+    "https://github.com/docker/compose",
+    "https://github.com/docker/compose/releases",
+    "https://api.github.com/repos/docker/compose/releases?per_page=10"
+  ].join("\n"));
+  assert.deepEqual(intent.requiredGitHubApiUrls, [
+    "https://api.github.com/repos/docker/compose/releases?per_page=10"
+  ]);
+});
+
+test("derives the GitHub Releases API URL only when no explicit API URL was supplied", async () => {
+  const { classifyResearchIntent } = await import("../src/model/research-policy.js");
+  const intent = classifyResearchIntent("请读取并核实 https://github.com/docker/compose/releases 的 GitHub Releases API");
+  assert.deepEqual(intent.requiredGitHubApiUrls, ["https://github.com/docker/compose/releases"]);
+});

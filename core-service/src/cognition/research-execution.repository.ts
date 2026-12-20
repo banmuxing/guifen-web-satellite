@@ -56,6 +56,32 @@ function summarize(result: ExternalToolResult): string {
     ...(data.sourceType === "github_api" && typeof data.text === "string" ? { apiEvidenceExcerpt: data.text.slice(0, 9_000) } : {}),
     ...(Array.isArray(data.results) ? { resultCount: data.results.length } : {})
   };
+  if (typeof data.publicPage === "object" && data.publicPage !== null) {
+    const page = data.publicPage as Record<string, unknown>;
+    const url = typeof page.url === "string" ? safeAuditUrl(page.url) : null;
+    const candidate = typeof page.candidateCharacters === "object" && page.candidateCharacters !== null
+      ? page.candidateCharacters as Record<string, unknown> : {};
+    const safeCount = (value: unknown): number | undefined =>
+      Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 1_000_000 ? Number(value) : undefined;
+    const responseBytes = safeCount(page.responseBytes);
+    const statusCode = Number.isInteger(page.statusCode) && Number(page.statusCode) >= 100 && Number(page.statusCode) <= 599
+      ? Number(page.statusCode) : undefined;
+    if (url && responseBytes !== undefined && statusCode !== undefined) {
+      summary.publicPage = {
+        url,
+        statusCode,
+        contentType: typeof page.contentType === "string" ? page.contentType.slice(0, 100) : "",
+        responseBytes,
+        title: typeof page.title === "string" ? page.title.slice(0, 240) : null,
+        extractionMethod: ["main", "article", "document"].includes(String(page.extractionMethod)) ? page.extractionMethod : "document",
+        candidateCharacters: {
+          main: safeCount(candidate.main) ?? 0,
+          article: safeCount(candidate.article) ?? 0,
+          document: safeCount(candidate.document) ?? 0
+        }
+      };
+    }
+  }
   if (Array.isArray(data.apiRequests)) {
     summary.apiRequests = data.apiRequests.slice(0, 8).map(item => {
       if (typeof item !== "object" || item === null) return null;
