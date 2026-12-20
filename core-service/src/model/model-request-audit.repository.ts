@@ -317,7 +317,7 @@ export class ModelRequestAuditRepository {
       try { responseNames = JSON.parse(row.response_tool_names_json) as string[]; } catch { responseNames = []; }
       try { providerCalls = JSON.parse(row.provider_native_tool_calls_json) as typeof providerCalls; } catch { providerCalls = []; }
       lines.push(
-        "  - 工具调用链：Core 提供给模型的函数工具 " + offeredNames.length +
+        "  - 工具调用链：Core 提供给模型的函数工具 " + offeredNames.length + " 个" +
         (offeredNames.length ? "（" + offeredNames.join(", ") + "）" : "") +
         "；DeepSeek 原生联网=" + (row.native_web_search_enabled === 1 ? "启用" : "未启用") + "。"
       );
