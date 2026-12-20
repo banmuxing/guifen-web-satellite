@@ -110,3 +110,39 @@ test("normalizes OpenAI-compatible function tool calls", async () => {
   assert.equal(result.text, "");
   assert.equal(result.toolCalls?.[0]?.name, "web_search");
 });
+
+test("reports the exact serialized provider body and HTTP response to request audit hooks", async () => {
+  let capturedBody = "";
+  let dispatchedBody = "";
+  let httpStatus: number | null = null;
+  const client = new OpenAICompatibleAdapter({
+    apiKey: "test-secret",
+    modelId: "gpt-test",
+    providerId: "openai"
+  }, async (_input, init) => {
+    capturedBody = String(init?.body);
+    return new Response(JSON.stringify({
+      id: "audit-response",
+      model: "gpt-test",
+      choices: [{ message: { content: "audit ok" }, finish_reason: "stop" }]
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  });
+  await client.generate({
+    requestId: "audit-openai",
+    model: "gpt-test",
+    messages: [{ role: "user", content: "hello" }],
+    maxOutputTokens: 128,
+    reasoning: "disabled",
+    stream: false,
+    timeoutMs: 1000,
+    audit: {
+      onDispatch: body => { dispatchedBody = body; },
+      onHttpResponse: status => { httpStatus = status; },
+      onComplete: () => undefined,
+      onFailure: () => undefined
+    }
+  });
+  assert.equal(dispatchedBody, capturedBody);
+  assert.equal(httpStatus, 200);
+  assert.equal(dispatchedBody.includes("test-secret"), false);
+});
