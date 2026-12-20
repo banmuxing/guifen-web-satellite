@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyResearchIntent } from "../src/model/research-policy.js";
+import { buildResearchTaskContext, classifyResearchIntent } from "../src/model/research-policy.js";
 
 test("forces a direct page read and disables search when the user says not to search", () => {
   const url = "https://example.com/releases";
@@ -81,4 +81,16 @@ test("routes an explicit api.github.com Releases URL as API evidence without req
   assert.equal(intent.required, true);
   assert.deepEqual(intent.requiredPageUrls, []);
   assert.deepEqual(intent.requiredGitHubApiUrls, [url]);
+});
+
+test("requires the model to enumerate GitHub release metadata and distinguish drafts and pre-releases", () => {
+  const api = "https://api.github.com/repos/example/project/releases?per_page=10";
+  const page = "https://github.com/example/project/releases";
+  const intent = classifyResearchIntent("请读取网页并核实 GitHub Releases 官方 API：" + page + " " + api);
+  const context = buildResearchTaskContext("请读取网页并核实 GitHub Releases 官方 API：" + page + " " + api, intent);
+  assert.ok(context);
+  assert.match(context, /必须读取 entries 数组并逐条报告/);
+  assert.match(context, /draft=true/);
+  assert.match(context, /prerelease=true/);
+  assert.match(context, /不得声称它们超出该集合的全局最新值/);
 });

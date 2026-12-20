@@ -134,8 +134,10 @@ describe("GitHub official API research reader", () => {
     assert.ok(page);
     assert.equal(page.url, requestedUrl);
     assert.equal(page.title, "example/project · exact GitHub Releases API response");
-    assert.match(page.text, /Entries returned by this exact request: 0/);
-    assert.match(page.text, /empty JSON array/);
+    const evidence = JSON.parse(page.text) as { returned_count: number; included_count: number; entries: unknown[] };
+    assert.equal(evidence.returned_count, 0);
+    assert.equal(evidence.included_count, 0);
+    assert.deepEqual(evidence.entries, []);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.url, requestedUrl);
     assert.equal(calls[0]?.accept, "application/vnd.github+json");
@@ -248,25 +250,27 @@ describe("GitHub official API research reader", () => {
     const requested: string[] = [];
     const request: MockRequest = async url => {
       requested.push(url);
-      const response = jsonResponse([{ tag_name: "v1.2.3", name: "v1.2.3", published_at: "2026-12-19T00:00:00Z", html_url: "https://github.com/example/project/releases/tag/v1.2.3", body: "Notes" }]);
+      const response = jsonResponse([{ tag_name: "v1.2.3", name: "v1.2.3", published_at: "2026-12-19T00:00:00Z", prerelease: false, draft: false, html_url: "https://github.com/example/project/releases/tag/v1.2.3", body: "Notes" }]);
       return { ...response, url };
     };
     const exactUrl = "https://api.github.com/repos/example/project/releases?per_page=10&page=2";
     const page = await readGitHubResource(exactUrl, undefined, request);
     assert.ok(page);
     assert.equal(page.url, exactUrl);
-    assert.match(page.text, /Entries returned by this exact request: 1/);
-    assert.match(page.text, /v1.2.3/);
+    const evidence = JSON.parse(page.text) as { returned_count: number; entries: Array<{ tag_name: string; prerelease: boolean; draft: boolean }> };
+    assert.equal(evidence.returned_count, 1);
+    assert.equal(evidence.entries[0]?.tag_name, "v1.2.3");
+    assert.equal(evidence.entries[0]?.prerelease, false);
+    assert.equal(evidence.entries[0]?.draft, false);
     assert.deepEqual(requested, [exactUrl]);
     assert.equal(page.apiRequests[0]?.url, exactUrl);
   });
 
-  it("reads a ten-entry Releases API page larger than the former 512 KB cap within a bounded 2 MB limit", async () => {
+  it("preserves all six required fields for all ten releases without copying huge release bodies", async () => {
     let requestedMaxBytes = 0;
     const releases = Array.from({ length: 10 }, (_, index) => ({
-      tag_name: "v" + (10 - index) + ".0.0",
-      name: "Release " + index,
-      published_at: "2026-12-19T00:00:00Z",
+      tag_name: "v" + (10 - index) + ".0.0", name: "Release " + index,
+      published_at: "2026-12-19T00:00:00Z", prerelease: index === 1, draft: index === 9,
       html_url: "https://github.com/example/project/releases/tag/v" + (10 - index) + ".0.0",
       body: "Release notes detail. ".repeat(3_500)
     }));
@@ -278,9 +282,26 @@ describe("GitHub official API research reader", () => {
     const page = await readGitHubResource(exactUrl, undefined, request);
     assert.ok(page);
     assert.equal(requestedMaxBytes, 2 * 1024 * 1024);
-    assert.match(page.text, /Entries returned by this exact request: 10/);
-    assert.match(page.text, /Entry 1:/);
-    assert.ok(page.text.length <= 2_700, "the exact API reader must preserve its existing bounded output cap");
+    const evidence = JSON.parse(page.text) as {
+      record_type: string; returned_count: number; included_count: number;
+      entries: Array<Record<string, unknown>>;
+    };
+    assert.equal(evidence.record_type, "github_releases_api_collection");
+    assert.equal(evidence.returned_count, 10);
+    assert.equal(evidence.included_count, 10);
+    assert.equal(evidence.entries.length, 10);
+    for (const entry of evidence.entries) {
+      assert.equal(typeof entry.tag_name, "string");
+      assert.equal(typeof entry.name, "string");
+      assert.equal(typeof entry.published_at, "string");
+      assert.equal(typeof entry.prerelease, "boolean");
+      assert.equal(typeof entry.draft, "boolean");
+      assert.equal(typeof entry.html_url, "string");
+    }
+    assert.equal(evidence.entries[1]?.prerelease, true);
+    assert.equal(evidence.entries[9]?.draft, true);
+    assert.ok(page.text.length <= 2_700);
+    assert.doesNotMatch(page.text, /Release notes detail/);
   });
 
   it("rejects malformed API responses instead of claiming a successful read", async () => {

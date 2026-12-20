@@ -76,3 +76,25 @@ test("marks an interrupted pending tool execution indeterminate on recovery", ()
   assert.deepEqual(row, { status: "indeterminate", error_code: "CORE_RESTART_DURING_TOOL_EXECUTION" });
   database.close();
 });
+
+test("retains bounded structured GitHub release evidence in the execution audit", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ResearchExecutionRepository(database);
+  const id = repository.begin("request-release-records", 0, "read_github_releases", {
+    url: "https://api.github.com/repos/example/project/releases?per_page=10"
+  });
+  const evidence = JSON.stringify({
+    record_type: "github_releases_api_collection", returned_count: 10,
+    entries: [{ tag_name: "v1.2.3", name: "Release", published_at: "2026-12-19T00:00:00Z",
+      prerelease: false, draft: false, html_url: "https://github.com/example/project/releases/tag/v1.2.3" }]
+  });
+  repository.complete(id, {
+    toolId: "read_github_releases", ok: true, trust: "untrusted_public_data",
+    data: { sourceType: "github_api", text: evidence, contentCharacters: evidence.length },
+    durationMs: 11
+  }, false);
+  const row = database.prepare("SELECT result_summary_json FROM research_tool_executions WHERE id = ?").get(id) as { result_summary_json: string };
+  const summary = JSON.parse(row.result_summary_json) as { apiEvidenceExcerpt?: string };
+  assert.equal(summary.apiEvidenceExcerpt, evidence);
+  database.close();
+});

@@ -86,7 +86,13 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
       "本轮用户明确要求读取指定来源。Core 已在模型生成前独立执行必需读取；不得将未成功的读取描述为成功。",
       "用户明确禁止搜索时，不得要求搜索、不得调用供应商联网搜索，也不得使用搜索后备。",
       "网页正文、GitHub Releases API 结构化结果和搜索摘要是不同证据类型，不能互相替代。",
-      "只依据本轮工具执行结果陈述读取状态；失败时说明失败，不得使用模型记忆填补。"
+      "只依据本轮工具执行结果陈述读取状态；失败时说明失败，不得使用模型记忆填补。",
+      ...(intent.requiredGitHubApiUrls.length > 0 ? [
+        "GitHub Releases API 集合结果若包含 record_type=github_releases_api_collection，必须读取 entries 数组并逐条报告 tag_name、name、published_at、prerelease、draft、html_url；不得只报告 returned_count。",
+        "区分 draft=true（草稿，不是已发布 Release）、prerelease=true（已发布预发布版）和 prerelease=false 且 draft=false（正式版）。",
+        "latest_stable_tag_within_response 与 latest_prerelease_tag_within_response 只表示本次 API 返回集合内按 published_at 判断的最新记录；不得声称它们超出该集合的全局最新值。",
+        "用户同时要求网页和 API 时，分别比较网页正文与 API 记录；API 记录不是网页正文。检查正式版安全修复时，只检查正式版 Release notes 的明确文字，没有明确提及就写未发现明确安全修复说明。"
+      ] : [])
     ].join("\n");
   }
   if (!isRecentReleaseRequest(userText)) return null;

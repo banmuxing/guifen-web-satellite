@@ -246,8 +246,40 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       if (record.reused) lines.push("  - 重复调用：复用本轮已有 API 结果，未再次请求上游。");
       if (url) lines.push("  - API 对应仓库页面：" + url);
       lines.push("  - API 输出类型：GitHub Releases 结构化 API 记录。");
-      const excerpt = safeResearchExcerpt(data.text, 1_000);
-      if (excerpt) lines.push("  - API 结构化结果摘要（非网页正文）： " + excerpt);
+      let renderedEntries = false;
+      if (typeof data.text === "string") {
+        try {
+          const evidence = JSON.parse(data.text) as Record<string, unknown>;
+          if (evidence.record_type === "github_releases_api_collection" && Array.isArray(evidence.entries)) {
+            const returnedCount = typeof evidence.returned_count === "number" ? evidence.returned_count : evidence.entries.length;
+            lines.push("  - 精确 API 集合：实际返回 " + returnedCount + " 条；以下逐条展示工具提取的字段（非网页正文）：");
+            if (typeof evidence.latest_stable_tag_within_response === "string") {
+              lines.push("  - 本次 API 返回集合内最新正式版（按 published_at）： " + safeResearchLabel(evidence.latest_stable_tag_within_response, 100));
+            }
+            if (typeof evidence.latest_prerelease_tag_within_response === "string") {
+              lines.push("  - 本次 API 返回集合内最新预发布版（按 published_at）： " + safeResearchLabel(evidence.latest_prerelease_tag_within_response, 100));
+            }
+            for (const [index, item] of evidence.entries.slice(0, 10).entries()) {
+              if (typeof item !== "object" || item === null) continue;
+              const entry = item as Record<string, unknown>;
+              const tag = safeResearchLabel(entry.tag_name, 100) || "未提供";
+              const name = safeResearchLabel(entry.name, 120) || "未提供";
+              const published = safeResearchLabel(entry.published_at, 40) || "未提供";
+              const prerelease = entry.prerelease === true ? "true" : entry.prerelease === false ? "false" : "unknown";
+              const draft = entry.draft === true ? "true" : entry.draft === false ? "false" : "unknown";
+              const releaseUrl = safeResearchUrl(entry.html_url);
+              lines.push("    - #" + (index + 1) + " tag=" + tag + "；name=" + name +
+                "；published_at=" + published + "；prerelease=" + prerelease +
+                "；draft=" + draft + "；html_url=" + (releaseUrl || "未提供"));
+            }
+            renderedEntries = true;
+          }
+        } catch { /* Preserve the safe bounded excerpt if this is not a collection response. */ }
+      }
+      if (!renderedEntries) {
+        const excerpt = safeResearchExcerpt(data.text, 2_500);
+        if (excerpt) lines.push("  - API 结构化结果摘要（非网页正文）： " + excerpt);
+      }
       appendGitHubApiRequestTrace(lines, data);
     }
   }
@@ -711,9 +743,13 @@ export class CognitionService {
     const toolBudgetNotice = ignoredToolCallsAfterBudget
       ? "Core 已阻止模型在本轮研究工具预算耗尽后提出的额外工具调用；这些调用没有执行。"
       : "";
-    const answerText = [researchEvidenceGateNotice || finalResponse.text.trim(), toolBudgetNotice]
-      .filter(Boolean)
-      .join("\n\n");
+    const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi ||
+      (researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation);
+    const answerText = [
+      evidenceGateBlocksAnswer ? researchEvidenceGateNotice : finalResponse.text.trim(),
+      !evidenceGateBlocksAnswer ? researchEvidenceGateNotice : "",
+      toolBudgetNotice
+    ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
       text: answerText + researchAppendix + researchQualityNotice + buildResearchExecutionAppendix(researchExecutions),

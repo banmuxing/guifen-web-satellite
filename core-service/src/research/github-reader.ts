@@ -130,6 +130,8 @@ function formatRelease(owner: string, repo: string, value: unknown, versionLabel
     `${versionLabel}: ${tag}`,
     `Title: ${title}`,
     `Published at: ${publishedAt}`,
+    `Draft: ${value.draft === true}`,
+    `Pre-release: ${value.prerelease === true}`,
     "Release notes:",
     body || "(The release has no published release-note body.)",
     `Official source: ${htmlUrl}`
@@ -268,36 +270,44 @@ async function readExactGitHubReleasesApiUrl(
 ): Promise<GitHubPage> {
   const value = await requestJson(parsed.url.toString(), signal, request, apiRequests);
   if (!Array.isArray(value)) throw new Error("GITHUB_API_RESPONSE_INVALID");
-  const lines = [
-    `Repository: ${parsed.owner}/${parsed.repo}`,
-    "Record type: exact GitHub Releases API collection response",
-    `Requested API URL: ${parsed.url.toString()}`,
-    `Entries returned by this exact request: ${value.length}`
-  ];
-  if (value.length === 0) {
-    lines.push("Evidence: GitHub returned an empty JSON array ([]) for the exact requested API URL.");
-    lines.push("Scope: this confirms that the requested API page returned no entries; it does not silently substitute another endpoint, page, tag list, or commit list.");
-  } else {
-    for (const [index, item] of value.slice(0, 10).entries()) {
-      if (!isRecord(item)) throw new Error("GITHUB_API_RESPONSE_INVALID");
-      const tag = textValue(item.tag_name, 120) || "(tag unavailable)";
-      const name = textValue(item.name, 200) || tag;
-      const publishedAt = textValue(item.published_at, 80) || "not provided";
-      const htmlUrl = textValue(item.html_url, 500) || "not provided";
-      const kind = item.draft === true ? "draft (not publicly published)" :
-        item.prerelease === true ? "published pre-release" : "published stable release";
-      const body = textValue(item.body, 700);
-      lines.push(`Entry ${index + 1}: ${kind}`, `Tag: ${tag}`, `Title: ${name}`,
-        `Published at: ${publishedAt}`, `Official source: ${htmlUrl}`,
-        `Release notes: ${body || "(No release-note body returned.)"}`);
+  const entries = value.slice(0, 10).map(item => {
+    if (!isRecord(item) || typeof item.draft !== "boolean" || typeof item.prerelease !== "boolean") {
+      throw new Error("GITHUB_API_RESPONSE_INVALID");
     }
-    if (value.length > 10) lines.push(`Only the first 10 of ${value.length} returned entries are included in this evidence summary.`);
-  }
+    const tagName = textValue(item.tag_name, 100);
+    const name = textValue(item.name, 120) || null;
+    const publishedAt = textValue(item.published_at, 40) || null;
+    const htmlUrl = textValue(item.html_url, 300);
+    if (!tagName || !htmlUrl) throw new Error("GITHUB_API_RELEASE_METADATA_INCOMPLETE");
+    let parsedUrl: URL;
+    try { parsedUrl = validatePublicHttpsUrl(htmlUrl); } catch { throw new Error("GITHUB_API_RELEASE_METADATA_INCOMPLETE"); }
+    if (parsedUrl.hostname.toLowerCase() !== "github.com" ||
+        !parsedUrl.pathname.startsWith(`/${parsed.owner}/${parsed.repo}/releases/tag/`)) {
+      throw new Error("GITHUB_API_RELEASE_METADATA_INCOMPLETE");
+    }
+    return { tag_name: tagName, name, published_at: publishedAt,
+      prerelease: item.prerelease, draft: item.draft, html_url: parsedUrl.toString() };
+  });
+  const newestByDate = (predicate: (entry: typeof entries[number]) => boolean): string | null =>
+    [...entries].filter(entry => !entry.draft && predicate(entry) && entry.published_at !== null)
+      .sort((left, right) => Date.parse(right.published_at!) - Date.parse(left.published_at!))[0]?.tag_name ?? null;
+  const evidence = {
+    repository: `${parsed.owner}/${parsed.repo}`,
+    record_type: "github_releases_api_collection",
+    requested_api_url: parsed.url.toString(),
+    returned_count: value.length,
+    included_count: entries.length,
+    latest_stable_tag_within_response: newestByDate(entry => !entry.prerelease),
+    latest_prerelease_tag_within_response: newestByDate(entry => entry.prerelease),
+    entries
+  };
+  const text = JSON.stringify(evidence);
+  if (Buffer.byteLength(text, "utf8") > 2_700) throw new Error("GITHUB_API_RESULT_TOO_LARGE");
   return {
     url: parsed.url.toString(),
     title: `${parsed.owner}/${parsed.repo} · exact GitHub Releases API response`,
     contentType: "application/vnd.github+json",
-    text: lines.join("\n").slice(0, 2_700),
+    text,
     fetchedAt: new Date().toISOString(),
     sourceType: "github_api",
     apiRequests
