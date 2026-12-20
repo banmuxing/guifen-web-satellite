@@ -14,7 +14,8 @@ export interface ModelInvocation {
 
 export class ModelService {
   private activeModelId: string;
-  private preflightGuard: ((modelId: string, requestId: string) => void | Promise<void>) | null = null;\n  private requestAuditFactory: ((request: ModelRequest, providerId: string) => ModelRequestAuditHooks) | null = null;
+  private preflightGuard: ((modelId: string, requestId: string) => void | Promise<void>) | null = null;
+  private requestAuditFactory: ((request: ModelRequest, providerId: string) => ModelRequestAuditHooks) | null = null;
 
   constructor(
     private provider: ModelProvider,
@@ -30,7 +31,17 @@ export class ModelService {
     this.preflightGuard = guard;
   }
 
-  setRequestAuditFactory(factory: ((request: ModelRequest, providerId: string) => ModelRequestAuditHooks) | null): void {\n    this.requestAuditFactory = factory;\n  }\n\n  private withAudit(request: ModelRequest, provider: ModelProvider): ModelRequest {\n    if (!this.requestAuditFactory) return request;\n    try { return { ...request, audit: this.requestAuditFactory(request, provider.providerId) }; }\n    catch { return request; }\n  }\n\n  setProvider(provider: ModelProvider): void {
+  setRequestAuditFactory(factory: ((request: ModelRequest, providerId: string) => ModelRequestAuditHooks) | null): void {
+    this.requestAuditFactory = factory;
+  }
+
+  private withAudit(request: ModelRequest, provider: ModelProvider): ModelRequest {
+    if (!this.requestAuditFactory) return request;
+    try { return { ...request, audit: this.requestAuditFactory(request, provider.providerId) }; }
+    catch { return request; }
+  }
+
+  setProvider(provider: ModelProvider): void {
     if (!provider || typeof provider.generate !== "function" || typeof provider.stream !== "function") {
       throw new ModelProviderError("configuration_error", "Model provider is invalid");
     }
@@ -84,7 +95,15 @@ export class ModelService {
     }
     const provider = this.provider;
     if (this.preflightGuard) await this.preflightGuard(request.model, request.requestId);
-    return provider.generate(request);
+    const auditedRequest = this.withAudit(request, provider);
+    try {
+      const response = await provider.generate(auditedRequest);
+      try { auditedRequest.audit?.onComplete(response); } catch { /* Audit failure must not fail a model response. */ }
+      return response;
+    } catch (error) {
+      try { auditedRequest.audit?.onFailure(error instanceof ModelProviderError ? error.kind : "unknown"); } catch { /* Best-effort audit only. */ }
+      throw error;
+    }
   }
 
   async *stream(input: ModelInvocation): AsyncIterable<ModelStreamEvent> {
@@ -123,6 +142,19 @@ export class ModelService {
         return;
       }
     }
-    const auditedRequest = this.withAudit(request, provider);\n    try {\n      for await (const event of provider.stream(auditedRequest)) {\n        if (event.type === "completed") {\n          try { auditedRequest.audit?.onComplete(event); } catch { /* Best-effort audit only. */ }\n        } else if (event.type === "failed") {\n          try { auditedRequest.audit?.onFailure(event.kind); } catch { /* Best-effort audit only. */ }\n        }\n        yield event;\n      }\n    } catch (error) {\n      try { auditedRequest.audit?.onFailure(error instanceof ModelProviderError ? error.kind : "unknown"); } catch { /* Best-effort audit only. */ }\n      throw error;\n    }
+    const auditedRequest = this.withAudit(request, provider);
+    try {
+      for await (const event of provider.stream(auditedRequest)) {
+        if (event.type === "completed") {
+          try { auditedRequest.audit?.onComplete(event); } catch { /* Best-effort audit only. */ }
+        } else if (event.type === "failed") {
+          try { auditedRequest.audit?.onFailure(event.kind); } catch { /* Best-effort audit only. */ }
+        }
+        yield event;
+      }
+    } catch (error) {
+      try { auditedRequest.audit?.onFailure(error instanceof ModelProviderError ? error.kind : "unknown"); } catch { /* Best-effort audit only. */ }
+      throw error;
+    }
   }
 }
