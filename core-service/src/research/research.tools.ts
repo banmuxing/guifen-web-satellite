@@ -106,6 +106,7 @@ export function createResearchTools(
         contentTruncated: page.contentTruncated,
         excerptTruncated: Buffer.byteLength(page.text, "utf8") > 44_000,
         extractionMethod: page.extractionMethod,
+        ...(page.linkedContentSource ? { linkedContentSource: page.linkedContentSource } : {}),
         textCharacters: deliveredText.length,
         textUtf8Bytes: Buffer.byteLength(deliveredText, "utf8"),
         textSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex"),
