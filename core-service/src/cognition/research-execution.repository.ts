@@ -49,6 +49,7 @@ function summarize(result: ExternalToolResult): string {
     ...(typeof data.sourceType === "string" ? { sourceType: data.sourceType } : {}),
     ...(typeof data.statusCode === "number" ? { statusCode: data.statusCode } : {}),
     ...(typeof data.contentType === "string" ? { contentType: data.contentType.slice(0, 100) } : {}),
+    ...(typeof data.contentQuality === "string" ? { contentQuality: data.contentQuality.slice(0, 40) } : {}),
     ...(typeof data.contentCharacters === "number" ? { contentCharacters: data.contentCharacters } : {}),
     ...(typeof data.contentUtf8Bytes === "number" ? { contentUtf8Bytes: data.contentUtf8Bytes } : {}),
     ...(typeof data.contentSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.contentSha256) ? { contentSha256: data.contentSha256 } : {}),
@@ -115,6 +116,8 @@ function summarize(result: ExternalToolResult): string {
         contentType: typeof page.contentType === "string" ? page.contentType.slice(0, 100) : "",
         responseBytes,
         title: typeof page.title === "string" ? page.title.slice(0, 240) : null,
+        qualityStatus: typeof page.qualityStatus === "string" ? page.qualityStatus.slice(0, 40) : null,
+        extractedCharacters: typeof page.extractedCharacters === "number" ? Math.max(0, Math.floor(page.extractedCharacters)) : null,
         extractionMethod: ["main", "article", "content", "document"].includes(String(page.extractionMethod)) ? page.extractionMethod : "document",
         candidateCharacters: {
           main: safeCount(candidate.main) ?? 0,
@@ -191,4 +194,39 @@ export class ResearchExecutionRepository {
       id
     );
   }
+  /** Database-backed counts for this model invocation; never inferred from the in-memory tool trace. */
+  formatForInvocation(invocationId: string): string {
+    const rows = this.database.prepare(
+      "SELECT tool_id, status, COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ? GROUP BY tool_id, status ORDER BY tool_id, status"
+    ).all(invocationId) as Array<{ tool_id: string; status: string; count: number }>;
+    const totals = { total: 0, succeeded: 0, failed: 0, pending: 0, indeterminate: 0 };
+    const byTool = new Map<string, number>();
+    for (const row of rows) {
+      const count = Math.max(0, Math.floor(row.count));
+      totals.total += count;
+      if (row.status in totals && row.status !== "total") {
+        totals[row.status as "succeeded" | "failed" | "pending" | "indeterminate"] += count;
+      }
+      byTool.set(row.tool_id, (byTool.get(row.tool_id) ?? 0) + count);
+    }
+    const lines = [
+      "",
+      "",
+      "---",
+      "**Research 数据库级审计统计（直接查询 research_tool_executions）**",
+      "- invocation_id：" + invocationId,
+      "- 执行记录总数：" + totals.total +
+        "；成功：" + totals.succeeded +
+        "；失败：" + totals.failed +
+        "；待完成：" + totals.pending +
+        "；状态不确定：" + totals.indeterminate + "。"
+    ];
+    if (byTool.size === 0) {
+      lines.push("- 数据库中没有该 invocation 的 Research 工具执行记录；不能据模型回复推断工具已执行。");
+    } else {
+      for (const [toolId, count] of byTool) lines.push("- " + toolId + "：" + count + " 条。");
+    }
+    return lines.join("\n");
+  }
+
 }

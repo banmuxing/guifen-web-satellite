@@ -179,6 +179,9 @@ function appendPublicPageFailureDiagnostics(lines: string[], data: unknown): voi
   const contentType = safeResearchLabel(value.contentType, 100);
   const bytes = typeof value.responseBytes === "number" && Number.isSafeInteger(value.responseBytes) ? value.responseBytes : null;
   const title = safeResearchLabel(value.title, 160);
+  const qualityStatus = safeResearchLabel(value.qualityStatus, 40);
+  const extractedCharacters = typeof value.extractedCharacters === "number" && Number.isSafeInteger(value.extractedCharacters)
+    ? Math.max(0, value.extractedCharacters) : null;
   const method = ["main", "article", "content", "document"].includes(String(value.extractionMethod)) ? String(value.extractionMethod) : "unknown";
   const candidates = typeof value.candidateCharacters === "object" && value.candidateCharacters !== null
     ? value.candidateCharacters as Record<string, unknown> : {};
@@ -189,6 +192,8 @@ function appendPublicPageFailureDiagnostics(lines: string[], data: unknown): voi
     (contentType ? "；Content-Type " + contentType : "") +
     (bytes === null ? "" : "；响应字节数 " + bytes) +
     (title ? "；标题 " + title : "") +
+    (qualityStatus ? "；正文质量 " + qualityStatus : "") +
+    (extractedCharacters === null ? "" : "；已提取字符数 " + extractedCharacters) +
     "；提取范围 " + method +
     "；候选正文字符数 main/article/document=" +
     count(candidates.main) + "/" + count(candidates.article) + "/" + count(candidates.document) + "。");
@@ -260,7 +265,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
         ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
       const sourceType = data.sourceType === "html" || data.sourceType === "markdown" || data.sourceType === "text"
         ? data.sourceType : "unknown";
-      lines.push("- **read_public_page：正文读取成功**，" + title + "；提取正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
+      lines.push("- **read_public_page：正文读取成功**，" + title + "；正文质量=有效；提取正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
       if (sourceType === "markdown") {
         lines.push("  - 来源类型：Markdown 源文档；保留响应中的 Markdown 文本，未执行 HTML DOM 区域筛选。");
       } else if (sourceType === "text") {
@@ -270,7 +275,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
           ? data.extractionMethod : "unknown";
         const methodDescription = method === "main" ? "提取 HTML main 容器" :
           method === "article" ? "提取 HTML article 容器" :
-            method === "content" ? "按文本密度、链接密度和容器特征选择 HTML 正文容器" : "从 HTML document 范围提取";
+            method === "content" ? "按文本密度、链接密度和容器特征选择 HTML 正文容器；必要时回退到服务端结构化正文数据" : "从 HTML document 范围提取";
         lines.push("  - 来源类型：HTML；" + methodDescription + "，并尝试过滤识别到的常见非正文容器；启发式过滤仍可能残留导航内容。");
       }
       const responseBytes = typeof data.responseBytes === "number" && Number.isSafeInteger(data.responseBytes)
@@ -866,7 +871,7 @@ export class CognitionService {
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
-      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions) + (researchWasAttempted ? this.modelRequestAuditRepository.formatForRequest(requestId) : ""),
+      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions) + (researchWasAttempted ? this.researchExecutionRepository.formatForInvocation(requestId) : "") + (researchWasAttempted ? this.modelRequestAuditRepository.formatForRequest(requestId) : ""),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
