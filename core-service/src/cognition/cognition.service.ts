@@ -759,6 +759,41 @@ export class CognitionService {
       input.principalId, input.conversationId, input.requestId, input.content
     );
 
+    // A prior process may have durably accepted a user message but failed before
+    // claiming its model invocation. Drain earlier accepted turns in FIFO order
+    // before claiming the current turn; otherwise every later request remains
+    // permanently blocked by the orphaned accepted row.
+    if (accepted.turn.status === "accepted") {
+      let afterRowId: number | undefined;
+      let snapshotRowId: number | undefined;
+      const earlier: Array<{ requestId: string; content: string }> = [];
+      do {
+        const page = this.dialogue.listPendingTurnsPage(input.principalId, 100, afterRowId, snapshotRowId);
+        snapshotRowId = page.snapshotRowId ?? undefined;
+        for (const turn of page.turns) {
+          if (turn.id === accepted.turn.id || turn.conversationId !== input.conversationId ||
+              turn.status !== "accepted") continue;
+          const message = turn.userMessageId
+            ? this.dialogue.getMessage(input.principalId, turn.userMessageId)
+            : null;
+          if (message && message.sequenceNo < accepted.userMessage.sequenceNo) {
+            earlier.push({ requestId: turn.requestId, content: message.content });
+          }
+        }
+        afterRowId = page.nextCursor ?? undefined;
+      } while (afterRowId !== undefined && snapshotRowId !== undefined);
+
+      for (const pending of earlier) {
+        await this.respondInConversation({
+          principalId: input.principalId,
+          conversationId: input.conversationId,
+          requestId: pending.requestId,
+          content: pending.content,
+          ...(input.signal === undefined ? {} : { signal: input.signal })
+        });
+      }
+    }
+
     const existingInvocation = this.repository.getInvocationByTurn(input.principalId, accepted.turn.id);
     if (accepted.duplicate && accepted.turn.status !== "accepted") {
       return {

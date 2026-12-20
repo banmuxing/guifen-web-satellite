@@ -282,6 +282,41 @@ describe("CognitionService", () => {
     ));
     state.database.close();
   });
+  it("drains multiple orphaned accepted turns in FIFO order before the new turn", async () => {
+    const requests: ModelRequest[] = [];
+    const state = setup(async request => {
+      requests.push(request);
+      return { ...response(request), text: "回复：" + request.messages.at(-1)?.content };
+    });
+    const first = state.dialogue.acceptUserMessage(
+      "principal-a", state.conversation.id, "orphaned-accepted-1", "第一条遗留消息"
+    );
+    const second = state.dialogue.acceptUserMessage(
+      "principal-a", state.conversation.id, "orphaned-accepted-2", "第二条遗留消息"
+    );
+    const third = state.dialogue.acceptUserMessage(
+      "principal-a", state.conversation.id, "new-after-orphans", "当前新消息"
+    );
+
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "new-after-orphans",
+      content: "当前新消息"
+    });
+
+    assert.equal(result.status, "completed");
+    assert.equal(state.getCalls(), 3);
+    assert.equal(state.dialogue.getTurn("principal-a", first.turn.id)?.status, "completed");
+    assert.equal(state.dialogue.getTurn("principal-a", second.turn.id)?.status, "completed");
+    assert.equal(state.dialogue.getTurn("principal-a", third.turn.id)?.status, "completed");
+    assert.deepEqual(
+      requests.map(request => request.messages.at(-1)?.content),
+      ["第一条遗留消息", "第二条遗留消息", "当前新消息"]
+    );
+    state.database.close();
+  });
+
   it("resumes an accepted turn after a Core restart using the same request identity", async () => {
     const state = setup(async request => response(request));
     const input = {
