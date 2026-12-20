@@ -182,6 +182,7 @@ test("timeout preserves the old request as uncertain but does not block a new in
   h.manager.dispose();
 });
 
+// An uncertain historical request must never become a conversation-wide FIFO lock.
 test("a completed new request continues dispatching while an older request remains uncertain", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);
