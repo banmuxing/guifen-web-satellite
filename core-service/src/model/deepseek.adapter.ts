@@ -273,31 +273,34 @@ export class DeepSeekAdapter implements ModelProvider {
     try {
       let response: Response;
       try {
+        const body = JSON.stringify({
+          model: request.model,
+          messages: serializeModelMessages(request.messages),
+          ...(request.webSearch
+            ? {
+                tools: [
+                  { type: "deepseek_web_search" },
+                  { type: "deepseek_read_url" }
+                ],
+                safety_check: { level: "high" }
+              }
+            : request.tools?.length ? { tools: request.tools, tool_choice: "auto" } : {}),
+          max_tokens: request.maxOutputTokens,
+          stream: false,
+          thinking: { type: request.webSearch ? "disabled" : request.reasoning },
+          ...(request.temperature === undefined ? {} : { temperature: request.temperature })
+        });
+        try { request.audit?.onDispatch(body); } catch { /* Best-effort audit only. */ }
         response = await this.fetchImpl(this.endpoint, {
           method: "POST",
           headers: {
             authorization: `Bearer ${this.apiKey}`,
             "content-type": "application/json"
           },
-          body: JSON.stringify({
-            model: request.model,
-            messages: serializeModelMessages(request.messages),
-            ...(request.webSearch
-              ? {
-                  tools: [
-                    { type: "deepseek_web_search" },
-                    { type: "deepseek_read_url" }
-                  ],
-                  safety_check: { level: "high" }
-                }
-              : request.tools?.length ? { tools: request.tools, tool_choice: "auto" } : {}),
-            max_tokens: request.maxOutputTokens,
-            stream: false,
-            thinking: { type: request.webSearch ? "disabled" : request.reasoning },
-            ...(request.temperature === undefined ? {} : { temperature: request.temperature })
-          }),
+          body,
           signal: controller.signal
         });
+        try { request.audit?.onHttpResponse(response.status); } catch { /* Best-effort audit only. */ }
       } catch {
         if (timedOut) throw new ModelProviderError("timeout", "Model request timed out");
         if (request.signal?.aborted) throw new ModelProviderError("cancelled", "Model request was cancelled");
@@ -461,6 +464,16 @@ export class DeepSeekAdapter implements ModelProvider {
     };
 
     try {
+      const body = JSON.stringify({
+        model: request.model,
+        messages: serializeModelMessages(request.messages),
+        max_tokens: request.maxOutputTokens,
+        stream: true,
+        stream_options: { include_usage: true },
+        thinking: { type: request.reasoning },
+        ...(request.temperature === undefined ? {} : { temperature: request.temperature })
+      });
+      try { request.audit?.onDispatch(body); } catch { /* Best-effort audit only. */ }
       const response = await this.fetchImpl(this.endpoint, {
         method: "POST",
         headers: {
@@ -468,17 +481,10 @@ export class DeepSeekAdapter implements ModelProvider {
           "content-type": "application/json",
           accept: "text/event-stream"
         },
-        body: JSON.stringify({
-          model: request.model,
-          messages: serializeModelMessages(request.messages),
-          max_tokens: request.maxOutputTokens,
-          stream: true,
-          stream_options: { include_usage: true },
-          thinking: { type: request.reasoning },
-          ...(request.temperature === undefined ? {} : { temperature: request.temperature })
-        }),
+        body,
         signal: controller.signal
       });
+      try { request.audit?.onHttpResponse(response.status); } catch { /* Best-effort audit only. */ }
 
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
