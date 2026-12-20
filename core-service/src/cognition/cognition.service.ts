@@ -851,7 +851,6 @@ export class CognitionService {
       return data.sourceType === "github_api" && Array.isArray(data.apiRequests) && data.apiRequests.length > 0;
     });
     const hasProviderCitation = (finalResponse.citations?.length ?? 0) > 0;
-    const hasProviderResearchSources = (finalResponse.researchSources?.length ?? 0) > 0;
     const providerResearchCalls = (finalResponse.providerToolCalls ?? []).filter(call =>
       call.type === "deepseek_web_search" || call.type === "deepseek_read_url"
     );
