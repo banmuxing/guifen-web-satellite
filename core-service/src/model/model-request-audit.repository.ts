@@ -18,7 +18,8 @@ type AuditRow = {
   delivery_integrity_match: number | null; dispatch_status: string;
   http_status: number | null; provider_response_id: string | null; input_tokens: number | null;
   output_tokens: number | null; total_tokens: number | null; error_kind: string | null; error_code: string | null;
-  offered_tool_names_json: string; native_web_search_enabled: number; response_finish_reason: string | null;
+  offered_tool_names_json: string; native_web_search_enabled: number; wire_tool_names_json: string;
+  wire_native_web_search_enabled: number; wire_tool_choice: string | null; response_finish_reason: string | null;
   response_tool_call_count: number | null; response_tool_names_json: string; provider_native_tool_calls_json: string;
   response_citation_count: number | null; response_research_source_count: number | null;
   started_at: string; dispatched_at: string | null; http_response_at: string | null; completed_at: string | null;
@@ -142,6 +143,9 @@ export class ModelRequestAuditRepository {
 
     return {
       onDispatch: body => {
+        let wireToolNames: string[] = [];
+        let wireNativeWebSearchEnabled = 0;
+        let wireToolChoice: string | null = null;
         let wireMessageCount: number | null = null;
         let wireToolMessageCount: number | null = null;
         let wireToolMessageCharacters: number | null = null;
@@ -154,6 +158,21 @@ export class ModelRequestAuditRepository {
         let deliveryIntegrityMatch = false;
         try {
           const parsedBody = JSON.parse(body) as unknown;
+          if (isRecord(parsedBody)) {
+            if (Array.isArray(parsedBody.tools)) {
+              for (const tool of parsedBody.tools.slice(0, 32)) {
+                if (!isRecord(tool)) continue;
+                if (tool.type === "function" && isRecord(tool.function) &&
+                    typeof tool.function.name === "string" && /^[a-z][a-z0-9_]{1,63}$/.test(tool.function.name)) {
+                  wireToolNames.push(tool.function.name);
+                } else if (tool.type === "deepseek_web_search" || tool.type === "deepseek_read_url") {
+                  wireNativeWebSearchEnabled = 1;
+                }
+              }
+            }
+            wireToolChoice = typeof parsedBody.tool_choice === "string" &&
+              /^[a-z_]{1,40}$/.test(parsedBody.tool_choice) ? parsedBody.tool_choice : null;
+          }
           const wireMessages = isRecord(parsedBody) && Array.isArray(parsedBody.messages) ? parsedBody.messages : null;
           if (wireMessages) {
             wireMessageCount = wireMessages.length;
@@ -218,12 +237,14 @@ export class ModelRequestAuditRepository {
               wire_tool_message_characters = ?, wire_tool_message_utf8_bytes = ?,
               wire_public_page_count = ?, wire_public_page_delivered_characters = ?,
               wire_public_page_delivered_utf8_bytes = ?, wire_public_page_delivered_sha256 = ?,
-              wire_public_page_source_hashes_json = ?, delivery_integrity_match = ?, dispatched_at = ?
+              wire_public_page_source_hashes_json = ?, delivery_integrity_match = ?,
+              wire_tool_names_json = ?, wire_native_web_search_enabled = ?, wire_tool_choice = ?, dispatched_at = ?
           WHERE id = ? AND dispatch_status = 'prepared'
         `).run(
           Buffer.byteLength(body, "utf8"), sha256(body), wireMessageCount, wireToolMessageCount,
           wireToolMessageCharacters, wireToolMessageBytes, wirePageCount, wirePageCharacters,
-          wirePageBytes, wirePageSha256, JSON.stringify(wireSourceHashRecords), deliveryIntegrityMatch ? 1 : 0, new Date().toISOString(), id
+          wirePageBytes, wirePageSha256, JSON.stringify(wireSourceHashRecords), deliveryIntegrityMatch ? 1 : 0,
+          JSON.stringify(wireToolNames), wireNativeWebSearchEnabled, wireToolChoice, new Date().toISOString(), id
         );
       },
       onHttpResponse: status => {
@@ -320,6 +341,14 @@ export class ModelRequestAuditRepository {
         "  - 工具调用链：Core 提供给模型的函数工具 " + offeredNames.length + " 个" +
         (offeredNames.length ? "（" + offeredNames.join(", ") + "）" : "") +
         "；DeepSeek 原生联网=" + (row.native_web_search_enabled === 1 ? "启用" : "未启用") + "。"
+      );
+      let wireToolNames: string[] = [];
+      try { wireToolNames = JSON.parse(row.wire_tool_names_json) as string[]; } catch { wireToolNames = []; }
+      lines.push(
+        "  - 实际 HTTP body 工具定义：函数工具 " + wireToolNames.length + " 个" +
+        (wireToolNames.length ? "（" + wireToolNames.join(", ") + "）" : "") +
+        "；原生联网工具=" + (row.wire_native_web_search_enabled === 1 ? "已序列化" : "未序列化") +
+        "；tool_choice=" + (row.wire_tool_choice ?? "未显式提供") + "。"
       );
       if (row.dispatch_status === "completed") {
         lines.push(
