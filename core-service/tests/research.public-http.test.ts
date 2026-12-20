@@ -40,6 +40,27 @@ describe("public research network boundary", () => {
     });
   });
 
+  it("returns every validated pinned address for Node Happy Eyeballs without performing a second DNS lookup", () => {
+    const lookup = createPinnedLookup("github.com", [
+      { address: "2606:50c0:8000::153", family: 6 },
+      { address: "20.172.24.160", family: 4 }
+    ]);
+
+    lookup("github.com", { all: true }, (error, addresses) => {
+      assert.equal(error, null);
+      assert.deepEqual(addresses, [
+        { address: "2606:50c0:8000::153", family: 6 },
+        { address: "20.172.24.160", family: 4 }
+      ]);
+    });
+
+    lookup("github.com", { all: false }, (error, address, family) => {
+      assert.equal(error, null);
+      assert.equal(address, "2606:50c0:8000::153");
+      assert.equal(family, 6);
+    });
+  });
+
   it("rejects a hostname mismatch in both lookup callback formats", () => {
     const lookup = createPinnedLookup("github.com", { address: "20.172.24.160", family: 4 });
 
