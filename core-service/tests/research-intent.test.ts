@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyResearchIntent } from "../src/model/research-policy.js";
+import { buildResearchTaskContext, classifyResearchIntent } from "../src/model/research-policy.js";
 
 test("forces a direct page read and disables search when the user says not to search", () => {
   const url = "https://example.com/releases";
