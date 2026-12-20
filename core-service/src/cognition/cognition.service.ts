@@ -511,6 +511,7 @@ export class CognitionService {
     const researchExecutions: ResearchExecutionRecord[] = [];
     const researchResultCache = new Map<string, ExternalToolResult>();
     let requiredSourceBudgetExceeded = false;
+    let requiredSourceCountExceeded = false;
     let ignoredToolCallsAfterBudget = false;
     let toolOutputBudgetExceeded = false;
     let requiredSourceDeliveryIncomplete = false;
@@ -574,6 +575,7 @@ export class CognitionService {
       ];
       if (mandatoryCalls.length > MAX_RESEARCH_TOOL_CALLS) {
         requiredSourceBudgetExceeded = true;
+        requiredSourceCountExceeded = true;
         webSearch = false;
         // Do not partially satisfy a user's explicit source list and then imply that
         // every requested source was read. Reject the complete research batch before
@@ -840,7 +842,8 @@ export class CognitionService {
       ? "本轮研究证据未达到用户要求：" + [
           ...(missingRequiredPage ? ["指定网页正文未成功读取"] : []),
           ...(missingRequiredApi ? ["指定 GitHub Releases API 未成功核实"] : []),
-          ...(requiredSourceBudgetExceeded ? ["必需来源未能完整进入本轮模型请求（来源数量或工具结果预算超限）"] : []),
+          ...(requiredSourceCountExceeded ? ["必需来源数量超过 Core 单轮上限（" + MAX_RESEARCH_TOOL_CALLS + " 次）；为避免部分读取，本轮未执行任何指定来源"] : []),
+          ...(requiredSourceBudgetExceeded && !requiredSourceCountExceeded ? ["必需来源未能完整进入本轮模型请求（工具结果预算超限）"] : []),
           ...(requiredSourceDeliveryIncomplete ? ["指定网页正文在提取或模型交付阶段发生截断，不能按完整正文验收"] : [])
         ].join("；") + "。不同证据类型不能相互替代，因此暂不提供未经完整核实的研究结论。下方执行记录列出实际成功与失败情况。"
       : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
