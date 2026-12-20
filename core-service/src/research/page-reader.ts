@@ -26,6 +26,7 @@ export interface PublicPage {
   readonly extractionMethod: "main" | "article" | "content" | "document" | "linked-content";
   readonly linkedContentSource?: {
     readonly url: string;
+    readonly discoveryMethod: "explicit-link" | "official-image-path";
     readonly title: string | null;
     readonly statusCode: number;
     readonly contentType: string;
