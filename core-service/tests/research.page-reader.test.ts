@@ -331,3 +331,37 @@ test("does not follow unrelated or non-official links from a low-quality Docker 
   assert.equal(calls, 1);
 });
 
+test("uses the canonical docker-library docs path for an Official Image shell with no embedded link", async () => {
+  const html = "<!doctype html><html><head><title>postgres - Official Image | Docker Hub</title></head><body>" +
+    "<div>postgres Docker Official Image • 1B+ • 10K+ A short description only.</div></body></html>";
+  const readme = "# PostgreSQL Official Image\n\n" +
+    "The official PostgreSQL container image stores database files under PGDATA.\n\n" +
+    "For PostgreSQL 18 and above, the default PGDATA is version-specific. " +
+    "Mount /var/lib/postgresql to persist the database across container recreation. " +
+    "For PostgreSQL 17 and below, mount /var/lib/postgresql/data instead.";
+  const hub: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "text/html; charset=utf-8" },
+    body: new TextEncoder().encode(html),
+    url: "https://hub.docker.com/_/postgres"
+  };
+  const docs: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+    body: new TextEncoder().encode(readme),
+    url: "https://raw.githubusercontent.com/docker-library/docs/master/postgres/README.md"
+  };
+  const requested: string[] = [];
+  const request = async (url: string, _options: PublicHttpOptions) => {
+    requested.push(url);
+    if (url === hub.url) return hub;
+    if (url === docs.url) return docs;
+    throw new Error("unexpected request URL");
+  };
+  const page = await readPublicPage(hub.url, undefined, request);
+  assert.deepEqual(requested, [hub.url, docs.url]);
+  assert.equal(page.extractionMethod, "linked-content");
+  assert.equal(page.linkedContentSource?.discoveryMethod, "official-image-path");
+  assert.match(page.text, /Mount \\/var\\/lib\\/postgresql to persist the database/);
+});
+
