@@ -445,29 +445,31 @@ function dockerHubFullDescriptionRawUrl(html: string, pageUrl: string): { url: s
   let page: URL;
   try { page = new URL(pageUrl); } catch { return null; }
   if (page.hostname.toLowerCase() !== "hub.docker.com" ||
-      !/^\/_\/[a-z0-9][a-z0-9._-]*$/i.test(page.pathname) ||
-      !/full description can be found at/i.test(html)) return null;
+      !/^\/_\/[a-z0-9][a-z0-9._-]*$/i.test(page.pathname)) return null;
   const imageName = page.pathname.split("/").filter(Boolean)[1]?.toLowerCase();
   if (!imageName) return null;
-  const normalizedHtml = html.replace(/\\\//g, "/");
-  const hrefs = [...normalizedHtml.matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)')[^>]*>/gi)];
-  for (const match of hrefs) {
-    const rawHref = match[1] ?? match[2] ?? "";
-    let linked: URL;
-    try { linked = new URL(rawHref, pageUrl); } catch { continue; }
-    if (linked.hostname.toLowerCase() !== "github.com" || linked.protocol !== "https:") continue;
-    const path = linked.pathname.match(/^\/docker-library\/docs\/(?:tree|blob)\/([^/]+)\/([^/]+)\/README\.md$/i);
-    if (!path || path[2]?.toLowerCase() !== imageName) continue;
-    return {
-      url: "https://raw.githubusercontent.com/docker-library/docs/" +
-        encodeURIComponent(path[1]!) + "/" + encodeURIComponent(path[2]!) + "/README.md",
-      discoveryMethod: "explicit-link"
-    };
+  const hasTrimmedDescriptionNotice = /full description can be found at/i.test(html);
+  if (hasTrimmedDescriptionNotice) {
+    const normalizedHtml = html.replace(/\\\//g, "/");
+    const hrefs = [...normalizedHtml.matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)')[^>]*>/gi)];
+    for (const match of hrefs) {
+      const rawHref = match[1] ?? match[2] ?? "";
+      let linked: URL;
+      try { linked = new URL(rawHref, pageUrl); } catch { continue; }
+      if (linked.hostname.toLowerCase() !== "github.com" || linked.protocol !== "https:") continue;
+      const linkedPath = linked.pathname.match(/^\/docker-library\/docs\/(?:tree|blob)\/([^/]+)\/([^/]+)\/README\.md$/i);
+      if (!linkedPath || linkedPath[2]?.toLowerCase() !== imageName) continue;
+      return {
+        url: "https://raw.githubusercontent.com/docker-library/docs/" +
+          encodeURIComponent(linkedPath[1]!) + "/" + encodeURIComponent(linkedPath[2]!) + "/README.md",
+        discoveryMethod: "explicit-link"
+      };
+    }
   }
   // Docker Official Images use the matching image directory in docker-library/docs.
   // This narrowly-scoped fallback is attempted only for the special /_/ namespace
   // and a page whose own title identifies it as an Official Image.
-  const title = html.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title\\s*>/i)?.[1] ?? "";
+  const title = html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1] ?? "";
   if (/official image/i.test(title)) {
     return {
       url: "https://raw.githubusercontent.com/docker-library/docs/master/" +
