@@ -123,10 +123,16 @@ export class ModelRequestAuditRepository {
       },
       onComplete: result => {
         const response = result as ModelResponse | ModelStreamEvent;
-        const completed = "type" in response ? response.type === "completed" : true;
-        if (!completed) return;
-        const usage = response.usage;
-        const responseId = "providerResponseId" in response ? response.providerResponseId : null;
+        let usage: ModelResponse["usage"];
+        let responseId: string | null;
+        if ("type" in response) {
+          if (response.type !== "completed") return;
+          usage = response.usage;
+          responseId = response.providerResponseId;
+        } else {
+          usage = response.usage;
+          responseId = response.providerResponseId;
+        }
         this.database.prepare(`
           UPDATE model_request_audits
           SET dispatch_status = 'completed', provider_response_id = ?,
