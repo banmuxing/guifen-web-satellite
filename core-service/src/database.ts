@@ -16,7 +16,8 @@ import { modelRuntimeSelectionMigrationV15 } from "./model/model-runtime-selecti
 import { modelBudgetMigrationV16 } from "./model/model-budget.migrations.js";
 import { modelMultiProviderMigrationV17 } from "./model/model-multi-provider.migrations.js";
 import { researchToolExecutionMigrationV18 } from "./cognition/research-execution.migrations.js";
-import { dialogueDeliveryDispositionMigrationV19 } from "./dialogue/dialogue-delivery-disposition.migrations.js";\nimport { modelRequestAuditMigrationV20 } from "./model/model-request-audit.migrations.js";
+import { dialogueDeliveryDispositionMigrationV19 } from "./dialogue/dialogue-delivery-disposition.migrations.js";
+import { modelRequestAuditMigrationV20 } from "./model/model-request-audit.migrations.js";
 
 export type CoreDatabase = InstanceType<typeof Database>;
 
