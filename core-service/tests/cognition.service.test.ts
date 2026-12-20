@@ -651,9 +651,9 @@ describe("CognitionService", () => {
 
 
 
-  it("does not partially read more than four explicitly required sources", async () => {
+  it("executes five explicitly required sources before model generation", async () => {
     const tools = new ExternalToolRegistry();
-    let pageReads = 0;
+    const readUrls: string[] = [];
     tools.register({
       id: "read_public_page",
       description: "Read public page text",
@@ -663,8 +663,11 @@ describe("CognitionService", () => {
       inputSchema: (value): value is { url: string } =>
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
-        pageReads += 1;
-        return { url: input.url, title: "Page", text: "Page body" };
+        readUrls.push(input.url);
+        return {
+          url: input.url, title: "Page", sourceType: "text",
+          contentType: "text/plain", contentCharacters: 50, text: "Actual required page body."
+        };
       }
     });
     let captured: ModelRequest | undefined;
@@ -677,27 +680,61 @@ describe("CognitionService", () => {
       "https://example.com/two",
       "https://example.com/three",
       "https://example.com/four",
-      "https://example.com/five",
+      "https://example.com/five"
     ];
     const result = await state.cognition.respond({
       principalId: "principal-a",
       conversationId: state.conversation.id,
-      requestId: "research-source-budget",
-      content: "请读取这些官方页面，不要搜索：" + urls.join(" "),
+      requestId: "research-five-required-sources",
+      content: "请读取这些官方页面正文，不要搜索：" + urls.join(" ")
     });
     assert.equal(result.status, "completed");
-    assert.equal(pageReads, 0, "the over-budget mandatory source batch must not be partially executed");
-    assert.ok(captured?.messages.some(message =>
-      message.role === "system" && message.content.includes("不同来源超过 Core 单轮最多 4 次")
-    ));
-    const exposedCalls = captured?.messages.flatMap(message =>
-      message.role === "assistant" ? (message.toolCalls ?? []).map(call => call.name) : []
-    ) ?? [];
-    assert.deepEqual(exposedCalls, []);
+    assert.deepEqual(readUrls, urls);
+    assert.equal(captured?.messages.filter(message => message.role === "tool").length, 5,
+      "all five required source results must enter the model request");
+    const rows = state.database.prepare(
+      "SELECT sequence_no, tool_id, status FROM research_tool_executions ORDER BY sequence_no"
+    ).all() as Array<{ sequence_no: number; tool_id: string; status: string }>;
+    assert.deepEqual(rows, urls.map((_, index) => ({
+      sequence_no: index, tool_id: "read_public_page", status: "succeeded"
+    })));
+    assert.match(result.assistantMessage?.content ?? "", /网页来源 5/);
     state.database.close();
   });
 
-  it("never executes model tool calls after four mandatory reads and still completes with an evidence-bounded answer", async () => {
+  it("rejects more than eight explicitly required sources atomically without partial reads", async () => {
+    const tools = new ExternalToolRegistry();
+    let pageReads = 0;
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => {
+        pageReads += 1;
+        return { url: input.url, contentCharacters: 24, text: "Public page body." };
+      }
+    });
+    const state = setup(async request => response(request), tools);
+    const urls = Array.from({ length: 9 }, (_, index) => "https://example.com/over-limit-" + (index + 1));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-nine-required-sources",
+      content: "请读取这些官方页面正文，不要搜索：" + urls.join(" ")
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(pageReads, 0, "over-limit mandatory source batches must not be partially executed");
+    assert.match(result.assistantMessage?.content ?? "", /必需来源数量超过 Core 单轮上限（8 次）/);
+    const rows = state.database.prepare("SELECT COUNT(*) AS count FROM research_tool_executions").get() as { count: number };
+    assert.equal(rows.count, 0);
+    state.database.close();
+  });
+
+  it("never executes model tool calls after eight mandatory reads and still completes with an evidence-bounded answer", async () => {
     const tools = new ExternalToolRegistry();
     let pageReads = 0;
     tools.register({
@@ -720,7 +757,7 @@ describe("CognitionService", () => {
     let modelCalls = 0;
     const state = setup(async request => {
       modelCalls += 1;
-      assert.equal(request.tools, undefined, "no tool definitions may be exposed after the four-call budget is spent");
+      assert.equal(request.tools, undefined, "no tool definitions may be exposed after the eight-call budget is spent");
       return {
         ...response(request),
         text: "",
@@ -736,7 +773,11 @@ describe("CognitionService", () => {
       "https://example.com/one",
       "https://example.com/two",
       "https://example.com/three",
-      "https://example.com/four"
+      "https://example.com/four",
+      "https://example.com/five",
+      "https://example.com/six",
+      "https://example.com/seven",
+      "https://example.com/eight"
     ];
     const result = await state.cognition.respond({
       principalId: "principal-a",
@@ -746,12 +787,12 @@ describe("CognitionService", () => {
     });
 
     assert.equal(result.status, "completed");
-    assert.equal(pageReads, 4, "only the four explicitly required reads may execute");
+    assert.equal(pageReads, 8, "only the eight explicitly required reads may execute");
     assert.equal(modelCalls, 4, "three bounded tool rounds plus one final response attempt");
     const executions = state.database.prepare(
       "SELECT COUNT(*) AS count FROM research_tool_executions"
     ).get() as { count: number };
-    assert.equal(executions.count, 4, "stale model calls must not create additional research executions");
+    assert.equal(executions.count, 8, "stale model calls must not create additional research executions");
     assert.match(result.assistantMessage?.content ?? "", /研究工具预算耗尽/);
     assert.match(result.assistantMessage?.content ?? "", /不同证据类型不能相互替代|研究证据未达到用户要求|本轮 Core 成功读取了网页正文/);
     state.database.close();

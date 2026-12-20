@@ -50,7 +50,8 @@ test("enforces per-turn call limits and bounds tool output", async () => {
     inputSchema: (value): value is null => value === null,
     execute: async () => "x".repeat(13_000)
   });
-  assert.equal((await registry.execute("oversized_output", null, context, 4)).error, "TOOL_PERMISSION_DENIED");
+  assert.equal((await registry.execute("oversized_output", null, context, 7)).error, "TOOL_OUTPUT_TOO_LARGE");
+  assert.equal((await registry.execute("oversized_output", null, context, 8)).error, "TOOL_PERMISSION_DENIED");
   assert.equal((await registry.execute("oversized_output", null, context, 0)).error, "TOOL_OUTPUT_TOO_LARGE");
 });
 
