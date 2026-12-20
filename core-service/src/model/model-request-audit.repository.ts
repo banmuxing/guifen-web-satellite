@@ -47,6 +47,7 @@ export class ModelRequestAuditRepository {
     let deliveredCharacters = 0;
     let deliveredBytes = 0;
     const extractedHash = createHash("sha256");
+    let extractedHashComplete = true;
     const deliveredHash = createHash("sha256");
 
     for (const message of request.messages) {
@@ -81,7 +82,7 @@ export class ModelRequestAuditRepository {
       if (typeof data.contentSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.contentSha256)) {
         extractedHash.update(data.contentSha256);
       } else {
-        extractedHash.update(deliveredText, "utf8");
+        extractedHashComplete = false;
       }
     }
 
@@ -99,7 +100,7 @@ export class ModelRequestAuditRepository {
       safeModelId(request.model), request.stream ? 1 : 0, request.messages.length,
       messageCharacters, messageUtf8Bytes, toolMessageCount, toolMessageCharacters, toolMessageUtf8Bytes,
       publicPageCount, extractedCharacters, extractedBytes,
-      publicPageCount > 0 ? extractedHash.digest("hex") : null,
+      publicPageCount > 0 && extractedHashComplete ? extractedHash.digest("hex") : null,
       deliveredCharacters, deliveredBytes, publicPageCount > 0 ? deliveredHash.digest("hex") : null,
       new Date().toISOString()
     );
@@ -189,7 +190,7 @@ export class ModelRequestAuditRepository {
           " 字节；进入工具消息的正文 " + row.public_page_delivered_characters +
           " 字符 / " + row.public_page_delivered_utf8_bytes + " 字节。"
         );
-        lines.push("  - 提取正文摘要 SHA-256：" + (row.public_page_extracted_sha256 ?? "未提供") +
+        lines.push("  - 逐页提取正文 SHA-256 聚合值：" + (row.public_page_extracted_sha256 ?? "未提供") +
           "；请求消息中正文摘要 SHA-256：" + (row.public_page_delivered_sha256 ?? "未提供") + "。");
       }
       lines.push(
