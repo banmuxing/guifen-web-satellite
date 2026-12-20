@@ -71,6 +71,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     modelRuntimeSelection.modelId, storedProviderKey ?? (modelRuntimeSelection.providerId === "deepseek" ? modelConfig.deepseekApiKey : undefined)
   );
   const modelService = new ModelService(modelProvider, runtimeModelConfig);
+  const modelRequestAuditRepository = new ModelRequestAuditRepository(database);
+  modelService.setRequestAuditFactory((request, providerId) => modelRequestAuditRepository.begin(request, providerId));
   modelService.setSelectedModelId(modelRuntimeSelection.modelId);
   modelService.setPreflightGuard((modelId, requestId) => modelBudgetGuard.assertAllowed(modelId, requestId));
   const modelProviderFacade: ModelProvider = {
