@@ -103,7 +103,7 @@ export class ModelService {
     } catch (error) {
       try { auditedRequest.audit?.onFailure(
         error instanceof ModelProviderError ? error.kind : "unknown",
-        error instanceof ModelProviderError ? error.diagnosticCode : undefined
+        error instanceof ModelProviderError ? error.diagnosticCode ?? undefined : undefined
       ); } catch { /* Best-effort audit only. */ }
       throw error;
     }
