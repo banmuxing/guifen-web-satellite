@@ -45,6 +45,9 @@ test("persists bounded research tool execution metadata without raw query or pag
     statusCode: 200,
     contentType: "text/html",
     contentCharacters: 42,
+    contentTruncated: false,
+    excerptTruncated: false,
+    extractionMethod: "main",
     publicPage: {
       url: "https://example.com/releases",
       sourceType: "html",
