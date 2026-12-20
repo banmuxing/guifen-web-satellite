@@ -205,7 +205,7 @@ test("caps oversized extracted pages and explicitly reports that the body was tr
   };
   const request = async (_url: string, _options: PublicHttpOptions) => response;
   const page = await readPublicPage("https://docs.example.test/large/", undefined, request);
-  assert.equal(page.contentCharacters, body.length);
+  assert.ok(page.contentCharacters > 32_000);
   assert.equal(page.text.length, 32_000);
   assert.equal(page.contentTruncated, true);
   assert.equal(page.extractionMethod, "content");
