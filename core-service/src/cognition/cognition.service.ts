@@ -13,6 +13,8 @@ import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
 import { buildResearchQualityNotice, buildResearchTaskContext, classifyResearchIntent } from "../model/research-policy.js";
 import { ResearchExecutionRepository } from "./research-execution.repository.js";
+import { ModelRequestAuditRepository } from "../model/model-request-audit.repository.js";
+import { ResearchToolResultBudget } from "./research-tool-budget.js";
 import { CognitionRepository, type ModelInvocationRecord } from "./cognition.repository.js";
 import { MemoryService } from "../memory/memory.service.js";
 import { buildMemoryContext } from "./memory-context.js";
@@ -382,6 +384,7 @@ export class CognitionService {
   private readonly dialogue: DialogueService;
   private readonly repository: CognitionRepository;
   private readonly researchExecutionRepository: ResearchExecutionRepository;
+  private readonly modelRequestAuditRepository: ModelRequestAuditRepository;
   /** Serialize model execution per conversation so independently correlated requests
    * cannot build context from the same stale history or commit assistant replies out of order.
    */
@@ -391,7 +394,8 @@ export class CognitionService {
     database: CoreDatabase,
     private readonly model: ModelService,
     private readonly memory?: MemoryService,
-    private readonly tools: ExternalToolRegistry = new ExternalToolRegistry()
+    private readonly tools: ExternalToolRegistry = new ExternalToolRegistry(),
+    modelRequestAuditRepository?: ModelRequestAuditRepository
   ) {
     this.identity = new IdentityService(database);
     this.dialogue = new DialogueService(database);
@@ -399,6 +403,7 @@ export class CognitionService {
     this.repository.recoverPendingInvocations();
     this.researchExecutionRepository = new ResearchExecutionRepository(database);
     this.researchExecutionRepository.recoverPending();
+    this.modelRequestAuditRepository = modelRequestAuditRepository ?? new ModelRequestAuditRepository(database);
   }
 
   private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal): Promise<ModelResponse> {
@@ -484,12 +489,13 @@ export class CognitionService {
       });
     }
     let toolCallsUsed = 0;
-    let toolResultCharacters = 0;
+    const toolResultBudget = new ResearchToolResultBudget(MAX_RESEARCH_TOOL_RESULT_CHARACTERS, 4);
     let nativeSearchFallbackActivated = false;
     const researchExecutions: ResearchExecutionRecord[] = [];
     const researchResultCache = new Map<string, ExternalToolResult>();
     let requiredSourceBudgetExceeded = false;
     let ignoredToolCallsAfterBudget = false;
+    let toolOutputBudgetExceeded = false;
     const researchCacheKey = (toolId: string, input: unknown): string => {
       if ((toolId === "read_public_page" || toolId === "read_github_releases") &&
           typeof input === "object" && input !== null && "url" in input && typeof input.url === "string") {
@@ -527,6 +533,15 @@ export class CognitionService {
       if (callCount < 4) researchResultCache.set(cacheKey, result);
       return { result, reused: false };
     };
+    const appendToolResult = (toolCallId: string, toolId: string, result: ExternalToolResult, required = false): void => {
+      const serialized = JSON.stringify(result);
+      const appended = toolResultBudget.append(toolId, typeof serialized === "string" ? serialized : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}");
+      if (appended.truncated) {
+        toolOutputBudgetExceeded = true;
+        if (required) requiredSourceBudgetExceeded = true;
+      }
+      messages.push({ role: "tool", toolCallId, content: appended.content });
+    };
     if (researchIntent.requiredPageUrls.length > 0 || researchIntent.requiredGitHubApiUrls.length > 0) {
       const mandatoryCalls: Array<{ toolId: string; url: string }> = [
         ...researchIntent.requiredPageUrls.map(url => ({ toolId: "read_public_page", url })),
@@ -551,7 +566,7 @@ export class CognitionService {
         messages.push({ role: "assistant", content: "", toolCalls: [{
           id: toolCallId, name: mandatory.toolId, arguments: JSON.stringify(argumentsValue)
         }] });
-        messages.push({ role: "tool", toolCallId, content: JSON.stringify(executed.result) });
+        appendToolResult(toolCallId, mandatory.toolId, executed.result, true);
         toolCallsUsed += 1;
       }
     }
@@ -591,10 +606,7 @@ export class CognitionService {
           arguments: JSON.stringify(argumentsValue)
         }]
       });
-      const serializedResult = JSON.stringify(toolResult);
-      const toolContent = typeof serializedResult === "string" ? serializedResult : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}";
-      toolResultCharacters = toolContent.length;
-      messages.push({ role: "tool", toolCallId, content: toolContent });
+      appendToolResult(toolCallId, "web_search", toolResult, researchIntent.required);
       const searchData = typeof toolResult.data === "object" && toolResult.data !== null
         ? (toolResult.data as { results?: unknown }).results
         : undefined;
@@ -623,13 +635,7 @@ export class CognitionService {
             arguments: JSON.stringify(readArguments)
           }]
         });
-        const serializedReadResult = JSON.stringify(readResult);
-        let readContent = typeof serializedReadResult === "string" ? serializedReadResult : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}";
-        if (toolResultCharacters + readContent.length > MAX_RESEARCH_TOOL_RESULT_CHARACTERS) {
-          readContent = JSON.stringify({ toolId: "read_public_page", ok: false, trust: "untrusted_public_data", error: "TOOL_OUTPUT_TOO_LARGE" });
-        }
-        toolResultCharacters += readContent.length;
-        messages.push({ role: "tool", toolCallId: readToolCallId, content: readContent });
+        appendToolResult(readToolCallId, "read_public_page", readResult, researchIntent.required);
       }
     }
     const responses: ModelResponse[] = [];
@@ -725,23 +731,7 @@ export class CognitionService {
           nativeSearchFallbackActivated = true;
           addNativeFallbackContext = true;
         }
-        const serializedResult = JSON.stringify(result);
-        let toolContent = typeof serializedResult === "string" ? serializedResult : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}";
-        if (toolResultCharacters + toolContent.length > MAX_RESEARCH_TOOL_RESULT_CHARACTERS) {
-          toolContent = JSON.stringify({
-            toolId: call.name,
-            ok: false,
-            trust: "untrusted_public_data",
-            error: "TOOL_OUTPUT_TOO_LARGE",
-            durationMs: result.durationMs
-          });
-        }
-        toolResultCharacters += toolContent.length;
-        messages.push({
-          role: "tool",
-          toolCallId: call.id,
-          content: toolContent
-        });
+        appendToolResult(call.id, call.name, result, isResearchTool && researchIntent.required);
         if (addNativeFallbackContext) {
           messages.push({
             role: "system",
@@ -820,20 +810,24 @@ export class CognitionService {
         (record.result.data as Record<string, unknown>).sourceType === "github_api" &&
         Array.isArray((record.result.data as Record<string, unknown>).apiRequests) &&
         ((record.result.data as Record<string, unknown>).apiRequests as unknown[]).length > 0));
-    const researchEvidenceGateNotice = missingRequiredPage || missingRequiredApi
+    const researchEvidenceGateNotice = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded
       ? "本轮研究证据未达到用户要求：" + [
           ...(missingRequiredPage ? ["指定网页正文未成功读取"] : []),
-          ...(missingRequiredApi ? ["指定 GitHub Releases API 未成功核实"] : [])
+          ...(missingRequiredApi ? ["指定 GitHub Releases API 未成功核实"] : []),
+          ...(requiredSourceBudgetExceeded ? ["必需研究工具结果超过单轮交付预算，未能完整进入模型请求"] : [])
         ].join("；") + "。不同证据类型不能相互替代，因此暂不提供未经完整核实的研究结论。下方执行记录列出实际成功与失败情况。"
       : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
         ? "本轮确实尝试了联网工具，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
           ? "本轮 Core 成功读取了网页正文，但模型供应商没有返回结构化引用注释。下方“Core 实际读取来源索引”提供工具级来源链接和读取凭据；它不代表模型对每项论断作出了语义引用，也不自动证明答案中的每项结论都已核验。"
           : "";
-    const toolBudgetNotice = ignoredToolCallsAfterBudget
-      ? "Core 已阻止模型在本轮研究工具预算耗尽后提出的额外工具调用；这些调用没有执行。"
+    const toolBudgetNotice = ignoredToolCallsAfterBudget || toolOutputBudgetExceeded
+      ? [
+          ...(ignoredToolCallsAfterBudget ? ["Core 已阻止模型在本轮研究工具预算耗尽后提出的额外工具调用；这些调用没有执行。"] : []),
+          ...(toolOutputBudgetExceeded ? ["至少一项工具结果超过单轮交付预算，Core 以明确错误标记替代了超限正文；未将其伪装为完整交付。"] : [])
+        ].join("\n\n")
       : "";
-    const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi ||
+    const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded ||
       (researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation);
     const answerText = [
       evidenceGateBlocksAnswer ? researchEvidenceGateNotice : finalResponse.text.trim(),
@@ -842,7 +836,7 @@ export class CognitionService {
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
-      text: answerText + researchAppendix + researchQualityNotice + buildResearchExecutionAppendix(researchExecutions),
+      text: answerText + researchAppendix + researchQualityNotice + buildResearchExecutionAppendix(researchExecutions) + this.modelRequestAuditRepository.formatForRequest(requestId),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
