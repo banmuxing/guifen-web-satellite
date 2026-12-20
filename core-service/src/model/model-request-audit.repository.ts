@@ -80,7 +80,7 @@ export class ModelRequestAuditRepository {
       deliveredBytes += Buffer.byteLength(deliveredText, "utf8");
       const evidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [{
         url: data.url, role: "primary-page", extractedSha256: data.contentSha256,
-        deliveredSha256: data.textSha256, deliveredStartCharacter: 0, deliveredEndCharacter: deliveredText.length
+        deliveredSha256: typeof data.textSha256 === "string" ? data.textSha256 : sha256(deliveredText), deliveredStartCharacter: 0, deliveredEndCharacter: deliveredText.length
       }];
       for (const item of evidence.slice(0, 16)) {
         if (typeof item !== "object" || item === null) continue;
@@ -175,7 +175,7 @@ export class ModelRequestAuditRepository {
               wirePageBytes += Buffer.byteLength(data.text, "utf8");
               const evidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [{
                 url: data.url, role: "primary-page", extractedSha256: data.contentSha256,
-                deliveredSha256: data.textSha256, deliveredStartCharacter: 0, deliveredEndCharacter: data.text.length
+                deliveredSha256: typeof data.textSha256 === "string" ? data.textSha256 : sha256(data.text), deliveredStartCharacter: 0, deliveredEndCharacter: data.text.length
               }];
               for (const sourceValue of evidence.slice(0, 16)) {
                 if (typeof sourceValue !== "object" || sourceValue === null) continue;
