@@ -168,7 +168,7 @@ test("records offered function tools, provider-native mode and normalized respon
     finishReason: "tool_calls",
     usage,
     durationMs: 9,
-    toolCalls: [{ id: "call-1", name: "read_public_page", arguments: "{\\"url\\":\\"https://example.com\\"}" }],
+    toolCalls: [{ id: "call-1", name: "read_public_page", arguments: JSON.stringify({ url: "https://example.com" }) }],
     providerToolCalls: [{ type: "deepseek_web_search", kind: "search", status: "completed", sourceCount: 2 }]
   };
   hooks.onComplete(response);
