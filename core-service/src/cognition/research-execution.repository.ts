@@ -50,7 +50,10 @@ function summarize(result: ExternalToolResult): string {
     ...(typeof data.statusCode === "number" ? { statusCode: data.statusCode } : {}),
     ...(typeof data.contentType === "string" ? { contentType: data.contentType.slice(0, 100) } : {}),
     ...(typeof data.contentCharacters === "number" ? { contentCharacters: data.contentCharacters } : {}),
-    ...(data.sourceType === "github_api" && typeof data.text === "string" ? { apiEvidenceExcerpt: data.text.slice(0, 2_700) } : {}),
+    ...(typeof data.contentTruncated === "boolean" ? { contentTruncated: data.contentTruncated } : {}),
+    ...(typeof data.excerptTruncated === "boolean" ? { excerptTruncated: data.excerptTruncated } : {}),
+    ...(typeof data.extractionMethod === "string" ? { extractionMethod: data.extractionMethod } : {}),
+    ...(data.sourceType === "github_api" && typeof data.text === "string" ? { apiEvidenceExcerpt: data.text.slice(0, 9_000) } : {}),
     ...(Array.isArray(data.results) ? { resultCount: data.results.length } : {})
   };
   if (Array.isArray(data.apiRequests)) {

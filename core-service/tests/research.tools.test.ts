@@ -19,6 +19,9 @@ describe("research tools keep page and GitHub API sources separate", () => {
       title: "Releases · example/project",
       contentType: "text/html",
       text: "Actual HTML page text from GitHub.",
+      contentCharacters: 34,
+      contentTruncated: false,
+      extractionMethod: "main",
       fetchedAt: "2026-12-19T00:00:00.000Z"
     };
     const githubPage: GitHubPage = {
@@ -51,6 +54,10 @@ describe("research tools keep page and GitHub API sources separate", () => {
     assert.equal(result.sourceType, "html");
     assert.equal(result.contentType, "text/html");
     assert.equal(result.text, "Actual HTML page text from GitHub.");
+    assert.equal(result.contentTruncated, false);
+    assert.equal(result.excerptTruncated, false);
+    assert.equal(result.extractionMethod, "main");
+    assert.ok(Number(pageTool.maxOutputCharacters) >= 8_500);
     assert.equal("apiRequests" in result, false);
     assert.deepEqual(pageCalls, ["https://github.com/example/project/releases"]);
     assert.deepEqual(apiCalls, []);

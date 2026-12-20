@@ -10,7 +10,7 @@ const DEFAULT_POLICY: ExternalToolPolicy = {
   maxCallsPerTurn: 4,
   defaultTimeoutMs: 8_000,
   maxTimeoutMs: 15_000,
-  maxOutputCharacters: 3_500
+  maxOutputCharacters: 10_000
 };
 
 const SAFE_DIAGNOSTIC_CODES = new Set([

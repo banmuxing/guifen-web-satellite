@@ -60,15 +60,18 @@ export function isPublicInternetAddress(address: string): boolean {
   return false;
 }
 
-async function resolvePinnedAddresses(
+export type PublicDnsLookup = (hostname: string, options: { all: true; verbatim: true }) => Promise<LookupAddress[]>;
+
+export async function resolvePinnedAddresses(
   hostname: string,
-  timeoutMs: number
+  timeoutMs: number,
+  dnsLookup: PublicDnsLookup = lookup
 ): Promise<Array<{ address: string; family: 4 | 6 }>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let answers: LookupAddress[];
   try {
     answers = await Promise.race([
-      lookup(hostname, { all: true, verbatim: true }),
+      dnsLookup(hostname, { all: true, verbatim: true }),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => reject(Object.assign(new Error("PUBLIC_WEB_DNS_TIMEOUT"), { code: "PUBLIC_WEB_DNS_TIMEOUT" })), timeoutMs);
       })
@@ -146,10 +149,16 @@ function readResponse(response: IncomingMessage, maxBytes: number): Promise<Uint
   });
 }
 
+export interface PublicHttpDependencies {
+  readonly resolveAddresses?: typeof resolvePinnedAddresses;
+  readonly httpsRequest?: typeof httpsRequest;
+}
+
 /** Performs one HTTPS request and pins the socket to an address checked immediately before connect. */
 export async function requestPublicHttps(
   rawUrl: string,
-  options: PublicHttpOptions
+  options: PublicHttpOptions,
+  dependencies: PublicHttpDependencies = {}
 ): Promise<PublicHttpResponse> {
   const url = validatePublicHttpsUrl(rawUrl);
   if ([...url.searchParams.keys()].some(key => /(?:^|[_-])(?:token|secret|key|auth|session|password|signature|credential|jwt|code)(?:$|[_-])/i.test(key))) {
@@ -158,7 +167,8 @@ export async function requestPublicHttps(
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
   const deadlineAt = Date.now() + options.timeoutMs;
   const dnsBudgetMs = Math.max(1, Math.min(3_000, deadlineAt - Date.now()));
-  const pinned = await resolvePinnedAddresses(url.hostname, dnsBudgetMs);
+  const resolveAddresses = dependencies.resolveAddresses ?? resolvePinnedAddresses;
+  const pinned = await resolveAddresses(url.hostname, dnsBudgetMs);
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
   const remainingMs = Math.max(1, deadlineAt - Date.now());
   return await new Promise<PublicHttpResponse>((resolve, reject) => {
@@ -172,7 +182,8 @@ export async function requestPublicHttps(
     };
     const timeoutError = (): Error & { code: string } =>
       Object.assign(new Error("PUBLIC_WEB_REQUEST_TIMEOUT"), { code: "PUBLIC_WEB_REQUEST_TIMEOUT" });
-    const req = httpsRequest(url, {
+    const sendHttpsRequest = dependencies.httpsRequest ?? httpsRequest;
+    const req = sendHttpsRequest(url, {
       method: "GET",
       headers: { accept: options.accept, "accept-encoding": "identity", "user-agent": "GuifenCoreResearch/1.0" },
       lookup: createPinnedLookup(url.hostname, pinned),

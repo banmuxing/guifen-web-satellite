@@ -114,13 +114,27 @@ async function requestJson(
   }
 }
 
+function truncateUtf8(value: string, maxBytes: number): string {
+  let output = "";
+  let bytes = 0;
+  for (const character of value) {
+    const size = Buffer.byteLength(character, "utf8");
+    if (bytes + size > maxBytes) break;
+    output += character;
+    bytes += size;
+  }
+  return output;
+}
+
 function formatRelease(owner: string, repo: string, value: unknown, versionLabel = "Release tag"): string {
   if (!isRecord(value)) throw new Error("GITHUB_API_RESPONSE_INVALID");
   const tag = textValue(value.tag_name, 120);
   const title = textValue(value.name, 200) || tag;
   const publishedAt = textValue(value.published_at, 80);
   const htmlUrl = textValue(value.html_url, 500);
-  const body = textValue(value.body, 2_200);
+  const rawBody = typeof value.body === "string" ? value.body.replace(/\r\n?/g, "\n").trim() : "";
+  const body = truncateUtf8(rawBody, 7_000);
+  const bodyTruncated = body.length < rawBody.length;
   if (!tag || !publishedAt || !htmlUrl) throw new Error("GITHUB_API_RELEASE_METADATA_INCOMPLETE");
   return [
     `Repository: ${owner}/${repo}`,
@@ -132,7 +146,7 @@ function formatRelease(owner: string, repo: string, value: unknown, versionLabel
     `Published at: ${publishedAt}`,
     `Draft: ${value.draft === true}`,
     `Pre-release: ${value.prerelease === true}`,
-    "Release notes:",
+    "Release notes (source body characters: " + rawBody.length + "; truncated: " + (bodyTruncated ? "yes" : "no") + "):",
     body || "(The release has no published release-note body.)",
     `Official source: ${htmlUrl}`
   ].join("\n");
@@ -453,7 +467,7 @@ export async function readGitHubResource(
     url: url.toString(),
     title,
     contentType: "application/vnd.github+json",
-    text: text.slice(0, 2_700),
+    text: text.slice(0, 9_000),
     fetchedAt: new Date().toISOString(),
     sourceType: "github_api",
     apiRequests
