@@ -90,7 +90,7 @@ async function resolvePinnedAddresses(
   const pinned = answers.map(answer => {
     const family = isIP(answer.address);
     if (family !== 4 && family !== 6) throw new Error("PUBLIC_WEB_DNS_INVALID");
-    return { address: answer.address, family };
+    return { address: answer.address, family: family as 4 | 6 };
   });
   return pinned;
 }
@@ -183,7 +183,7 @@ export async function requestPublicHttps(
       // connection strategy to try every validated public A/AAAA answer.
       autoSelectFamily: true,
       autoSelectFamilyAttemptTimeout: 250
-    }, response => {
+    } as import("node:https").RequestOptions & { autoSelectFamily: boolean; autoSelectFamilyAttemptTimeout: number }, response => {
       void (async () => {
         try {
           const body = await readResponse(response, options.maxBytes);
