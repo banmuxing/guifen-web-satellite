@@ -9,6 +9,7 @@ export interface PublicPage {
   readonly url: string;
   readonly title: string | null;
   readonly contentType: string;
+  readonly sourceType: "html" | "markdown" | "text";
   readonly statusCode?: number;
   readonly text: string;
   readonly contentCharacters: number;
@@ -172,7 +173,7 @@ export async function readPublicPage(
     const response = await request(currentUrl, {
       maxBytes: MAX_PAGE_BYTES,
       timeoutMs: PAGE_TIMEOUT_MS,
-      accept: "text/html, application/xhtml+xml, text/plain;q=0.9",
+      accept: "text/markdown, text/html;q=0.9, application/xhtml+xml;q=0.9, text/plain;q=0.8",
       ...(signal === undefined ? {} : { signal })
     });
     if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
@@ -190,10 +191,11 @@ export async function readPublicPage(
     const contentType = rawContentType.split(";")[0]!.trim().toLowerCase();
     const source = new TextDecoder("utf-8", { fatal: false }).decode(response.body);
     const htmlSignature = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b)/i.test(source.slice(0, 2_048));
-    const isHtml = ["text/html", "application/xhtml+xml"].includes(contentType) ||
-      (!["text/plain"].includes(contentType) && htmlSignature);
+    const isMarkdown = contentType === "text/markdown";
     const isPlainText = contentType === "text/plain";
-    if (!isHtml && !isPlainText) {
+    const isHtml = ["text/html", "application/xhtml+xml"].includes(contentType) ||
+      (!["text/plain", "text/markdown"].includes(contentType) && htmlSignature);
+    if (!isHtml && !isPlainText && !isMarkdown) {
       const error = new Error("PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED") as Error & { publicDiagnostics?: unknown };
       error.publicDiagnostics = { publicPage: {
         url: response.url.slice(0, 500),
@@ -205,8 +207,9 @@ export async function readPublicPage(
       } };
       throw error;
     }
-    const extracted = isPlainText
-      ? { title: null, text: source.replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const, candidateCharacters: { main: 0, article: 0, document: source.trim().length } }
+    const sourceType: PublicPage["sourceType"] = isHtml ? "html" : isMarkdown ? "markdown" : "text";
+    const extracted = isPlainText || isMarkdown
+      ? { title: null, text: source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const, candidateCharacters: { main: 0, article: 0, document: source.trim().length } }
       : htmlToText(source);
     const contentCharacters = extracted.text.length;
     const text = extracted.text.slice(0, MAX_PAGE_TEXT_CHARACTERS);
@@ -233,6 +236,7 @@ export async function readPublicPage(
       url: response.url,
       title: extracted.title,
       contentType,
+      sourceType,
       statusCode: response.statusCode,
       text,
       contentCharacters,

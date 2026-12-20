@@ -18,6 +18,7 @@ describe("research tools keep page and GitHub API sources separate", () => {
       url: "https://github.com/example/project/releases",
       title: "Releases · example/project",
       contentType: "text/html",
+      sourceType: "html",
       text: "Actual HTML page text from GitHub.",
       contentCharacters: 34,
       contentTruncated: false,
