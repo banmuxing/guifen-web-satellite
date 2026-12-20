@@ -26,7 +26,7 @@ import { loadCredentialMasterKeyFile } from "./model/provider-secret-encryption.
 import { ModelCredentialRepository } from "./model/model-credential.repository.js";
 import { ModelRuntimeSettingsRepository } from "./model/model-runtime-settings.repository.js";
 import { ModelBudgetRepository } from "./model/model-budget.repository.js";
-import { ModelBudgetGuard } from "./model/model-budget.guard.js";
+import { ModelBudgetGuard } from "./model/model-budget.guard.js";\nimport { ModelRequestAuditRepository } from "./model/model-request-audit.repository.js";
 import { ExternalToolRegistry } from "./external-tools/external-tool.registry.js";
 import { createWeatherTool } from "./external-tools/weather.tool.js";
 import { SearXNGSearchProvider } from "./research/searxng.provider.js";
@@ -99,7 +99,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const searxngBaseUrl = process.env.CORE_SEARXNG_BASE_URL?.trim();
   const searchProvider = searxngBaseUrl ? new SearXNGSearchProvider(searxngBaseUrl, 2) : undefined;
   for (const researchTool of createResearchTools(searchProvider)) externalTools.register(researchTool);
-  const cognitionService = new CognitionService(database, modelService, memoryService, externalTools);
+  const cognitionService = new CognitionService(database, modelService, memoryService, externalTools, modelRequestAuditRepository);
   const deviceService = new DeviceService(database);
   const dialogueService = new DialogueService(database);
   const identityService = new IdentityService(database);
