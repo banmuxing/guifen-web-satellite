@@ -182,6 +182,27 @@ test("timeout preserves the old request as uncertain but does not block a new in
   h.manager.dispose();
 });
 
+// An uncertain historical request must never become a conversation-wide FIFO lock.
+test("a completed new request continues dispatching while an older request remains uncertain", () => {
+  const h = createHarness();
+  h.manager.setConnectionState(true);
+  const old = h.manager.enqueue({ source: "user-text", text: "旧请求结果未知" });
+  h.manager.enqueue({ source: "user-text", text: "第二条新消息" });
+  h.clock.advanceBy(500);
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, old);
+  assert.equal(h.submitted.length, 2);
+  h.manager.handleBackendEvent(event("request.completed", "new-done-2", {
+    requestId: "request-2:2", finalSequence: -1,
+  }));
+  assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, old);
+  const third = h.manager.enqueue({ source: "user-text", text: "第三条新消息" });
+  assert.ok(third);
+  assert.equal(h.submitted.length, 3);
+  assert.equal(h.submitted[2].requestId, "request-3:3");
+  assert.equal(h.submitted[2].text, "第三条新消息");
+  h.manager.dispose();
+});
+
 test("a late failure for an old uncertain request cannot clear a newer active request", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);
@@ -215,23 +236,24 @@ test("restored uncertain Core history does not resubmit old work and allows a ne
   assert.notEqual(h.manager.getSnapshot().blockedByUncertainMessageId, null);
   h.manager.dispose();
 });
-test("connection loss does not trigger retry and a correlated late failure requires explicit skip", () => {
+// Reconnect status queries must not delay dispatch of a fresh requestId.
+test("connection loss preserves the old uncertain request but does not block a later independent request", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);
   const id = h.manager.enqueue({ source: "user-text", text: "断线请求" });
-  h.manager.enqueue({ source: "user-text", text: "后续请求" });
+  const next = h.manager.enqueue({ source: "user-text", text: "后续请求" });
   h.manager.setConnectionState(false);
   assert.equal(h.manager.getSnapshot().blockedByUncertainMessageId, id);
   h.manager.setConnectionState(true);
-  assert.equal(h.submitted.length, 1);
+  assert.equal(h.submitted.length, 2);
+  assert.equal(h.manager.getSnapshot().activeMessageId, next);
   h.manager.handleBackendEvent(event("request.failed", "late-fail", {
     requestId: "request-1:1", code: "not-run", message: "未执行",
     outcome: "not-executed", retryable: true,
   }));
   assert.equal(h.manager.getSnapshot().messages[0].state, "failed");
-  assert.equal(h.manager.getSnapshot().blockedByFailedMessageId, id);
-  assert.equal(h.submitted.length, 1);
-  assert.equal(h.manager.skipFailed(id), true);
+  assert.equal(h.manager.getSnapshot().blockedByFailedMessageId, null);
+  assert.equal(h.manager.getSnapshot().activeMessageId, next);
   assert.equal(h.submitted.length, 2);
   h.manager.dispose();
 });
@@ -439,7 +461,7 @@ test("accepted acknowledgement after uncertainty never changes the message to wa
   const snapshot = h.manager.getSnapshot();
   assert.equal(snapshot.messages[0].state, "uncertain");
   assert.equal(snapshot.messages[0].failure.message,
-    "Core 已确认接收原请求，但尚未返回完成结果；后续交付继续暂停，不会重新提交。");
+    "Core 已确认接收原请求，但尚未返回完成结果；新请求仍可使用独立 requestId 提交，不会重发原请求。");
   assert.equal(snapshot.blockedByUncertainMessageId, first);
   assert.equal(snapshot.activeMessageId, null);
   h.manager.dispose();
