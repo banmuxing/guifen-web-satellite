@@ -52,9 +52,6 @@ export class ModelRequestAuditRepository {
     let extractedBytes: number | null = 0;
     let deliveredCharacters = 0;
     let deliveredBytes = 0;
-    const extractedHash = createHash("sha256");
-    let extractedHashComplete = true;
-    const deliveredHash = createHash("sha256");
     const sourceHashRecords: Array<Record<string, unknown>> = [];
 
     for (const message of request.messages) {
@@ -81,7 +78,6 @@ export class ModelRequestAuditRepository {
       const deliveredText = data.text;
       deliveredCharacters += deliveredText.length;
       deliveredBytes += Buffer.byteLength(deliveredText, "utf8");
-      deliveredHash.update(deliveredText, "utf8");
       const evidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [{
         url: data.url, role: "primary-page", extractedSha256: data.contentSha256,
         deliveredSha256: data.textSha256, deliveredStartCharacter: 0, deliveredEndCharacter: deliveredText.length
@@ -113,15 +109,10 @@ export class ModelRequestAuditRepository {
       } else {
         extractedBytes = null;
       }
-      if (typeof data.contentSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.contentSha256)) {
-        extractedHash.update(data.contentSha256);
-      } else {
-        extractedHashComplete = false;
-      }
     }
 
-    const extractedSha256 = publicPageCount > 0 && extractedHashComplete ? extractedHash.digest("hex") : null;
-    const deliveredSha256 = publicPageCount > 0 ? deliveredHash.digest("hex") : null;
+    const extractedSha256 = publicPageCount > 0 ? sha256(JSON.stringify(sourceHashRecords.map(source => ({ url: source.url, role: source.role, sha256: source.extractedSha256 })))) : null;
+    const deliveredSha256 = publicPageCount > 0 ? sha256(JSON.stringify(sourceHashRecords.map(source => ({ url: source.url, role: source.role, sha256: source.deliveredSha256 })))) : null;
     const sourceHashesJson = JSON.stringify(sourceHashRecords);
     this.database.prepare(`
       INSERT INTO model_request_audits (
@@ -167,7 +158,6 @@ export class ModelRequestAuditRepository {
             wirePageCount = 0;
             wirePageCharacters = 0;
             wirePageBytes = 0;
-            const wirePageHash = createHash("sha256");
             for (const item of wireMessages) {
               if (!isRecord(item) || item.role !== "tool" || typeof item.content !== "string") continue;
               wireToolMessageCount += 1;
@@ -183,7 +173,6 @@ export class ModelRequestAuditRepository {
               wirePageCount += 1;
               wirePageCharacters += data.text.length;
               wirePageBytes += Buffer.byteLength(data.text, "utf8");
-              wirePageHash.update(data.text, "utf8");
               const evidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [{
                 url: data.url, role: "primary-page", extractedSha256: data.contentSha256,
                 deliveredSha256: data.textSha256, deliveredStartCharacter: 0, deliveredEndCharacter: data.text.length
@@ -208,7 +197,7 @@ export class ModelRequestAuditRepository {
                 });
               }
             }
-            wirePageSha256 = wirePageCount > 0 ? wirePageHash.digest("hex") : null;
+            wirePageSha256 = wirePageCount > 0 ? sha256(JSON.stringify(wireSourceHashRecords.map(source => ({ url: source.url, role: source.role, sha256: source.deliveredSha256 })))) : null;
             deliveryIntegrityMatch =
               wirePageCount === publicPageCount &&
               wirePageCharacters === deliveredCharacters &&
