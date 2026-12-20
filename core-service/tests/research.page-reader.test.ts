@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { htmlToText } from "../src/research/page-reader.js";
+import { htmlToText, isNavigationOnlyText } from "../src/research/page-reader.js";
 
 test("extracts GitHub main content and removes global navigation, sidebars and repository tabs", () => {
   const page = htmlToText(`<!doctype html><html><head><title>Releases · example/project</title></head>
@@ -46,3 +46,13 @@ test("falls back to document content when a GitHub main container exists but is 
   assert.equal(page.candidateCharacters.main, 0);
   assert.ok(page.candidateCharacters.document > 0);
 });
+
+test("classifies GitHub's skip-to-content-only response as navigation, not page content", () => {
+  assert.equal(isNavigationOnlyText("Skip to content"), true);
+  assert.equal(isNavigationOnlyText("  Skip   to content  "), true);
+  assert.equal(isNavigationOnlyText("Jump to content"), true);
+  assert.equal(isNavigationOnlyText("Skip to main content"), true);
+  assert.equal(isNavigationOnlyText("No releases published"), false);
+  assert.equal(isNavigationOnlyText("Releases v5.8.1 Fixes and improvements"), false);
+});
+
