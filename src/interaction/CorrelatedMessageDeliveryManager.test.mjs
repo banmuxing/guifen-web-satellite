@@ -236,6 +236,7 @@ test("restored uncertain Core history does not resubmit old work and allows a ne
   assert.notEqual(h.manager.getSnapshot().blockedByUncertainMessageId, null);
   h.manager.dispose();
 });
+// Reconnect status queries must not delay dispatch of a fresh requestId.
 test("connection loss preserves the old uncertain request but does not block a later independent request", () => {
   const h = createHarness();
   h.manager.setConnectionState(true);
