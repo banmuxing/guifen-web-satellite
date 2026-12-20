@@ -411,12 +411,9 @@ function initializeBackendSession(currentDeviceId: string): void {
     deliverySnapshot.value = snapshot;
     sending.value = snapshot.activeMessageId !== null;
 
-    if (snapshot.blockedByUncertainMessageId) {
-      const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByUncertainMessageId);
-      statusText.value = message && "text" in message
-        ? `“${message.text}”的交付结果仍待核实；新消息可继续独立提交`
-        : "有一条历史请求的交付结果待核实；新消息可继续独立提交";
-    } else if (snapshot.blockedByFailedMessageId) {
+    // Historical uncertainty is rendered in its dedicated warning panel.
+    // It must never overwrite the live status of a newer request or its reply.
+    if (snapshot.blockedByFailedMessageId) {
       const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByFailedMessageId);
       const failure = message?.failure;
       statusText.value = failure

@@ -41,9 +41,18 @@ test("uncertain Core history is informational and never requires an abandon disp
   assert.match(appSource, /无需放弃等待即可继续聊天/);
   assert.doesNotMatch(appSource, /放弃等待这条旧请求，继续交流/);
   assert.doesNotMatch(appSource, /放弃等待这条请求，继续后续消息/);
-  assert.match(appSource, /新消息可继续独立提交/);
+  assert.match(appSource, /它不会阻止新消息提交/);
   assert.match(appSource, /跳过这条已确认未执行的消息，继续交流/);
   assert.match(appSource, /@click="skipFailedDelivery"/);
+});
+
+test("historical uncertainty never overwrites the live request/reply status", () => {
+  const start = appSource.indexOf("unsubscribeDelivery = backendSession.subscribe");
+  const end = appSource.indexOf("\n  backendSession.connect();", start);
+  assert.ok(start >= 0 && end > start);
+  const subscription = appSource.slice(start, end);
+  assert.doesNotMatch(subscription, /if \(snapshot\.blockedByUncertainMessageId\)[\s\S]*?statusText\.value/);
+  assert.match(subscription, /else if \(snapshot\.activeMessageId\)/);
 });
 
 test("an uncertain historical delivery remains visible but does not disable new chat messages or conversation switching", () => {
@@ -52,6 +61,5 @@ test("an uncertain historical delivery remains visible but does not disable new 
   assert.ok(start >= 0 && end > start);
   const guard = appSource.slice(start, end);
   assert.doesNotMatch(guard, /blockedByUncertainMessageId/);
-  assert.match(appSource, /新消息可继续独立提交/);
-  assert.match(appSource, /新消息可继续独立提交/);
+  assert.match(appSource, /它不会阻止新消息提交/);
 });
