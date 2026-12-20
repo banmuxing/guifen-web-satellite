@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ExternalToolDefinition } from "../external-tools/external-tool.types.js";
 import { readPublicPage } from "./page-reader.js";
 import { readGitHubResource } from "./github-reader.js";
@@ -85,6 +86,7 @@ export function createResearchTools(
     maxOutputCharacters: 48_000,
     execute: async (input, context) => {
       const page = await readPage(input.url, context.signal);
+      const deliveredText = truncateUtf8(page.text, 44_000);
       return {
         ok: true,
         trust: "untrusted_public_data",
@@ -98,10 +100,15 @@ export function createResearchTools(
         candidateCharacters: page.candidateCharacters,
         fetchedAt: page.fetchedAt,
         contentCharacters: page.contentCharacters,
+        contentUtf8Bytes: Buffer.byteLength(page.text, "utf8"),
+        contentSha256: createHash("sha256").update(page.text, "utf8").digest("hex"),
         contentTruncated: page.contentTruncated,
         excerptTruncated: Buffer.byteLength(page.text, "utf8") > 44_000,
         extractionMethod: page.extractionMethod,
-        text: truncateUtf8(page.text, 44_000)
+        textCharacters: deliveredText.length,
+        textUtf8Bytes: Buffer.byteLength(deliveredText, "utf8"),
+        textSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex"),
+        text: deliveredText
       };
     }
   };
