@@ -285,7 +285,7 @@ test("keeps substantive DOM prose instead of a longer but non-prose hydration fi
 test("follows Docker Hub's explicit full-description link when its HTTP shell has no substantive body", async () => {
   const hubHtml = "<!doctype html><html><head><title>postgres - Official Image | Docker Hub</title></head><body>" +
     "<div>postgres Docker Official Image.</div>" +
-    "<p>The full description can be found at <a href="https://github.com/docker-library/docs/tree/master/postgres/README.md">README</a>.</p>" +
+    "<p>The full description can be found at <a href='https://github.com/docker-library/docs/tree/master/postgres/README.md'>README</a>.</p>" +
     "</body></html>";
   const officialReadme = [
     "# PostgreSQL Official Image",
