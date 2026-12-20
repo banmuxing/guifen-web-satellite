@@ -154,7 +154,7 @@ export class ModelRequestAuditRepository {
               wirePageCount += 1;
               wirePageCharacters += data.text.length;
               wirePageBytes += Buffer.byteLength(data.text, "utf8");
-              wirePageHash.update(data.text, "utf8").update("\\0");
+              wirePageHash.update(data.text, "utf8").update("\0");
             }
             wirePageSha256 = wirePageCount > 0 ? wirePageHash.digest("hex") : null;
             deliveryIntegrityMatch =
@@ -278,7 +278,7 @@ export class ModelRequestAuditRepository {
           row.wire_public_page_delivered_sha256 + "。"
         );
       }
-      if (row.delivery_integrity_match !== null) {
+      if (row.delivery_integrity_match !== null && (row.public_page_count > 0 || (row.wire_public_page_count ?? 0) > 0)) {
         lines.push("  - ModelRequest 与实际 HTTP body 的网页正文一致性：" +
           (row.delivery_integrity_match === 1 ? "匹配" : "不匹配或无法验证") + "。");
       }
