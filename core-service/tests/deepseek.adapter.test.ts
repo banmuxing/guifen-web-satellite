@@ -448,6 +448,30 @@ test("rejects DSML calls to tools not exposed in the current request", async () 
   );
 });
 
+
+test("rejects a tool_calls finish reason when DeepSeek returned no parseable tool call", async () => {
+  const client = adapter(async () => response({
+    choices: [{
+      message: { role: "assistant", content: "我现在去查询。" },
+      finish_reason: "tool_calls"
+    }]
+  }));
+  const tools = [{
+    type: "function" as const,
+    function: {
+      name: "web_search",
+      description: "Search public information",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] }
+    }
+  }];
+  await assert.rejects(client.generate({ ...request, tools }), (error: unknown) =>
+    error instanceof ModelProviderError &&
+    error.kind === "response_invalid" &&
+    error.diagnosticCode === "MODEL_TOOL_CALLS_MISSING"
+  );
+});
+
+
 test("reports the exact serialized provider body and HTTP response to request audit hooks", async () => {
   let capturedBody = "";
   let dispatchedBody = "";
