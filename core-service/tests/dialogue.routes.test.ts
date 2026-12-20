@@ -370,7 +370,7 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     await state.app.close();
   });
 
-  it("recovers a pending model invocation during Core startup and exposes the uncertain result over HTTP", async () => {
+  it("recovers an indeterminate request and lets a later accepted turn enter model execution", async () => {
     const directory = mkdtempSync(join(tmpdir(), "guifen-dialogue-startup-recovery-"));
     directories.push(directory);
     const databasePath = join(directory, "core.sqlite");
@@ -478,9 +478,10 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       headers: { ...headers, origin: allowedOrigin },
       payload: { requestId: "startup-pending-002", content: "不能越过前一条不确定请求" }
     });
-    assert.equal(blockedLater.statusCode, 200, JSON.stringify(blockedLater.json()));
-    assert.equal(blockedLater.json().turn.status, "completed");
-    assert.equal(blockedLater.json().assistantMessage.content, "桂芬儿：收到，我在呢。");
+    assert.equal(blockedLater.statusCode, 202);
+    assert.equal(blockedLater.json().turn.status, "indeterminate");
+    assert.notEqual(blockedLater.json().turn.errorCode, "COGNITION_CONVERSATION_BUSY");
+    assert.equal(modelCalls, 1, "the later turn must reach the model provider instead of being rejected by the old indeterminate turn");
 
     const laterStatus = await app.inject({
       method: "GET",
@@ -488,9 +489,9 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       headers
     });
     assert.equal(laterStatus.statusCode, 200);
-    assert.equal(laterStatus.json().turn.status, "completed");
+    assert.equal(laterStatus.json().turn.status, "indeterminate");
     assert.equal(laterStatus.json().userMessage.content, "不能越过前一条不确定请求");
-    assert.equal(laterStatus.json().assistantMessage.content, "桂芬儿：收到，我在呢。");
+    assert.equal(laterStatus.json().assistantMessage, null);
     assert.equal(modelCalls, 1);
     await app.close();
   });
