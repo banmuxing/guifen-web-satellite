@@ -127,7 +127,7 @@ export function htmlToText(html: string): HtmlTextExtraction {
   };
 }
 
-function isNavigationOnlyText(text: string): boolean {
+export function isNavigationOnlyText(text: string): boolean {
   const normalized = text
     .toLowerCase()
     .replace(/[\\s\\u00a0]+/g, " ")
