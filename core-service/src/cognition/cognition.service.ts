@@ -265,17 +265,18 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
         ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
       const sourceType = data.sourceType === "html" || data.sourceType === "markdown" || data.sourceType === "text"
         ? data.sourceType : "unknown";
-      lines.push("- **read_public_page：正文读取成功**，" + title + "；正文质量=有效；提取正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
+      const quality = data.contentQuality === "limited" ? "有限（页面正文较短或结构较少）" : "有效";
+      lines.push("- **read_public_page：正文读取成功**，" + title + "；正文质量=" + quality + "；提取正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
       if (sourceType === "markdown") {
         lines.push("  - 来源类型：Markdown 源文档；保留响应中的 Markdown 文本，未执行 HTML DOM 区域筛选。");
       } else if (sourceType === "text") {
         lines.push("  - 来源类型：纯文本响应；未执行 HTML DOM 区域筛选。");
       } else if (sourceType === "html") {
-        const method = data.extractionMethod === "main" || data.extractionMethod === "article" || data.extractionMethod === "content" || data.extractionMethod === "document"
+        const method = data.extractionMethod === "main" || data.extractionMethod === "article" || data.extractionMethod === "content" || data.extractionMethod === "document" || data.extractionMethod === "linked-content"
           ? data.extractionMethod : "unknown";
         const methodDescription = method === "main" ? "提取 HTML main 容器" :
           method === "article" ? "提取 HTML article 容器" :
-            method === "content" ? "按文本密度、链接密度和容器特征选择 HTML 正文容器；必要时回退到服务端结构化正文数据" : "从 HTML document 范围提取";
+            method === "content" ? "按文本密度、链接密度和容器特征选择 HTML 正文容器；必要时回退到服务端结构化正文数据" : method === "linked-content" ? "Docker Hub 原始 HTML 外壳正文不足，改读其明确关联的 docker-library/docs 官方 README；两种来源分别记录" : "从 HTML document 范围提取";
         lines.push("  - 来源类型：HTML；" + methodDescription + "，并尝试过滤识别到的常见非正文容器；启发式过滤仍可能残留导航内容。");
       }
       const responseBytes = typeof data.responseBytes === "number" && Number.isSafeInteger(data.responseBytes)
@@ -290,6 +291,27 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       if (extractedBytes !== null) lines.push("  - 提取正文 UTF-8 字节数：" + extractedBytes);
       if (deliveredCharacters !== null && deliveredBytes !== null) {
         lines.push("  - 工具交付正文：" + deliveredCharacters + " 字符 / " + deliveredBytes + " UTF-8 字节。");
+      }
+      if (Array.isArray(data.sourceEvidence)) {
+        for (const source of data.sourceEvidence.slice(0, 16)) {
+          if (typeof source !== "object" || source === null) continue;
+          const item = source as Record<string, unknown>;
+          lines.push("  - 来源 SHA-256：" + safeResearchUrl(item.url) +
+            "；角色=" + safeResearchLabel(item.role, 40) +
+            "；提取=" + safeResearchLabel(item.extractedSha256, 64) +
+            "；交付=" + safeResearchLabel(item.deliveredSha256, 64));
+        }
+      }
+      if (typeof data.linkedContentSource === "object" && data.linkedContentSource !== null) {
+        const linked = data.linkedContentSource as Record<string, unknown>;
+        lines.push("  - **补充官方来源（非原始网页响应正文）：** " + safeResearchUrl(linked.url) +
+          "；发现方式=" + safeResearchLabel(linked.discoveryMethod, 40) +
+          "；HTTP " + (typeof linked.statusCode === "number" ? linked.statusCode : "未知") +
+          "；Content-Type " + safeResearchLabel(linked.contentType, 120) +
+          "；响应字节 " + (typeof linked.responseBytes === "number" ? linked.responseBytes : "未知") +
+          "；正文字符 " + (typeof linked.contentCharacters === "number" ? linked.contentCharacters : "未知") +
+          "；截断=" + (linked.contentTruncated === true ? "是" : "否") +
+          "；README SHA-256=" + safeResearchLabel(linked.contentSha256, 64));
       }
       const rawContentType = safeResearchLabel(data.rawContentType, 200);
       const pageContentType = safeResearchLabel(data.contentType, 120);
