@@ -595,17 +595,6 @@ function recoverCoreUncertain(): void {
   void backendSession.recoverUncertain();
 }
 
-async function abandonCoreUncertain(): Promise<void> {
-  const messageId = deliverySnapshot.value.blockedByUncertainMessageId;
-  if (!messageId) return;
-  const confirmed = window.confirm(
-    "这只表示不再等待这条请求的交付结果。Core 原请求仍保留为不确定状态，可能已经执行，也可能仍在后台处理；此操作不会取消任务、不会把它标记为完成，也不会重新发送。确定继续吗？",
-  );
-  if (!confirmed) return;
-  const completed = await backendSession.abandonUncertain(messageId, "用户在 Satellite 界面明确选择放弃等待");
-  if (!completed) statusText.value = "Core 尚未确认交付处置；原请求仍保持不确定状态，队列继续暂停。";
-}
-
 function resolveUncertainAsCompleted() {
   const messageId = deliverySnapshot.value.blockedByUncertainMessageId;
   if (!messageId) return;
