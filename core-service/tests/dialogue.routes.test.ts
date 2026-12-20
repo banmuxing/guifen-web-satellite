@@ -398,8 +398,8 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       projectionVersion: 1,
       projectionHash: "test-projection-hash"
     });
-    // This later accepted turn must remain queued behind the first turn after
-    // startup converts its pending invocation to indeterminate.
+    // This later accepted turn is retained and should become executable after
+    // startup converts the first invocation to terminal indeterminate history.
     const later = dialogue.acceptUserMessage(
       principalId, conversation.id, "startup-pending-002", "不能越过前一条不确定请求"
     );
@@ -470,17 +470,17 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     assert.equal(replayAgain.json().turn.id, status.json().turn.id);
     assert.equal(replayAgain.json().turn.status, "indeterminate");
 
-    // The later accepted request cannot pass the recovered indeterminate
-    // turn. Core returns a retryable service-unavailable response; the
-    // accepted record remains queryable and is not silently discarded.
+    // The later accepted request can proceed without rewriting or retrying
+    // the recovered indeterminate request.
     const blockedLater = await app.inject({
       method: "POST",
       url: "/core/v1/conversations/" + conversation.id + "/messages",
       headers: { ...headers, origin: allowedOrigin },
       payload: { requestId: "startup-pending-002", content: "不能越过前一条不确定请求" }
     });
-    assert.equal(blockedLater.statusCode, 503);
-    assert.equal(blockedLater.json().error, "CORE_REQUEST_UNAVAILABLE");
+    assert.equal(blockedLater.statusCode, 200);
+    assert.equal(blockedLater.json().turn.status, "completed");
+    assert.equal(blockedLater.json().assistantMessage.content, "桂芬儿：收到，我在呢。");
 
     const laterStatus = await app.inject({
       method: "GET",
@@ -488,10 +488,10 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
       headers
     });
     assert.equal(laterStatus.statusCode, 200);
-    assert.equal(laterStatus.json().turn.status, "accepted");
-    assert.equal(laterStatus.json().userMessage.content, "不能越过前一条不确定请求");
-    assert.equal(laterStatus.json().assistantMessage, null);
-    assert.equal(modelCalls, 0);
+    assert.equal(laterStatus.json().turn.status, "completed");
+    assert.equal(laterStatus.json().userMessage.content, "旧请求结果未知后继续新消息");
+    assert.equal(laterStatus.json().assistantMessage.content, "桂芬儿：收到，我在呢。");
+    assert.equal(modelCalls, 1);
     await app.close();
   });
 
