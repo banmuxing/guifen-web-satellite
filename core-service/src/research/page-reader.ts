@@ -9,8 +9,15 @@ export interface PublicPage {
   readonly url: string;
   readonly title: string | null;
   readonly contentType: string;
+  readonly rawContentType: string;
   readonly sourceType: "html" | "markdown" | "text";
   readonly statusCode?: number;
+  readonly responseBytes: number;
+  readonly candidateCharacters: {
+    readonly main: number;
+    readonly article: number;
+    readonly document: number;
+  };
   readonly text: string;
   readonly contentCharacters: number;
   readonly contentTruncated: boolean;
@@ -92,6 +99,11 @@ function visibleHtmlText(fragment: string): string {
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+function markdownDocumentTitle(markdown: string): string | null {
+  const heading = markdown.match(/^ {0,3}#\s+(.+?)\s*#*\s*$/m);
+  return heading?.[1]?.trim().slice(0, 240) || null;
 }
 
 export interface HtmlTextExtraction {
@@ -208,8 +220,14 @@ export async function readPublicPage(
       throw error;
     }
     const sourceType: PublicPage["sourceType"] = isHtml ? "html" : isMarkdown ? "markdown" : "text";
+    const documentText = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
     const extracted = isPlainText || isMarkdown
-      ? { title: null, text: source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const, candidateCharacters: { main: 0, article: 0, document: source.trim().length } }
+      ? {
+          title: isMarkdown ? markdownDocumentTitle(documentText) : null,
+          text: documentText,
+          extractionMethod: "document" as const,
+          candidateCharacters: { main: 0, article: 0, document: documentText.length }
+        }
       : htmlToText(source);
     const contentCharacters = extracted.text.length;
     const text = extracted.text.slice(0, MAX_PAGE_TEXT_CHARACTERS);
@@ -236,8 +254,11 @@ export async function readPublicPage(
       url: response.url,
       title: extracted.title,
       contentType,
+      rawContentType: rawContentType.slice(0, 200) || contentType,
       sourceType,
       statusCode: response.statusCode,
+      responseBytes: response.body.byteLength,
+      candidateCharacters: extracted.candidateCharacters,
       text,
       contentCharacters,
       contentTruncated: contentCharacters > MAX_PAGE_TEXT_CHARACTERS,

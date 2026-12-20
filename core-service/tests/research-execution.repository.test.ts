@@ -14,7 +14,22 @@ test("persists bounded research tool execution metadata without raw query or pag
     toolId: "read_public_page",
     ok: true,
     trust: "untrusted_public_data",
-    data: { sourceType: "html", statusCode: 200, contentType: "text/html", contentCharacters: 42, text: "private page body" },
+    data: {
+      sourceType: "html",
+      url: "https://example.com/releases",
+      title: "Release notes",
+      statusCode: 200,
+      contentType: "text/html",
+      rawContentType: "text/html; charset=utf-8",
+      responseBytes: 256,
+      candidateCharacters: { main: 42, article: 42, document: 60 },
+      extractionMethod: "main",
+      contentCharacters: 42,
+      contentTruncated: false,
+      excerptTruncated: false,
+      fetchedAt: "2026-12-20T17:48:36.928Z",
+      text: "private page body"
+    },
     durationMs: 12
   }, false);
   const row = database.prepare("SELECT * FROM research_tool_executions WHERE id = ?").get(id) as Record<string, unknown>;
@@ -24,8 +39,27 @@ test("persists bounded research tool execution metadata without raw query or pag
   assert.equal(row.reused, 0);
   assert.equal(String(row.result_summary_json).includes("private page body"), false);
   assert.deepEqual(JSON.parse(String(row.result_summary_json)), {
-    ok: true, durationMs: 12, sourceType: "html", statusCode: 200,
-    contentType: "text/html", contentCharacters: 42
+    ok: true,
+    durationMs: 12,
+    sourceType: "html",
+    statusCode: 200,
+    contentType: "text/html",
+    contentCharacters: 42,
+    publicPage: {
+      url: "https://example.com/releases",
+      sourceType: "html",
+      statusCode: 200,
+      contentType: "text/html",
+      rawContentType: "text/html; charset=utf-8",
+      responseBytes: 256,
+      title: "Release notes",
+      extractionMethod: "main",
+      candidateCharacters: { main: 42, article: 42, document: 60 },
+      contentCharacters: 42,
+      contentTruncated: false,
+      excerptTruncated: false,
+      fetchedAt: "2026-12-20T17:48:36.928Z"
+    }
   });
   assert.equal(String(row.input_sha256).includes("private user content"), false);
   database.close();

@@ -18,7 +18,11 @@ describe("research tools keep page and GitHub API sources separate", () => {
       url: "https://github.com/example/project/releases",
       title: "Releases · example/project",
       contentType: "text/html",
+      rawContentType: "text/html; charset=utf-8",
       sourceType: "html",
+      statusCode: 200,
+      responseBytes: 256,
+      candidateCharacters: { main: 34, article: 34, document: 34 },
       text: "Actual HTML page text from GitHub.",
       contentCharacters: 34,
       contentTruncated: false,
@@ -54,6 +58,10 @@ describe("research tools keep page and GitHub API sources separate", () => {
 
     assert.equal(result.sourceType, "html");
     assert.equal(result.contentType, "text/html");
+    assert.equal(result.rawContentType, "text/html; charset=utf-8");
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.responseBytes, 256);
+    assert.deepEqual(result.candidateCharacters, { main: 34, article: 34, document: 34 });
     assert.equal(result.text, "Actual HTML page text from GitHub.");
     assert.equal(result.contentTruncated, false);
     assert.equal(result.excerptTruncated, false);

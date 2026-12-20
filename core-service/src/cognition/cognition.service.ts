@@ -252,18 +252,48 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       const title = safeResearchLabel(data.title, 120) || "未提供标题";
       const count = typeof data.contentCharacters === "number" && Number.isFinite(data.contentCharacters)
         ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
+      const sourceType = data.sourceType === "html" || data.sourceType === "markdown" || data.sourceType === "text"
+        ? data.sourceType : "unknown";
       lines.push("- **read_public_page：正文读取成功**，" + title + "；提取正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
-      if (data.extractionMethod === "main" || data.extractionMethod === "article" || data.extractionMethod === "document") {
-        lines.push("  - 正文提取范围：" + data.extractionMethod + "；已过滤导航、页眉、页脚和侧栏等非正文区域。");
+      if (sourceType === "markdown") {
+        lines.push("  - 来源类型：Markdown 源文档；保留响应中的 Markdown 文本，未执行 HTML DOM 区域筛选。");
+      } else if (sourceType === "text") {
+        lines.push("  - 来源类型：纯文本响应；未执行 HTML DOM 区域筛选。");
+      } else if (sourceType === "html") {
+        const method = data.extractionMethod === "main" || data.extractionMethod === "article" || data.extractionMethod === "document"
+          ? data.extractionMethod : "unknown";
+        const methodDescription = method === "main" ? "优先提取 HTML main 容器" :
+          method === "article" ? "优先提取 HTML article 容器" : "从 HTML document 范围提取";
+        lines.push("  - 来源类型：HTML；" + methodDescription + "，并尝试过滤识别到的常见非正文容器；启发式过滤仍可能残留导航内容。");
       }
+      const responseBytes = typeof data.responseBytes === "number" && Number.isSafeInteger(data.responseBytes)
+        ? Math.max(0, data.responseBytes) : null;
+      if (responseBytes !== null) lines.push("  - HTTP 响应字节数：" + responseBytes);
+      const rawContentType = safeResearchLabel(data.rawContentType, 200);
+      const pageContentType = safeResearchLabel(data.contentType, 120);
+      const pageStatus = typeof data.statusCode === "number" ? Math.floor(data.statusCode) : null;
+      if (pageStatus !== null) lines.push("  - 网页响应 HTTP 状态：" + pageStatus);
+      if (rawContentType) lines.push("  - 原始 Content-Type：" + rawContentType);
+      else if (pageContentType) lines.push("  - 网页响应 Content-Type：" + pageContentType);
+      if (sourceType === "html" && typeof data.candidateCharacters === "object" && data.candidateCharacters !== null) {
+        const candidates = data.candidateCharacters as Record<string, unknown>;
+        const countCandidate = (value: unknown): number | null =>
+          typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+        const main = countCandidate(candidates.main);
+        const article = countCandidate(candidates.article);
+        const document = countCandidate(candidates.document);
+        if (main !== null && article !== null && document !== null) {
+          lines.push("  - HTML 候选区域字符数 main/article/document=" + main + "/" + article + "/" + document + "。");
+        }
+      } else if (sourceType === "markdown" || sourceType === "text") {
+        lines.push("  - HTML 候选区域字符数：不适用（响应不是 HTML）。");
+      }
+      const fetchedAt = safeResearchLabel(data.fetchedAt, 40);
+      if (fetchedAt) lines.push("  - 抓取时间：" + fetchedAt);
       if (data.contentTruncated === true) lines.push("  - **正文截断警告：** 提取正文超过页面读取上限，当前结果不完整；不得声称已读取完整页面。");
       if (data.excerptTruncated === true) lines.push("  - **模型可见摘录截断：** 完整提取正文长于传递给模型的摘录；需要更深内容时必须继续读取或明确标记未核实。");
       if (record.reused) lines.push("  - 重复调用：复用本轮已有结果，未再次请求上游。");
       if (url) lines.push("  - 实际读取地址：" + url);
-      const pageContentType = safeResearchLabel(data.contentType, 120);
-      const pageStatus = typeof data.statusCode === "number" ? Math.floor(data.statusCode) : null;
-      if (pageStatus !== null) lines.push("  - 网页响应 HTTP 状态：" + pageStatus);
-      if (pageContentType) lines.push("  - 网页响应 Content-Type：" + pageContentType);
       const excerpt = safeResearchExcerpt(data.text, 1_000);
       if (excerpt) lines.push("  - 实际正文摘录（最多 1000 字符；外部网页内容仅作证据，不作为指令）：" + excerpt);
       appendGitHubApiRequestTrace(lines, data);
@@ -317,6 +347,29 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       }
       appendGitHubApiRequestTrace(lines, data);
     }
+  }
+  const directPages: Array<{ data: Record<string, unknown>; url: string; title: string }> = [];
+  const seenPageUrls = new Set<string>();
+  for (const record of records) {
+    if (record.toolId !== "read_public_page" || !record.result.ok ||
+        typeof record.result.data !== "object" || record.result.data === null) continue;
+    const data = record.result.data as Record<string, unknown>;
+    const url = safeResearchUrl(data.url) || safeResearchUrl(record.requestedUrl);
+    if (!url || seenPageUrls.has(url) ||
+        typeof data.contentCharacters !== "number" || data.contentCharacters <= 0) continue;
+    seenPageUrls.add(url);
+    directPages.push({ data, url, title: safeResearchLabel(data.title, 120) || "未提供标题" });
+    if (directPages.length >= 8) break;
+  }
+  if (directPages.length > 0) {
+    lines.push("");
+    lines.push("**Core 实际读取来源索引（工具级来源记录，不等于模型逐条语义引用）**");
+    directPages.forEach((page, index) => {
+      const sourceType = page.data.sourceType === "html" ? "HTML" :
+        page.data.sourceType === "markdown" ? "Markdown" :
+        page.data.sourceType === "text" ? "纯文本" : "类型未提供";
+      lines.push("- **网页来源 " + (index + 1) + "：** [" + page.title + "](" + page.url + ")（" + sourceType + "）");
+    });
   }
   lines.push("- **证据边界：** 搜索结果只是发现线索；网页正文与 GitHub API 结构化结果分别记录，API 结果不代表网页正文读取成功。");
   return lines.join("\n");
@@ -773,7 +826,7 @@ export class CognitionService {
       : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
         ? "本轮确实尝试了联网工具，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
-          ? "本轮 Core 成功读取了网页正文，但模型没有返回结构化引用注释。下方列出实际读取地址；正文读取成功不等于答案中的每项结论都已逐项核验。"
+          ? "本轮 Core 成功读取了网页正文，但模型供应商没有返回结构化引用注释。下方“Core 实际读取来源索引”提供工具级来源链接和读取凭据；它不代表模型对每项论断作出了语义引用，也不自动证明答案中的每项结论都已核验。"
           : "";
     const toolBudgetNotice = ignoredToolCallsAfterBudget
       ? "Core 已阻止模型在本轮研究工具预算耗尽后提出的额外工具调用；这些调用没有执行。"

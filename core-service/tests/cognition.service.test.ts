@@ -901,6 +901,63 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("shows a structured source index and honest Markdown metadata for direct Core page reads", async () => {
+    const tools = new ExternalToolRegistry();
+    const url = "https://docs.docker.com/compose/";
+    const markdown = "# Docker Compose\\n\\nDocker Compose is a tool for defining and running multi-container applications.";
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({
+        ok: true,
+        trust: "untrusted_public_data",
+        sourceType: "markdown",
+        url: input.url,
+        title: "Docker Compose",
+        contentType: "text/markdown",
+        rawContentType: "text/markdown; charset=utf-8",
+        statusCode: 200,
+        responseBytes: Buffer.byteLength(markdown, "utf8"),
+        candidateCharacters: { main: 0, article: 0, document: markdown.length },
+        fetchedAt: "2026-12-20T17:48:38.347Z",
+        contentCharacters: markdown.length,
+        contentTruncated: false,
+        excerptTruncated: false,
+        extractionMethod: "document",
+        text: markdown
+      })
+    });
+    const state = setup(async request => ({
+      ...response(request),
+      text: "Docker Compose 用于定义和运行多容器应用。"
+    }), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "markdown-source-index",
+      content: "请读取网页正文，不要搜索：" + url
+    });
+
+    assert.equal(result.status, "completed");
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /模型供应商没有返回结构化引用注释/);
+    assert.match(answer, /Core 实际读取来源索引/);
+    assert.match(answer, /Docker Compose/);
+    assert.match(answer, /https:\\/\\/docs\\.docker\\.com\\/compose\\//);
+    assert.match(answer, /来源类型：Markdown 源文档/);
+    assert.match(answer, /原始 Content-Type：text\\/markdown; charset=utf-8/);
+    assert.match(answer, /HTTP 响应字节数：\\d+/);
+    assert.match(answer, /HTML 候选区域字符数：不适用/);
+    assert.match(answer, /抓取时间：2026-12-20T17:48:38\\.347Z/);
+    assert.doesNotMatch(answer, /已过滤导航、页眉、页脚和侧栏/);
+    state.database.close();
+  });
+
   it("shows a safe, specific page-reader failure instead of a generic tool failure", async () => {
     const tools = new ExternalToolRegistry();
     tools.register({
