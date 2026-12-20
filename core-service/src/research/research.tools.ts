@@ -82,7 +82,7 @@ export function createResearchTools(
     },
     inputSchema: isReadInput,
     timeoutMs: 15_000,
-    maxOutputCharacters: 3_400,
+    maxOutputCharacters: 8_500,
     execute: async (input, context) => {
       const page = await readPage(input.url, context.signal);
       return {
@@ -94,8 +94,11 @@ export function createResearchTools(
         contentType: page.contentType,
         statusCode: page.statusCode,
         fetchedAt: page.fetchedAt,
-        contentCharacters: page.text.length,
-        text: truncateUtf8(page.text, 2_100)
+        contentCharacters: page.contentCharacters,
+        contentTruncated: page.contentTruncated,
+        excerptTruncated: page.text.length > 7_500,
+        extractionMethod: page.extractionMethod,
+        text: truncateUtf8(page.text, 7_500)
       };
     }
   };
@@ -113,7 +116,7 @@ export function createResearchTools(
     },
     inputSchema: isGitHubReleasesInput,
     timeoutMs: 15_000,
-    maxOutputCharacters: 3_400,
+    maxOutputCharacters: 9_500,
     execute: async (input, context) => {
       const apiRequests: import("./github-reader.js").GitHubApiRequestTrace[] = [];
       try {
@@ -128,7 +131,7 @@ export function createResearchTools(
           fetchedAt: page.fetchedAt,
           contentCharacters: page.text.length,
           apiRequests: page.apiRequests,
-          text: truncateUtf8(page.text, 2_700)
+          text: truncateUtf8(page.text, 8_800)
         };
       } catch (error) {
         if (apiRequests.length > 0) {

@@ -316,4 +316,25 @@ describe("GitHub official API research reader", () => {
       /GITHUB_API_RESPONSE_INVALID/
     );
   });
+  it("preserves release notes beyond the former 2,200-character cutoff and marks any remaining truncation", async () => {
+    const longBody = "Security advisory details. ".repeat(180);
+    const request: MockRequest = async url => ({
+      ...jsonResponse({
+        tag_name: "v9.9.9",
+        name: "v9.9.9",
+        published_at: "2026-12-19T00:00:00Z",
+        prerelease: false,
+        draft: false,
+        html_url: "https://github.com/example/project/releases/tag/v9.9.9",
+        body: longBody
+      }),
+      url
+    });
+    const page = await readGitHubResource("https://github.com/example/project/releases", undefined, request);
+    assert.ok(page);
+    assert.ok(page.text.includes(longBody.slice(0, 4_500)));
+    assert.match(page.text, /source body characters: \d+; truncated: no/);
+    assert.ok(page.text.length > 2_700);
+  });
+
 });

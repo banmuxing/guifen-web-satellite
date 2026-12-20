@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { createConnection, createServer, type AddressInfo } from "node:net";
 import { createPinnedLookup, isPublicInternetAddress } from "../src/research/public-http.js";
 import { readPublicPage } from "../src/research/page-reader.js";
 import { SearXNGSearchProvider } from "../src/research/searxng.provider.js";
@@ -93,4 +94,34 @@ describe("public research network boundary", () => {
     assert.doesNotThrow(() => new SearXNGSearchProvider("http://searxng:8080/"));
     assert.doesNotThrow(() => new SearXNGSearchProvider("http://192.168.0.2:8085/"));
   });
+  it("actually falls back to the next pinned address when the first address refuses the connection", async () => {
+    const server = createServer(socket => socket.end("connected"));
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address() as AddressInfo;
+    const socket = createConnection({
+      host: "multi-address.test",
+      port: address.port,
+      autoSelectFamily: true,
+      autoSelectFamilyAttemptTimeout: 100,
+      lookup: createPinnedLookup("multi-address.test", [
+        { address: "127.0.0.2", family: 4 },
+        { address: "127.0.0.1", family: 4 }
+      ])
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("fallback connection timed out")), 2_000);
+        socket.once("connect", () => { clearTimeout(timer); resolve(); });
+        socket.once("error", error => { clearTimeout(timer); reject(error); });
+      });
+      assert.equal(socket.remoteAddress, "127.0.0.1");
+    } finally {
+      socket.destroy();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
 });

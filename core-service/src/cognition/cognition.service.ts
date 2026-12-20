@@ -225,7 +225,12 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       const title = safeResearchLabel(data.title, 120) || "未提供标题";
       const count = typeof data.contentCharacters === "number" && Number.isFinite(data.contentCharacters)
         ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
-      lines.push("- **read_public_page：正文读取成功**，" + title + "；正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
+      lines.push("- **read_public_page：正文读取成功**，" + title + "；提取正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
+      if (data.extractionMethod === "main" || data.extractionMethod === "article" || data.extractionMethod === "document") {
+        lines.push("  - 正文提取范围：" + data.extractionMethod + "；已过滤导航、页眉、页脚和侧栏等非正文区域。");
+      }
+      if (data.contentTruncated === true) lines.push("  - **正文截断警告：** 提取正文超过页面读取上限，当前结果不完整；不得声称已读取完整页面。");
+      if (data.excerptTruncated === true) lines.push("  - **模型可见摘录截断：** 完整提取正文长于传递给模型的摘录；需要更深内容时必须继续读取或明确标记未核实。");
       if (record.reused) lines.push("  - 重复调用：复用本轮已有结果，未再次请求上游。");
       if (url) lines.push("  - 实际读取地址：" + url);
       const pageContentType = safeResearchLabel(data.contentType, 120);

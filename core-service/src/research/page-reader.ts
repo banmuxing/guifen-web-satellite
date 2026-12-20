@@ -2,6 +2,7 @@ import { requestPublicHttps } from "./public-http.js";
 
 const MAX_REDIRECTS = 3;
 const MAX_PAGE_BYTES = 1_000_000;
+const MAX_PAGE_TEXT_CHARACTERS = 24_000;
 const PAGE_TIMEOUT_MS = 8_000;
 
 export interface PublicPage {
@@ -10,8 +11,14 @@ export interface PublicPage {
   readonly contentType: string;
   readonly statusCode?: number;
   readonly text: string;
+  readonly contentCharacters: number;
+  readonly contentTruncated: boolean;
+  readonly extractionMethod: "main" | "article" | "document";
   readonly fetchedAt: string;
 }
+
+const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+const EXCLUDED_TAGS = new Set(["nav", "header", "footer", "aside", "script", "style", "noscript", "svg", "iframe", "form"]);
 
 function decodeHtmlText(value: string): string {
   return value
@@ -23,29 +30,82 @@ function decodeHtmlText(value: string): string {
     .replace(/&gt;/gi, ">")
     .replace(/&#(\d+);/g, (_match, code: string) => {
       const number = Number(code);
-      return Number.isSafeInteger(number) && number > 0 && number <= 0x10ffff
-        ? String.fromCodePoint(number)
-        : " ";
+      return Number.isSafeInteger(number) && number > 0 && number <= 0x10ffff ? String.fromCodePoint(number) : " ";
     })
     .replace(/&#x([0-9a-f]+);/gi, (_match, code: string) => {
       const number = Number.parseInt(code, 16);
-      return Number.isSafeInteger(number) && number > 0 && number <= 0x10ffff
-        ? String.fromCodePoint(number)
-        : " ";
+      return Number.isSafeInteger(number) && number > 0 && number <= 0x10ffff ? String.fromCodePoint(number) : " ";
     });
 }
 
-export function htmlToText(html: string): { title: string | null; text: string } {
+function isNonContentContainer(tag: string, attributes: string): boolean {
+  if (EXCLUDED_TAGS.has(tag.toLowerCase())) return true;
+  const role = attributes.match(/\brole\s*=\s*["']([^"']+)["']/i)?.[1] ?? "";
+  const label = attributes.match(/\baria-label\s*=\s*["']([^"']+)["']/i)?.[1] ?? "";
+  const id = attributes.match(/\bid\s*=\s*["']([^"']+)["']/i)?.[1] ?? "";
+  const className = attributes.match(/\bclass\s*=\s*["']([^"']+)["']/i)?.[1] ?? "";
+  const identity = (id + " " + className + " " + label).toLowerCase();
+  if (/\bhidden\b/i.test(attributes) || /\baria-hidden\s*=\s*["']true["']/i.test(attributes)) return true;
+  if (role.toLowerCase() === "navigation") return true;
+  return /global[-_ ]?nav|repository[-_ ]?(?:nav|navigation)|side[-_ ]?bar|sidebar|breadcrumb|app[-_ ]?header|site[-_ ]?header|site[-_ ]?footer|underline[-_ ]?nav|flash[-_ ]?container/.test(identity);
+}
+
+function visibleHtmlText(fragment: string): string {
+  const tokens = /<!--[\s\S]*?-->|<![^>]*>|<\/?([a-z][\w:-]*)\b([^>]*)>/gi;
+  const stack: Array<{ tag: string; excluded: boolean }> = [];
+  let excludedDepth = 0;
+  let cursor = 0;
+  let output = "";
+  const blockTags = new Set(["article", "section", "div", "p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "br", "pre"]);
+  for (let match = tokens.exec(fragment); match; match = tokens.exec(fragment)) {
+    if (excludedDepth === 0) output += fragment.slice(cursor, match.index);
+    cursor = tokens.lastIndex;
+    const token = match[0];
+    if (token.startsWith("<!--") || token.startsWith("<!")) continue;
+    const tag = (match[1] ?? "").toLowerCase();
+    if (!tag) continue;
+    const closing = token.startsWith("</");
+    if (closing) {
+      let index = stack.length - 1;
+      while (index >= 0 && stack[index]?.tag !== tag) index -= 1;
+      if (index >= 0) {
+        for (let pop = stack.length - 1; pop >= index; pop -= 1) {
+          if (stack[pop]?.excluded) excludedDepth -= 1;
+          stack.pop();
+        }
+      }
+      if (excludedDepth === 0 && blockTags.has(tag)) output += "\n";
+      continue;
+    }
+    const parentExcluded = excludedDepth > 0;
+    const excluded = parentExcluded || isNonContentContainer(tag, match[2] ?? "");
+    if (excluded) excludedDepth += 1;
+    if (excludedDepth === 0 && blockTags.has(tag)) output += "\n";
+    if (!VOID_TAGS.has(tag) && !/\/\s*>$/.test(token)) stack.push({ tag, excluded });
+    else if (excluded) excludedDepth -= 1;
+  }
+  if (excludedDepth === 0) output += fragment.slice(cursor);
+  return decodeHtmlText(output)
+    .replace(/[\t\r ]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function htmlToText(html: string): {
+  title: string | null;
+  text: string;
+  extractionMethod: "main" | "article" | "document";
+} {
   const title = html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1];
-  const mainContent = html.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1] ?? html;
-  const cleaned = mainContent
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|svg|iframe|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]*>/g, " ");
+  const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1];
+  const article = html.match(/<article\b[^>]*>([\s\S]*?)<\/article\s*>/i)?.[1];
+  const body = html.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1];
+  const fragment = main ?? article ?? body ?? html;
   return {
     title: title ? decodeHtmlText(title).replace(/\s+/g, " ").trim().slice(0, 240) || null : null,
-    text: decodeHtmlText(cleaned).replace(/[\t\r ]+/g, " ").replace(/\n\s+/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
+    text: visibleHtmlText(fragment),
+    extractionMethod: main ? "main" : article ? "article" : "document"
   };
 }
 
@@ -56,7 +116,7 @@ function isGitHubNavigationShell(url: string, text: string): boolean {
       parsed.pathname.split("/").filter(Boolean).length < 3) return false;
   const hasGlobalNavigation = /Sign in/i.test(text) && /Products/i.test(text) &&
     /Platform/i.test(text) && /Copilot/i.test(text);
-  const hasRepositoryContent = /Release notes|No releases published|README|Files changed|Commits on|Latest commit|Issues\s+\d|Pull requests\s+\d/i.test(text);
+  const hasRepositoryContent = /Release notes|No releases published|README|Files changed|Commits on|Latest commit|Issues\s+\d|Pull requests\s+\d|What's Changed/i.test(text);
   return hasGlobalNavigation && !hasRepositoryContent && text.length < 3_000;
 }
 
@@ -71,14 +131,9 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
     });
     if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
       const location = response.headers.location;
-      if (typeof location !== "string" || redirect === MAX_REDIRECTS) {
-        throw new Error("PUBLIC_WEB_REDIRECT_NOT_ALLOWED");
-      }
-      try {
-        currentUrl = new URL(location, response.url).toString();
-      } catch {
-        throw new Error("PUBLIC_WEB_REDIRECT_INVALID");
-      }
+      if (typeof location !== "string" || redirect === MAX_REDIRECTS) throw new Error("PUBLIC_WEB_REDIRECT_NOT_ALLOWED");
+      try { currentUrl = new URL(location, response.url).toString(); }
+      catch { throw new Error("PUBLIC_WEB_REDIRECT_INVALID"); }
       continue;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -91,19 +146,21 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
     }
     const source = new TextDecoder("utf-8", { fatal: false }).decode(response.body);
     const extracted = contentType === "text/plain"
-      ? { title: null, text: source.replace(/\r\n?/g, "\n").trim() }
+      ? { title: null, text: source.replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const }
       : htmlToText(source);
-    const text = extracted.text.slice(0, 24_000);
+    const contentCharacters = extracted.text.length;
+    const text = extracted.text.slice(0, MAX_PAGE_TEXT_CHARACTERS);
     if (!text) throw new Error("PUBLIC_WEB_CONTENT_EMPTY");
-    if (isGitHubNavigationShell(response.url, text)) {
-      throw new Error("PUBLIC_WEB_CONTENT_INCOMPLETE");
-    }
+    if (isGitHubNavigationShell(response.url, text)) throw new Error("PUBLIC_WEB_CONTENT_INCOMPLETE");
     return {
       url: response.url,
       title: extracted.title,
       contentType,
       statusCode: response.statusCode,
       text,
+      contentCharacters,
+      contentTruncated: contentCharacters > MAX_PAGE_TEXT_CHARACTERS,
+      extractionMethod: extracted.extractionMethod,
       fetchedAt: new Date().toISOString()
     };
   }

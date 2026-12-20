@@ -120,7 +120,8 @@ function formatRelease(owner: string, repo: string, value: unknown, versionLabel
   const title = textValue(value.name, 200) || tag;
   const publishedAt = textValue(value.published_at, 80);
   const htmlUrl = textValue(value.html_url, 500);
-  const body = textValue(value.body, 2_200);
+  const rawBody = typeof value.body === "string" ? value.body.replace(/\r\n?/g, "\n").trim() : "";
+  const body = rawBody.slice(0, 8_000);
   if (!tag || !publishedAt || !htmlUrl) throw new Error("GITHUB_API_RELEASE_METADATA_INCOMPLETE");
   return [
     `Repository: ${owner}/${repo}`,
@@ -132,7 +133,7 @@ function formatRelease(owner: string, repo: string, value: unknown, versionLabel
     `Published at: ${publishedAt}`,
     `Draft: ${value.draft === true}`,
     `Pre-release: ${value.prerelease === true}`,
-    "Release notes:",
+    "Release notes (source body characters: " + rawBody.length + "; truncated: " + (rawBody.length > 8_000 ? "yes" : "no") + "):",
     body || "(The release has no published release-note body.)",
     `Official source: ${htmlUrl}`
   ].join("\n");
@@ -453,7 +454,7 @@ export async function readGitHubResource(
     url: url.toString(),
     title,
     contentType: "application/vnd.github+json",
-    text: text.slice(0, 2_700),
+    text: text.slice(0, 9_000),
     fetchedAt: new Date().toISOString(),
     sourceType: "github_api",
     apiRequests
