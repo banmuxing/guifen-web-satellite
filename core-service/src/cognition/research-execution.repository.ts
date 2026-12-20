@@ -58,7 +58,8 @@ function summarize(result: ExternalToolResult): string {
     ...(typeof data.textSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.textSha256) ? { textSha256: data.textSha256 } : {}),
     ...(typeof data.contentTruncated === "boolean" ? { contentTruncated: data.contentTruncated } : {}),
     ...(typeof data.excerptTruncated === "boolean" ? { excerptTruncated: data.excerptTruncated } : {}),
-    ...(typeof data.extractionMethod === "string" ? { extractionMethod: data.extractionMethod } : {}),\n    ...(typeof data.linkedContentSource === "object" && data.linkedContentSource !== null ? { linkedContentSource: data.linkedContentSource } : {}),
+    ...(typeof data.extractionMethod === "string" ? { extractionMethod: data.extractionMethod } : {}),
+    ...(typeof data.linkedContentSource === "object" && data.linkedContentSource !== null ? { linkedContentSource: data.linkedContentSource } : {}),
     ...(data.sourceType === "github_api" && typeof data.text === "string" ? { apiEvidenceExcerpt: data.text.slice(0, 9_000) } : {}),
     ...(Array.isArray(data.results) ? { resultCount: data.results.length } : {})
   };
