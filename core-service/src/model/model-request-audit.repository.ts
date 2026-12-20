@@ -31,7 +31,7 @@ function safeModelId(value: string): string {
 export class ModelRequestAuditRepository {
   constructor(private readonly database: CoreDatabase) {}
 
-  begin(request: ModelRequest): ModelRequestAuditHooks {
+  begin(request: ModelRequest, providerId: string): ModelRequestAuditHooks {
     const id = randomUUID();
     const attempt = this.database.prepare(
       "SELECT COALESCE(MAX(attempt_no), -1) + 1 AS attempt_no FROM model_request_audits WHERE request_id = ?"
@@ -95,7 +95,7 @@ export class ModelRequestAuditRepository {
         public_page_delivered_sha256, dispatch_status, started_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', ?)
     `).run(
-      id, request.requestId, attempt.attempt_no, safeProviderId(request.auditProviderId ?? "unknown"),
+      id, request.requestId, attempt.attempt_no, safeProviderId(providerId),
       safeModelId(request.model), request.stream ? 1 : 0, request.messages.length,
       messageCharacters, messageUtf8Bytes, toolMessageCount, toolMessageCharacters, toolMessageUtf8Bytes,
       publicPageCount, extractedCharacters, extractedBytes,
