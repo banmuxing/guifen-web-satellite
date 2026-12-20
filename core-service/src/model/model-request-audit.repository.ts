@@ -342,14 +342,18 @@ export class ModelRequestAuditRepository {
         (offeredNames.length ? "（" + offeredNames.join(", ") + "）" : "") +
         "；DeepSeek 原生联网=" + (row.native_web_search_enabled === 1 ? "启用" : "未启用") + "。"
       );
-      let wireToolNames: string[] = [];
-      try { wireToolNames = JSON.parse(row.wire_tool_names_json) as string[]; } catch { wireToolNames = []; }
-      lines.push(
-        "  - 实际 HTTP body 工具定义：函数工具 " + wireToolNames.length + " 个" +
-        (wireToolNames.length ? "（" + wireToolNames.join(", ") + "）" : "") +
-        "；原生联网工具=" + (row.wire_native_web_search_enabled === 1 ? "已序列化" : "未序列化") +
-        "；tool_choice=" + (row.wire_tool_choice ?? "未显式提供") + "。"
-      );
+      if (row.dispatched_at === null) {
+        lines.push("  - 实际 HTTP body 工具定义：请求未完成 dispatch，未验证。");
+      } else {
+        let wireToolNames: string[] = [];
+        try { wireToolNames = JSON.parse(row.wire_tool_names_json) as string[]; } catch { wireToolNames = []; }
+        lines.push(
+          "  - 实际 HTTP body 工具定义：函数工具 " + wireToolNames.length + " 个" +
+          (wireToolNames.length ? "（" + wireToolNames.join(", ") + "）" : "") +
+          "；原生联网工具=" + (row.wire_native_web_search_enabled === 1 ? "已序列化" : "未序列化") +
+          "；tool_choice=" + (row.wire_tool_choice ?? "未显式提供") + "。"
+        );
+      }
       if (row.dispatch_status === "completed") {
         lines.push(
           "  - 模型响应：finish_reason=" + (row.response_finish_reason ?? "未提供") +
