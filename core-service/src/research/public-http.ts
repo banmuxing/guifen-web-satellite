@@ -135,11 +135,15 @@ export async function requestPublicHttps(
   if (options.signal?.aborted) throw new Error("PUBLIC_WEB_REQUEST_CANCELLED");
   return await new Promise<PublicHttpResponse>((resolve, reject) => {
     let settled = false;
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     const finishError = (error: Error): void => {
       if (settled) return;
       settled = true;
+      if (deadlineTimer !== undefined) clearTimeout(deadlineTimer);
       reject(error);
     };
+    const timeoutError = (): Error & { code: string } =>
+      Object.assign(new Error("PUBLIC_WEB_REQUEST_TIMEOUT"), { code: "PUBLIC_WEB_REQUEST_TIMEOUT" });
     const req = httpsRequest(url, {
       method: "GET",
       headers: { accept: options.accept, "accept-encoding": "identity", "user-agent": "GuifenCoreResearch/1.0" },
@@ -153,6 +157,7 @@ export async function requestPublicHttps(
           const body = await readResponse(response, options.maxBytes);
           if (settled) return;
           settled = true;
+          if (deadlineTimer !== undefined) clearTimeout(deadlineTimer);
           resolve({
             statusCode: response.statusCode ?? 0,
             headers: response.headers,
@@ -166,7 +171,11 @@ export async function requestPublicHttps(
     });
     const onAbort = (): void => { req.destroy(new Error("PUBLIC_WEB_REQUEST_CANCELLED")); };
     options.signal?.addEventListener("abort", onAbort, { once: true });
-    req.setTimeout(options.timeoutMs, () => req.destroy(new Error("PUBLIC_WEB_REQUEST_TIMEOUT")));
+    // ClientRequest.setTimeout() only covers socket inactivity after a socket is
+    // connected. It does not bound DNS-independent TCP/TLS connection setup.
+    // Keep an absolute deadline from request creation through response-body read.
+    deadlineTimer = setTimeout(() => req.destroy(timeoutError()), options.timeoutMs);
+    req.setTimeout(options.timeoutMs, () => req.destroy(timeoutError()));
     req.once("error", error => finishError(error));
     req.once("close", () => options.signal?.removeEventListener("abort", onAbort));
     req.end();
