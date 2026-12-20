@@ -107,3 +107,33 @@ test("marks a dispatched request without an HTTP response as indeterminate", () 
   assert.deepEqual(row, { dispatch_status: "indeterminate", http_status: null, error_kind: "timeout" });
   database.close();
 });
+
+test("does not claim page delivery when the serialized provider body omits the page tool message", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ModelRequestAuditRepository(database);
+  const request: ModelRequest = {
+    requestId: "request-audit-wire-mismatch",
+    model: "deepseek-flash",
+    messages: [{
+      role: "tool",
+      toolCallId: "page-call",
+      content: JSON.stringify({
+        toolId: "read_public_page",
+        ok: true,
+        data: { sourceType: "html", contentCharacters: 4, contentUtf8Bytes: 12, contentSha256: "b".repeat(64), text: "页面正文" }
+      })
+    }],
+    maxOutputTokens: 128,
+    reasoning: "disabled",
+    stream: false,
+    timeoutMs: 1000
+  };
+  const hooks = repository.begin(request, "deepseek");
+  hooks.onDispatch(JSON.stringify({ model: request.model, messages: [] }));
+  const row = database.prepare(
+    "SELECT wire_public_page_count, delivery_integrity_match FROM model_request_audits WHERE request_id = ?"
+  ).get(request.requestId) as Record<string, unknown>;
+  assert.equal(row.wire_public_page_count, 0);
+  assert.equal(row.delivery_integrity_match, 0);
+  database.close();
+});
