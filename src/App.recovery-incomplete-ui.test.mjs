@@ -46,6 +46,15 @@ test("uncertain Core history is informational and never requires an abandon disp
   assert.match(appSource, /@click="skipFailedDelivery"/);
 });
 
+test("historical uncertainty never overwrites the live request/reply status", () => {
+  const start = appSource.indexOf("unsubscribeDelivery = backendSession.subscribe");
+  const end = appSource.indexOf("\n  backendSession.connect();", start);
+  assert.ok(start >= 0 && end > start);
+  const subscription = appSource.slice(start, end);
+  assert.doesNotMatch(subscription, /if \(snapshot\.blockedByUncertainMessageId\)[\s\S]*?statusText\.value/);
+  assert.match(subscription, /else if \(snapshot\.activeMessageId\)/);
+});
+
 test("an uncertain historical delivery remains visible but does not disable new chat messages or conversation switching", () => {
   const start = appSource.indexOf("const conversationSwitchBlocked = computed");
   const end = appSource.indexOf("const activeConversation =", start);
