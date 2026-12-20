@@ -354,10 +354,10 @@ describe("GitHub API timeout evidence", () => {
     );
     assert.equal(observedTimeout, 15_000);
     assert.equal(trace.length, 1);
-    assert.equal(trace[0]?.statusCode, 0);
+    assert.equal(trace[0]?.statusCode, undefined);
     assert.equal(trace[0]?.stage, "request");
     assert.equal(trace[0]?.errorCode, "PUBLIC_WEB_REQUEST_TIMEOUT");
-    assert.equal(trace[0]?.responseBytes, 0);
+    assert.equal(trace[0]?.resultKind, "request_error");
     assert.ok(typeof trace[0]?.elapsedMs === "number");
   });
 });

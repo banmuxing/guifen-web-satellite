@@ -13,9 +13,9 @@ export interface GitHubPage {
 
 export interface GitHubApiRequestTrace {
   readonly url: string;
-  readonly statusCode: number;
+  readonly statusCode?: number;
   readonly contentType: string;
-  readonly resultKind: "empty_array" | "array" | "object" | "http_error" | "invalid_json";
+  readonly resultKind: "empty_array" | "array" | "object" | "http_error" | "invalid_json" | "request_error";
   readonly elapsedMs?: number;
   readonly responseBytes?: number;
   readonly stage?: "request" | "response";
@@ -99,11 +99,9 @@ async function requestJson(
       : "GITHUB_API_REQUEST_FAILED";
     trace.push({
       url,
-      statusCode: 0,
       contentType: "",
-      resultKind: "invalid_json",
+      resultKind: "request_error",
       elapsedMs,
-      responseBytes: 0,
       stage: "request",
       errorCode
     });
