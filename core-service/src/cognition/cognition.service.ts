@@ -195,7 +195,7 @@ function appendPublicPageFailureDiagnostics(lines: string[], data: unknown): voi
     (qualityStatus ? "；正文质量 " + qualityStatus : "") +
     (extractedCharacters === null ? "" : "；已提取字符数 " + extractedCharacters) +
     "；提取范围 " + method +
-    "；候选正文字符数 main/article/document="
+    "；候选正文字符数 main/article/document=" +
     count(candidates.main) + "/" + count(candidates.article) + "/" + count(candidates.document) + "。");
   if (url) lines.push("  - 失败响应地址：" + url);
 }
