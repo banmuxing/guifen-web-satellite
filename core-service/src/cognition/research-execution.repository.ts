@@ -50,6 +50,11 @@ function summarize(result: ExternalToolResult): string {
     ...(typeof data.statusCode === "number" ? { statusCode: data.statusCode } : {}),
     ...(typeof data.contentType === "string" ? { contentType: data.contentType.slice(0, 100) } : {}),
     ...(typeof data.contentCharacters === "number" ? { contentCharacters: data.contentCharacters } : {}),
+    ...(typeof data.contentUtf8Bytes === "number" ? { contentUtf8Bytes: data.contentUtf8Bytes } : {}),
+    ...(typeof data.contentSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.contentSha256) ? { contentSha256: data.contentSha256 } : {}),
+    ...(typeof data.textCharacters === "number" ? { textCharacters: data.textCharacters } : {}),
+    ...(typeof data.textUtf8Bytes === "number" ? { textUtf8Bytes: data.textUtf8Bytes } : {}),
+    ...(typeof data.textSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.textSha256) ? { textSha256: data.textSha256 } : {}),
     ...(typeof data.contentTruncated === "boolean" ? { contentTruncated: data.contentTruncated } : {}),
     ...(typeof data.excerptTruncated === "boolean" ? { excerptTruncated: data.excerptTruncated } : {}),
     ...(typeof data.extractionMethod === "string" ? { extractionMethod: data.extractionMethod } : {}),
@@ -82,6 +87,11 @@ function summarize(result: ExternalToolResult): string {
           document: safeCount(candidate.document) ?? 0
         },
         contentCharacters: typeof data.contentCharacters === "number" ? Math.max(0, Math.floor(data.contentCharacters)) : 0,
+        contentUtf8Bytes: typeof data.contentUtf8Bytes === "number" ? Math.max(0, Math.floor(data.contentUtf8Bytes)) : null,
+        contentSha256: typeof data.contentSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.contentSha256) ? data.contentSha256 : null,
+        textCharacters: typeof data.textCharacters === "number" ? Math.max(0, Math.floor(data.textCharacters)) : null,
+        textUtf8Bytes: typeof data.textUtf8Bytes === "number" ? Math.max(0, Math.floor(data.textUtf8Bytes)) : null,
+        textSha256: typeof data.textSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.textSha256) ? data.textSha256 : null,
         contentTruncated: data.contentTruncated === true,
         excerptTruncated: data.excerptTruncated === true,
         fetchedAt: typeof data.fetchedAt === "string" ? data.fetchedAt.slice(0, 40) : null

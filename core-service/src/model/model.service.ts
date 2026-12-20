@@ -1,7 +1,7 @@
 import { ModelProviderError } from "./model.error.js";
 import type { ModelProvider } from "./model.provider.js";
 import { ModelRequestValidationError, validateModelRequest } from "./model.validation.js";
-import type { ModelMessage, ModelResponse, ModelStreamEvent, ModelToolDefinition } from "./model.types.js";
+import type { ModelMessage, ModelRequest, ModelRequestAuditHooks, ModelResponse, ModelStreamEvent, ModelToolDefinition } from "./model.types.js";
 import type { ModelRuntimeConfig } from "./runtime-config.js";
 
 export interface ModelInvocation {
@@ -15,6 +15,7 @@ export interface ModelInvocation {
 export class ModelService {
   private activeModelId: string;
   private preflightGuard: ((modelId: string, requestId: string) => void | Promise<void>) | null = null;
+  private requestAuditFactory: ((request: ModelRequest, providerId: string) => ModelRequestAuditHooks) | null = null;
 
   constructor(
     private provider: ModelProvider,
@@ -28,6 +29,16 @@ export class ModelService {
 
   setPreflightGuard(guard: ((modelId: string, requestId: string) => void | Promise<void>) | null): void {
     this.preflightGuard = guard;
+  }
+
+  setRequestAuditFactory(factory: ((request: ModelRequest, providerId: string) => ModelRequestAuditHooks) | null): void {
+    this.requestAuditFactory = factory;
+  }
+
+  private withAudit(request: ModelRequest, provider: ModelProvider): ModelRequest {
+    if (!this.requestAuditFactory) return request;
+    try { return { ...request, audit: this.requestAuditFactory(request, provider.providerId) }; }
+    catch { return request; }
   }
 
   setProvider(provider: ModelProvider): void {
@@ -84,7 +95,15 @@ export class ModelService {
     }
     const provider = this.provider;
     if (this.preflightGuard) await this.preflightGuard(request.model, request.requestId);
-    return provider.generate(request);
+    const auditedRequest = this.withAudit(request, provider);
+    try {
+      const response = await provider.generate(auditedRequest);
+      try { auditedRequest.audit?.onComplete(response); } catch { /* Audit failure must not fail a model response. */ }
+      return response;
+    } catch (error) {
+      try { auditedRequest.audit?.onFailure(error instanceof ModelProviderError ? error.kind : "unknown"); } catch { /* Best-effort audit only. */ }
+      throw error;
+    }
   }
 
   async *stream(input: ModelInvocation): AsyncIterable<ModelStreamEvent> {
@@ -123,6 +142,19 @@ export class ModelService {
         return;
       }
     }
-    yield* provider.stream(request);
+    const auditedRequest = this.withAudit(request, provider);
+    try {
+      for await (const event of provider.stream(auditedRequest)) {
+        if (event.type === "completed") {
+          try { auditedRequest.audit?.onComplete(event); } catch { /* Best-effort audit only. */ }
+        } else if (event.type === "failed") {
+          try { auditedRequest.audit?.onFailure(event.kind); } catch { /* Best-effort audit only. */ }
+        }
+        yield event;
+      }
+    } catch (error) {
+      try { auditedRequest.audit?.onFailure(error instanceof ModelProviderError ? error.kind : "unknown"); } catch { /* Best-effort audit only. */ }
+      throw error;
+    }
   }
 }
