@@ -35,9 +35,9 @@ export interface PublicPage {
   readonly text: string;
   readonly contentCharacters: number;
   readonly contentTruncated: boolean;
-  readonly contentQuality: "substantive" | "limited";
-  readonly contentQualityReasons: readonly string[];
-  readonly sourceEvidence: readonly PublicPageSourceEvidence[];
+  readonly contentQuality?: "substantive" | "limited";
+  readonly contentQualityReasons?: readonly string[];
+  readonly sourceEvidence?: readonly PublicPageSourceEvidence[];
   readonly extractionMethod: "main" | "article" | "content" | "document" | "linked-content";
   readonly linkedContentSource?: {
     readonly url: string;
@@ -48,7 +48,7 @@ export interface PublicPage {
     readonly responseBytes: number;
     readonly contentCharacters: number;
     readonly contentTruncated: boolean;
-    readonly contentSha256: string;
+    readonly contentSha256?: string;
     readonly fetchedAt: string;
   };
   readonly fetchedAt: string;
@@ -467,6 +467,7 @@ interface DockerHubLinkedContent {
   readonly responseBytes: number;
   readonly contentCharacters: number;
   readonly contentTruncated: boolean;
+  readonly contentSha256: string;
   readonly fetchedAt: string;
 }
 
