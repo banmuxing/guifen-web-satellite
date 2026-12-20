@@ -743,6 +743,14 @@ onUnmounted(() => {
         </select>
       </label>
       <p>{{ statusText }}</p>
+      <div v-if="backendMode === 'core' && deliverySnapshot.blockedByUncertainMessageId" class="delivery-actions">
+        <button type="button" @click="abandonCoreUncertain">放弃等待这条旧请求，继续交流</button>
+        <small>只记录 Core 交付处置并解除本终端阻塞；不会取消、重发或删除原请求，也不会声称它已完成。</small>
+      </div>
+      <div v-else-if="backendMode === 'core' && deliverySnapshot.blockedByFailedMessageId" class="delivery-actions">
+        <button type="button" @click="skipFailedDelivery">跳过这条已确认未执行的消息，继续交流</button>
+        <small>原失败记录仍保留在本地有限历史中；跳过不会重新提交该消息。</small>
+      </div>
       <small v-if="backendMode === 'nestor'" class="legacy-delivery-note">Nestor 兼容模式采用单飞 FIFO；Nestor 0.7.0 不提供 requestId，尚不能严格验证每条回复的请求归属。</small>
       <small v-else class="legacy-delivery-note">Core 模式使用 requestId 关联、幂等提交和原请求状态查询；未知结果不会自动重发。</small>
 

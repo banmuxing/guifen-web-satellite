@@ -34,3 +34,12 @@ test("manual microphone clearly looks disabled during incomplete recovery", () =
   assert.match(appSource, /class="recovery-input-note"/);
   assert.match(appSource, /恢复期间已暂停手动录音/);
 });
+
+
+test("Core delivery blockers expose an explicit, audited continue action on the terminal view", () => {
+  assert.match(appSource, /放弃等待这条旧请求，继续交流/);
+  assert.match(appSource, /@click="abandonCoreUncertain"/);
+  assert.match(appSource, /不会取消、重发或删除原请求/);
+  assert.match(appSource, /跳过这条已确认未执行的消息，继续交流/);
+  assert.match(appSource, /@click="skipFailedDelivery"/);
+});
