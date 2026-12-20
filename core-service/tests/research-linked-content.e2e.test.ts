@@ -123,7 +123,7 @@ test("end-to-end: Docker Hub linked README is read, returned, audited in SQLite 
     assert.equal(hashes[1]?.url, readmeUrl);
     assert.equal(typeof hashes[1]?.extractedSha256, "string");
     assert.equal(typeof hashes[1]?.deliveredSha256, "string");
-    assert.equal(actualHttpBody.includes(readme), true);
+    assert.equal(wireResult.data.text.includes(readme), true);
     assert.equal(JSON.stringify(audit).includes(readme), false);
   } finally {
     database.close();
