@@ -10,7 +10,8 @@ const DEFAULT_POLICY: ExternalToolPolicy = {
   maxCallsPerTurn: 4,
   defaultTimeoutMs: 8_000,
   maxTimeoutMs: 15_000,
-  maxOutputCharacters: 10_000
+  maxOutputCharacters: 10_000,
+  maxOutputCharactersByTool: { read_public_page: 50_000 }
 };
 
 const SAFE_DIAGNOSTIC_CODES = new Set([
@@ -112,7 +113,7 @@ function safeToolFailureData(error: unknown): unknown {
         contentType: value.contentType,
         responseBytes,
         title: typeof value.title === "string" ? value.title.slice(0, 240) : null,
-        extractionMethod: ["main", "article", "document"].includes(String(value.extractionMethod))
+        extractionMethod: ["main", "article", "content", "document"].includes(String(value.extractionMethod))
           ? value.extractionMethod : "document",
         candidateCharacters: {
           main: mainCharacters ?? 0,
@@ -135,7 +136,8 @@ export class ExternalToolRegistry {
       policy.maxCallsPerTurn,
       policy.defaultTimeoutMs,
       policy.maxTimeoutMs,
-      policy.maxOutputCharacters
+      policy.maxOutputCharacters,
+      ...Object.values(policy.maxOutputCharactersByTool ?? {})
     ];
     if (positiveIntegers.some(value => !Number.isSafeInteger(value) || value <= 0)) {
       throw new Error("EXTERNAL_TOOL_POLICY_INVALID");
@@ -145,9 +147,14 @@ export class ExternalToolRegistry {
       [...policy.allowedPermissions].some(permission => permission !== "public_read")) {
       throw new Error("EXTERNAL_TOOL_POLICY_INVALID");
     }
+    const outputOverrides = policy.maxOutputCharactersByTool ?? {};
+    if (Object.keys(outputOverrides).some(key => !/^[a-z][a-z0-9_]{1,63}$/.test(key))) {
+      throw new Error("EXTERNAL_TOOL_POLICY_INVALID");
+    }
     this.policy = {
       ...policy,
-      allowedPermissions: new Set(policy.allowedPermissions)
+      allowedPermissions: new Set(policy.allowedPermissions),
+      maxOutputCharactersByTool: { ...outputOverrides }
     };
   }
 
@@ -229,10 +236,11 @@ export class ExternalToolRegistry {
       } catch {
         return result(false, "TOOL_EXECUTION_FAILED");
       }
-      if (serialized === undefined || Buffer.byteLength(serialized, "utf8") > Math.min(
-        tool.maxOutputCharacters ?? this.policy.maxOutputCharacters,
-        this.policy.maxOutputCharacters
-      )) return result(false, "TOOL_OUTPUT_TOO_LARGE");
+      const policyOutputLimit = this.policy.maxOutputCharactersByTool?.[toolId] ?? this.policy.maxOutputCharacters;
+      const outputLimit = Math.min(tool.maxOutputCharacters ?? policyOutputLimit, policyOutputLimit);
+      if (serialized === undefined || Buffer.byteLength(serialized, "utf8") > outputLimit) {
+        return result(false, "TOOL_OUTPUT_TOO_LARGE");
+      }
       return result(true, undefined, data);
     } catch (error) {
       if (timedOut) return result(false, "TOOL_TIMEOUT");

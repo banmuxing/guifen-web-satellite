@@ -2,7 +2,9 @@ import { requestPublicHttps, type PublicHttpOptions, type PublicHttpResponse } f
 
 const MAX_REDIRECTS = 3;
 const MAX_PAGE_BYTES = 1_000_000;
-const MAX_PAGE_TEXT_CHARACTERS = 24_000;
+const MAX_PAGE_TEXT_CHARACTERS = 16_000;
+const MAX_HTML_CANDIDATES = 256;
+const MAX_HTML_CANDIDATE_TEXT_CHARACTERS = 48_000;
 const PAGE_TIMEOUT_MS = 8_000;
 
 export interface PublicPage {
@@ -21,12 +23,12 @@ export interface PublicPage {
   readonly text: string;
   readonly contentCharacters: number;
   readonly contentTruncated: boolean;
-  readonly extractionMethod: "main" | "article" | "document";
+  readonly extractionMethod: "main" | "article" | "content" | "document";
   readonly fetchedAt: string;
 }
 
 const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
-const EXCLUDED_TAGS = new Set(["nav", "header", "footer", "aside", "script", "style", "noscript", "svg", "iframe", "form"]);
+const EXCLUDED_TAGS = new Set(["nav", "header", "footer", "aside", "script", "style", "noscript", "svg", "iframe", "form", "head", "title", "template"]);
 
 function decodeHtmlText(value: string): string {
   return value
@@ -109,7 +111,7 @@ function markdownDocumentTitle(markdown: string): string | null {
 export interface HtmlTextExtraction {
   readonly title: string | null;
   readonly text: string;
-  readonly extractionMethod: "main" | "article" | "document";
+  readonly extractionMethod: "main" | "article" | "content" | "document";
   readonly candidateCharacters: {
     readonly main: number;
     readonly article: number;
@@ -117,34 +119,178 @@ export interface HtmlTextExtraction {
   };
 }
 
+interface HtmlTreeNode {
+  readonly tag: string;
+  readonly attributes: string;
+  readonly children: Array<HtmlTreeNode | string>;
+}
+
+interface HtmlTextMetrics {
+  readonly text: string;
+  readonly linkCharacters: number;
+  readonly totalCharacters: number;
+  readonly paragraphCount: number;
+}
+
+const HTML_BLOCK_TAGS = new Set([
+  "address", "article", "blockquote", "br", "dd", "div", "dl", "dt", "figcaption",
+  "figure", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "main", "ol",
+  "p", "pre", "section", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul"
+]);
+
+function parseHtmlTree(html: string): HtmlTreeNode {
+  const root: HtmlTreeNode = { tag: "#document", attributes: "", children: [] };
+  const stack: HtmlTreeNode[] = [root];
+  const tokens = /<!--[\s\S]*?-->|<![^>]*>|<\/?([a-z][\w:-]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+  const autoClose = new Set(["p", "li", "dt", "dd", "tr", "td", "th", "option"]);
+  let cursor = 0;
+  for (let match = tokens.exec(html); match; match = tokens.exec(html)) {
+    const parent = stack[stack.length - 1] ?? root;
+    if (match.index > cursor) parent.children.push(html.slice(cursor, match.index));
+    cursor = tokens.lastIndex;
+    const token = match[0];
+    if (token.startsWith("<!--") || token.startsWith("<!")) continue;
+    const tag = (match[1] ?? "").toLowerCase();
+    if (!tag) continue;
+    if (token.startsWith("</")) {
+      let index = stack.length - 1;
+      while (index > 0 && stack[index]?.tag !== tag) index -= 1;
+      if (index > 0) stack.length = index;
+      continue;
+    }
+    if (autoClose.has(tag) && stack[stack.length - 1]?.tag === tag) stack.pop();
+    const node: HtmlTreeNode = {
+      tag,
+      attributes: match[2] ?? "",
+      children: []
+    };
+    (stack[stack.length - 1] ?? root).children.push(node);
+    if (!VOID_TAGS.has(tag) && !/\/\s*>$/.test(token) && stack.length < 256) stack.push(node);
+  }
+  const parent = stack[stack.length - 1] ?? root;
+  if (cursor < html.length) parent.children.push(html.slice(cursor));
+  return root;
+}
+
+function normalizeHtmlText(value: string): string {
+  return decodeHtmlText(value)
+    .replace(/[\t\r ]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function measureHtmlNode(root: HtmlTreeNode): HtmlTextMetrics {
+  let text = "";
+  let totalCharacters = 0;
+  let linkCharacters = 0;
+  let paragraphCount = 0;
+  const append = (value: string, inLink: boolean): void => {
+    totalCharacters += value.length;
+    if (inLink) linkCharacters += value.length;
+    const remaining = MAX_HTML_CANDIDATE_TEXT_CHARACTERS - text.length;
+    if (remaining > 0) text += value.slice(0, remaining);
+  };
+  const visit = (node: HtmlTreeNode, insideLink = false): void => {
+    if (node.tag !== "#document" && isNonContentContainer(node.tag, node.attributes)) return;
+    const link = insideLink || node.tag === "a";
+    if (node.tag === "p") paragraphCount += 1;
+    const block = HTML_BLOCK_TAGS.has(node.tag);
+    if (block) append("\n", false);
+    for (const child of node.children) {
+      if (typeof child === "string") append(child, link);
+      else visit(child, link);
+    }
+    if (block) append("\n", false);
+  };
+  visit(root);
+  return {
+    text: normalizeHtmlText(text),
+    linkCharacters,
+    totalCharacters,
+    paragraphCount
+  };
+}
+
+function candidateIdentity(node: HtmlTreeNode): string {
+  const values = [
+    node.attributes.match(/\bid\s*=\s*["']([^"']+)["']/i)?.[1] ?? "",
+    node.attributes.match(/\bclass\s*=\s*["']([^"']+)["']/i)?.[1] ?? "",
+    node.attributes.match(/\brole\s*=\s*["']([^"']+)["']/i)?.[1] ?? "",
+    node.attributes.match(/\baria-label\s*=\s*["']([^"']+)["']/i)?.[1] ?? ""
+  ];
+  return values.join(" ").toLowerCase();
+}
+
+function scoreContentCandidate(node: HtmlTreeNode, metrics: HtmlTextMetrics): number {
+  const identity = candidateIdentity(node);
+  const positive = /content|article|post|entry|readme|markdown|tutorial|documentation|doc[-_ ]?body|main[-_ ]?text|text[-_ ]?body|detail/.test(identity);
+  const negative = /nav|menu|sidebar|breadcrumb|header|footer|toolbar|topbar|bottom|toc|table[-_ ]?of[-_ ]?contents|comment|related|recommend|share|pagination|advert|banner|widget|catalog|search|float|aside/.test(identity);
+  const lengthScore = Math.min(metrics.text.length, 8_000) / 200;
+  const linkDensity = metrics.linkCharacters / Math.max(1, metrics.totalCharacters);
+  let score = lengthScore + Math.min(metrics.paragraphCount, 20) * 0.75;
+  if (node.tag === "main") score += 100;
+  else if (node.tag === "article") score += 90;
+  else if (node.tag === "section") score += 7;
+  if (/\brole\s*=\s*["']main["']/i.test(node.attributes)) score += 100;
+  if (positive) score += 30;
+  if (negative) score -= 70;
+  score -= Math.min(1, linkDensity) * 75;
+  if (metrics.text.length < 120) score -= 18;
+  if (node.tag === "div" && metrics.text.length < 250) score -= 5;
+  return score;
+}
+
 export function htmlToText(html: string): HtmlTextExtraction {
   const title = html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1];
-  // GitHub embeds large JSON payloads in script elements. Those payloads can
-  // contain literal closing-tag strings (for example "</body>"), which make
-  // a regex over the raw response truncate the real document to its skip link.
-  // Remove non-rendered blocks before locating main/article/body boundaries.
+  // Remove comments and raw-text blocks before tokenizing. This prevents strings
+  // such as "</body>" inside embedded JSON or JavaScript from corrupting the tree.
+  // No script is executed and no remote resource is loaded.
   const structuralHtml = html
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "");
-  const main = structuralHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1];
-  const article = structuralHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article\s*>/i)?.[1];
-  const body = structuralHtml.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1];
-  const mainText = main === undefined ? "" : visibleHtmlText(main);
-  const articleText = article === undefined ? "" : visibleHtmlText(article);
-  const documentText = visibleHtmlText(body ?? structuralHtml);
-  const selected = mainText
-    ? { text: mainText, extractionMethod: "main" as const }
-    : articleText
-      ? { text: articleText, extractionMethod: "article" as const }
-      : { text: documentText, extractionMethod: "document" as const };
+  const tree = parseHtmlTree(structuralHtml);
+  const documentMetrics = measureHtmlNode(tree);
+  const candidates: HtmlTreeNode[] = [];
+  const pending = [...tree.children].reverse();
+  while (pending.length > 0 && candidates.length < MAX_HTML_CANDIDATES) {
+    const item = pending.pop();
+    if (!item || typeof item === "string" || isNonContentContainer(item.tag, item.attributes)) continue;
+    if (["main", "article", "section", "div"].includes(item.tag)) candidates.push(item);
+    for (let index = item.children.length - 1; index >= 0; index -= 1) {
+      const child = item.children[index];
+      if (child && typeof child !== "string") pending.push(child);
+    }
+  }
+  let selected: { node: HtmlTreeNode; metrics: HtmlTextMetrics; score: number } | null = null;
+  let mainCharacters = 0;
+  let articleCharacters = 0;
+  for (const candidate of candidates) {
+    const metrics = measureHtmlNode(candidate);
+    if (candidate.tag === "main" || /\brole\s*=\s*["']main["']/i.test(candidate.attributes)) {
+      mainCharacters = Math.max(mainCharacters, metrics.text.length);
+    }
+    if (candidate.tag === "article") articleCharacters = Math.max(articleCharacters, metrics.text.length);
+    if (!metrics.text) continue;
+    const score = scoreContentCandidate(candidate, metrics);
+    if (!selected || score > selected.score) selected = { node: candidate, metrics, score };
+  }
+  const selectedCandidate = selected !== null && selected.score > -5 ? selected : null;
+  const chosenText = selectedCandidate?.metrics.text ?? documentMetrics.text;
+  const method: HtmlTextExtraction["extractionMethod"] = selectedCandidate === null
+    ? "document"
+    : selectedCandidate.node.tag === "main" || /\brole\s*=\s*["']main["']/i.test(selectedCandidate.node.attributes)
+      ? "main"
+      : selectedCandidate.node.tag === "article" ? "article" : "content";
   return {
     title: title ? decodeHtmlText(title).replace(/\s+/g, " ").trim().slice(0, 240) || null : null,
-    ...selected,
+    text: chosenText,
+    extractionMethod: method,
     candidateCharacters: {
-      main: mainText.length,
-      article: articleText.length,
-      document: documentText.length
+      main: mainCharacters,
+      article: articleCharacters,
+      document: documentMetrics.text.length
     }
   };
 }

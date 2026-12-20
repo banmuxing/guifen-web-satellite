@@ -4,6 +4,7 @@ import type { ExternalToolExecutionContext } from "../src/external-tools/externa
 import type { GitHubPage } from "../src/research/github-reader.js";
 import type { PublicPage } from "../src/research/page-reader.js";
 import { createResearchTools } from "../src/research/research.tools.js";
+import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 
 const context: ExternalToolExecutionContext = {
   requestId: "source-separation-test",
@@ -119,3 +120,41 @@ describe("research tools keep page and GitHub API sources separate", () => {
     assert.deepEqual(pageCalls, []);
   });
 });
+
+
+describe("research page text delivery", () => {
+  it("passes a long Chinese page body to the model without the old 7,500-byte excerpt cut", async () => {
+    const longText = "Docker Compose 中文正文段落，包含 services、volumes 和 depends_on 配置说明。".repeat(180);
+    assert.ok(longText.length > 10_000);
+    assert.ok(Buffer.byteLength(longText, "utf8") > 7_500);
+    const page: PublicPage = {
+      url: "https://docs.example.test/compose/",
+      title: "Docker Compose",
+      contentType: "text/html",
+      rawContentType: "text/html; charset=utf-8",
+      sourceType: "html",
+      statusCode: 200,
+      responseBytes: Buffer.byteLength(longText, "utf8"),
+      candidateCharacters: { main: 0, article: 0, document: longText.length },
+      text: longText,
+      contentCharacters: longText.length,
+      contentTruncated: false,
+      extractionMethod: "content",
+      fetchedAt: "2026-12-21T00:00:00.000Z"
+    };
+    const tools = createResearchTools(undefined, { readPublicPage: async () => page });
+    const readTool = tools.find(tool => tool.id === "read_public_page");
+    assert.ok(readTool);
+    const registry = new ExternalToolRegistry();
+    registry.register(readTool);
+    const result = await registry.execute("read_public_page", { url: page.url }, context, 0);
+    assert.equal(result.ok, true);
+    const data = result.data as Record<string, unknown>;
+    assert.equal(data.text, longText);
+    assert.equal(data.contentCharacters, longText.length);
+    assert.equal(data.contentTruncated, false);
+    assert.equal(data.excerptTruncated, false);
+    assert.equal(data.extractionMethod, "content");
+  });
+});
+

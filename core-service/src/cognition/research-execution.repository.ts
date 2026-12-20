@@ -75,7 +75,7 @@ function summarize(result: ExternalToolResult): string {
         rawContentType: typeof data.rawContentType === "string" ? data.rawContentType.slice(0, 200) : "",
         responseBytes,
         title: typeof data.title === "string" ? data.title.slice(0, 240) : null,
-        extractionMethod: ["main", "article", "document"].includes(String(data.extractionMethod)) ? data.extractionMethod : "document",
+        extractionMethod: ["main", "article", "content", "document"].includes(String(data.extractionMethod)) ? data.extractionMethod : "document",
         candidateCharacters: {
           main: safeCount(candidate.main) ?? 0,
           article: safeCount(candidate.article) ?? 0,
@@ -105,7 +105,7 @@ function summarize(result: ExternalToolResult): string {
         contentType: typeof page.contentType === "string" ? page.contentType.slice(0, 100) : "",
         responseBytes,
         title: typeof page.title === "string" ? page.title.slice(0, 240) : null,
-        extractionMethod: ["main", "article", "document"].includes(String(page.extractionMethod)) ? page.extractionMethod : "document",
+        extractionMethod: ["main", "article", "content", "document"].includes(String(page.extractionMethod)) ? page.extractionMethod : "document",
         candidateCharacters: {
           main: safeCount(candidate.main) ?? 0,
           article: safeCount(candidate.article) ?? 0,
