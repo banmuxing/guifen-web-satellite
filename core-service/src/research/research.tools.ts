@@ -100,7 +100,15 @@ export function createResearchTools(
         candidateCharacters: page.candidateCharacters,
         fetchedAt: page.fetchedAt,
         contentCharacters: page.contentCharacters,
-        contentQuality: "substantive",
+        contentQuality: page.contentQuality ?? "substantive",
+        contentQualityReasons: page.contentQualityReasons ?? [],
+        sourceEvidence: page.sourceEvidence ?? [{
+          url: page.url, role: "primary-page", extractedCharacters: page.contentCharacters,
+          extractedUtf8Bytes: Buffer.byteLength(page.text, "utf8"),
+          extractedSha256: createHash("sha256").update(page.text, "utf8").digest("hex"),
+          deliveredStartCharacter: 0, deliveredEndCharacter: deliveredText.length,
+          deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
+        }],
         contentUtf8Bytes: Buffer.byteLength(page.text, "utf8"),
         contentSha256: createHash("sha256").update(page.text, "utf8").digest("hex"),
         contentTruncated: page.contentTruncated,

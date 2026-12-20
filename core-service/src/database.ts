@@ -18,6 +18,7 @@ import { modelMultiProviderMigrationV17 } from "./model/model-multi-provider.mig
 import { researchToolExecutionMigrationV18 } from "./cognition/research-execution.migrations.js";
 import { dialogueDeliveryDispositionMigrationV19 } from "./dialogue/dialogue-delivery-disposition.migrations.js";
 import { modelRequestAuditMigrationV20 } from "./model/model-request-audit.migrations.js";
+import { modelRequestSourceHashAuditMigrationV21 } from "./model/model-request-source-hash-audit.migrations.js";
 
 export type CoreDatabase = InstanceType<typeof Database>;
 
@@ -41,7 +42,7 @@ export function openDatabase(databasePath: string): CoreDatabase {
   `);
 
   try {
-    runMigrations(database, [identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10, coreAdminMigrationV11, growthProvenanceMigrationV12, growthAuditPrincipalScopeMigrationV13, modelCredentialMigrationV14, modelRuntimeSelectionMigrationV15, modelBudgetMigrationV16, modelMultiProviderMigrationV17, researchToolExecutionMigrationV18, dialogueDeliveryDispositionMigrationV19, modelRequestAuditMigrationV20]);
+    runMigrations(database, [identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6, memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9, deviceTerminalIdentityMigrationV10, coreAdminMigrationV11, growthProvenanceMigrationV12, growthAuditPrincipalScopeMigrationV13, modelCredentialMigrationV14, modelRuntimeSelectionMigrationV15, modelBudgetMigrationV16, modelMultiProviderMigrationV17, researchToolExecutionMigrationV18, dialogueDeliveryDispositionMigrationV19, modelRequestAuditMigrationV20, modelRequestSourceHashAuditMigrationV21]);
   } catch (error) {
     database.close();
     throw error;

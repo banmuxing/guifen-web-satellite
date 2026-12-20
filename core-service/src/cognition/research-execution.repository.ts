@@ -60,6 +60,24 @@ function summarize(result: ExternalToolResult): string {
     ...(typeof data.excerptTruncated === "boolean" ? { excerptTruncated: data.excerptTruncated } : {}),
     ...(typeof data.extractionMethod === "string" ? { extractionMethod: data.extractionMethod } : {}),
     ...(typeof data.linkedContentSource === "object" && data.linkedContentSource !== null ? { linkedContentSource: data.linkedContentSource } : {}),
+    ...(Array.isArray(data.sourceEvidence) ? {
+      sourceEvidence: data.sourceEvidence.slice(0, 16).flatMap(item => {
+        if (typeof item !== "object" || item === null) return [];
+        const source = item as Record<string, unknown>;
+        if (typeof source.url !== "string" || typeof source.extractedSha256 !== "string" ||
+            !/^[a-f0-9]{64}$/i.test(source.extractedSha256)) return [];
+        return [{
+          url: safeAuditUrl(source.url) ?? source.url.slice(0, 500),
+          role: typeof source.role === "string" ? source.role.slice(0, 40) : "page",
+          extractedCharacters: Number.isSafeInteger(source.extractedCharacters) ? Math.max(0, Number(source.extractedCharacters)) : 0,
+          extractedUtf8Bytes: Number.isSafeInteger(source.extractedUtf8Bytes) ? Math.max(0, Number(source.extractedUtf8Bytes)) : 0,
+          extractedSha256: source.extractedSha256,
+          deliveredStartCharacter: Number.isSafeInteger(source.deliveredStartCharacter) ? Number(source.deliveredStartCharacter) : null,
+          deliveredEndCharacter: Number.isSafeInteger(source.deliveredEndCharacter) ? Number(source.deliveredEndCharacter) : null,
+          deliveredSha256: typeof source.deliveredSha256 === "string" && /^[a-f0-9]{64}$/i.test(source.deliveredSha256) ? source.deliveredSha256 : null
+        }];
+      })
+    } : {}),
     ...(data.sourceType === "github_api" && typeof data.text === "string" ? { apiEvidenceExcerpt: data.text.slice(0, 9_000) } : {}),
     ...(Array.isArray(data.results) ? { resultCount: data.results.length } : {})
   };

@@ -41,7 +41,7 @@ test("falls back to document content when a GitHub main container exists but is 
       </div>
       <footer>Global footer</footer>
     </body></html>`);
-  assert.equal(page.extractionMethod, "content");
+  assert.equal(page.extractionMethod, "document");
   assert.match(page.text, /Define and run multi-container applications/);
   assert.doesNotMatch(page.text, /Global header|Global footer/);
   assert.equal(page.candidateCharacters.main, 0);
@@ -210,6 +210,27 @@ test("caps oversized extracted pages and explicitly reports that the body was tr
   assert.equal(page.contentTruncated, true);
   assert.equal(page.extractionMethod, "content");
 });
+
+
+test("labels short but real HTML landing-page copy as limited instead of overstating its coverage", async () => {
+  const html = `<!doctype html><html><head><title>Compose Specification</title></head><body>
+    <main><h1>Docker Compose Specification</h1>
+      <section><h2>Cloud Agnostic</h2><p>The Compose Specification works to utilize any cloud infrastructure or services you use - there is no vendor lock in.</p></section>
+      <section><h2>Streamlined Workflow</h2><p>Define and configure complex app services into a single YAML - create and start all of your services with a single command.</p></section>
+      <section><h2>Go from Code to Cloud Faster</h2><p>Go from scripting a single container on your local machine to running cloud native in the simplest and most logical format possible.</p></section>
+      <section><h2>Complements Your Existing Tools</h2><p>The Compose Specification works with other tools such as Helm charts and Kubernetes YAML to make your user experiences simpler and portable.</p></section>
+    </main></body></html>`;
+  const response: PublicHttpResponse = {
+    statusCode: 200, headers: { "content-type": "text/html; charset=utf-8" },
+    body: new TextEncoder().encode(html), url: "https://compose-spec.example/"
+  };
+  const page = await readPublicPage(response.url, undefined, async () => response);
+  assert.equal(page.contentQuality, "limited");
+  assert.ok(page.contentQualityReasons?.includes("short_body"));
+  assert.equal(page.contentTruncated, false);
+  assert.match(page.text, /Cloud Agnostic/);
+});
+
 test("uses server-rendered structured application data when the HTML shell contains only navigation labels", () => {
   const description = [
     "The PostgreSQL Official Image provides a ready-to-run PostgreSQL database server for containerized applications.",
@@ -263,9 +284,8 @@ test("keeps substantive DOM prose instead of a longer but non-prose hydration fi
 
 test("follows Docker Hub's explicit full-description link when its HTTP shell has no substantive body", async () => {
   const hubHtml = "<!doctype html><html><head><title>postgres - Official Image | Docker Hub</title></head><body>" +
-    "<div>postgres Docker Official Image • 1B+ • 10K+ The PostgreSQL object-relational database system provides reliability and data integrity.</div>" +
-    "<p>Note: the description for this image is longer than the Hub length limit, so it has been trimmed. " +
-    "The full description can be found at <a href=\"https://github.com/docker-library/docs/tree/master/postgres/README.md\">the full description</a>.</p>" +
+    "<div>postgres Docker Official Image.</div>" +
+    "<p>The full description can be found at <a href='https://github.com/docker-library/docs/tree/master/postgres/README.md'>README</a>.</p>" +
     "</body></html>";
   const officialReadme = [
     "# PostgreSQL Official Image",

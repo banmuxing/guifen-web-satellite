@@ -7,13 +7,14 @@ type AuditRow = {
   stream: number; message_count: number; message_characters: number; message_utf8_bytes: number;
   tool_message_count: number; tool_message_characters: number; tool_message_utf8_bytes: number;
   public_page_count: number; public_page_extracted_characters: number; public_page_extracted_utf8_bytes: number | null;
-  public_page_extracted_sha256: string | null; public_page_delivered_characters: number;
+  public_page_extracted_sha256: string | null; public_page_source_hashes_json: string; public_page_delivered_characters: number;
   public_page_delivered_utf8_bytes: number; public_page_delivered_sha256: string | null;
   request_body_bytes: number | null; request_body_sha256: string | null;
   wire_message_count: number | null; wire_tool_message_count: number | null;
   wire_tool_message_characters: number | null; wire_tool_message_utf8_bytes: number | null;
   wire_public_page_count: number | null; wire_public_page_delivered_characters: number | null;
   wire_public_page_delivered_utf8_bytes: number | null; wire_public_page_delivered_sha256: string | null;
+  wire_public_page_source_hashes_json: string;
   delivery_integrity_match: number | null; dispatch_status: string;
   http_status: number | null; provider_response_id: string | null; input_tokens: number | null;
   output_tokens: number | null; total_tokens: number | null; error_kind: string | null;
@@ -51,9 +52,7 @@ export class ModelRequestAuditRepository {
     let extractedBytes: number | null = 0;
     let deliveredCharacters = 0;
     let deliveredBytes = 0;
-    const extractedHash = createHash("sha256");
-    let extractedHashComplete = true;
-    const deliveredHash = createHash("sha256");
+    const sourceHashRecords: Array<Record<string, unknown>> = [];
 
     for (const message of request.messages) {
       const supplementalToolCallText = message.role === "assistant" && message.toolCalls?.length
@@ -79,7 +78,29 @@ export class ModelRequestAuditRepository {
       const deliveredText = data.text;
       deliveredCharacters += deliveredText.length;
       deliveredBytes += Buffer.byteLength(deliveredText, "utf8");
-      deliveredHash.update(deliveredText, "utf8").update("\0");
+      const evidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [{
+        url: data.url, role: "primary-page", extractedSha256: data.contentSha256,
+        deliveredSha256: typeof data.textSha256 === "string" ? data.textSha256 : sha256(deliveredText), deliveredStartCharacter: 0, deliveredEndCharacter: deliveredText.length
+      }];
+      for (const item of evidence.slice(0, 16)) {
+        if (typeof item !== "object" || item === null) continue;
+        const source = item as Record<string, unknown>;
+        const start = source.deliveredStartCharacter, end = source.deliveredEndCharacter;
+        let deliveredSourceSha256: string | null = null;
+        let deliveredHashVerified: boolean | null = null;
+        if (Number.isSafeInteger(start) && Number.isSafeInteger(end) &&
+            Number(start) >= 0 && Number(end) >= Number(start) && Number(end) <= deliveredText.length) {
+          deliveredSourceSha256 = sha256(deliveredText.slice(Number(start), Number(end)));
+          deliveredHashVerified = typeof source.deliveredSha256 === "string" && source.deliveredSha256 === deliveredSourceSha256;
+        }
+        sourceHashRecords.push({
+          url: typeof source.url === "string" ? source.url.slice(0, 500) : "",
+          role: typeof source.role === "string" ? source.role.slice(0, 40) : "page",
+          extractedSha256: typeof source.extractedSha256 === "string" ? source.extractedSha256 : null,
+          deliveredSha256: deliveredSourceSha256,
+          deliveredHashVerified
+        });
+      }
       if (typeof data.contentCharacters === "number" && Number.isSafeInteger(data.contentCharacters) && data.contentCharacters >= 0) {
         extractedCharacters += data.contentCharacters;
       }
@@ -88,15 +109,11 @@ export class ModelRequestAuditRepository {
       } else {
         extractedBytes = null;
       }
-      if (typeof data.contentSha256 === "string" && /^[a-f0-9]{64}$/i.test(data.contentSha256)) {
-        extractedHash.update(data.contentSha256);
-      } else {
-        extractedHashComplete = false;
-      }
     }
 
-    const extractedSha256 = publicPageCount > 0 && extractedHashComplete ? extractedHash.digest("hex") : null;
-    const deliveredSha256 = publicPageCount > 0 ? deliveredHash.digest("hex") : null;
+    const extractedSha256 = publicPageCount > 0 ? sha256(JSON.stringify(sourceHashRecords.map(source => ({ url: source.url, role: source.role, sha256: source.extractedSha256 })))) : null;
+    const deliveredSha256 = publicPageCount > 0 ? sha256(JSON.stringify(sourceHashRecords.map(source => ({ url: source.url, role: source.role, sha256: source.deliveredSha256 })))) : null;
+    const sourceHashesJson = JSON.stringify(sourceHashRecords);
     this.database.prepare(`
       INSERT INTO model_request_audits (
         id, request_id, attempt_no, provider_id, model_id, stream,
@@ -116,6 +133,8 @@ export class ModelRequestAuditRepository {
       new Date().toISOString()
     );
 
+    this.database.prepare("UPDATE model_request_audits SET public_page_source_hashes_json = ? WHERE id = ?").run(sourceHashesJson, id);
+
     return {
       onDispatch: body => {
         let wireMessageCount: number | null = null;
@@ -126,6 +145,7 @@ export class ModelRequestAuditRepository {
         let wirePageCharacters: number | null = null;
         let wirePageBytes: number | null = null;
         let wirePageSha256: string | null = null;
+        const wireSourceHashRecords: Array<Record<string, unknown>> = [];
         let deliveryIntegrityMatch = false;
         try {
           const parsedBody = JSON.parse(body) as unknown;
@@ -138,7 +158,6 @@ export class ModelRequestAuditRepository {
             wirePageCount = 0;
             wirePageCharacters = 0;
             wirePageBytes = 0;
-            const wirePageHash = createHash("sha256");
             for (const item of wireMessages) {
               if (!isRecord(item) || item.role !== "tool" || typeof item.content !== "string") continue;
               wireToolMessageCount += 1;
@@ -154,14 +173,37 @@ export class ModelRequestAuditRepository {
               wirePageCount += 1;
               wirePageCharacters += data.text.length;
               wirePageBytes += Buffer.byteLength(data.text, "utf8");
-              wirePageHash.update(data.text, "utf8").update("\0");
+              const evidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [{
+                url: data.url, role: "primary-page", extractedSha256: data.contentSha256,
+                deliveredSha256: typeof data.textSha256 === "string" ? data.textSha256 : sha256(data.text), deliveredStartCharacter: 0, deliveredEndCharacter: data.text.length
+              }];
+              for (const sourceValue of evidence.slice(0, 16)) {
+                if (typeof sourceValue !== "object" || sourceValue === null) continue;
+                const source = sourceValue as Record<string, unknown>;
+                const start = source.deliveredStartCharacter, end = source.deliveredEndCharacter;
+                let deliveredSourceSha256: string | null = null;
+                let deliveredHashVerified: boolean | null = null;
+                if (Number.isSafeInteger(start) && Number.isSafeInteger(end) &&
+                    Number(start) >= 0 && Number(end) >= Number(start) && Number(end) <= data.text.length) {
+                  deliveredSourceSha256 = sha256(data.text.slice(Number(start), Number(end)));
+                  deliveredHashVerified = typeof source.deliveredSha256 === "string" && source.deliveredSha256 === deliveredSourceSha256;
+                }
+                wireSourceHashRecords.push({
+                  url: typeof source.url === "string" ? source.url.slice(0, 500) : "",
+                  role: typeof source.role === "string" ? source.role.slice(0, 40) : "page",
+                  extractedSha256: typeof source.extractedSha256 === "string" ? source.extractedSha256 : null,
+                  deliveredSha256: deliveredSourceSha256,
+                  deliveredHashVerified
+                });
+              }
             }
-            wirePageSha256 = wirePageCount > 0 ? wirePageHash.digest("hex") : null;
+            wirePageSha256 = wirePageCount > 0 ? sha256(JSON.stringify(wireSourceHashRecords.map(source => ({ url: source.url, role: source.role, sha256: source.deliveredSha256 })))) : null;
             deliveryIntegrityMatch =
               wirePageCount === publicPageCount &&
               wirePageCharacters === deliveredCharacters &&
               wirePageBytes === deliveredBytes &&
-              wirePageSha256 === deliveredSha256;
+              wirePageSha256 === deliveredSha256 && JSON.stringify(wireSourceHashRecords) === sourceHashesJson &&
+              wireSourceHashRecords.every(record => record.deliveredHashVerified !== false);
           }
         } catch { /* Keep the body digest, but never claim message-level integrity if parsing failed. */ }
         this.database.prepare(`
@@ -171,12 +213,12 @@ export class ModelRequestAuditRepository {
               wire_tool_message_characters = ?, wire_tool_message_utf8_bytes = ?,
               wire_public_page_count = ?, wire_public_page_delivered_characters = ?,
               wire_public_page_delivered_utf8_bytes = ?, wire_public_page_delivered_sha256 = ?,
-              delivery_integrity_match = ?, dispatched_at = ?
+              wire_public_page_source_hashes_json = ?, delivery_integrity_match = ?, dispatched_at = ?
           WHERE id = ? AND dispatch_status = 'prepared'
         `).run(
           Buffer.byteLength(body, "utf8"), sha256(body), wireMessageCount, wireToolMessageCount,
           wireToolMessageCharacters, wireToolMessageBytes, wirePageCount, wirePageCharacters,
-          wirePageBytes, wirePageSha256, deliveryIntegrityMatch ? 1 : 0, new Date().toISOString(), id
+          wirePageBytes, wirePageSha256, JSON.stringify(wireSourceHashRecords), deliveryIntegrityMatch ? 1 : 0, new Date().toISOString(), id
         );
       },
       onHttpResponse: status => {
@@ -255,8 +297,13 @@ export class ModelRequestAuditRepository {
           " 字节；进入工具消息的正文 " + row.public_page_delivered_characters +
           " 字符 / " + row.public_page_delivered_utf8_bytes + " 字节。"
         );
-        lines.push("  - 逐页提取正文 SHA-256 聚合值：" + (row.public_page_extracted_sha256 ?? "未提供") +
-          "；请求消息中正文摘要 SHA-256：" + (row.public_page_delivered_sha256 ?? "未提供") + "。");
+        lines.push("  - 逐来源 SHA-256（URL / 类型 / 提取值 / 交付值）：");
+        try {
+          const sourceHashes = JSON.parse(row.public_page_source_hashes_json) as Array<Record<string, unknown>>;
+          for (const source of sourceHashes) lines.push("    - " + String(source.url) + " / " + String(source.role) +
+            " / " + String(source.extractedSha256) + " / " + String(source.deliveredSha256 ?? "未交付") +
+            " / " + (source.deliveredHashVerified === null ? "未交付" : source.deliveredHashVerified ? "匹配" : "不匹配"));
+        } catch { lines.push("    - 来源哈希记录无法解析。"); }
       }
       lines.push(
         "  - 实际 HTTP 请求体：" +

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { requestPublicHttps, type PublicHttpOptions, type PublicHttpResponse } from "./public-http.js";
 
 const MAX_REDIRECTS = 3;
@@ -6,6 +7,17 @@ const MAX_PAGE_TEXT_CHARACTERS = 32_000;
 const MAX_HTML_CANDIDATES = 256;
 const MAX_HTML_CANDIDATE_TEXT_CHARACTERS = 48_000;
 const PAGE_TIMEOUT_MS = 8_000;
+
+export interface PublicPageSourceEvidence {
+  readonly url: string;
+  readonly role: "primary-page" | "linked-content";
+  readonly extractedCharacters: number;
+  readonly extractedUtf8Bytes: number;
+  readonly extractedSha256: string;
+  readonly deliveredStartCharacter: number | null;
+  readonly deliveredEndCharacter: number | null;
+  readonly deliveredSha256: string | null;
+}
 
 export interface PublicPage {
   readonly url: string;
@@ -23,6 +35,9 @@ export interface PublicPage {
   readonly text: string;
   readonly contentCharacters: number;
   readonly contentTruncated: boolean;
+  readonly contentQuality?: "substantive" | "limited";
+  readonly contentQualityReasons?: readonly string[];
+  readonly sourceEvidence?: readonly PublicPageSourceEvidence[];
   readonly extractionMethod: "main" | "article" | "content" | "document" | "linked-content";
   readonly linkedContentSource?: {
     readonly url: string;
@@ -33,6 +48,7 @@ export interface PublicPage {
     readonly responseBytes: number;
     readonly contentCharacters: number;
     readonly contentTruncated: boolean;
+    readonly contentSha256?: string;
     readonly fetchedAt: string;
   };
   readonly fetchedAt: string;
@@ -295,6 +311,17 @@ function extractStructuredHtmlText(html: string): string {
     .slice(0, MAX_HTML_CANDIDATE_TEXT_CHARACTERS);
 }
 
+function htmlContentQuality(value: string): { quality: "substantive" | "limited"; reasons: string[] } {
+  const text = normalizeHtmlText(value);
+  const paragraphs = text.split(/\n{1,2}/).map(part => part.trim()).filter(part => part.length >= 35).length;
+  const headings = (text.match(/^#{1,6}\s|^[^\n]{1,100}\n[-=]{3,}$/gm) ?? []).length;
+  const codeBlocks = /<code|<pre/i.test(value);
+  const reasons: string[] = [];
+  if (text.length < 900) reasons.push("short_body");
+  if (paragraphs < 5 && headings === 0 && !codeBlocks) reasons.push("few_structural_sections");
+  return { quality: reasons.length > 0 ? "limited" : "substantive", reasons };
+}
+
 function isSubstantiveHtmlText(value: string): boolean {
   const text = normalizeHtmlText(value);
   if (text.length < 120) return false;
@@ -323,7 +350,11 @@ function scoreContentCandidate(node: HtmlTreeNode, metrics: HtmlTextMetrics): nu
   const negative = /nav|menu|sidebar|breadcrumb|header|footer|toolbar|topbar|bottom|toc|table[-_ ]?of[-_ ]?contents|comment|related|recommend|share|pagination|advert|banner|widget|catalog|search|float|aside/.test(identity);
   const lengthScore = Math.min(metrics.text.length, 8_000) / 200;
   const linkDensity = metrics.linkCharacters / Math.max(1, metrics.totalCharacters);
-  let score = lengthScore + Math.min(metrics.paragraphCount, 20) * 0.75;
+  const words = metrics.text.match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+  const uniqueWordRatio = new Set(words.map(word => word.toLowerCase())).size / Math.max(1, words.length);
+  const sentenceCount = metrics.text.match(/[.!?。！？]/gu)?.length ?? 0;
+  let score = lengthScore + Math.min(metrics.paragraphCount, 20) * 0.75 +
+    Math.min(words.length, 200) * 0.12 + Math.min(sentenceCount, 24) * 1.4 + uniqueWordRatio * 8;
   if (node.tag === "main") score += 100;
   else if (node.tag === "article") score += 90;
   else if (node.tag === "section") score += 7;
@@ -331,6 +362,9 @@ function scoreContentCandidate(node: HtmlTreeNode, metrics: HtmlTextMetrics): nu
   if (positive) score += 30;
   if (negative) score -= 70;
   score -= Math.min(1, linkDensity) * 75;
+  if (linkDensity > 0.35) score -= 25;
+  if (metrics.text.length < 900 && metrics.paragraphCount < 5 && sentenceCount < 4) score -= 24;
+  if (uniqueWordRatio < 0.35 && words.length > 30) score -= 20;
   if (metrics.text.length < 120) score -= 18;
   if (node.tag === "div" && metrics.text.length < 250) score -= 5;
   return score;
@@ -433,6 +467,7 @@ interface DockerHubLinkedContent {
   readonly responseBytes: number;
   readonly contentCharacters: number;
   readonly contentTruncated: boolean;
+  readonly contentSha256: string;
   readonly fetchedAt: string;
 }
 
@@ -553,6 +588,7 @@ export async function readPublicPage(
           const linkedText = provenance + linkedPage.text;
           const linkedContentTruncated = linkedPage.contentTruncated || linkedText.length > MAX_PAGE_TEXT_CHARACTERS;
           const linkedTextCapped = linkedText.slice(0, MAX_PAGE_TEXT_CHARACTERS);
+          const linkedBodyDelivered = linkedTextCapped.slice(provenance.length);
           const linkedContentSource: DockerHubLinkedContent = {
             url: linkedPage.url,
             discoveryMethod: linkedSource.discoveryMethod,
@@ -562,6 +598,7 @@ export async function readPublicPage(
             responseBytes: linkedPage.responseBytes,
             contentCharacters: linkedPage.contentCharacters,
             contentTruncated: linkedPage.contentTruncated,
+            contentSha256: createHash("sha256").update(linkedPage.text, "utf8").digest("hex"),
             fetchedAt: linkedPage.fetchedAt
           };
           return {
@@ -576,6 +613,24 @@ export async function readPublicPage(
             text: linkedTextCapped,
             contentCharacters: linkedText.length,
             contentTruncated: linkedContentTruncated,
+            contentQuality: "substantive",
+            contentQualityReasons: [],
+            sourceEvidence: [
+              {
+                url: response.url, role: "primary-page", extractedCharacters: extracted.text.length,
+                extractedUtf8Bytes: Buffer.byteLength(extracted.text, "utf8"),
+                extractedSha256: createHash("sha256").update(extracted.text, "utf8").digest("hex"),
+                deliveredStartCharacter: null, deliveredEndCharacter: null, deliveredSha256: null
+              },
+              {
+                url: linkedPage.url, role: "linked-content", extractedCharacters: linkedPage.contentCharacters,
+                extractedUtf8Bytes: Buffer.byteLength(linkedPage.text, "utf8"),
+                extractedSha256: createHash("sha256").update(linkedPage.text, "utf8").digest("hex"),
+                deliveredStartCharacter: provenance.length,
+                deliveredEndCharacter: provenance.length + linkedBodyDelivered.length,
+                deliveredSha256: createHash("sha256").update(linkedBodyDelivered, "utf8").digest("hex")
+              }
+            ],
             extractionMethod: "linked-content",
             linkedContentSource,
             fetchedAt: new Date().toISOString()
@@ -605,6 +660,14 @@ export async function readPublicPage(
       };
       throw error;
     }
+    const contentQuality = isHtml ? htmlContentQuality(text) : { quality: "substantive" as const, reasons: [] as string[] };
+    const sourceEvidence: PublicPageSourceEvidence[] = [{
+      url: response.url, role: "primary-page", extractedCharacters: contentCharacters,
+      extractedUtf8Bytes: Buffer.byteLength(extracted.text, "utf8"),
+      extractedSha256: createHash("sha256").update(extracted.text, "utf8").digest("hex"),
+      deliveredStartCharacter: 0, deliveredEndCharacter: text.length,
+      deliveredSha256: createHash("sha256").update(text, "utf8").digest("hex")
+    }];
     return {
       url: response.url,
       title: extracted.title,
@@ -617,6 +680,9 @@ export async function readPublicPage(
       text,
       contentCharacters,
       contentTruncated: contentCharacters > MAX_PAGE_TEXT_CHARACTERS,
+      contentQuality: contentQuality.quality,
+      contentQualityReasons: contentQuality.reasons,
+      sourceEvidence,
       extractionMethod: extracted.extractionMethod,
       fetchedAt: new Date().toISOString()
     };
