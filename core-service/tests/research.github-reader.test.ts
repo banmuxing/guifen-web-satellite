@@ -250,15 +250,18 @@ describe("GitHub official API research reader", () => {
     const requested: string[] = [];
     const request: MockRequest = async url => {
       requested.push(url);
-      const response = jsonResponse([{ tag_name: "v1.2.3", name: "v1.2.3", published_at: "2026-12-19T00:00:00Z", html_url: "https://github.com/example/project/releases/tag/v1.2.3", body: "Notes" }]);
+      const response = jsonResponse([{ tag_name: "v1.2.3", name: "v1.2.3", published_at: "2026-12-19T00:00:00Z", prerelease: false, draft: false, html_url: "https://github.com/example/project/releases/tag/v1.2.3", body: "Notes" }]);
       return { ...response, url };
     };
     const exactUrl = "https://api.github.com/repos/example/project/releases?per_page=10&page=2";
     const page = await readGitHubResource(exactUrl, undefined, request);
     assert.ok(page);
     assert.equal(page.url, exactUrl);
-    assert.match(page.text, /Entries returned by this exact request: 1/);
-    assert.match(page.text, /v1.2.3/);
+    const evidence = JSON.parse(page.text) as { returned_count: number; entries: Array<{ tag_name: string; prerelease: boolean; draft: boolean }> };
+    assert.equal(evidence.returned_count, 1);
+    assert.equal(evidence.entries[0]?.tag_name, "v1.2.3");
+    assert.equal(evidence.entries[0]?.prerelease, false);
+    assert.equal(evidence.entries[0]?.draft, false);
     assert.deepEqual(requested, [exactUrl]);
     assert.equal(page.apiRequests[0]?.url, exactUrl);
   });
