@@ -250,3 +250,29 @@ test("exposes native web search only for providers and models that support it", 
   service.setSelectedModelId("deepseek-v4-pro");
   assert.equal(service.supportsNativeWebSearch, false);
 });
+
+test("attaches request audit hooks and records a parsed provider response", async () => {
+  let captured: ModelRequest | undefined;
+  let completed = false;
+  let selectedProvider = "";
+  const service = new ModelService(fakeProvider(async request => {
+    captured = request;
+    return response;
+  }, async function* () {}), config);
+  service.setRequestAuditFactory((request, providerId) => {
+    selectedProvider = providerId;
+    return {
+      onDispatch: () => undefined,
+      onHttpResponse: () => undefined,
+      onComplete: () => { completed = true; },
+      onFailure: () => undefined
+    };
+  });
+  await service.generate({
+    requestId: "req-audit-hooks",
+    messages: [{ role: "user", content: "审计测试" }]
+  });
+  assert.equal(selectedProvider, "fake");
+  assert.ok(captured?.audit);
+  assert.equal(completed, true);
+});
