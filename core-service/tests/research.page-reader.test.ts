@@ -252,7 +252,7 @@ test("rejects an HTTP-200 HTML shell when extraction contains only labels and a 
 });
 test("keeps substantive DOM prose instead of a longer but non-prose hydration field", () => {
   const domText = "Docker Compose defines and runs multi-container applications. It uses a YAML file to configure services, networks, and persistent volumes. Teams can start the complete application stack with one command.";
-  const payload = JSON.stringify({ props: { pageProps: { repository: { description: "x".repeat(520) } } });
+  const payload = JSON.stringify({ props: { pageProps: { repository: { description: "x".repeat(520) } } } });
   const html = "<!doctype html><html><body><main><h1>Docker Compose</h1><p>" + domText + "</p></main>" +
     "<script id=\"__NEXT_DATA__\" type=\"application/json\">" + payload + "</script></body></html>";
   const page = htmlToText(html);
