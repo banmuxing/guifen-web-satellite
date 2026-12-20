@@ -128,7 +128,7 @@ export function createResearchTools(
           fetchedAt: page.fetchedAt,
           contentCharacters: page.text.length,
           apiRequests: page.apiRequests,
-          text: truncateUtf8(page.text, 2_100)
+          text: truncateUtf8(page.text, 2_700)
         };
       } catch (error) {
         if (apiRequests.length > 0) {

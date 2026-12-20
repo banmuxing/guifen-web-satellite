@@ -261,12 +261,11 @@ describe("GitHub official API research reader", () => {
     assert.equal(page.apiRequests[0]?.url, exactUrl);
   });
 
-  it("reads a ten-entry Releases API page larger than the former 512 KB cap within a bounded 2 MB limit", async () => {
+  it("preserves all six required fields for all ten releases without copying huge release bodies", async () => {
     let requestedMaxBytes = 0;
     const releases = Array.from({ length: 10 }, (_, index) => ({
-      tag_name: "v" + (10 - index) + ".0.0",
-      name: "Release " + index,
-      published_at: "2026-12-19T00:00:00Z",
+      tag_name: "v" + (10 - index) + ".0.0", name: "Release " + index,
+      published_at: "2026-12-19T00:00:00Z", prerelease: index === 1, draft: index === 9,
       html_url: "https://github.com/example/project/releases/tag/v" + (10 - index) + ".0.0",
       body: "Release notes detail. ".repeat(3_500)
     }));
@@ -278,9 +277,26 @@ describe("GitHub official API research reader", () => {
     const page = await readGitHubResource(exactUrl, undefined, request);
     assert.ok(page);
     assert.equal(requestedMaxBytes, 2 * 1024 * 1024);
-    assert.match(page.text, /Entries returned by this exact request: 10/);
-    assert.match(page.text, /Entry 1:/);
-    assert.ok(page.text.length <= 2_700, "the exact API reader must preserve its existing bounded output cap");
+    const evidence = JSON.parse(page.text) as {
+      record_type: string; returned_count: number; included_count: number;
+      entries: Array<Record<string, unknown>>;
+    };
+    assert.equal(evidence.record_type, "github_releases_api_collection");
+    assert.equal(evidence.returned_count, 10);
+    assert.equal(evidence.included_count, 10);
+    assert.equal(evidence.entries.length, 10);
+    for (const entry of evidence.entries) {
+      assert.equal(typeof entry.tag_name, "string");
+      assert.equal(typeof entry.name, "string");
+      assert.equal(typeof entry.published_at, "string");
+      assert.equal(typeof entry.prerelease, "boolean");
+      assert.equal(typeof entry.draft, "boolean");
+      assert.equal(typeof entry.html_url, "string");
+    }
+    assert.equal(evidence.entries[1]?.prerelease, true);
+    assert.equal(evidence.entries[9]?.draft, true);
+    assert.ok(page.text.length <= 2_700);
+    assert.doesNotMatch(page.text, /Release notes detail/);
   });
 
   it("rejects malformed API responses instead of claiming a successful read", async () => {

@@ -35,9 +35,10 @@ function decodeHtmlText(value: string): string {
     });
 }
 
-function htmlToText(html: string): { title: string | null; text: string } {
+export function htmlToText(html: string): { title: string | null; text: string } {
   const title = html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1];
-  const cleaned = html
+  const mainContent = html.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1] ?? html;
+  const cleaned = mainContent
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<(script|style|noscript|svg|iframe|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
     .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr)\b[^>]*>/gi, "\n")
