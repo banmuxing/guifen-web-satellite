@@ -101,7 +101,10 @@ export class ModelService {
       try { auditedRequest.audit?.onComplete(response); } catch { /* Audit failure must not fail a model response. */ }
       return response;
     } catch (error) {
-      try { auditedRequest.audit?.onFailure(error instanceof ModelProviderError ? error.kind : "unknown"); } catch { /* Best-effort audit only. */ }
+      try { auditedRequest.audit?.onFailure(
+        error instanceof ModelProviderError ? error.kind : "unknown",
+        error instanceof ModelProviderError ? error.diagnosticCode : undefined
+      ); } catch { /* Best-effort audit only. */ }
       throw error;
     }
   }
