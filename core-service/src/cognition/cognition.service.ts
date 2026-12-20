@@ -856,9 +856,10 @@ export class CognitionService {
     );
     const researchWasAttempted = researchExecutions.length > 0 || providerResearchCalls.length > 0;
     const researchAuditNeeded = researchIntent.required || researchWasAttempted;
-    const researchEvidenceMissing = researchIntent.required &&
-      !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead &&
-      !hasProviderCitation;
+    const researchEvidenceMissing = researchIntent.required && (
+      !researchWasAttempted ||
+      (!hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation)
+    );
     const missingRequiredPage = researchIntent.requiredPageUrls.length > 0 && !researchIntent.requiredPageUrls.every(url =>
       researchExecutions.some(record => record.toolId === "read_public_page" && record.result.ok &&
         typeof record.result.data === "object" && record.result.data !== null &&
@@ -902,7 +903,7 @@ export class CognitionService {
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
-      text: answerText + (evidenceGateBlocksAnswer ? "" : researchAppendix) + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions) + (researchAuditNeeded ? this.researchExecutionRepository.formatForInvocation(requestId) : "") + (researchAuditNeeded ? this.modelRequestAuditRepository.formatForRequest(requestId) : ""),
+      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions) + (researchAuditNeeded ? this.researchExecutionRepository.formatForInvocation(requestId) : "") + (researchAuditNeeded ? this.modelRequestAuditRepository.formatForRequest(requestId) : ""),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
