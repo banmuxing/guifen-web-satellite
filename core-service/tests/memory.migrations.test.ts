@@ -179,7 +179,8 @@ describe("Memory SQLite v4 schema", () => {
       "model_multi_provider_selection",
       "research_tool_execution_audit",
       "dialogue_delivery_dispositions",
-      "model_request_delivery_audit"
+      "model_request_delivery_audit",
+      "model_request_per_source_hash_audit"
     ]);
     assert.deepEqual(database.pragma("foreign_key_check"), []);
   });
