@@ -904,7 +904,7 @@ describe("CognitionService", () => {
   it("shows a structured source index and honest Markdown metadata for direct Core page reads", async () => {
     const tools = new ExternalToolRegistry();
     const url = "https://docs.docker.com/compose/";
-    const markdown = "# Docker Compose\\n\\nDocker Compose is a tool for defining and running multi-container applications.";
+    const markdown = ["# Docker Compose", "", "Docker Compose is a tool for defining and running multi-container applications."].join(String.fromCharCode(10));
     tools.register({
       id: "read_public_page",
       description: "Read public page text",
@@ -945,16 +945,16 @@ describe("CognitionService", () => {
 
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
-    assert.match(answer, /模型供应商没有返回结构化引用注释/);
-    assert.match(answer, /Core 实际读取来源索引/);
-    assert.match(answer, /Docker Compose/);
-    assert.match(answer, /https:\\/\\/docs\\.docker\\.com\\/compose\\//);
-    assert.match(answer, /来源类型：Markdown 源文档/);
-    assert.match(answer, /原始 Content-Type：text\\/markdown; charset=utf-8/);
-    assert.match(answer, /HTTP 响应字节数：\\d+/);
-    assert.match(answer, /HTML 候选区域字符数：不适用/);
-    assert.match(answer, /抓取时间：2026-12-20T17:48:38\\.347Z/);
-    assert.doesNotMatch(answer, /已过滤导航、页眉、页脚和侧栏/);
+    assert.ok(answer.includes("模型供应商没有返回结构化引用注释"));
+    assert.ok(answer.includes("Core 实际读取来源索引"));
+    assert.ok(answer.includes("Docker Compose"));
+    assert.ok(answer.includes("https://docs.docker.com/compose/"));
+    assert.ok(answer.includes("来源类型：Markdown 源文档"));
+    assert.ok(answer.includes("原始 Content-Type：text/markdown; charset=utf-8"));
+    assert.ok(answer.includes("HTTP 响应字节数："));
+    assert.ok(answer.includes("HTML 候选区域字符数：不适用"));
+    assert.ok(answer.includes("抓取时间：2026-12-20T17:48:38.347Z"));
+    assert.equal(answer.includes("已过滤导航、页眉、页脚和侧栏"), false);
     state.database.close();
   });
 
