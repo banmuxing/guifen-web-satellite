@@ -41,7 +41,7 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
     required: pageRequested || apiRequested || allowSearch || (noSearch && explicitResearch),
     allowSearch,
     requiredPageUrls: pageRequested ? pageUrls : [],
-    requiredGitHubApiUrls: apiRequested ? [...githubReleaseUrls, ...githubApiReleaseUrls] : []
+    requiredGitHubApiUrls: apiRequested ? (githubApiReleaseUrls.length > 0 ? githubApiReleaseUrls : githubReleaseUrls) : []
   };
 }
 
