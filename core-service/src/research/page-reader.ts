@@ -531,7 +531,7 @@ export async function readPublicPage(
         try {
           const linkedPage = await readPublicPage(linkedUrl, signal, request);
           const provenance = "[Docker Hub 页面未在当前 HTTP 响应中提供完整说明；以下正文来自该页面明确链接的 Docker 官方镜像文档：" +
-            linkedPage.url + "]\\n\\n";
+            linkedPage.url + "]\n\n";
           const linkedText = provenance + linkedPage.text;
           const linkedContentTruncated = linkedPage.contentTruncated || linkedText.length > MAX_PAGE_TEXT_CHARACTERS;
           const linkedTextCapped = linkedText.slice(0, MAX_PAGE_TEXT_CHARACTERS);
