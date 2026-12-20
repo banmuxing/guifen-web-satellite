@@ -93,4 +93,6 @@ test("requires the model to enumerate GitHub release metadata and distinguish dr
   assert.match(context, /draft=true/);
   assert.match(context, /prerelease=true/);
   assert.match(context, /不得声称它们超出该集合的全局最新值/);
+  assert.match(context, /truncated: yes/);
+  assert.match(context, /不得因可见摘录没有安全关键词就断言完整正文没有安全修复/);
 });

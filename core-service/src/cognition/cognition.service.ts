@@ -282,6 +282,9 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
         } catch { /* Preserve the safe bounded excerpt if this is not a collection response. */ }
       }
       if (!renderedEntries) {
+        if (typeof data.text === "string" && /Release notes \(source body characters: \d+; truncated: yes\)/.test(data.text)) {
+          lines.push("  - **Release notes 截断警告：** 官方 Release 正文超过读取上限；安全修复检查只能覆盖可见部分，不能据此断言完整正文没有安全修复。");
+        }
         const excerpt = safeResearchExcerpt(data.text, 2_500);
         if (excerpt) lines.push("  - API 结构化结果摘要（非网页正文）： " + excerpt);
       }
