@@ -195,3 +195,62 @@ test("reports Research execution totals directly from database rows for one mode
   assert.match(repository.formatForInvocation("invocation-empty"), /没有该 invocation 的 Research 工具执行记录/);
   database.close();
 });
+
+test("persists the linked official-image README provenance without storing its body", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ResearchExecutionRepository(database);
+  const id = repository.begin("request-dockerhub", 0, "read_public_page", {
+    url: "https://hub.docker.com/_/postgres"
+  });
+  repository.complete(id, {
+    toolId: "read_public_page",
+    ok: true,
+    trust: "untrusted_public_data",
+    data: {
+      sourceType: "html",
+      url: "https://hub.docker.com/_/postgres",
+      title: "postgres - Official Image | Docker Hub",
+      statusCode: 200,
+      contentType: "text/html",
+      rawContentType: "text/html; charset=utf-8",
+      responseBytes: 517000,
+      candidateCharacters: { main: 0, article: 0, document: 199 },
+      extractionMethod: "linked-content",
+      linkedContentSource: {
+        url: "https://raw.githubusercontent.com/docker-library/docs/master/postgres/README.md",
+        discoveryMethod: "official-image-path",
+        title: "PostgreSQL Official Image",
+        statusCode: 200,
+        contentType: "text/plain; charset=utf-8",
+        responseBytes: 30200,
+        contentCharacters: 30000,
+        contentTruncated: false,
+        fetchedAt: "2026-12-20T20:00:00.000Z"
+      },
+      contentCharacters: 30000,
+      contentTruncated: false,
+      text: "private PostgreSQL image documentation body"
+    },
+    durationMs: 2000
+  }, false);
+  const row = database.prepare("SELECT result_summary_json FROM research_tool_executions WHERE id = ?").get(id) as {
+    result_summary_json: string
+  };
+  const summary = JSON.parse(row.result_summary_json) as {
+    linkedContentSource?: { url: string; discoveryMethod: string; contentCharacters: number };
+  };
+  assert.deepEqual(summary.linkedContentSource, {
+    url: "https://raw.githubusercontent.com/docker-library/docs/master/postgres/README.md",
+    discoveryMethod: "official-image-path",
+    title: "PostgreSQL Official Image",
+    statusCode: 200,
+    contentType: "text/plain; charset=utf-8",
+    responseBytes: 30200,
+    contentCharacters: 30000,
+    contentTruncated: false,
+    fetchedAt: "2026-12-20T20:00:00.000Z"
+  });
+  assert.equal(row.result_summary_json.includes("private PostgreSQL image documentation body"), false);
+  database.close();
+});
+
