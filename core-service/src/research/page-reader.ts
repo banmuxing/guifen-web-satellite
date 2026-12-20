@@ -127,6 +127,19 @@ export function htmlToText(html: string): HtmlTextExtraction {
   };
 }
 
+export function isNavigationOnlyText(text: string): boolean {
+  const normalized = text
+    .toLowerCase()
+    .replace(/[\s\u00a0]+/g, " ")
+    .replace(/[.!:：|·•]+/g, " ")
+    .trim();
+  // GitHub can return HTTP 200 with only its accessibility skip-link when
+  // the client-rendered repository content is absent from the HTML response.
+  return normalized === "skip to content" ||
+    normalized === "jump to content" ||
+    normalized === "skip to main content";
+}
+
 function isGitHubNavigationShell(url: string, text: string): boolean {
   let parsed: URL;
   try { parsed = new URL(url); } catch { return false; }
@@ -168,8 +181,12 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
       : htmlToText(source);
     const contentCharacters = extracted.text.length;
     const text = extracted.text.slice(0, MAX_PAGE_TEXT_CHARACTERS);
-    if (!text) {
-      const error = new Error("PUBLIC_WEB_CONTENT_EMPTY") as Error & { publicDiagnostics?: unknown };
+    const emptyContent = !text;
+    const navigationOnly = !emptyContent && isNavigationOnlyText(text);
+    const incompleteGitHubShell = !emptyContent && !navigationOnly && isGitHubNavigationShell(response.url, text);
+    if (emptyContent || navigationOnly || incompleteGitHubShell) {
+      const errorCode = emptyContent ? "PUBLIC_WEB_CONTENT_EMPTY" : "PUBLIC_WEB_CONTENT_INCOMPLETE";
+      const error = new Error(errorCode) as Error & { publicDiagnostics?: unknown };
       error.publicDiagnostics = {
         publicPage: {
           url: response.url.slice(0, 500),
@@ -183,7 +200,6 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
       };
       throw error;
     }
-    if (isGitHubNavigationShell(response.url, text)) throw new Error("PUBLIC_WEB_CONTENT_INCOMPLETE");
     return {
       url: response.url,
       title: extracted.title,
