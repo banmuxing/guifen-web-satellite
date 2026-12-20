@@ -56,12 +56,12 @@ function safeToolError(error: unknown): string {
 function safeToolFailureData(error: unknown): unknown {
   if (!(error instanceof Error) || typeof error !== "object" || error === null) return undefined;
   const diagnostics = (error as Error & { publicDiagnostics?: unknown }).publicDiagnostics;
-  if (typeof diagnostics !== "object" || diagnostics === null || !Array.isArray((diagnostics as { apiRequests?: unknown }).apiRequests)) {
-    return undefined;
-  }
-  const apiRequests = (diagnostics as { apiRequests: unknown[] }).apiRequests
-    .slice(0, 8)
-    .flatMap(item => {
+  if (typeof diagnostics !== "object" || diagnostics === null) return undefined;
+  const source = diagnostics as Record<string, unknown>;
+  const output: Record<string, unknown> = {};
+
+  if (Array.isArray(source.apiRequests)) {
+    const apiRequests = source.apiRequests.slice(0, 8).flatMap(item => {
       if (typeof item !== "object" || item === null) return [];
       const value = item as Record<string, unknown>;
       if (typeof value.url !== "string" || value.url.length > 500 ||
@@ -87,7 +87,42 @@ function safeToolFailureData(error: unknown): unknown {
         ...(errorCode === undefined ? {} : { errorCode })
       }];
     });
-  return apiRequests.length > 0 ? { apiRequests } : undefined;
+    if (apiRequests.length > 0) output.apiRequests = apiRequests;
+  }
+
+  if (typeof source.publicPage === "object" && source.publicPage !== null) {
+    const value = source.publicPage as Record<string, unknown>;
+    let url: URL | undefined;
+    try { url = new URL(String(value.url ?? "")); } catch { url = undefined; }
+    const candidate = typeof value.candidateCharacters === "object" && value.candidateCharacters !== null
+      ? value.candidateCharacters as Record<string, unknown> : {};
+    const safeCount = (item: unknown): number | undefined =>
+      Number.isSafeInteger(item) && Number(item) >= 0 && Number(item) <= 1_000_000 ? Number(item) : undefined;
+    const responseBytes = safeCount(value.responseBytes);
+    const mainCharacters = safeCount(candidate.main);
+    const articleCharacters = safeCount(candidate.article);
+    const documentCharacters = safeCount(candidate.document);
+    if (url && url.protocol === "https:" && !url.username && !url.password &&
+        Number.isInteger(value.statusCode) && Number(value.statusCode) >= 100 && Number(value.statusCode) <= 599 &&
+        typeof value.contentType === "string" && value.contentType.length <= 100 &&
+        responseBytes !== undefined) {
+      output.publicPage = {
+        url: url.toString().slice(0, 500),
+        statusCode: Number(value.statusCode),
+        contentType: value.contentType,
+        responseBytes,
+        title: typeof value.title === "string" ? value.title.slice(0, 240) : null,
+        extractionMethod: ["main", "article", "document"].includes(String(value.extractionMethod))
+          ? value.extractionMethod : "document",
+        candidateCharacters: {
+          main: mainCharacters ?? 0,
+          article: articleCharacters ?? 0,
+          document: documentCharacters ?? 0
+        }
+      };
+    }
+  }
+  return Object.keys(output).length > 0 ? output : undefined;
 }
 
 export class ExternalToolRegistry {

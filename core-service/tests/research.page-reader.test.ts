@@ -27,3 +27,22 @@ test("falls back to an article or document when a main element is absent", () =>
   assert.equal(document.extractionMethod, "document");
   assert.match(document.text, /Plain body content/);
 });
+
+ 
+it("falls back to document content when a GitHub main container exists but is empty", () => {
+  const page = htmlToText(`<!doctype html><html><head><title>GitHub - example/project</title></head>
+    <body>
+      <header>Global header</header>
+      <main id="js-repo-pjax-container"></main>
+      <div id="repo-content-pjax-container">
+        <h1>example/project</h1>
+        <p>Define and run multi-container applications.</p>
+      </div>
+      <footer>Global footer</footer>
+    </body></html>`);
+  assert.equal(page.extractionMethod, "document");
+  assert.match(page.text, /Define and run multi-container applications/);
+  assert.doesNotMatch(page.text, /Global header|Global footer/);
+  assert.equal(page.candidateCharacters.main, 0);
+  assert.ok(page.candidateCharacters.document > 0);
+});
