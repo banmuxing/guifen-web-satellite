@@ -95,7 +95,7 @@ export class ModelRequestAuditRepository {
           extractedSha256: typeof source.extractedSha256 === "string" ? source.extractedSha256 : null,
           deliveredSha256: typeof source.deliveredSha256 === "string" ? source.deliveredSha256 : null
         });
-      }.update("\0");
+      }
       if (typeof data.contentCharacters === "number" && Number.isSafeInteger(data.contentCharacters) && data.contentCharacters >= 0) {
         extractedCharacters += data.contentCharacters;
       }
@@ -188,7 +188,7 @@ export class ModelRequestAuditRepository {
                   extractedSha256: typeof source.extractedSha256 === "string" ? source.extractedSha256 : null,
                   deliveredSha256: typeof source.deliveredSha256 === "string" ? source.deliveredSha256 : null
                 });
-              }.update("\0");
+              }
             }
             wirePageSha256 = wirePageCount > 0 ? wirePageHash.digest("hex") : null;
             deliveryIntegrityMatch =
