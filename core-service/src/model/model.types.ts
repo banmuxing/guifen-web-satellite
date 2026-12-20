@@ -60,6 +60,13 @@ export type ModelErrorKind =
   | "response_invalid"
   | "unknown";
 
+export interface ModelRequestAuditHooks {
+  readonly onDispatch: (body: string) => void;
+  readonly onHttpResponse: (status: number) => void;
+  readonly onComplete: (result: ModelResponse | ModelStreamEvent) => void;
+  readonly onFailure: (kind: string) => void;
+}
+
 export interface ModelRequest {
   readonly requestId: string;
   readonly model: string;
@@ -72,6 +79,8 @@ export interface ModelRequest {
   readonly signal?: AbortSignal;
   readonly tools?: readonly ModelToolDefinition[];
   readonly webSearch?: boolean;
+  /** Internal audit callbacks; never serialized into provider payloads. */
+  readonly audit?: ModelRequestAuditHooks;
 }
 
 export interface ModelResponse {
