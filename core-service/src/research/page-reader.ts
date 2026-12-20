@@ -104,18 +104,18 @@ export interface HtmlTextExtraction {
 }
 
 export function htmlToText(html: string): HtmlTextExtraction {
-  const title = html.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title\\s*>/i)?.[1];
+  const title = html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1];
   // GitHub embeds large JSON payloads in script elements. Those payloads can
   // contain literal closing-tag strings (for example "</body>"), which make
   // a regex over the raw response truncate the real document to its skip link.
   // Remove non-rendered blocks before locating main/article/body boundaries.
   const structuralHtml = html
-    .replace(/<!--[\\s\\S]*?-->/g, "")
-    .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script\\s*>/gi, "")
-    .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style\\s*>/gi, "");
-  const main = structuralHtml.match(/<main\\b[^>]*>([\\s\\S]*?)<\\/main\\s*>/i)?.[1];
-  const article = structuralHtml.match(/<article\\b[^>]*>([\\s\\S]*?)<\\/article\\s*>/i)?.[1];
-  const body = structuralHtml.match(/<body\\b[^>]*>([\\s\\S]*?)<\\/body\\s*>/i)?.[1];
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "");
+  const main = structuralHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1];
+  const article = structuralHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article\s*>/i)?.[1];
+  const body = structuralHtml.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1];
   const mainText = main === undefined ? "" : visibleHtmlText(main);
   const articleText = article === undefined ? "" : visibleHtmlText(article);
   const documentText = visibleHtmlText(body ?? structuralHtml);
@@ -125,7 +125,7 @@ export function htmlToText(html: string): HtmlTextExtraction {
       ? { text: articleText, extractionMethod: "article" as const }
       : { text: documentText, extractionMethod: "document" as const };
   return {
-    title: title ? decodeHtmlText(title).replace(/\\s+/g, " ").trim().slice(0, 240) || null : null,
+    title: title ? decodeHtmlText(title).replace(/\s+/g, " ").trim().slice(0, 240) || null : null,
     ...selected,
     candidateCharacters: {
       main: mainText.length,

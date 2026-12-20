@@ -67,7 +67,7 @@ test("ignores embedded script payloads before locating GitHub document container
       </main>
     </body></html>`);
   assert.equal(page.extractionMethod, "main");
-  assert.match(page.text, /v5\\.8\\.1/);
+  assert.match(page.text, /v5\.8\.1/);
   assert.match(page.text, /Fixes and improvements for Docker Compose/);
   assert.ok(page.candidateCharacters.main > 0);
 });
