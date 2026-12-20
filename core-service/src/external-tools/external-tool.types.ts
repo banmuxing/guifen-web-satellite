@@ -34,4 +34,6 @@ export interface ExternalToolPolicy {
   readonly defaultTimeoutMs: number;
   readonly maxTimeoutMs: number;
   readonly maxOutputCharacters: number;
+  /** Optional per-tool cap overrides, still bounded by each tool's own output limit. */
+  readonly maxOutputCharactersByTool?: Readonly<Record<string, number>>;
 }

@@ -41,7 +41,7 @@ test("falls back to document content when a GitHub main container exists but is 
       </div>
       <footer>Global footer</footer>
     </body></html>`);
-  assert.equal(page.extractionMethod, "document");
+  assert.equal(page.extractionMethod, "content");
   assert.match(page.text, /Define and run multi-container applications/);
   assert.doesNotMatch(page.text, /Global header|Global footer/);
   assert.equal(page.candidateCharacters.main, 0);
@@ -159,4 +159,54 @@ test("reports MIME diagnostics for non-HTML responses instead of silently discar
       return true;
     }
   );
+});
+
+
+test("selects a generic documentation content container and excludes CMS navigation and sidebars", () => {
+  const page = htmlToText(`<!doctype html><html><head><title>Docker Compose | Tutorial</title>
+    <script>window.cache = { html: "</body><main>not real markup</main>" };</script></head><body>
+    <div class="site-header">Home Products Tutorials Login</div>
+    <div class="top-nav">Docker Linux MySQL Python Java</div>
+    <div class="layout">
+      <aside class="sidebar"><a>Docker install</a><a>Docker commands</a><a>Compose reference</a></aside>
+      <div id="content" class="article-body">
+        <h1>Docker Compose</h1>
+        <p>Docker Compose 是用于定义和运行多容器 Docker 应用程序的工具。它通过 YAML 文件配置应用程序服务，并使用一个命令创建和启动所有服务。</p>
+        <h2>使用步骤</h2>
+        <p>首先创建 docker-compose.yml 文件，再定义 services、ports、volumes 和 depends_on。然后运行 docker compose up 启动服务。</p>
+        <pre><code>services:
+  web:
+    image: nginx
+    ports:
+      - "8080:80"</code></pre>
+        <p>完成配置后，可以使用 docker compose ps 查看服务状态，也可以使用 docker compose logs 检查运行日志。</p>
+      </div>
+    </div>
+    <footer class="site-footer">Privacy Terms Contact Copyright</footer>
+    </body></html>`);
+  assert.equal(page.extractionMethod, "content");
+  assert.match(page.text, /Docker Compose/);
+  assert.match(page.text, /depends_on/);
+  assert.match(page.text, /image: nginx/);
+  assert.doesNotMatch(page.text, /Home Products Tutorials|Docker install|Privacy Terms Contact/);
+  assert.equal(page.title, "Docker Compose | Tutorial");
+});
+
+
+
+test("caps oversized extracted pages and explicitly reports that the body was truncated", async () => {
+  const body = "正文内容".repeat(5_000);
+  const html = "<html><body><div id=\"content\"><p>" + body + "</p></div></body></html>";
+  const response: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "text/html; charset=utf-8" },
+    body: new TextEncoder().encode(html),
+    url: "https://docs.example.test/large/"
+  };
+  const request = async (_url: string, _options: PublicHttpOptions) => response;
+  const page = await readPublicPage("https://docs.example.test/large/", undefined, request);
+  assert.equal(page.contentCharacters, body.length);
+  assert.equal(page.text.length, 16_000);
+  assert.equal(page.contentTruncated, true);
+  assert.equal(page.extractionMethod, "content");
 });

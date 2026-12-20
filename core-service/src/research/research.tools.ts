@@ -71,7 +71,7 @@ export function createResearchTools(
   const readGitHub = dependencies.readGitHubResource ?? readGitHubResource;
   const readTool: ExternalToolDefinition<ReadInput, unknown> = {
     id: "read_public_page",
-    description: "读取 HTTPS 公网网页的实际 HTTP 响应与正文。此工具只读取用户提供的网页，不会将 GitHub 网页转换为 GitHub API 请求；接受 HTML、XHTML、Markdown 和纯文本；对 MIME 标记异常的响应，仅在正文明确具有 HTML 文档签名时按 HTML 处理。",
+    description: "读取 HTTPS 公网网页的实际 HTTP 响应与正文。此工具只读取用户提供的网页，不会将 GitHub 网页转换为 GitHub API 请求；接受 HTML、XHTML、Markdown 和纯文本。HTML 使用不执行脚本、不加载远程资源的树结构启发式正文提取；优先语义 main/article，其次评分选择内容容器，最后回退 document。最多提取 16,000 字符，并向模型传递最多 44,000 UTF-8 字节；超过上限时明确标记截断。",
     permission: "public_read",
     trust: "untrusted_public_data",
     parameters: {
@@ -82,7 +82,7 @@ export function createResearchTools(
     },
     inputSchema: isReadInput,
     timeoutMs: 15_000,
-    maxOutputCharacters: 8_500,
+    maxOutputCharacters: 48_000,
     execute: async (input, context) => {
       const page = await readPage(input.url, context.signal);
       return {
@@ -99,9 +99,9 @@ export function createResearchTools(
         fetchedAt: page.fetchedAt,
         contentCharacters: page.contentCharacters,
         contentTruncated: page.contentTruncated,
-        excerptTruncated: Buffer.byteLength(page.text, "utf8") > 7_500,
+        excerptTruncated: Buffer.byteLength(page.text, "utf8") > 44_000,
         extractionMethod: page.extractionMethod,
-        text: truncateUtf8(page.text, 7_500)
+        text: truncateUtf8(page.text, 44_000)
       };
     }
   };

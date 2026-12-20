@@ -251,3 +251,25 @@ test("preserves only validated public GitHub API diagnostics on tool failures", 
     }]
   });
 });
+
+
+test("default external-tool output budget can carry a bounded full page extraction", async () => {
+  const tools = new ExternalToolRegistry();
+  const pageText = "正文内容".repeat(3_000);
+  tools.register({
+    id: "read_public_page",
+    description: "bounded page reader",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+    inputSchema: (value): value is { url: string } =>
+      typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+    execute: async () => ({ text: pageText })
+  });
+  const result = await tools.execute("read_public_page", { url: "https://example.com" }, {
+    requestId: "bounded-page-output",
+    signal: new AbortController().signal
+  }, 0);
+  assert.equal(result.ok, true);
+  assert.equal((result.data as { text: string }).text, pageText);
+});
