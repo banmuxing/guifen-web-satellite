@@ -100,7 +100,8 @@ export function createPinnedLookup(
   pinnedInput: { readonly address: string; readonly family: 4 | 6 } |
     ReadonlyArray<{ readonly address: string; readonly family: 4 | 6 }>
 ): NonNullable<import("node:https").RequestOptions["lookup"]> {
-  const pinned = Array.isArray(pinnedInput) ? [...pinnedInput] : [pinnedInput];
+  const pinned: ReadonlyArray<{ readonly address: string; readonly family: 4 | 6 }> =
+    Array.isArray(pinnedInput) ? pinnedInput : [pinnedInput as { readonly address: string; readonly family: 4 | 6 }];
   return (hostname, options, callback) => {
     if (hostname.toLowerCase() !== expectedHostname.toLowerCase()) {
       const error = Object.assign(new Error("PUBLIC_WEB_DNS_PIN_MISMATCH"), {
