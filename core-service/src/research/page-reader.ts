@@ -130,7 +130,7 @@ export function htmlToText(html: string): HtmlTextExtraction {
 export function isNavigationOnlyText(text: string): boolean {
   const normalized = text
     .toLowerCase()
-    .replace(/[\\s\\u00a0]+/g, " ")
+    .replace(/[\s\u00a0]+/g, " ")
     .replace(/[.!:：|·•]+/g, " ")
     .trim();
   // GitHub can return HTTP 200 with only its accessibility skip-link when
