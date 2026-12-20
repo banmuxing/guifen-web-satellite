@@ -338,3 +338,26 @@ describe("GitHub official API research reader", () => {
   });
 
 });
+
+
+describe("GitHub API timeout evidence", () => {
+  it("uses a 15-second request budget and records failures that happen before HTTP headers arrive", async () => {
+    const trace: GitHubApiRequestTrace[] = [];
+    let observedTimeout = 0;
+    const request: MockRequest = async (_url, options) => {
+      observedTimeout = options.timeoutMs;
+      throw new Error("PUBLIC_WEB_REQUEST_TIMEOUT");
+    };
+    await assert.rejects(
+      () => readGitHubResource("https://api.github.com/repos/example/project/releases?per_page=10", undefined, request, trace),
+      /PUBLIC_WEB_REQUEST_TIMEOUT/
+    );
+    assert.equal(observedTimeout, 15_000);
+    assert.equal(trace.length, 1);
+    assert.equal(trace[0]?.statusCode, undefined);
+    assert.equal(trace[0]?.stage, "request");
+    assert.equal(trace[0]?.errorCode, "PUBLIC_WEB_REQUEST_TIMEOUT");
+    assert.equal(trace[0]?.resultKind, "request_error");
+    assert.ok(typeof trace[0]?.elapsedMs === "number");
+  });
+});

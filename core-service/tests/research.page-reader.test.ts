@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { htmlToText, isNavigationOnlyText } from "../src/research/page-reader.js";
+import { htmlToText, isNavigationOnlyText, readPublicPage } from "../src/research/page-reader.js";
+import type { PublicHttpOptions, PublicHttpResponse } from "../src/research/public-http.js";
 
 test("extracts GitHub main content and removes global navigation, sidebars and repository tabs", () => {
   const page = htmlToText(`<!doctype html><html><head><title>Releases · example/project</title></head>
@@ -70,4 +71,54 @@ test("ignores embedded script payloads before locating GitHub document container
   assert.match(page.text, /v5\.8\.1/);
   assert.match(page.text, /Fixes and improvements for Docker Compose/);
   assert.ok(page.candidateCharacters.main > 0);
+});
+
+
+test("filters common navigation wrappers even when a site does not use semantic nav elements", () => {
+  const page = htmlToText(`<html><body>
+    <div class="navbar">Home Products Tutorials Sign in</div>
+    <div id="content">
+      <h1>Docker Compose</h1>
+      <p>Compose is a tool for defining and running multi-container Docker applications.</p>
+      <p>Use a YAML file to configure application services.</p>
+    </div>
+    <div class="footer">Privacy Terms Contact</div>
+  </body></html>`);
+  assert.match(page.text, /Docker Compose/);
+  assert.match(page.text, /multi-container Docker applications/);
+  assert.doesNotMatch(page.text, /Home Products Tutorials|Privacy Terms Contact/);
+});
+
+test("accepts an HTML document with a mislabeled generic MIME type only when its body has an HTML signature", async () => {
+  const response: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "application/octet-stream" },
+    body: new TextEncoder().encode("<!doctype html><html><head><title>Docker Docs</title></head><body><main><h1>Compose</h1><p>Real documentation content.</p></main></body></html>"),
+    url: "https://docs.example.test/compose/"
+  };
+  const request = async (_url: string, _options: PublicHttpOptions) => response;
+  const page = await readPublicPage("https://docs.example.test/compose/", undefined, request);
+  assert.equal(page.title, "Docker Docs");
+  assert.equal(page.contentType, "application/octet-stream");
+  assert.match(page.text, /Real documentation content/);
+});
+
+test("reports MIME diagnostics for non-HTML responses instead of silently discarding response metadata", async () => {
+  const response: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "application/json; charset=utf-8" },
+    body: new TextEncoder().encode(JSON.stringify({ error: "upstream response" })),
+    url: "https://docs.example.test/compose/"
+  };
+  const request = async (_url: string, _options: PublicHttpOptions) => response;
+  await assert.rejects(
+    () => readPublicPage("https://docs.example.test/compose/", undefined, request),
+    (error: Error & { publicDiagnostics?: { publicPage?: Record<string, unknown> } }) => {
+      assert.equal(error.message, "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED");
+      assert.equal(error.publicDiagnostics?.publicPage?.statusCode, 200);
+      assert.equal(error.publicDiagnostics?.publicPage?.rawContentType, "application/json; charset=utf-8");
+      assert.equal(error.publicDiagnostics?.publicPage?.responseBytes, response.body.byteLength);
+      return true;
+    }
+  );
 });

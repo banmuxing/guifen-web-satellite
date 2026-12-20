@@ -1,4 +1,4 @@
-import { requestPublicHttps } from "./public-http.js";
+import { requestPublicHttps, type PublicHttpOptions, type PublicHttpResponse } from "./public-http.js";
 
 const MAX_REDIRECTS = 3;
 const MAX_PAGE_BYTES = 1_000_000;
@@ -47,7 +47,8 @@ function isNonContentContainer(tag: string, attributes: string): boolean {
   const identity = (id + " " + className + " " + label).toLowerCase();
   if (/\bhidden\b/i.test(attributes) || /\baria-hidden\s*=\s*["']true["']/i.test(attributes)) return true;
   if (role.toLowerCase() === "navigation") return true;
-  return /global[-_ ]?nav|repository[-_ ]?(?:nav|navigation)|side[-_ ]?bar|sidebar|breadcrumb|app[-_ ]?header|site[-_ ]?header|site[-_ ]?footer|underline[-_ ]?nav|flash[-_ ]?container/.test(identity);
+  if (role.toLowerCase() === "menu" || role.toLowerCase() === "menubar" || role.toLowerCase() === "tablist") return true;
+  return /global[-_ ]?nav|repository[-_ ]?(?:nav|navigation)|side[-_ ]?bar|sidebar|breadcrumb|app[-_ ]?header|site[-_ ]?header|site[-_ ]?footer|underline[-_ ]?nav|flash[-_ ]?container|(?:^|[-_ ])(?:nav|navbar|navigation|menu|header|footer|toolbar|topbar|pagination|social|share)(?:$|[-_ ])/.test(identity);
 }
 
 function visibleHtmlText(fragment: string): string {
@@ -159,10 +160,16 @@ function isGitHubNavigationShell(url: string, text: string): boolean {
   return hasGlobalNavigation && !hasRepositoryContent && text.length < 3_000;
 }
 
-export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Promise<PublicPage> {
+type PageRequest = (url: string, options: PublicHttpOptions) => Promise<PublicHttpResponse>;
+
+export async function readPublicPage(
+  rawUrl: string,
+  signal?: AbortSignal,
+  request: PageRequest = requestPublicHttps
+): Promise<PublicPage> {
   let currentUrl = rawUrl;
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
-    const response = await requestPublicHttps(currentUrl, {
+    const response = await request(currentUrl, {
       maxBytes: MAX_PAGE_BYTES,
       timeoutMs: PAGE_TIMEOUT_MS,
       accept: "text/html, application/xhtml+xml, text/plain;q=0.9",
@@ -179,12 +186,26 @@ export async function readPublicPage(rawUrl: string, signal?: AbortSignal): Prom
       throw new Error(`PUBLIC_WEB_UPSTREAM_HTTP_ERROR_${response.statusCode}`);
     }
     const rawType = response.headers["content-type"];
-    const contentType = (Array.isArray(rawType) ? rawType[0] : rawType ?? "").split(";")[0]!.trim().toLowerCase();
-    if (!["text/html", "application/xhtml+xml", "text/plain"].includes(contentType)) {
-      throw new Error("PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED");
-    }
+    const rawContentType = (Array.isArray(rawType) ? rawType[0] : rawType ?? "").trim();
+    const contentType = rawContentType.split(";")[0]!.trim().toLowerCase();
     const source = new TextDecoder("utf-8", { fatal: false }).decode(response.body);
-    const extracted = contentType === "text/plain"
+    const htmlSignature = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b)/i.test(source.slice(0, 2_048));
+    const isHtml = ["text/html", "application/xhtml+xml"].includes(contentType) ||
+      (!["text/plain"].includes(contentType) && htmlSignature);
+    const isPlainText = contentType === "text/plain";
+    if (!isHtml && !isPlainText) {
+      const error = new Error("PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED") as Error & { publicDiagnostics?: unknown };
+      error.publicDiagnostics = { publicPage: {
+        url: response.url.slice(0, 500),
+        statusCode: response.statusCode,
+        rawContentType: rawContentType.slice(0, 200) || null,
+        contentType: contentType || null,
+        responseBytes: response.body.byteLength,
+        htmlSignatureDetected: htmlSignature
+      } };
+      throw error;
+    }
+    const extracted = isPlainText
       ? { title: null, text: source.replace(/\r\n?/g, "\n").trim(), extractionMethod: "document" as const, candidateCharacters: { main: 0, article: 0, document: source.trim().length } }
       : htmlToText(source);
     const contentCharacters = extracted.text.length;

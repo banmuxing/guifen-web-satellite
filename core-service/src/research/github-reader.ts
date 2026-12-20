@@ -13,9 +13,12 @@ export interface GitHubPage {
 
 export interface GitHubApiRequestTrace {
   readonly url: string;
-  readonly statusCode: number;
+  readonly statusCode?: number;
   readonly contentType: string;
-  readonly resultKind: "empty_array" | "array" | "object" | "http_error" | "invalid_json";
+  readonly resultKind: "empty_array" | "array" | "object" | "http_error" | "invalid_json" | "request_error";
+  readonly elapsedMs?: number;
+  readonly responseBytes?: number;
+  readonly stage?: "request" | "response";
   readonly itemCount?: number;
   readonly responsePreview?: string;
   readonly errorCode?: string;
@@ -78,14 +81,32 @@ async function requestJson(
   request: JsonRequest,
   trace: GitHubApiRequestTrace[]
 ): Promise<unknown> {
-  const response = await request(url, {
-    // Release collections include full Markdown bodies. Keep the transfer
-    // strictly bounded, but allow a realistic page of ten official releases.
-    maxBytes: 2 * 1024 * 1024,
-    timeoutMs: 5_000,
-    accept: "application/vnd.github+json",
-    ...(signal === undefined ? {} : { signal })
-  });
+  const startedAt = Date.now();
+  let response: PublicHttpResponse;
+  try {
+    response = await request(url, {
+      // GitHub API latency can exceed five seconds during DNS/TLS setup or
+      // under load. Keep the body bounded and use a realistic per-request deadline.
+      maxBytes: 2 * 1024 * 1024,
+      timeoutMs: 15_000,
+      accept: "application/vnd.github+json",
+      ...(signal === undefined ? {} : { signal })
+    });
+  } catch (error) {
+    const elapsedMs = Date.now() - startedAt;
+    const errorCode = error instanceof Error && /^[A-Z0-9_]{1,100}$/.test(error.message)
+      ? error.message
+      : "GITHUB_API_REQUEST_FAILED";
+    trace.push({
+      url,
+      contentType: "",
+      resultKind: "request_error",
+      elapsedMs,
+      stage: "request",
+      errorCode
+    });
+    throw error;
+  }
   const rawType = response.headers["content-type"];
   const contentType = (Array.isArray(rawType) ? rawType[0] : rawType ?? "").split(";")[0]!.trim().toLowerCase();
   try {
@@ -96,7 +117,10 @@ async function requestJson(
       contentType,
       resultKind: Array.isArray(value) ? (value.length === 0 ? "empty_array" : "array") : "object",
       ...(Array.isArray(value) ? { itemCount: value.length } : {}),
-      ...(Array.isArray(value) && value.length === 0 ? { responsePreview: "[]" } : {})
+      ...(Array.isArray(value) && value.length === 0 ? { responsePreview: "[]" } : {}),
+      elapsedMs: Date.now() - startedAt,
+      responseBytes: response.body.byteLength,
+      stage: "response"
     });
     return value;
   } catch (error) {
@@ -108,6 +132,9 @@ async function requestJson(
       statusCode: response.statusCode,
       contentType,
       resultKind: response.statusCode < 200 || response.statusCode >= 300 ? "http_error" : "invalid_json",
+      elapsedMs: Date.now() - startedAt,
+      responseBytes: response.body.byteLength,
+      stage: "response",
       errorCode
     });
     throw error;
