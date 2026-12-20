@@ -1,7 +1,7 @@
 import { ModelProviderError } from "./model.error.js";
 import type { ModelProvider } from "./model.provider.js";
 import { ModelRequestValidationError, validateModelRequest } from "./model.validation.js";
-import type { ModelMessage, ModelResponse, ModelStreamEvent, ModelToolDefinition } from "./model.types.js";
+import type { ModelMessage, ModelRequest, ModelRequestAuditHooks, ModelResponse, ModelStreamEvent, ModelToolDefinition } from "./model.types.js";
 import type { ModelRuntimeConfig } from "./runtime-config.js";
 
 export interface ModelInvocation {
@@ -14,7 +14,7 @@ export interface ModelInvocation {
 
 export class ModelService {
   private activeModelId: string;
-  private preflightGuard: ((modelId: string, requestId: string) => void | Promise<void>) | null = null;
+  private preflightGuard: ((modelId: string, requestId: string) => void | Promise<void>) | null = null;\n  private requestAuditFactory: ((request: ModelRequest, providerId: string) => ModelRequestAuditHooks) | null = null;
 
   constructor(
     private provider: ModelProvider,
@@ -30,7 +30,7 @@ export class ModelService {
     this.preflightGuard = guard;
   }
 
-  setProvider(provider: ModelProvider): void {
+  setRequestAuditFactory(factory: ((request: ModelRequest, providerId: string) => ModelRequestAuditHooks) | null): void {\n    this.requestAuditFactory = factory;\n  }\n\n  private withAudit(request: ModelRequest, provider: ModelProvider): ModelRequest {\n    if (!this.requestAuditFactory) return request;\n    try { return { ...request, audit: this.requestAuditFactory(request, provider.providerId) }; }\n    catch { return request; }\n  }\n\n  setProvider(provider: ModelProvider): void {
     if (!provider || typeof provider.generate !== "function" || typeof provider.stream !== "function") {
       throw new ModelProviderError("configuration_error", "Model provider is invalid");
     }
@@ -123,6 +123,6 @@ export class ModelService {
         return;
       }
     }
-    yield* provider.stream(request);
+    const auditedRequest = this.withAudit(request, provider);\n    try {\n      for await (const event of provider.stream(auditedRequest)) {\n        if (event.type === "completed") {\n          try { auditedRequest.audit?.onComplete(event); } catch { /* Best-effort audit only. */ }\n        } else if (event.type === "failed") {\n          try { auditedRequest.audit?.onFailure(event.kind); } catch { /* Best-effort audit only. */ }\n        }\n        yield event;\n      }\n    } catch (error) {\n      try { auditedRequest.audit?.onFailure(error instanceof ModelProviderError ? error.kind : "unknown"); } catch { /* Best-effort audit only. */ }\n      throw error;\n    }
   }
 }
