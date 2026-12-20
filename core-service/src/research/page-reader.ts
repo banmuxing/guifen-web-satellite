@@ -425,6 +425,7 @@ function isGitHubNavigationShell(url: string, text: string): boolean {
 
 interface DockerHubLinkedContent {
   readonly url: string;
+  readonly discoveryMethod: "explicit-link" | "official-image-path";
   readonly title: string | null;
   readonly statusCode: number;
   readonly contentType: string;
@@ -440,7 +441,7 @@ interface DockerHubLinkedContent {
  * is hosted in docker-library/docs, follow only that first-party documentation
  * link and preserve its URL as separate provenance in the tool result.
  */
-function dockerHubFullDescriptionRawUrl(html: string, pageUrl: string): string | null {
+function dockerHubFullDescriptionRawUrl(html: string, pageUrl: string): { url: string; discoveryMethod: "explicit-link" | "official-image-path" } | null {
   let page: URL;
   try { page = new URL(pageUrl); } catch { return null; }
   if (page.hostname.toLowerCase() !== "hub.docker.com" ||
@@ -457,8 +458,22 @@ function dockerHubFullDescriptionRawUrl(html: string, pageUrl: string): string |
     if (linked.hostname.toLowerCase() !== "github.com" || linked.protocol !== "https:") continue;
     const path = linked.pathname.match(/^\/docker-library\/docs\/(?:tree|blob)\/([^/]+)\/([^/]+)\/README\.md$/i);
     if (!path || path[2]?.toLowerCase() !== imageName) continue;
-    return "https://raw.githubusercontent.com/docker-library/docs/" +
-      encodeURIComponent(path[1]!) + "/" + encodeURIComponent(path[2]!) + "/README.md";
+    return {
+      url: "https://raw.githubusercontent.com/docker-library/docs/" +
+        encodeURIComponent(path[1]!) + "/" + encodeURIComponent(path[2]!) + "/README.md",
+      discoveryMethod: "explicit-link"
+    };
+  }
+  // Docker Official Images use the matching image directory in docker-library/docs.
+  // This narrowly-scoped fallback is attempted only for the special /_/ namespace
+  // and a page whose own title identifies it as an Official Image.
+  const title = html.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title\\s*>/i)?.[1] ?? "";
+  if (/official image/i.test(title)) {
+    return {
+      url: "https://raw.githubusercontent.com/docker-library/docs/master/" +
+        encodeURIComponent(imageName) + "/README.md",
+      discoveryMethod: "official-image-path"
+    };
   }
   return null;
 }
@@ -526,10 +541,10 @@ export async function readPublicPage(
     const incompleteGitHubShell = !emptyContent && !navigationOnly && isGitHubNavigationShell(response.url, text);
     const lowQualityHtml = isHtml && !isSubstantiveHtmlText(text);
     if (lowQualityHtml) {
-      const linkedUrl = dockerHubFullDescriptionRawUrl(source, response.url);
-      if (linkedUrl) {
+      const linkedSource = dockerHubFullDescriptionRawUrl(source, response.url);
+      if (linkedSource) {
         try {
-          const linkedPage = await readPublicPage(linkedUrl, signal, request);
+          const linkedPage = await readPublicPage(linkedSource.url, signal, request);
           const provenance = "[Docker Hub 页面未在当前 HTTP 响应中提供完整说明；以下正文来自该页面明确链接的 Docker 官方镜像文档：" +
             linkedPage.url + "]\n\n";
           const linkedText = provenance + linkedPage.text;
@@ -537,6 +552,7 @@ export async function readPublicPage(
           const linkedTextCapped = linkedText.slice(0, MAX_PAGE_TEXT_CHARACTERS);
           const linkedContentSource: DockerHubLinkedContent = {
             url: linkedPage.url,
+            discoveryMethod: linkedSource.discoveryMethod,
             title: linkedPage.title,
             statusCode: linkedPage.statusCode ?? 200,
             contentType: linkedPage.rawContentType,
