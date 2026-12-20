@@ -11,6 +11,7 @@ import type { ExternalToolResult } from "../external-tools/external-tool.types.j
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
+import { buildEngineeringQualityNotice, buildEngineeringTaskContext } from "../model/engineering-quality.js";
 import { buildResearchQualityNotice, buildResearchTaskContext, classifyResearchIntent } from "../model/research-policy.js";
 import { ResearchExecutionRepository } from "./research-execution.repository.js";
 import { ModelRequestAuditRepository } from "../model/model-request-audit.repository.js";
@@ -455,6 +456,10 @@ export class CognitionService {
       const insertionIndex = Math.max(0, messages.length - 1);
       messages.splice(insertionIndex, 0, { role: "system", content: researchTaskContext });
     }
+    const engineeringTaskContext = buildEngineeringTaskContext(latestUserText);
+    if (engineeringTaskContext) {
+      messages.splice(Math.max(0, messages.length - 1), 0, { role: "system", content: engineeringTaskContext });
+    }
     if (!weatherIntent && !webSearch &&
         definitions.some(tool => tool.function.name === "read_public_page" || tool.function.name === "read_github_releases")) {
       messages.splice(Math.max(0, messages.length - 1), 0, {
@@ -801,6 +806,7 @@ export class CognitionService {
       finalResponse.citations,
       finalResponse.researchSources
     );
+    const engineeringQualityNotice = buildEngineeringQualityNotice(latestUserText, finalResponse.text);
     const hasSuccessfulPageRead = researchExecutions.some(record => {
       if (record.toolId !== "read_public_page" || !record.result.ok ||
           typeof record.result.data !== "object" || record.result.data === null) return false;
@@ -855,7 +861,7 @@ export class CognitionService {
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
-      text: answerText + researchAppendix + researchQualityNotice + buildResearchExecutionAppendix(researchExecutions) + (researchWasAttempted ? this.modelRequestAuditRepository.formatForRequest(requestId) : ""),
+      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions) + (researchWasAttempted ? this.modelRequestAuditRepository.formatForRequest(requestId) : ""),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),

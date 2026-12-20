@@ -51,3 +51,16 @@ test("derives the GitHub Releases API URL only when no explicit API URL was supp
   const intent = classifyResearchIntent("请读取并核实 https://github.com/docker/compose/releases 的 GitHub Releases API");
   assert.deepEqual(intent.requiredGitHubApiUrls, ["https://github.com/docker/compose/releases"]);
 });
+
+test("adds claim-to-evidence discipline to general web research tasks", () => {
+  const prompt = buildResearchTaskContext("请联网研究 Docker Compose 生产部署的最佳实践", {
+    required: true,
+    allowSearch: true,
+    requiredPageUrls: [],
+    requiredGitHubApiUrls: []
+  });
+  assert.ok(prompt);
+  assert.match(prompt, /证据矩阵/);
+  assert.match(prompt, /逐项回答用户提出的全部问题/);
+  assert.match(prompt, /在已交付内容中未发现/);
+});
