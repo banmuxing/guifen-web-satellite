@@ -449,13 +449,13 @@ function dockerHubFullDescriptionRawUrl(html: string, pageUrl: string): string |
   const imageName = page.pathname.split("/").filter(Boolean)[1]?.toLowerCase();
   if (!imageName) return null;
   const normalizedHtml = html.replace(/\\\//g, "/");
-  const hrefs = [...normalizedHtml.matchAll(/<a\\b[^>]*\\bhref\\s*=\\s*(?:"([^"]+)"|'([^']+)')[^>]*>/gi)];
+  const hrefs = [...normalizedHtml.matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)')[^>]*>/gi)];
   for (const match of hrefs) {
     const rawHref = match[1] ?? match[2] ?? "";
     let linked: URL;
     try { linked = new URL(rawHref, pageUrl); } catch { continue; }
     if (linked.hostname.toLowerCase() !== "github.com" || linked.protocol !== "https:") continue;
-    const path = linked.pathname.match(/^\\/docker-library\\/docs\\/(?:tree|blob)\\/([^/]+)\\/([^/]+)\\/README\\.md$/i);
+    const path = linked.pathname.match(/^\/docker-library\/docs\/(?:tree|blob)\/([^/]+)\/([^/]+)\/README\.md$/i);
     if (!path || path[2]?.toLowerCase() !== imageName) continue;
     return "https://raw.githubusercontent.com/docker-library/docs/" +
       encodeURIComponent(path[1]!) + "/" + encodeURIComponent(path[2]!) + "/README.md";
