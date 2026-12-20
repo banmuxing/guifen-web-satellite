@@ -202,7 +202,7 @@ describe("Core migration runner", () => {
     const foreignKeyErrors = upgraded.pragma("foreign_key_check") as unknown[];
 
     assert.equal(migration.version, 21);
-    assert.equal(migration.name, "model_request_delivery_audit");
+    assert.equal(migration.name, "model_request_per_source_hash_audit");
     assert.deepEqual(principal, { id: "legacy-principal", created_at: "2026-12-15T00:00:00.000Z" });
     assert.deepEqual(deviceTables.map(row => row.name), ["device_events", "device_pairing_codes", "device_tokens"]);
     assert.deepEqual(foreignKeyErrors, []);
