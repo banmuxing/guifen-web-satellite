@@ -903,7 +903,7 @@ export class CognitionService {
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
-      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions) + (researchAuditNeeded ? this.researchExecutionRepository.formatForInvocation(requestId) : "") + (researchAuditNeeded ? this.modelRequestAuditRepository.formatForRequest(requestId) : ""),
+      text: answerText + (evidenceGateBlocksAnswer ? "" : researchAppendix) + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions) + (researchAuditNeeded ? this.researchExecutionRepository.formatForInvocation(requestId) : "") + (researchAuditNeeded ? this.modelRequestAuditRepository.formatForRequest(requestId) : ""),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
