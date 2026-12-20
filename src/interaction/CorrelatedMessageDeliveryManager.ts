@@ -119,7 +119,7 @@ export class CorrelatedMessageDeliveryManager {
     const text = message.text.trim();
     if (!text) return null;
     const pending = this.messages.filter((item) =>
-      item.state === "queued" || item.state === "sending" || item.state === "waiting-reply" || item.state === "uncertain").length;
+      item.state === "queued" || item.state === "sending" || item.state === "waiting-reply").length;
     if (pending >= this.options.maxPendingMessages) {
       this.reportFault({ code: "delivery.queue-full", message: "请求队列已满，本条消息未被接收" });
       return null;
@@ -185,13 +185,9 @@ export class CorrelatedMessageDeliveryManager {
         unique.set(request.requestId, request);
       }
     }
-    const existingPending = this.messages.filter((item) =>
-      item.state === "queued" || item.state === "sending" || item.state === "waiting-reply" || item.state === "uncertain"
-    ).length;
-    const capacity = Math.min(
-      this.options.maxPendingMessages - existingPending,
-      this.options.maxTrackedRequests,
-    );
+    // Uncertain records are retained for audit/status reconciliation, but they are
+    // not queued transport work and must not consume the user's ability to send.
+    const capacity = Math.max(0, this.options.maxTrackedRequests - this.requestToMessage.size);
     if (unique.size > capacity) {
       this.recoveryIncomplete = true;
       this.reportFault({
@@ -334,6 +330,9 @@ export class CorrelatedMessageDeliveryManager {
       if (this.connected && this.blockedMessageId && this.blockedMessageId !== messageId) {
         void this.recoverUncertain();
       }
+      // An unresolved historical request is not a conversation-wide send lock.
+      // Core serializes model execution and preserves conversation history order.
+      this.pump();
     }
   }
 
@@ -431,7 +430,7 @@ export class CorrelatedMessageDeliveryManager {
 
   private pump(): void {
     if (this.disposed || this.dispatching || !this.connected || this.activeMessageId
-      || this.blockedMessageId || this.failedMessageId || this.recoveryIncomplete) return;
+      || this.failedMessageId || this.recoveryIncomplete) return;
     const queued = this.messages.find((item) => item.state === "queued");
     if (!queued || !("text" in queued)) return;
 
@@ -526,17 +525,17 @@ export class CorrelatedMessageDeliveryManager {
     if (!message) return;
 
     if (request.status === "completed") {
-      this.cancelTimeout();
+      if (this.activeMessageId === messageId) this.cancelTimeout();
       this.replace(messageId, { ...message, state: "completed", completedAt: this.options.now(),
         failure: undefined } as DeliveryMessage);
       this.finishRequest(request.requestId, messageId);
     } else if (request.status === "abandoned") {
-      this.cancelTimeout();
+      if (this.activeMessageId === messageId) this.cancelTimeout();
       this.replace(messageId, { ...message, state: "abandoned", completedAt: this.options.now(),
         failure: { code: "delivery.abandoned", message: "已放弃等待；Core 原请求仍保留为不确定状态，未被取消或重新提交。" } } as DeliveryMessage);
       this.finishRequest(request.requestId, messageId);
     } else if (request.status === "failed") {
-      this.cancelTimeout();
+      if (this.activeMessageId === messageId) this.cancelTimeout();
       const failure = request.failure!;
       this.replace(messageId, { ...message, state: "failed",
         failure: { code: failure.code, message: failure.message } } as DeliveryMessage);
@@ -608,6 +607,8 @@ export class CorrelatedMessageDeliveryManager {
     this.persistOutbox();
     this.emit();
     if (this.connected) void this.recoverUncertain();
+    // Keep processing independent new requestIds while this old request remains unknown.
+    this.pump();
   }
 
   private restoreOutbox(): void {

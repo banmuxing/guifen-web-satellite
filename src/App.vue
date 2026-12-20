@@ -214,9 +214,8 @@ const interactionStatus = computed(() => {
 const conversationSwitchBlocked = computed(() => {
   const snapshot = deliverySnapshot.value;
   return Boolean(snapshot.activeMessageId || snapshot.queuedCount > 0
-    || snapshot.blockedByUncertainMessageId || snapshot.blockedByFailedMessageId
-    || snapshot.recoveryIncomplete || speaking.value || microphoneRecording.value
-    || asrProcessing.value);
+    || snapshot.blockedByFailedMessageId || snapshot.recoveryIncomplete
+    || speaking.value || microphoneRecording.value || asrProcessing.value);
 });
 
 const activeConversation = computed(() =>
@@ -307,7 +306,6 @@ audioController = new BrowserSatelliteAudioController(audioState, {
   isBackendConnected: () => connected.value,
   isMessageSending: () => sending.value
     || deliverySnapshot.value.queuedCount > 0
-    || deliverySnapshot.value.blockedByUncertainMessageId !== null
     || deliverySnapshot.value.blockedByFailedMessageId !== null
     || deliverySnapshot.value.recoveryIncomplete === true,
   onRecognizedText: sendRecognizedText,
@@ -316,7 +314,6 @@ audioController = new BrowserSatelliteAudioController(audioState, {
     // Do not send a wake acknowledgement that could be mistaken for a user reply.
     if (deliverySnapshot.value.activeMessageId
       || deliverySnapshot.value.queuedCount > 0
-      || deliverySnapshot.value.blockedByUncertainMessageId
       || deliverySnapshot.value.blockedByFailedMessageId
       || deliverySnapshot.value.recoveryIncomplete) {
       continuousListeningStatus.value = "已唤醒；上一条消息仍在处理，新指令将按顺序排队";
@@ -418,8 +415,8 @@ function initializeBackendSession(currentDeviceId: string): void {
     if (snapshot.blockedByUncertainMessageId) {
       const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByUncertainMessageId);
       statusText.value = message && "text" in message
-        ? `“${message.text}”的后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续`
-        : "后台处理结果暂时无法确认；后续消息已暂停，请核实后再继续";
+        ? `“${message.text}”的交付结果仍待核实；新消息会使用独立 requestId 继续提交`
+        : "有一条历史请求的交付结果待核实；新消息仍可独立提交";
       audioController.setSpeechState("error");
     } else if (snapshot.blockedByFailedMessageId) {
       const message = snapshot.messages.find((item) => item.messageId === snapshot.blockedByFailedMessageId);
@@ -521,9 +518,9 @@ async function sendRecognizedText(recognizedText: string, turnId?: string): Prom
 
   addMessage("我", recognizedText);
   scrollChatToLatest(true);
-  if (deliverySnapshot.value.blockedByUncertainMessageId || deliverySnapshot.value.blockedByFailedMessageId) {
+  if (deliverySnapshot.value.blockedByFailedMessageId) {
     audioController.setSpeechState("error");
-    microphoneStatus.value = "语音指令已排队；前一条消息需要确认后才能继续";
+    microphoneStatus.value = "语音指令已排队；前一条明确失败的消息需要处置";
     return;
   }
   audioController.setSpeechState("waiting-reply");
@@ -586,7 +583,7 @@ function sendMessage() {
   addMessage("我", text);
   scrollChatToLatest(true);
   inputText.value = "";
-  if (deliverySnapshot.value.blockedByUncertainMessageId || deliverySnapshot.value.blockedByFailedMessageId) {
+  if (deliverySnapshot.value.blockedByFailedMessageId) {
     audioController.setSpeechState("error");
     return;
   }
@@ -920,7 +917,7 @@ onUnmounted(() => {
 
     <section v-if="deliverySnapshot.blockedByUncertainMessageId" class="delivery-warning">
       <strong>消息交付暂停</strong>
-      <p>后台可能已处理上一条消息，但终端没有收到可确认的回复。为避免重复执行，后续消息已暂停。</p>
+      <p>这条历史请求可能已执行，但终端没有收到可确认的回复。Core 会保留原 requestId 和审计状态；新消息使用独立 requestId 提交，不会自动重发这条旧请求。</p>
       <p v-if="uncertainDelivery && 'text' in uncertainDelivery">待确认内容：{{ uncertainDelivery.text }}</p>
       <div v-if="backendMode === 'nestor'" class="delivery-actions">
         <button type="button" @click="resolveUncertainAsCompleted">我已收到回复，继续队列</button>

@@ -396,3 +396,14 @@ Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新�
 Core 模式下，结果未知的旧请求不会被自动删除或重新提交。终端状态页与聊天页都提供明确的“放弃等待，继续交流”入口；用户确认后，Satellite 调用 Core 的正式 delivery disposition API，Core 持久化审计记录，再解除本终端 FIFO 阻塞。刷新后由 Core 返回的 disposition 恢复为已处置状态，不会再次阻塞，也不会把原 Turn 改写成 completed/failed。
 
 已明确失败且未执行的请求使用“跳过”处置；失败记录仍留在有界本地历史中。此操作不重试原 requestId。历史消息恢复与 Outbox 交付恢复仍是两条独立路径：恢复聊天历史不会重新提交旧请求。
+
+## Conversation history and uncertain delivery
+
+Core is authoritative for conversation history and turn ordering. Satellite's browser Outbox is only a bounded transport journal; it is not a second conversation store and it never automatically resubmits an uncertain request.
+
+A valid old request whose result is unknown remains visible and auditable, but it no longer locks the whole chat. New user messages receive independent request IDs and can continue to Core. Core serializes model execution per conversation so requests from the same conversation build context and commit assistant replies in order. A status query remains read-only; an explicit abandon action is retained for audit but is not required to continue chatting.
+
+A corrupt or incompletely restored Outbox still fails closed, because the terminal cannot safely infer which local requests may have reached Core. This integrity safeguard is separate from an ordinary uncertain request.
+
+See [Conversation history and delivery state are independent](docs/conversation-history-delivery-decoupling-2026-12-20.md) for the invariants and implementation boundary.
+

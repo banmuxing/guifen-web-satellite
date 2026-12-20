@@ -43,3 +43,13 @@ test("Core delivery blockers expose an explicit, audited continue action on the 
   assert.match(appSource, /跳过这条已确认未执行的消息，继续交流/);
   assert.match(appSource, /@click="skipFailedDelivery"/);
 });
+
+test("an uncertain historical delivery remains visible but does not disable new chat messages or conversation switching", () => {
+  const start = appSource.indexOf("const conversationSwitchBlocked = computed");
+  const end = appSource.indexOf("const activeConversation =", start);
+  assert.ok(start >= 0 && end > start);
+  const guard = appSource.slice(start, end);
+  assert.doesNotMatch(guard, /blockedByUncertainMessageId/);
+  assert.match(appSource, /新消息会使用独立 requestId 继续提交/);
+  assert.match(appSource, /新消息仍可独立提交/);
+});
