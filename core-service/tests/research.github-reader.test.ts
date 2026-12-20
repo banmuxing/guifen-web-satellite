@@ -134,8 +134,10 @@ describe("GitHub official API research reader", () => {
     assert.ok(page);
     assert.equal(page.url, requestedUrl);
     assert.equal(page.title, "example/project · exact GitHub Releases API response");
-    assert.match(page.text, /Entries returned by this exact request: 0/);
-    assert.match(page.text, /empty JSON array/);
+    const evidence = JSON.parse(page.text) as { returned_count: number; included_count: number; entries: unknown[] };
+    assert.equal(evidence.returned_count, 0);
+    assert.equal(evidence.included_count, 0);
+    assert.deepEqual(evidence.entries, []);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.url, requestedUrl);
     assert.equal(calls[0]?.accept, "application/vnd.github+json");

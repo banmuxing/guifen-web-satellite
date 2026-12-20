@@ -288,12 +288,17 @@ async function readExactGitHubReleasesApiUrl(
     return { tag_name: tagName, name, published_at: publishedAt,
       prerelease: item.prerelease, draft: item.draft, html_url: parsedUrl.toString() };
   });
+  const newestByDate = (predicate: (entry: typeof entries[number]) => boolean): string | null =>
+    [...entries].filter(entry => !entry.draft && predicate(entry) && entry.published_at !== null)
+      .sort((left, right) => Date.parse(right.published_at!) - Date.parse(left.published_at!))[0]?.tag_name ?? null;
   const evidence = {
     repository: `${parsed.owner}/${parsed.repo}`,
     record_type: "github_releases_api_collection",
     requested_api_url: parsed.url.toString(),
     returned_count: value.length,
     included_count: entries.length,
+    latest_stable_tag_within_response: newestByDate(entry => !entry.prerelease),
+    latest_prerelease_tag_within_response: newestByDate(entry => entry.prerelease),
     entries
   };
   const text = JSON.stringify(evidence);
