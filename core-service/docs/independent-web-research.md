@@ -158,6 +158,7 @@ Core 现在把用户明确提供的 `https://api.github.com/repos/{owner}/{repo}
 - 消息数量、总字符数、UTF-8 字节数，以及 tool 消息的独立计数。
 - 每个网页读取结果的提取正文字符/字节数、SHA-256；实际进入模型 tool 消息的摘录字符/字节数及其摘要。
 - 模型适配器实际序列化的 HTTP 请求体字节数和 SHA-256。适配器在调用 `fetch` 前对同一份 body 字符串计算凭据；数据库不保存 body、网页正文、提示词或 API key。
+- 在调用 `fetch` 前，Core 还会解析同一份待发送 body（仅在内存中），重新统计其中的网页正文字符/字节数与摘要，并与进入适配器前的消息统计比较，记录 `delivery_integrity_match`。这可验证网页摘录确实存在于实际序列化的 HTTP body 中；body 本身仍不落库。
 - dispatch 尝试、HTTP 响应状态、模型响应解析完成状态、供应商 response ID 和返回的 Token 用量。
 - 超时或网络中断且没有 HTTP 响应时标记为 indeterminate；不能把 fetch 调用尝试说成供应商已接收。
 
