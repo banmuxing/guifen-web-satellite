@@ -51,8 +51,12 @@ export class ModelRequestAuditRepository {
     const deliveredHash = createHash("sha256");
 
     for (const message of request.messages) {
-      const characters = message.content.length;
-      const bytes = Buffer.byteLength(message.content, "utf8");
+      const supplementalToolCallText = message.role === "assistant" && message.toolCalls?.length
+        ? message.toolCalls.map(call => call.name + call.arguments).join("")
+        : "";
+      const messageText = message.content + supplementalToolCallText;
+      const characters = messageText.length;
+      const bytes = Buffer.byteLength(messageText, "utf8");
       messageCharacters += characters;
       messageUtf8Bytes += bytes;
       if (message.role !== "tool") continue;
