@@ -597,7 +597,7 @@ export class CognitionService {
         toolCallsUsed += 1;
       }
     }
-    // The four-call budget includes mandatory reads. Once exhausted, remove the
+    // The per-turn tool-call ceiling includes mandatory reads. Once exhausted, remove the
     // definitions as well as withholding them from the provider request. Keeping
     // stale definitions here would let an unsolicited model tool call enter the
     // execution loop even though no tools were offered.
