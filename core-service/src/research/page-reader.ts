@@ -363,10 +363,13 @@ export function htmlToText(html: string): HtmlTextExtraction {
   const selectedCandidate = selected !== null && selected.score > -5 ? selected : null;
   const documentCandidate = selectedCandidate?.metrics.text ?? documentMetrics.text;
   const structuredText = extractStructuredHtmlText(html);
-  const useStructured = !isSubstantiveHtmlText(documentCandidate) && isSubstantiveHtmlText(structuredText);
-  const chosenText = useStructured
-    ? structuredText
-    : documentCandidate.length >= structuredText.length ? documentCandidate : structuredText;
+  const documentIsSubstantive = isSubstantiveHtmlText(documentCandidate);
+  const structuredIsSubstantive = isSubstantiveHtmlText(structuredText);
+  const useStructured = !documentIsSubstantive && structuredIsSubstantive;
+  const chosenText = documentIsSubstantive
+    ? documentCandidate
+    : structuredIsSubstantive ? structuredText
+      : documentCandidate.length >= structuredText.length ? documentCandidate : structuredText;
   const method: HtmlTextExtraction["extractionMethod"] = useStructured
     ? "content"
     : selectedCandidate === null
