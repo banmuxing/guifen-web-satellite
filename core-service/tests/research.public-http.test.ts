@@ -95,7 +95,7 @@ describe("public research network boundary", () => {
     assert.doesNotThrow(() => new SearXNGSearchProvider("http://192.168.0.2:8085/"));
   });
   it("actually falls back to the next pinned address when the first address refuses the connection", async () => {
-    const server = createServer(socket => socket.end("connected"));
+    const server = createServer(socket => { socket.on("error", () => undefined); socket.end("connected"); });
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
       server.listen(0, "127.0.0.1", resolve);
@@ -114,7 +114,8 @@ describe("public research network boundary", () => {
     try {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("fallback connection timed out")), 2_000);
-        socket.once("connect", () => { clearTimeout(timer); resolve(); });
+        socket.on("data", () => undefined);
+        socket.once("end", () => { clearTimeout(timer); resolve(); });
         socket.once("error", error => { clearTimeout(timer); reject(error); });
       });
       assert.equal(socket.remoteAddress, "127.0.0.1");
