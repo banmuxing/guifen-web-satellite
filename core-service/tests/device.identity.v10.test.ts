@@ -190,7 +190,7 @@ describe("Core device identity v10 migration", () => {
       "SELECT version, name FROM schema_migrations ORDER BY version DESC LIMIT 1"
     ).get() as { version: number; name: string };
     assert.equal(migration.version, 21);
-    assert.equal(migration.name, "model_request_delivery_audit");
+    assert.equal(migration.name, "model_request_per_source_hash_audit");
 
     const legacyDevices = upgraded.prepare("SELECT * FROM device_tokens ORDER BY id")
       .all() as Array<Record<string, unknown>>;
