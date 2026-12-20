@@ -8,6 +8,9 @@ export const modelToolCallAuditMigrationV22: CoreMigration = {
     database.exec(`
       ALTER TABLE model_request_audits ADD COLUMN offered_tool_names_json TEXT NOT NULL DEFAULT '[]';
       ALTER TABLE model_request_audits ADD COLUMN native_web_search_enabled INTEGER NOT NULL DEFAULT 0 CHECK(native_web_search_enabled IN (0, 1));
+      ALTER TABLE model_request_audits ADD COLUMN wire_tool_names_json TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE model_request_audits ADD COLUMN wire_native_web_search_enabled INTEGER NOT NULL DEFAULT 0 CHECK(wire_native_web_search_enabled IN (0, 1));
+      ALTER TABLE model_request_audits ADD COLUMN wire_tool_choice TEXT;
       ALTER TABLE model_request_audits ADD COLUMN response_finish_reason TEXT;
       ALTER TABLE model_request_audits ADD COLUMN response_tool_call_count INTEGER CHECK(response_tool_call_count IS NULL OR response_tool_call_count >= 0);
       ALTER TABLE model_request_audits ADD COLUMN response_tool_names_json TEXT NOT NULL DEFAULT '[]';
