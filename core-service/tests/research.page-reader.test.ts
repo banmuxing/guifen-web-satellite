@@ -103,6 +103,40 @@ test("accepts an HTML document with a mislabeled generic MIME type only when its
   assert.match(page.text, /Real documentation content/);
 });
 
+test("accepts text/markdown responses as Markdown documents and preserves their source text", async () => {
+  const markdown = `# Docker Compose
+
+Compose is a tool for defining and running multi-container Docker applications.
+
+See the [Compose documentation](https://docs.docker.com/compose/).
+
+\`\`\`yaml
+services:
+  web:
+    image: nginx
+\`\`\`
+`;
+  const response: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "text/markdown; charset=utf-8" },
+    body: new TextEncoder().encode(markdown),
+    url: "https://docs.docker.com/compose/"
+  };
+  let requestedAccept = "";
+  const request = async (_url: string, options: PublicHttpOptions) => {
+    requestedAccept = options.accept;
+    return response;
+  };
+  const page = await readPublicPage("https://docs.docker.com/compose/", undefined, request);
+  assert.equal(page.statusCode, 200);
+  assert.equal(page.contentType, "text/markdown");
+  assert.equal(page.sourceType, "markdown");
+  assert.equal(page.extractionMethod, "document");
+  assert.equal(page.text, markdown.trim());
+  assert.equal(page.contentCharacters, markdown.trim().length);
+  assert.match(requestedAccept, /text\\/markdown/);
+});
+
 test("reports MIME diagnostics for non-HTML responses instead of silently discarding response metadata", async () => {
   const response: PublicHttpResponse = {
     statusCode: 200,

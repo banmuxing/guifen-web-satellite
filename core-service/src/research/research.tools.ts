@@ -71,7 +71,7 @@ export function createResearchTools(
   const readGitHub = dependencies.readGitHubResource ?? readGitHubResource;
   const readTool: ExternalToolDefinition<ReadInput, unknown> = {
     id: "read_public_page",
-    description: "读取 HTTPS 公网网页的实际 HTTP 响应与正文。此工具只读取用户提供的网页，不会将 GitHub 网页转换为 GitHub API 请求；仅接受 HTML、XHTML、纯文本，或 MIME 标记异常但正文明确具有 HTML 文档签名的响应。",
+    description: "读取 HTTPS 公网网页的实际 HTTP 响应与正文。此工具只读取用户提供的网页，不会将 GitHub 网页转换为 GitHub API 请求；接受 HTML、XHTML、Markdown 和纯文本；对 MIME 标记异常的响应，仅在正文明确具有 HTML 文档签名时按 HTML 处理。",
     permission: "public_read",
     trust: "untrusted_public_data",
     parameters: {
@@ -88,7 +88,7 @@ export function createResearchTools(
       return {
         ok: true,
         trust: "untrusted_public_data",
-        sourceType: "html",
+        sourceType: page.sourceType,
         url: page.url,
         title: page.title?.slice(0, 100) ?? null,
         contentType: page.contentType,
