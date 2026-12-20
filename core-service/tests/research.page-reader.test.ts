@@ -56,3 +56,18 @@ test("classifies GitHub's skip-to-content-only response as navigation, not page 
   assert.equal(isNavigationOnlyText("Releases v5.8.1 Fixes and improvements"), false);
 });
 
+test("ignores embedded script payloads before locating GitHub document containers", () => {
+  const page = htmlToText(`<!doctype html><html><head><title>Releases · docker/compose · GitHub</title>
+    <script>window.payload = { html: "</body><main>fake</main>" };</script></head>
+    <body><a>Skip to content</a>
+      <script type="application/json">{"cached":"</body>"}</script>
+      <main id="repo-content-pjax-container">
+        <h1>Releases</h1><h2>v5.8.1</h2>
+        <p>Fixes and improvements for Docker Compose.</p>
+      </main>
+    </body></html>`);
+  assert.equal(page.extractionMethod, "main");
+  assert.match(page.text, /v5\.8\.1/);
+  assert.match(page.text, /Fixes and improvements for Docker Compose/);
+  assert.ok(page.candidateCharacters.main > 0);
+});
