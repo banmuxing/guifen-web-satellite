@@ -12,7 +12,7 @@ export class ResearchToolResultBudget {
   constructor(
     private readonly limit = 80_000,
     private readonly maximumCalls = 4,
-    private readonly placeholderReservePerCall = 256
+    private readonly placeholderReservePerCall = 384
   ) {
     if (!Number.isSafeInteger(limit) || limit < 1 ||
         !Number.isSafeInteger(maximumCalls) || maximumCalls < 1 ||
