@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnection, createServer, type AddressInfo } from "node:net";
+import { EventEmitter } from "node:events";
+import type { ClientRequest, IncomingMessage } from "node:http";
+import { resolvePinnedAddresses, requestPublicHttps } from "../src/research/public-http.js";
 import { createPinnedLookup, isPublicInternetAddress } from "../src/research/public-http.js";
 import { readPublicPage } from "../src/research/page-reader.js";
 import { SearXNGSearchProvider } from "../src/research/searxng.provider.js";
@@ -122,6 +125,63 @@ describe("public research network boundary", () => {
     } finally {
       socket.destroy();
       await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
+  it("bounds DNS resolution with its own deadline", async () => {
+    const neverResolve = async () => new Promise<never>(() => undefined);
+    await assert.rejects(
+      resolvePinnedAddresses("example.com", 20, neverResolve),
+      /PUBLIC_WEB_DNS_TIMEOUT/
+    );
+  });
+
+  it("enforces one absolute deadline during connection setup and response-body reading", async () => {
+    const createFakeRequest = (respond: boolean) => {
+      const request = new EventEmitter() as EventEmitter & {
+        setTimeout: (...args: unknown[]) => EventEmitter;
+        destroy: (error?: Error) => EventEmitter;
+        end: () => void;
+      };
+      let response: EventEmitter | undefined;
+      let responseCallback: ((message: IncomingMessage) => void) | undefined;
+      request.setTimeout = () => request;
+      request.destroy = (error?: Error) => {
+        queueMicrotask(() => {
+          if (response) response.emit("error", error ?? new Error("destroyed"));
+          request.emit("error", error ?? new Error("destroyed"));
+        });
+        return request;
+      };
+      request.end = () => {
+        if (respond) {
+          response = Object.assign(new EventEmitter(), {
+            statusCode: 200,
+            headers: { "content-type": "text/html" },
+            complete: true
+          });
+          queueMicrotask(() => responseCallback?.(response as unknown as IncomingMessage));
+        }
+      };
+      const fakeHttpsRequest = ((_url: URL, _options: unknown, callback: (message: IncomingMessage) => void) => {
+        responseCallback = callback;
+        return request as unknown as ClientRequest;
+      }) as unknown as typeof import("node:https").request;
+      return fakeHttpsRequest;
+    };
+
+    for (const respond of [false, true]) {
+      await assert.rejects(
+        requestPublicHttps("https://example.com/", {
+          maxBytes: 1_000,
+          timeoutMs: 25,
+          accept: "text/html"
+        }, {
+          resolveAddresses: async () => [{ address: "93.184.216.34", family: 4 }],
+          httpsRequest: createFakeRequest(respond)
+        }),
+        /PUBLIC_WEB_REQUEST_TIMEOUT/
+      );
     }
   });
 
