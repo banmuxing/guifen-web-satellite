@@ -64,7 +64,7 @@ test("end-to-end: Docker Hub linked README is read, returned, audited in SQLite 
     const researchAudit = new ResearchExecutionRepository(database);
     const executionId = researchAudit.begin("linked-readme-e2e", 0, "read_public_page", { url: hubUrl });
     const toolResult = {
-      toolId: "read_public_page", ok: true, trust: "untrusted_public_data",
+      toolId: "read_public_page", ok: true, trust: "untrusted_public_data" as const,
       data: toolData, durationMs: 25
     };
     researchAudit.complete(executionId, toolResult, false);
