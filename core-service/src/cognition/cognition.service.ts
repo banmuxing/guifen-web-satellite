@@ -882,9 +882,9 @@ export class CognitionService {
           ...(requiredSourceDeliveryIncomplete ? ["指定网页正文在提取或模型交付阶段发生截断，不能按完整正文验收"] : [])
         ].join("；") + "。不同证据类型不能相互替代，因此暂不提供未经完整核实的研究结论。下方执行记录列出实际成功与失败情况。"
       : researchIntent.required && !researchWasAttempted
-        ? "本轮研究任务未观察到任何实际联网工具执行：Core Research 工具执行记录为 0，模型响应也未返回可识别的供应商原生联网工具调用。不能据此声称已经尝试联网；本轮没有可核实的实时研究证据。"
+        ? "本轮研究任务未观察到任何实际联网工具执行：Core Research 工具执行记录为 0，模型响应也未返回可识别的供应商原生联网工具调用。没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用；不能据此声称已经尝试联网。"
         : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation && !hasProviderResearchSources
-          ? "本轮确实执行了联网工具调用，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商研究来源/引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
+          ? "本轮确实执行了联网工具调用，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用；供应商研究来源也未能提供可用证据。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
           ? "本轮 Core 成功读取了网页正文，但模型供应商没有返回结构化引用注释。下方“Core 实际读取来源索引”提供工具级来源链接和读取凭据；它不代表模型对每项论断作出了语义引用，也不自动证明答案中的每项结论都已核验。"
           : "";
