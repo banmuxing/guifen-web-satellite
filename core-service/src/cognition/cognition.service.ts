@@ -273,6 +273,16 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       const responseBytes = typeof data.responseBytes === "number" && Number.isSafeInteger(data.responseBytes)
         ? Math.max(0, data.responseBytes) : null;
       if (responseBytes !== null) lines.push("  - HTTP 响应字节数：" + responseBytes);
+      const extractedBytes = typeof data.contentUtf8Bytes === "number" && Number.isSafeInteger(data.contentUtf8Bytes)
+        ? data.contentUtf8Bytes : null;
+      const deliveredCharacters = typeof data.textCharacters === "number" && Number.isSafeInteger(data.textCharacters)
+        ? data.textCharacters : null;
+      const deliveredBytes = typeof data.textUtf8Bytes === "number" && Number.isSafeInteger(data.textUtf8Bytes)
+        ? data.textUtf8Bytes : null;
+      if (extractedBytes !== null) lines.push("  - 提取正文 UTF-8 字节数：" + extractedBytes);
+      if (deliveredCharacters !== null && deliveredBytes !== null) {
+        lines.push("  - 工具交付正文：" + deliveredCharacters + " 字符 / " + deliveredBytes + " UTF-8 字节。");
+      }
       const rawContentType = safeResearchLabel(data.rawContentType, 200);
       const pageContentType = safeResearchLabel(data.contentType, 120);
       const pageStatus = typeof data.statusCode === "number" ? Math.floor(data.statusCode) : null;
@@ -814,7 +824,7 @@ export class CognitionService {
       ? "本轮研究证据未达到用户要求：" + [
           ...(missingRequiredPage ? ["指定网页正文未成功读取"] : []),
           ...(missingRequiredApi ? ["指定 GitHub Releases API 未成功核实"] : []),
-          ...(requiredSourceBudgetExceeded ? ["必需研究工具结果超过单轮交付预算，未能完整进入模型请求"] : [])
+          ...(requiredSourceBudgetExceeded ? ["必需来源未能完整进入本轮模型请求（来源数量或工具结果预算超限）"] : [])
         ].join("；") + "。不同证据类型不能相互替代，因此暂不提供未经完整核实的研究结论。下方执行记录列出实际成功与失败情况。"
       : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
         ? "本轮确实尝试了联网工具，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
