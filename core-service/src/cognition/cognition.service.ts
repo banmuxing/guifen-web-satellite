@@ -126,7 +126,7 @@ function classifyFailure(error: unknown): { status: "failed" | "indeterminate"; 
     ["Model exceeded the Core tool round limit", "MODEL_TOOL_ROUND_LIMIT_EXCEEDED"]
   ]);
   const diagnosticCode = error instanceof ModelProviderError
-    ? responseDiagnostics.get(error.message)
+    ? error.diagnosticCode ?? responseDiagnostics.get(error.message)
     : undefined;
   return {
     status: definite ? "failed" : "indeterminate",

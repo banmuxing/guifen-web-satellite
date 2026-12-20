@@ -424,6 +424,15 @@ test("parses DSML after a natural-language lead-in without exposing protocol tex
   assert.doesNotMatch(result.text, /DSML/);
 });
 
+test("preserves a safe parser diagnostic without exposing provider payloads", async () => {
+  const dsml = '<｜DSML｜ calls><｜DSML｜ invoke name="shell_exec"></｜DSML｜ invoke></｜DSML｜ calls>';
+  const client = adapter(async () => response({ choices: [{ message: { content: dsml }, finish_reason: "stop" }] }));
+  await assert.rejects(client.generate({ ...request, tools: [] }), (error: unknown) =>
+    error instanceof ModelProviderError && error.kind === "response_invalid" &&
+    error.message === "Model provider returned invalid tool calls" &&
+    error.diagnosticCode === "MODEL_DSML_TOOL_NOT_EXPOSED"
+  );
+});
 test("rejects DSML calls to tools not exposed in the current request", async () => {
   const dsml = '<｜DSML｜ calls><｜DSML｜ invoke name="shell_exec"></｜DSML｜ invoke></｜DSML｜ calls>';
   const client = adapter(async () => response({

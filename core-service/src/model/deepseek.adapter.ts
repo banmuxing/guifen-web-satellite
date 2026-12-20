@@ -337,8 +337,17 @@ export class DeepSeekAdapter implements ModelProvider {
           throw new Error("MODEL_TOOL_CALL_FORMAT_AMBIGUOUS");
         }
         toolCalls = jsonToolCalls.length > 0 ? jsonToolCalls : dsmlToolCalls ?? [];
-      } catch {
-        throw new ModelProviderError("response_invalid", "Model provider returned invalid tool calls");
+      } catch (error) {
+        // Keep only a bounded parser reason; never retain provider payloads or arguments.
+        const diagnosticCode = error instanceof Error && /^[A-Z0-9_]{1,80}$/.test(error.message)
+          ? error.message
+          : "MODEL_TOOL_CALL_PARSE_UNKNOWN";
+        throw new ModelProviderError(
+          "response_invalid",
+          "Model provider returned invalid tool calls",
+          null,
+          diagnosticCode
+        );
       }
       const contentText = typeof choice.message.content === "string" ? choice.message.content : "";
       const hasDsmlCalls = toolCalls.length > 0 &&
