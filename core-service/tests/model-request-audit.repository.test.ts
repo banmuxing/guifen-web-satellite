@@ -179,6 +179,9 @@ test("records offered function tools, provider-native mode and normalized respon
     .get(request.requestId) as Record<string, unknown>;
   assert.equal(row.native_web_search_enabled, 0);
   assert.deepEqual(JSON.parse(String(row.offered_tool_names_json)), ["read_public_page"]);
+  assert.deepEqual(JSON.parse(String(row.wire_tool_names_json)), ["read_public_page"]);
+  assert.equal(row.wire_native_web_search_enabled, 0);
+  assert.equal(row.wire_tool_choice, null);
   assert.equal(row.response_finish_reason, "tool_calls");
   assert.equal(row.response_tool_call_count, 1);
   assert.deepEqual(JSON.parse(String(row.response_tool_names_json)), ["read_public_page"]);
@@ -187,6 +190,7 @@ test("records offered function tools, provider-native mode and normalized respon
   }]);
   const report = repository.formatForRequest(request.requestId);
   assert.match(report, /Core 提供给模型的函数工具 1 个/);
+  assert.match(report, /实际 HTTP body 工具定义：函数工具 1 个/);
   assert.match(report, /finish_reason=tool_calls/);
   assert.match(report, /deepseek_web_search\/search\/completed/);
   assert.equal(JSON.stringify(row).includes("https://example.com"), false);
