@@ -17,7 +17,11 @@ type AuditRow = {
   wire_public_page_source_hashes_json: string;
   delivery_integrity_match: number | null; dispatch_status: string;
   http_status: number | null; provider_response_id: string | null; input_tokens: number | null;
-  output_tokens: number | null; total_tokens: number | null; error_kind: string | null;
+  output_tokens: number | null; total_tokens: number | null; error_kind: string | null; error_code: string | null;
+  offered_tool_names_json: string; native_web_search_enabled: number; wire_tool_names_json: string;
+  wire_native_web_search_enabled: number; wire_tool_choice: string | null; response_finish_reason: string | null;
+  response_tool_call_count: number | null; response_tool_names_json: string; provider_native_tool_calls_json: string;
+  response_citation_count: number | null; response_research_source_count: number | null;
   started_at: string; dispatched_at: string | null; http_response_at: string | null; completed_at: string | null;
 };
 
@@ -121,8 +125,8 @@ export class ModelRequestAuditRepository {
         tool_message_count, tool_message_characters, tool_message_utf8_bytes,
         public_page_count, public_page_extracted_characters, public_page_extracted_utf8_bytes,
         public_page_extracted_sha256, public_page_delivered_characters, public_page_delivered_utf8_bytes,
-        public_page_delivered_sha256, dispatch_status, started_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', ?)
+        public_page_delivered_sha256, offered_tool_names_json, native_web_search_enabled, dispatch_status, started_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', ?)
     `).run(
       id, request.requestId, attempt.attempt_no, safeProviderId(providerId),
       safeModelId(request.model), request.stream ? 1 : 0, request.messages.length,
@@ -130,6 +134,8 @@ export class ModelRequestAuditRepository {
       publicPageCount, extractedCharacters, extractedBytes,
       extractedSha256,
       deliveredCharacters, deliveredBytes, deliveredSha256,
+      JSON.stringify((request.tools ?? []).map(tool => tool.function.name).filter(name => /^[a-z][a-z0-9_]{1,63}$/.test(name)).slice(0, 32)),
+      request.webSearch ? 1 : 0,
       new Date().toISOString()
     );
 
@@ -137,6 +143,9 @@ export class ModelRequestAuditRepository {
 
     return {
       onDispatch: body => {
+        let wireToolNames: string[] = [];
+        let wireNativeWebSearchEnabled = 0;
+        let wireToolChoice: string | null = null;
         let wireMessageCount: number | null = null;
         let wireToolMessageCount: number | null = null;
         let wireToolMessageCharacters: number | null = null;
@@ -149,6 +158,21 @@ export class ModelRequestAuditRepository {
         let deliveryIntegrityMatch = false;
         try {
           const parsedBody = JSON.parse(body) as unknown;
+          if (isRecord(parsedBody)) {
+            if (Array.isArray(parsedBody.tools)) {
+              for (const tool of parsedBody.tools.slice(0, 32)) {
+                if (!isRecord(tool)) continue;
+                if (tool.type === "function" && isRecord(tool.function) &&
+                    typeof tool.function.name === "string" && /^[a-z][a-z0-9_]{1,63}$/.test(tool.function.name)) {
+                  wireToolNames.push(tool.function.name);
+                } else if (tool.type === "deepseek_web_search" || tool.type === "deepseek_read_url") {
+                  wireNativeWebSearchEnabled = 1;
+                }
+              }
+            }
+            wireToolChoice = typeof parsedBody.tool_choice === "string" &&
+              /^[a-z_]{1,40}$/.test(parsedBody.tool_choice) ? parsedBody.tool_choice : null;
+          }
           const wireMessages = isRecord(parsedBody) && Array.isArray(parsedBody.messages) ? parsedBody.messages : null;
           if (wireMessages) {
             wireMessageCount = wireMessages.length;
@@ -213,12 +237,14 @@ export class ModelRequestAuditRepository {
               wire_tool_message_characters = ?, wire_tool_message_utf8_bytes = ?,
               wire_public_page_count = ?, wire_public_page_delivered_characters = ?,
               wire_public_page_delivered_utf8_bytes = ?, wire_public_page_delivered_sha256 = ?,
-              wire_public_page_source_hashes_json = ?, delivery_integrity_match = ?, dispatched_at = ?
+              wire_public_page_source_hashes_json = ?, delivery_integrity_match = ?,
+              wire_tool_names_json = ?, wire_native_web_search_enabled = ?, wire_tool_choice = ?, dispatched_at = ?
           WHERE id = ? AND dispatch_status = 'prepared'
         `).run(
           Buffer.byteLength(body, "utf8"), sha256(body), wireMessageCount, wireToolMessageCount,
           wireToolMessageCharacters, wireToolMessageBytes, wirePageCount, wirePageCharacters,
-          wirePageBytes, wirePageSha256, JSON.stringify(wireSourceHashRecords), deliveryIntegrityMatch ? 1 : 0, new Date().toISOString(), id
+          wirePageBytes, wirePageSha256, JSON.stringify(wireSourceHashRecords), deliveryIntegrityMatch ? 1 : 0,
+          JSON.stringify(wireToolNames), wireNativeWebSearchEnabled, wireToolChoice, new Date().toISOString(), id
         );
       },
       onHttpResponse: status => {
@@ -241,17 +267,38 @@ export class ModelRequestAuditRepository {
           usage = response.usage;
           responseId = response.providerResponseId;
         }
+        const modelResponse = "type" in response ? null : response as ModelResponse;
+        const finishReason = modelResponse?.finishReason?.slice(0, 80) ?? null;
+        const toolCalls = modelResponse?.toolCalls ?? [];
+        const toolNames = toolCalls.map(call => call.name)
+          .filter(name => /^[a-z][a-z0-9_]{1,63}$/.test(name)).slice(0, 32);
+        const providerToolCalls = (modelResponse?.providerToolCalls ?? []).slice(0, 32).map(call => ({
+          type: call.type.slice(0, 80),
+          kind: call.kind?.slice(0, 40) ?? null,
+          status: call.status?.slice(0, 40) ?? null,
+          sourceCount: Number.isSafeInteger(call.sourceCount) ? Math.max(0, Math.min(call.sourceCount, 100)) : 0
+        }));
         this.database.prepare(`
           UPDATE model_request_audits
           SET dispatch_status = 'completed', provider_response_id = ?,
-              input_tokens = ?, output_tokens = ?, total_tokens = ?, completed_at = ?
+              input_tokens = ?, output_tokens = ?, total_tokens = ?,
+              response_finish_reason = ?, response_tool_call_count = ?,
+              response_tool_names_json = ?, provider_native_tool_calls_json = ?,
+              response_citation_count = ?, response_research_source_count = ?,
+              completed_at = ?
           WHERE id = ?
         `).run(
           responseId, usage.inputTokens, usage.outputTokens, usage.totalTokens,
+          finishReason, modelResponse ? toolCalls.length : null,
+          JSON.stringify(toolNames), JSON.stringify(providerToolCalls),
+          modelResponse ? (modelResponse.citations ?? []).length : null,
+          modelResponse ? (modelResponse.researchSources ?? []).length : null,
           new Date().toISOString(), id
         );
       },
-      onFailure: kind => {
+      onFailure: (kind, diagnosticCode) => {
+        const safeCode = typeof diagnosticCode === "string" && /^[A-Z0-9_]{1,80}$/.test(diagnosticCode)
+          ? diagnosticCode : null;
         this.database.prepare(`
           UPDATE model_request_audits
           SET dispatch_status = CASE
@@ -259,9 +306,9 @@ export class ModelRequestAuditRepository {
                 WHEN dispatched_at IS NOT NULL THEN 'indeterminate'
                 ELSE 'failed'
               END,
-              error_kind = ?, completed_at = ?
+              error_kind = ?, error_code = ?, completed_at = ?
           WHERE id = ? AND dispatch_status <> 'completed'
-        `).run(kind.slice(0, 80), new Date().toISOString(), id);
+        `).run(kind.slice(0, 80), safeCode, new Date().toISOString(), id);
       }
     };
   }
@@ -284,6 +331,45 @@ export class ModelRequestAuditRepository {
         "；model=" + row.model_id + "；状态=" + row.dispatch_status +
         "；HTTP=" + (row.http_status ?? "未收到响应") + "。"
       );
+      let offeredNames: string[] = [];
+      let responseNames: string[] = [];
+      let providerCalls: Array<{ type?: string; kind?: string | null; status?: string | null; sourceCount?: number }> = [];
+      try { offeredNames = JSON.parse(row.offered_tool_names_json) as string[]; } catch { offeredNames = []; }
+      try { responseNames = JSON.parse(row.response_tool_names_json) as string[]; } catch { responseNames = []; }
+      try { providerCalls = JSON.parse(row.provider_native_tool_calls_json) as typeof providerCalls; } catch { providerCalls = []; }
+      lines.push(
+        "  - 工具调用链：Core 提供给模型的函数工具 " + offeredNames.length + " 个" +
+        (offeredNames.length ? "（" + offeredNames.join(", ") + "）" : "") +
+        "；DeepSeek 原生联网=" + (row.native_web_search_enabled === 1 ? "启用" : "未启用") + "。"
+      );
+      if (row.dispatched_at === null) {
+        lines.push("  - 实际 HTTP body 工具定义：请求未完成 dispatch，未验证。");
+      } else {
+        let wireToolNames: string[] = [];
+        try { wireToolNames = JSON.parse(row.wire_tool_names_json) as string[]; } catch { wireToolNames = []; }
+        lines.push(
+          "  - 实际 HTTP body 工具定义：函数工具 " + wireToolNames.length + " 个" +
+          (wireToolNames.length ? "（" + wireToolNames.join(", ") + "）" : "") +
+          "；原生联网工具=" + (row.wire_native_web_search_enabled === 1 ? "已序列化" : "未序列化") +
+          "；tool_choice=" + (row.wire_tool_choice ?? "未显式提供") + "。"
+        );
+      }
+      if (row.dispatch_status === "completed") {
+        lines.push(
+          "  - 模型响应：finish_reason=" + (row.response_finish_reason ?? "未提供") +
+          "；Core 解析出的函数工具调用=" + (row.response_tool_call_count ?? 0) +
+          (responseNames.length ? "（" + responseNames.join(", ") + "）" : "") +
+          "；供应商引用=" + (row.response_citation_count ?? 0) +
+          "；供应商研究来源=" + (row.response_research_source_count ?? 0) + "。"
+        );
+        if (providerCalls.length) {
+          lines.push("  - 供应商原生工具调用：" + providerCalls.map(call =>
+            String(call.type ?? "unknown") + "/" + String(call.kind ?? "unknown") + "/" +
+            String(call.status ?? "unknown") + "（来源 " + Number(call.sourceCount ?? 0) + "）"
+          ).join("；") + "。");
+        }
+      }
+      if (row.error_code) lines.push("  - 安全诊断码：" + row.error_code + "。");
       lines.push(
         "  - 消息：" + row.message_count + " 条；总计 " + row.message_characters +
         " 字符 / " + row.message_utf8_bytes + " UTF-8 字节。工具消息 " +

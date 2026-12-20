@@ -25,6 +25,13 @@ export interface ModelResearchSource {
   readonly publishedAt: string | null;
 }
 
+export interface ModelProviderToolCallSummary {
+  readonly type: string;
+  readonly kind: string | null;
+  readonly status: string | null;
+  readonly sourceCount: number;
+}
+
 export interface ModelToolCall {
   readonly id: string;
   readonly name: string;
@@ -64,7 +71,7 @@ export interface ModelRequestAuditHooks {
   readonly onDispatch: (body: string) => void;
   readonly onHttpResponse: (status: number) => void;
   readonly onComplete: (result: ModelResponse | ModelStreamEvent) => void;
-  readonly onFailure: (kind: string) => void;
+  readonly onFailure: (kind: string, diagnosticCode?: string) => void;
 }
 
 export interface ModelRequest {
@@ -95,6 +102,8 @@ export interface ModelResponse {
   readonly toolCalls?: readonly ModelToolCall[];
   readonly citations?: readonly ModelCitation[];
   readonly researchSources?: readonly ModelResearchSource[];
+  /** Bounded metadata about provider-native tools; never includes arguments or page content. */
+  readonly providerToolCalls?: readonly ModelProviderToolCallSummary[];
 }
 
 export type ModelStreamEvent =

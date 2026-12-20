@@ -133,6 +133,24 @@ function normalizeResearchSources(value: unknown): readonly ModelResearchSource[
   return [...sources.values()];
 }
 
+function normalizeProviderToolCalls(value: unknown): readonly import("./model.types.js").ModelProviderToolCallSummary[] {
+  if (!Array.isArray(value)) return [];
+  const output: import("./model.types.js").ModelProviderToolCallSummary[] = [];
+  for (const step of value.slice(0, 8)) {
+    if (!isRecord(step) || !Array.isArray(step.calls)) continue;
+    for (const call of step.calls.slice(0, 16)) {
+      if (!isRecord(call) || typeof call.type !== "string" ||
+          !/^deepseek_[a-z0-9_]{1,64}$/.test(call.type)) continue;
+      const kind = typeof call.kind === "string" && /^[a-z0-9_]{1,40}$/.test(call.kind) ? call.kind : null;
+      const status = typeof call.status === "string" && /^[a-z0-9_]{1,40}$/.test(call.status) ? call.status : null;
+      const sourceCount = Array.isArray(call.sources) ? Math.min(call.sources.length, 100) : 0;
+      output.push({ type: call.type, kind, status, sourceCount });
+      if (output.length >= 32) return output;
+    }
+  }
+  return output;
+}
+
 function normalizeUsage(value: unknown): ModelUsage {
   if (!isRecord(value)) return emptyUsage();
   const details = isRecord(value.completion_tokens_details) ? value.completion_tokens_details : null;
@@ -368,6 +386,15 @@ export class DeepSeekAdapter implements ModelProvider {
         : choice.message.content === null && toolCalls.length > 0 ? "" : null;
       const citations = normalizeCitations(choice.message.annotations, text ?? "");
       const researchSources = normalizeResearchSources(choice.message.server_tool_calls);
+      const providerToolCalls = normalizeProviderToolCalls(choice.message.server_tool_calls);
+      if (choice.finish_reason === "tool_calls" && toolCalls.length === 0 && providerToolCalls.length === 0) {
+        throw new ModelProviderError(
+          "response_invalid",
+          "Model provider returned invalid tool calls",
+          null,
+          "MODEL_TOOL_CALLS_MISSING"
+        );
+      }
       if (text === null || (!text.trim() && toolCalls.length === 0)) {
         throw new ModelProviderError("response_invalid", "Model provider response did not contain assistant text or tool calls");
       }
@@ -383,7 +410,8 @@ export class DeepSeekAdapter implements ModelProvider {
         durationMs: Date.now() - startedAt,
         ...(toolCalls.length === 0 ? {} : { toolCalls }),
         ...(citations.length === 0 ? {} : { citations }),
-        ...(researchSources.length === 0 ? {} : { researchSources })
+        ...(researchSources.length === 0 ? {} : { researchSources }),
+        ...(providerToolCalls.length === 0 ? {} : { providerToolCalls })
       };
     } catch (error) {
       if (error instanceof ModelProviderError) throw error;

@@ -1386,4 +1386,29 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+
+  it("does not claim a research tool was attempted when no tool execution or provider-native call occurred", async () => {
+    let captured: ModelRequest | undefined;
+    const state = setup(async request => {
+      captured = request;
+      return response(request);
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-requested-no-tools-offered",
+      content: "请研究这个问题，但不要搜索，也没有提供任何网页或来源。"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(captured?.tools, undefined);
+    assert.match(result.assistantMessage?.content ?? "", /未观察到任何实际联网工具执行/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /本轮确实尝试了联网工具/);
+    const count = state.database.prepare(
+      "SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?"
+    ).get("research-requested-no-tools-offered") as { count: number };
+    assert.equal(count.count, 0);
+    state.database.close();
+  });
+
+
 });

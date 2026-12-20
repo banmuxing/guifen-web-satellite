@@ -136,7 +136,7 @@ afterEach(() => {
 });
 
 describe("Core device identity v10 migration", () => {
-  it("upgrades a real v9 database to v21 and preserves every legacy device field with NULL terminal metadata", () => {
+  it("upgrades a real v9 database to v22 and preserves every legacy device field with NULL terminal metadata", () => {
     const directory = createDirectory();
     const path = join(directory, "core.sqlite");
     const legacy = createLegacyDatabase(path, 9);
@@ -189,8 +189,8 @@ describe("Core device identity v10 migration", () => {
     const migration = upgraded.prepare(
       "SELECT version, name FROM schema_migrations ORDER BY version DESC LIMIT 1"
     ).get() as { version: number; name: string };
-    assert.equal(migration.version, 21);
-    assert.equal(migration.name, "model_request_per_source_hash_audit");
+    assert.equal(migration.version, 22);
+    assert.equal(migration.name, "model_tool_call_pipeline_audit");
 
     const legacyDevices = upgraded.prepare("SELECT * FROM device_tokens ORDER BY id")
       .all() as Array<Record<string, unknown>>;
@@ -236,7 +236,7 @@ describe("Core device identity v10 migration", () => {
     assert.deepEqual(indexedColumns, ["principal_id", "terminal_id", "revoked_at", "expires_at"]);
   });
 
-  it("upgrades a real v7 database directly to v21 without losing existing principal data", () => {
+  it("upgrades a real v7 database directly to v22 without losing existing principal data", () => {
     const directory = createDirectory();
     const path = join(directory, "core.sqlite");
     const legacy = createLegacyDatabase(path, 7);
@@ -248,7 +248,7 @@ describe("Core device identity v10 migration", () => {
     databases.push(upgraded);
     const rows = upgraded.prepare("SELECT version FROM schema_migrations ORDER BY version")
       .all() as Array<{ version: number }>;
-    assert.deepEqual(rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
+    assert.deepEqual(rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
     assert.equal((upgraded.prepare("SELECT id FROM principals WHERE id = ?")
       .get("v7-principal") as { id: string }).id, "v7-principal");
     assert.deepEqual(upgraded.pragma("foreign_key_check"), []);

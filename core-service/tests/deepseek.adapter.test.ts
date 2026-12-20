@@ -346,6 +346,10 @@ test("captures provider-returned search sources and page metadata without retain
     startIndex: start,
     endIndex: start + Array.from("2026 年 12 月 11 日").length
   }]);
+  assert.deepEqual(result.providerToolCalls, [
+    { type: "deepseek_web_search", kind: "search", status: "completed", sourceCount: 2 },
+    { type: "deepseek_read_url", kind: "read_link", status: "completed", sourceCount: 0 }
+  ]);
   assert.deepEqual(result.researchSources, [{
     url: "https://openai.com/news/product-releases/",
     title: "Product releases",
@@ -443,6 +447,30 @@ test("rejects DSML calls to tools not exposed in the current request", async () 
     (error: unknown) => error instanceof ModelProviderError && error.kind === "response_invalid"
   );
 });
+
+
+test("rejects a tool_calls finish reason when DeepSeek returned no parseable tool call", async () => {
+  const client = adapter(async () => response({
+    choices: [{
+      message: { role: "assistant", content: "我现在去查询。" },
+      finish_reason: "tool_calls"
+    }]
+  }));
+  const tools = [{
+    type: "function" as const,
+    function: {
+      name: "web_search",
+      description: "Search public information",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] }
+    }
+  }];
+  await assert.rejects(client.generate({ ...request, tools }), (error: unknown) =>
+    error instanceof ModelProviderError &&
+    error.kind === "response_invalid" &&
+    error.diagnosticCode === "MODEL_TOOL_CALLS_MISSING"
+  );
+});
+
 
 test("reports the exact serialized provider body and HTTP response to request audit hooks", async () => {
   let capturedBody = "";
