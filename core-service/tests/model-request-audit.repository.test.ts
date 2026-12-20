@@ -101,10 +101,13 @@ test("marks a dispatched request without an HTTP response as indeterminate", () 
   };
   const hooks = repository.begin(request, "deepseek");
   hooks.onDispatch('{"model":"deepseek-flash"}');
-  hooks.onFailure("timeout");
-  const row = database.prepare("SELECT dispatch_status, http_status, error_kind FROM model_request_audits WHERE request_id = ?")
+  hooks.onFailure("response_invalid", "MODEL_DSML_TOOL_NOT_EXPOSED");
+  const row = database.prepare("SELECT dispatch_status, http_status, error_kind, error_code FROM model_request_audits WHERE request_id = ?")
     .get(request.requestId) as Record<string, unknown>;
-  assert.deepEqual(row, { dispatch_status: "indeterminate", http_status: null, error_kind: "timeout" });
+  assert.deepEqual(row, {
+    dispatch_status: "indeterminate", http_status: null,
+    error_kind: "response_invalid", error_code: "MODEL_DSML_TOOL_NOT_EXPOSED"
+  });
   database.close();
 });
 
