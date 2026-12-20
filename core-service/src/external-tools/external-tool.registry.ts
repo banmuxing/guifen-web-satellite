@@ -4,10 +4,11 @@ import type {
   ExternalToolPolicy,
   ExternalToolResult
 } from "./external-tool.types.js";
+import { MAX_EXTERNAL_TOOL_CALLS_PER_TURN } from "./external-tool.types.js";
 
 const DEFAULT_POLICY: ExternalToolPolicy = {
   allowedPermissions: new Set(["public_read"]),
-  maxCallsPerTurn: 4,
+  maxCallsPerTurn: MAX_EXTERNAL_TOOL_CALLS_PER_TURN,
   defaultTimeoutMs: 8_000,
   maxTimeoutMs: 15_000,
   maxOutputCharacters: 10_000,
