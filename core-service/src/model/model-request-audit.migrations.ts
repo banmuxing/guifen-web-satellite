@@ -21,7 +21,7 @@ export const modelRequestAuditMigrationV20: CoreMigration = {
         tool_message_utf8_bytes INTEGER NOT NULL CHECK(tool_message_utf8_bytes >= 0),
         public_page_count INTEGER NOT NULL CHECK(public_page_count >= 0),
         public_page_extracted_characters INTEGER NOT NULL CHECK(public_page_extracted_characters >= 0),
-        public_page_extracted_utf8_bytes INTEGER NOT NULL CHECK(public_page_extracted_utf8_bytes >= 0),
+        public_page_extracted_utf8_bytes INTEGER CHECK(public_page_extracted_utf8_bytes IS NULL OR public_page_extracted_utf8_bytes >= 0),
         public_page_extracted_sha256 TEXT,
         public_page_delivered_characters INTEGER NOT NULL CHECK(public_page_delivered_characters >= 0),
         public_page_delivered_utf8_bytes INTEGER NOT NULL CHECK(public_page_delivered_utf8_bytes >= 0),
