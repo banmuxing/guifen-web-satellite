@@ -1452,7 +1452,7 @@ describe("CognitionService", () => {
     assert.equal(requests[1]?.tools, undefined, "continuation must not expose tools");
     assert.equal(requests[2]?.tools, undefined, "later continuation must not expose tools");
     assert.deepEqual(
-      requests[2]?.messages.filter(message => message.role === "assistant").map(message => message.content),
+      requests[2]?.messages.filter(message => message.role === "assistant" && !message.toolCalls).map(message => message.content),
       ["第一段：结论尚未", "结束。第二段：依据"]
     );
     assert.equal(requests[2]?.messages.some(message =>
