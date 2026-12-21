@@ -63,7 +63,7 @@ const deliverySnapshot = ref<MessageDeliverySnapshot>({
 });
 const HIDDEN_UNCERTAIN_DELIVERIES_KEY = "guifen-satellite-hidden-uncertain-deliveries";
 
-function loadHiddenUncertainMessageIds(): string[] {
+function loadHiddenDeliveryKeys(): string[] {
   try {
     if (typeof window === "undefined") return [];
     const stored = window.localStorage.getItem(HIDDEN_UNCERTAIN_DELIVERIES_KEY);
@@ -78,23 +78,31 @@ function loadHiddenUncertainMessageIds(): string[] {
   }
 }
 
-const hiddenUncertainMessageIds = ref<string[]>(loadHiddenUncertainMessageIds());
+const hiddenDeliveryKeys = ref<string[]>(loadHiddenDeliveryKeys());
 const showHiddenDeliveryHistory = ref(false);
+
+function deliveryNoticeKey(message: { messageId: string; requestId?: string }): string {
+  return message.requestId
+    ? `request:${message.requestId}`
+    : `message:${message.messageId}`;
+}
+
 const uncertainDelivery = computed(() => {
   const messageId = deliverySnapshot.value.blockedByUncertainMessageId;
-  if (!messageId || hiddenUncertainMessageIds.value.includes(messageId)) return undefined;
-  return deliverySnapshot.value.messages.find((message) => message.messageId === messageId);
+  if (!messageId) return undefined;
+  const message = deliverySnapshot.value.messages.find((item) => item.messageId === messageId);
+  return message && !hiddenDeliveryKeys.value.includes(deliveryNoticeKey(message)) ? message : undefined;
 });
 const hiddenDeliveryRecords = computed(() => {
-  const hiddenIds = new Set(hiddenUncertainMessageIds.value);
-  return deliverySnapshot.value.messages.filter((message) => hiddenIds.has(message.messageId));
+  const hiddenKeys = new Set(hiddenDeliveryKeys.value);
+  return deliverySnapshot.value.messages.filter((message) => hiddenKeys.has(deliveryNoticeKey(message)));
 });
 
-function persistHiddenUncertainMessageIds(): void {
+function persistHiddenDeliveryKeys(): void {
   try {
     window.localStorage.setItem(
       HIDDEN_UNCERTAIN_DELIVERIES_KEY,
-      JSON.stringify(hiddenUncertainMessageIds.value.slice(-32)),
+      JSON.stringify(hiddenDeliveryKeys.value.slice(-32)),
     );
   } catch {
     // Hiding remains effective for this page even when browser storage is unavailable.
@@ -103,14 +111,19 @@ function persistHiddenUncertainMessageIds(): void {
 
 function hideUncertainDelivery(): void {
   const messageId = deliverySnapshot.value.blockedByUncertainMessageId;
-  if (!messageId || hiddenUncertainMessageIds.value.includes(messageId)) return;
-  hiddenUncertainMessageIds.value = [...hiddenUncertainMessageIds.value, messageId].slice(-32);
-  persistHiddenUncertainMessageIds();
+  if (!messageId) return;
+  const message = deliverySnapshot.value.messages.find((item) => item.messageId === messageId);
+  if (!message) return;
+  const key = deliveryNoticeKey(message);
+  if (hiddenDeliveryKeys.value.includes(key)) return;
+  hiddenDeliveryKeys.value = [...hiddenDeliveryKeys.value, key].slice(-32);
+  persistHiddenDeliveryKeys();
 }
 
-function restoreUncertainDelivery(messageId: string): void {
-  hiddenUncertainMessageIds.value = hiddenUncertainMessageIds.value.filter((id) => id !== messageId);
-  persistHiddenUncertainMessageIds();
+function restoreUncertainDelivery(message: { messageId: string; requestId?: string }): void {
+  const key = deliveryNoticeKey(message);
+  hiddenDeliveryKeys.value = hiddenDeliveryKeys.value.filter((item) => item !== key);
+  persistHiddenDeliveryKeys();
   showHiddenDeliveryHistory.value = false;
 }
 
@@ -1021,7 +1034,7 @@ onUnmounted(() => {
           <button
             v-if="record.state === 'uncertain' && record.messageId === deliverySnapshot.blockedByUncertainMessageId"
             type="button"
-            @click="restoreUncertainDelivery(record.messageId)"
+            @click="restoreUncertainDelivery(record)"
           >重新显示提示</button>
         </article>
       </div>

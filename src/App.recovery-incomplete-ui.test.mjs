@@ -73,15 +73,18 @@ test("closing an uncertain warning only stores a local presentation preference",
   const end = appSource.indexOf("function restoreUncertainDelivery", start);
   assert.ok(start >= 0 && end > start);
   const handler = appSource.slice(start, end);
-  assert.match(handler, /hiddenUncertainMessageIds\.value/);
-  assert.match(handler, /persistHiddenUncertainMessageIds\(\)/);
+  assert.match(handler, /hiddenDeliveryKeys\.value/);
+  assert.match(handler, /deliveryNoticeKey\(message\)/);
+  assert.match(handler, /persistHiddenDeliveryKeys\(\)/);
   assert.doesNotMatch(handler, /backendSession|recoverUncertain|resolveUncertain|abandonUncertain|enqueue|retry/);
 });
 
 test("hidden request records remain available and can be shown again", () => {
   assert.match(appSource, /hiddenDeliveryRecords/);
   assert.match(appSource, /已隐藏 \{\{ hiddenDeliveryRecords\.length \}\} 条请求提示/);
-  assert.match(appSource, /@click="restoreUncertainDelivery\(record\.messageId\)"/);
+  assert.match(appSource, /@click="restoreUncertainDelivery\(record\)"/);
+  assert.match(appSource, /return message\.requestId/);
+  assert.match(appSource, /request:\$\{message\.requestId\}/);
   assert.match(appSource, /重新显示提示/);
   assert.match(appSource, /请求状态与审计记录仍保留/);
 });
