@@ -19,6 +19,46 @@ test("extracts GitHub main content and removes global navigation, sidebars and r
   assert.doesNotMatch(page.text, /Global site header|Global navigation|Products Platform|Versions sidebar|Footer links|Repository Code Issues/);
 });
 
+test("does not hide GitHub content because unrelated metadata contains the word hidden", () => {
+  const page = htmlToText(\`<!doctype html><html><body>
+    <main id="repo-content-pjax-container" data-state="not-hidden">
+      <h1>Docker Compose</h1>
+      <p>Docker Compose defines and runs multi-container applications using a declarative YAML file.</p>
+      <p>Teams can configure services, networks, volumes, and application dependencies in one project.</p>
+    </main>
+  </body></html>\`);
+  assert.equal(page.extractionMethod, "main");
+  assert.match(page.text, /Docker Compose defines and runs multi-container applications/);
+  assert.match(page.text, /configure services, networks, volumes/);
+});
+
+test("extracts meaningful HTML embedded in GitHub hydration fields", () => {
+  const descriptionHTML = [
+    "<p>Docker Compose is a tool for defining and running multi-container applications.</p>",
+    "<p>A Compose file describes application services, networks, volumes, and their dependencies.</p>"
+  ].join("");
+  const bodyHTML = [
+    "<h2>Release highlights</h2>",
+    "<p>This release improves service lifecycle handling and reliability for multi-replica deployments.</p>",
+    "<p>It also improves project configuration and cache behavior for supported build workflows.</p>"
+  ].join("");
+  const payload = JSON.stringify({
+    payload: {
+      repository: { descriptionHTML },
+      release: { bodyHTML }
+    }
+  });
+  const html = "<!doctype html><html><head><title>Docker Compose</title></head><body>" +
+    "<div class=\\"app-shell\\">Sign in Products Platform Copilot</div>" +
+    "<script id=\\"react-app.embeddedData\\" type=\\"application/json\\">" + payload + "</script>" +
+    "</body></html>";
+  const page = htmlToText(html);
+  assert.equal(page.extractionMethod, "content");
+  assert.match(page.text, /defining and running multi-container applications/);
+  assert.match(page.text, /Release highlights/);
+  assert.match(page.text, /service lifecycle handling/);
+});
+
 test("falls back to an article or document when a main element is absent", () => {
   const article = htmlToText("<html><body><nav>Menu</nav><article><h1>Release notes</h1><p>Security fix details</p></article></body></html>");
   assert.equal(article.extractionMethod, "article");
