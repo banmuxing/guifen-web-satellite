@@ -34,66 +34,68 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 7. **开源优先。** 先调研成熟音频库、协议、浏览器能力和终端框架，优先复用或通过薄 Adapter 集成。
 8. **不做过度抽象。** 只在真实替换需求、边界或测试收益明确时拆分模块；不为行数或概念新增总管家。
 
-## 3. 当前开发状态（2026-12-16）
+## 3. 当前开发状态（2026-12-21）
 
-### 已完成并有用户设备验收的能力
+> 本节是当前状态的唯一摘要，以 `satellite/main` 实际代码、合并记录、CI 和已确认的设备验收为准。下方按日期排列的 2026-12-17 至 2026-12-20 条目保留为历史记录；其中旧的待办、容量和发布状态不再代表当前状态。
 
-- 阶段 6.5：浏览器音频控制器职责边界、生命周期和异步销毁边界已完成封存。
-- 阶段 7.1–7.6：按当前开发记录已完成。
-- 阶段 8.1–8.5：已完成；用户确认 8.5 设备验收与长语音 ASR 上传失败修复通过。
-- 阶段 9.1：播报期间有效插话判定已完成代码、自动化与当前设备验收。语气词、咳嗽/清嗓只触发平滑降音量并恢复播报；有效短指令可以打断；KWS 在旧 ASR pending 时可快速接管；旧识别结果不会污染新交互；ASR 失败后恢复监听链路正常。
-- 阶段 9.2：Core 设备配对与刷新恢复已在 Unraid 真实设备验收。Core 管理中心显示设备“书房”有效，权限为 `dialogue:read`、`dialogue:write`；用户确认测试容器运行 `ghcr.io/banmuxing/guifen-web-satellite:sha-b17fa40`，配对后刷新仍显示“已连接 Core”。首次消息“在么”未被 Core 接受；结合 Core Identity 门槛与 Satellite 适配器代码，最可能是 `IDENTITY_NOT_ACTIVE`，但没有保存该次原始 HTTP 响应/requestId，因此不把它写成已捕获的运行时错误码。
+### 当前代码与发布基线
 
-以上真实验收仅代表用户实际参与的设备、浏览器和测试条件，不自动代表跨设备兼容。
+- 主分支：`satellite/main`
+- 当前合并提交：`d642e4bb35f9da2b43dfd2d89417b1cc66eea4e9`
+- 已发布镜像：`ghcr.io/banmuxing/guifen-web-satellite:sha-d642e4b`
+- 同步滚动标签：`ghcr.io/banmuxing/guifen-web-satellite:satellite-edge`
+- 镜像 Digest：`sha256:a7b5f250bad6ab84ae27a0b9f34b0710e9f87172bfa4387bc7a0fe0a53ae5c63`
+- 合并后 CI：Validate Web Satellite run `50811981092` 成功；Docker 发布 run `50811981066` 成功。
+- PR #221（不确定请求提示关闭/重新查看）与 PR #222（关闭状态按稳定 requestId 持久化）均已合并。
+- **部署边界：** 镜像已推送 GHCR；这不代表用户 Unraid 上的测试或生产容器已更新。本 README 不把镜像发布等同于设备部署。
 
-### 当前重点：阶段 9.2 语音轮次与消息交付可靠性
+### 已完成的主要能力
 
-阶段 9.2 已进入当前主线：`CoreBackendAdapter`、`CoreApiClient`、`CorrelatedMessageDeliveryManager` 和统一后台会话已接入 App；Core 与 Nestor 显式选择，文字与 finalized ASR 语音轮次共享所选会话。Core 当前采用 requestId + REST 状态查询，不支持 event resume。
+- 阶段 6.5、7.1–7.6、8.1–8.5：浏览器音频控制器职责、生命周期、音频输入处理及相关设备验收已完成。
+- 阶段 9.1：播报期间有效插话判定已有代码、自动化和设备验收；语气词/咳嗽等无效候选不会错误终止播报，有效短指令可打断并进入识别链路。
+- Core 配对与只读初始化：配对/认证不再自动创建空 conversation；首次用户主动发送时才创建会话（PR #62）。
+- Core 历史与错误处理：刷新时读取当前会话最近 100 条消息；提交阶段明确拒绝与结果未知分开分类，状态查询 404 保持 unknown；UI 显示具体错误代码和原因（PR #63 及后续测试补强）。
+- Core pending 恢复：完整分页读取固定快照、按原 requestId 去重、保留 conversationId/turnId/sequenceNo；超过安全容量、快照不一致或 Outbox 无法完整读取时整批 fail-closed。
+- 消息交付：文字输入与 finalized ASR 轮次共用所选后台会话和有界 FIFO；旧 uncertain 请求保留原 requestId，只做只读状态核对，不自动重发；一个旧请求的不确定状态不再成为整段聊天的全局锁。
+- 多会话工作区：终端与聊天分离；支持 Core 会话列表、新建、切换及历史读取；恢复请求保留原会话归属，回复不会误显示/播报到另一个聊天。
+- Core 正式文字链路已有真实设备验收：Identity V3 已在用户授权后激活；同一会话三轮文字交互、六条消息及连续 sequence_no 通过只读复核；浏览器刷新后历史完整显示；一次正常 Core 容器重启后健康检查、数据库与既有对话记录复核通过。
+- 不确定请求提示（PR #221/#222）：每条提示可单独关闭；关闭偏好保存在独立浏览器 localStorage 键中，优先以 Core 原始 requestId 为键，缺少 requestId 时才回退到本地 messageId；最多保留 32 个隐藏键。底部可展开“已隐藏请求提示”，查看请求内容、状态和 requestId，并重新显示仍处于 uncertain 的提示。
 
-已实现的主要机制包括：
+### 不确定请求提示的当前行为边界
 
-- UserTurnManager 按采集会话、单调时间和片段顺序归并用户表达；ASR 乱序完成时仍按采集顺序组装。
-- OrderedSpeechSegmentScheduler 串行处理 KWS/授权/裁剪/ASR，容量满时明确拒绝。
-- ASR AbortSignal、执行超时和队列背压；不完整 Turn 不自动发送。
-- 手动输入与 finalized speech turn 进入同一个 FIFO；单飞发送避免多个未关联请求并发交叉。
-- 明确区分 failed、uncertain、retry/skip；结果不确定时不自动重发。
-- Backend Protocol v1 定义 requestId、eventId、streamCursor、事件顺序和恢复语义，并有 CP-001 至 CP-024 一致性规格。
+- 关闭按钮只改变 Satellite 的显示状态，不调用 Core，不删除本地 Outbox，不放弃等待，不改变请求状态，也不取消或重新提交请求。
+- 关闭偏好与交付 Outbox 分开存储；刷新后按原 requestId 匹配，因此 Core 恢复时即使 Satellite 重建了本地 messageId，关闭状态仍可保持。
+- “重新查看/重新显示提示”只恢复界面提示；“查询 Core 原请求状态”仍是只读查询。
+- 已明确失败且未执行的请求仍使用既有的明确跳过处置；不确定请求绝不提供自动重试。
+- 当前 UI 不提供“放弃等待”按钮。不要把关闭提示描述为 abandon/disposition，也不要把隐藏描述为请求已经解决。
 
-**关键限制：** Nestor 0.7.0 仍为 `legacy-uncorrelated`；Core Adapter 已进入主链路，但当前只有 REST status-query，不支持 event resume 或完整流式输出。页面刷新后的 pending turn 重建与 accepted 安全续接已合并并通过 CI。真实设备已通过配对、设备权限显示和刷新恢复验收；尚未通过真实消息成功/多轮/语音、Core 重启及不确定请求恢复验收。当前 Identity 未激活，Core 按设计拒绝正式消息；`indeterminate` 仍必须人工核对，不会自动重发。
+### 当前限制与真实验收边界
 
-### 当前初始候选参数（待持续设备校准）
-
-- Speech settling：500ms
-- ASR processing timeout：30s
-- 最大待处理语音片段：8
-- Backend reply timeout：90s
-- Core pending recovery capacity：32（有界；超过容量仍整批 fail-closed）
-- Nestor legacy message queue capacity：8（保持原值）
-- 已确认人声端点静默：2200ms
-
-这些是当前候选值，不是所有麦克风、浏览器、网络和声学环境的最终定值。设备回归发现问题时，优先用测量和可复现测试校准，不凭感觉盲目调参。
+- Nestor 0.7.0 仍属于 `legacy-uncorrelated`，不提供严格的 requestId 回复关联；兼容模式必须保持单飞 FIFO，不能宣称具备 Core 的请求级关联能力。
+- Core 当前使用 requestId、幂等提交和 REST 状态查询；`eventResume=false`，不能宣称完整 Backend Protocol v1 conformance 或完整流式事件续接。
+- Core Satellite pending 恢复容量为 32（有界）；超过容量仍整批 fail-closed。Nestor legacy 队列容量保持 8。
+- 已验收正常 Core 重启，不等于异常崩溃、运行中模型请求被中断、Satellite/Core 网络断开后的真实设备故障注入已通过。
+- 语音端到端链路仍需在隔离环境和真实设备中继续验证：Core 语音轮次、连续语音 FIFO、ASR 乱序、断网恢复及 TTS 插话组合场景。
+- 当前新增的“关闭/重新查看”有源码契约自动化测试并经过 CI；完整浏览器 DOM/E2E 组件级测试仍可继续补强。CI 成功不等于所有浏览器、手机和硬件组合均已验收。
 
 ## 4. 当前主链路与 Core 集成边界
 
 - App 通过 `BackendSessionController` 显式选择 Nestor 或 Core；没有自动回退，也不会双发。
 - Core 模式使用 `CoreBackendAdapter → CoreApiClient → /core/v1`；Nestor 模式保留 legacy adapter。
-- 文字输入和 finalized ASR 语音轮次进入同一个所选后台会话。
-- Core 当前声明 `idempotency=true`、`statusQuery=true`、`eventResume=false`；不能宣称完整 Backend Protocol v1 conformance。
-- 已实现并通过 CI：服务端 pending turns 启动发现、页面重载后原 requestId 重建、accepted 请求安全续接、processing/indeterminate 只查询不重发、failed 状态人工处理。下一门槛为真实设备验收。
+- 文字输入和 finalized ASR 语音轮次进入同一个所选后台会话；Core 恢复请求始终携带原 conversationId 和 requestId。
+- Core 当前使用 `idempotency=true`、`statusQuery=true`、`eventResume=false`；不能宣称完整 Backend Protocol v1 conformance。
+- pending 请求发现、完整快照分页、页面重载后的原 requestId 重建、accepted 请求安全续接、processing/indeterminate 只读查询、失败状态分类及本地 Outbox 完整性保护均已实现并通过自动化。
 - Caddy 与用户现有反向代理部署不属于本分支自动变更范围；Satellite 容器内部 Nginx 与外层反代必须区分。
 
 ## 5. 下一步工作顺序
 
-1. 调整 Core Adapter：设备认证/权限检查只建立连接，不应在用户主动开始对话前自动创建空 conversation。
-2. 补齐页面刷新后的历史恢复：Core API 已提供 `getMessages()`，但当前 Adapter 未读取历史，`App.vue` 消息列表刷新后为空；需按当前会话分页加载历史，并与 pending request 恢复正确合并，避免重复或乱序。
-3. 补齐 Core 确定性 HTTP 拒绝分类：`401/403/409/422` 以及提交阶段明确的资源错误应生成 `request.failed`（`not-executed`、不可重试）；不能把已明确拒绝的请求误标为 `uncertain`。保留状态查询阶段 404 的 unknown 语义，并为各状态补充 Adapter 回归测试。
-4. 改进 Core 失败提示：把 `IDENTITY_NOT_ACTIVE` 等明确错误码与说明展示给用户，避免只显示“未被后台接受”。
-5. 修正 pending request 恢复顺序与容量：Core 当前按 `updated_at DESC` 返回待处理轮次，Satellite 只请求 8 条并原序恢复，可能新请求先于旧请求、且较旧请求被遗漏；应按原始消息序号/创建顺序恢复，并显式处理超出本地容量的服务端待恢复请求。随后验证 accepted 安全续接、重复 requestId、Core 重启和状态查询失败；不确定结果绝不自动重发。
-6. 在用户单独明确决定 Identity 激活后，再进行真实文字多轮、历史、模型失败和恢复验收；在此之前不激活 Identity、不启动正式对话。
-7. 文字链路通过后，再验收 finalized ASR 语音轮次、FIFO、连续指令、断网恢复和 TTS 播报；ASR/KWS/VAD/TTS 继续留在 Satellite。
-8. 之后再评估摄像头、视觉、多端原生终端和机器人设备；不越过声纹身份与权限优先级。
+1. 在隔离环境继续做异常恢复故障注入：运行中请求期间刷新、Satellite/Core 断网、Core 异常退出后恢复；核对原 requestId、幂等和无重复执行。
+2. 对 Core pending 恢复容量 32 做边界验收：32 条完整恢复、33 条整批 fail-closed；验证浏览器提示、无部分恢复和无自动派发。
+3. 补强浏览器组件/E2E 测试：多会话切换与回复路由、历史恢复去重、不确定提示关闭/刷新后保持/重新查看，以及失败和 recoveryIncomplete 状态优先级。
+4. 完成 Core 语音真实链路验收：finalized ASR、连续语音 FIFO、ASR 乱序、断网恢复、TTS 播报与有效插话；不把单项音频模块通过等同于完整语音对话通过。
+5. 在隔离多终端环境验证同一身份下不同终端的会话归属、独立 Outbox 与请求恢复；再评估 Android、ESP32、摄像头/视觉和桌面机器人终端。
 
-## 6. 架构与能力边界
+
 
 ### 音频输入与本地感知
 
@@ -128,9 +130,9 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 
 - Satellite 长期开发主线：`satellite/main`。
 - 历史 PR #9 已关闭、未合并；旧 head/base 分支已清理，不得把其内容描述为当前主线代码。
-- 9.2 代码已进入 `satellite/main` 并通过 CI；当前设备已验收 Core 配对和刷新恢复，但尚未验收成功消息、多轮对话、语音、Core 重启与不确定请求恢复。不要把“已连接”写成“正式对话已通过”。
+- 当前主线基线为 `d642e4bb35f9da2b43dfd2d89417b1cc66eea4e9`；Core 三轮文字对话、六条消息、历史刷新和一次正常 Core 重启已有真实设备验收。异常崩溃/断网故障注入、完整 Core 语音端到端及跨设备组合仍未全部验收，不要把自动化通过扩大解释为所有设备场景通过。
 - 每个开发提交应运行架构边界检查、单元测试、TypeScript 和生产构建；适用时执行 Docker 构建/Smoke Test。
-- 镜像 Tag/Digest、CI run、真实设备测试范围必须记录；SHA 镜像与正式 Release 分开。
+- 最新已发布镜像为 `sha-d642e4b`，Digest 为 `sha256:a7b5f250bad6ab84ae27a0b9f34b0710e9f87172bfa4387bc7a0fe0a53ae5c63`；CI run `50811981092` 与镜像发布 run `50811981066` 均成功。镜像已发布不代表 Unraid 已部署；SHA 镜像与正式 Release 分开记录。
 - 不修改 Core 分支代码，不改变用户 Caddy 网络与现有反向代理配置。
 
 ---
@@ -146,12 +148,16 @@ Satellite 在 Core 认证网络请求失败时，会额外调用不含敏感信�
 
 **2026-12-16 设备验收补充：** “书房”设备已由 Core 管理中心确认为有效，具备 `dialogue:read`、`dialogue:write`；Satellite 当前终端 ID 为 `guifen-web-abc6e6a8-f30c-4dac-954d-dddaed27bf0e`。刷新后连接保持。Core 模式首次消息被拒绝，当前代码显示 Identity 未激活时应返回 `409 IDENTITY_NOT_ACTIVE`；具体那次请求的原始响应未留存，正式对话尚未验收。
 
-**只读代码审查发现：** `CoreBackendAdapter.initialize()` 在设备认证后若没有 active conversation 会自动创建空 conversation。它不发送消息或调用模型，但与“设备配对阶段不创建正式对话记录”的目标不够一致，列为下一项代码修正；本次没有修改运行代码。
+**历史代码审查记录（已修复）：** 曾发现 `CoreBackendAdapter.initialize()` 会在设备认证后自动创建空 conversation；该问题已由 PR #62 修复，当前只有用户首次主动发送时才创建会话。
 
 Correlated Core request recovery now uses complete, snapshot-based FIFO pagination with fail-closed local capacity handling. See [the recovery contract](docs/correlated-pending-fifo-recovery-2026-12-16.md).
 
 
-## 2026-12-17 A1 状态校准（覆盖旧待办，不删除历史记录）
+## 历史阶段记录（2026-12-17 至 2026-12-20）
+
+以下条目按当时提交和验收情况保留，供追溯历史。若其中的分支基线、pending 容量、Identity 状态、待办或镜像版本与上方 2026-12-21 当前摘要冲突，以当前摘要和最新代码为准。
+
+### 2026-12-17 A1 状态校准
 
 ### 已完成并进入 Satellite 主线的 FIFO 恢复修复
 
