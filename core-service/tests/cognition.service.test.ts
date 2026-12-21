@@ -1410,7 +1410,7 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
-  it("continues a length-truncated final answer without re-executing completed research tools", async () => {
+  it("continues research with a dedicated output budget and appends only the latest continuation chunk", async () => {
     let pageReads = 0;
     const tools = new ExternalToolRegistry();
     tools.register({
@@ -1423,7 +1423,7 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         pageReads += 1;
-        return { url: input.url, contentCharacters: 28, text: "Verified public page content." };
+        return { url: input.url, title: "Official page", sourceType: "text", contentCharacters: 28, text: "Verified public page content." };
       }
     });
     const requests: ModelRequest[] = [];
@@ -1432,7 +1432,10 @@ describe("CognitionService", () => {
       if (requests.length === 1) {
         return { ...response(request), text: "第一段：结论尚未", finishReason: "length" };
       }
-      return { ...response(request), text: "结束。第二段：依据已经说明。", finishReason: "stop" };
+      if (requests.length === 2) {
+        return { ...response(request), text: "结束。第二段：依据", finishReason: "length" };
+      }
+      return { ...response(request), text: "已经说明。", finishReason: "stop" };
     }, tools);
     const url = "https://example.com/official";
     const result = await state.cognition.respond({
@@ -1442,11 +1445,20 @@ describe("CognitionService", () => {
       content: "请读取这个官方页面并完整回答：" + url
     });
     assert.equal(result.status, "completed");
-    assert.equal(state.getCalls(), 2);
-    assert.equal(pageReads, 1);
+    assert.equal(state.getCalls(), 3);
+    assert.equal(pageReads, 1, "continuation must not re-execute completed research tools");
     assert.equal(result.assistantMessage?.content.startsWith("第一段：结论尚未结束。第二段：依据已经说明。"), true);
+    assert.deepEqual(requests.map(request => request.maxOutputTokens), [8_192, 8_192, 8_192]);
     assert.equal(requests[1]?.tools, undefined, "continuation must not expose tools");
-    assert.match(requests[1]?.messages.at(-1)?.content ?? "", /从原文最后一个字符之后继续/);
+    assert.equal(requests[2]?.tools, undefined, "later continuation must not expose tools");
+    assert.deepEqual(
+      requests[2]?.messages.filter(message => message.role === "assistant").map(message => message.content),
+      ["第一段：结论尚未", "结束。第二段：依据"]
+    );
+    assert.equal(requests[2]?.messages.some(message =>
+      message.role === "assistant" && message.content === "第一段：结论尚未结束。第二段：依据"
+    ), false, "the accumulated answer must not be duplicated into the next request");
+    assert.match(requests[2]?.messages.at(-1)?.content ?? "", /从原文最后一个字符之后继续/);
     state.database.close();
   });
 
