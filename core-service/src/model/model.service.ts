@@ -4,6 +4,10 @@ import { ModelRequestValidationError, validateModelRequest } from "./model.valid
 import type { ModelMessage, ModelRequest, ModelRequestAuditHooks, ModelResponse, ModelStreamEvent, ModelToolDefinition } from "./model.types.js";
 import type { ModelRuntimeConfig } from "./runtime-config.js";
 
+// Research answers need room to synthesize multi-source evidence. This server-owned
+// budget is separate from the normal chat default and is never caller-selectable.
+const RESEARCH_MAX_OUTPUT_TOKENS = 8_192;
+
 export interface ModelInvocation {
   readonly requestId: string;
   readonly messages: readonly ModelMessage[];
@@ -67,12 +71,12 @@ export class ModelService {
     this.activeModelId = modelId;
   }
 
-  private createRequest(input: ModelInvocation, stream: boolean) {
+  private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens) {
     return validateModelRequest({
       requestId: input.requestId,
       model: this.activeModelId,
       messages: input.messages,
-      maxOutputTokens: this.config.defaultMaxOutputTokens,
+      maxOutputTokens,
       reasoning: this.config.defaultReasoning,
       stream,
       timeoutMs: this.config.defaultTimeoutMs,
@@ -83,10 +87,10 @@ export class ModelService {
     });
   }
 
-  async generate(input: ModelInvocation): Promise<ModelResponse> {
+  private async generateWithOutputBudget(input: ModelInvocation, maxOutputTokens: number): Promise<ModelResponse> {
     let request;
     try {
-      request = this.createRequest(input, false);
+      request = this.createRequest(input, false, maxOutputTokens);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         throw new ModelProviderError("request_rejected", "Model invocation was invalid");
@@ -107,6 +111,21 @@ export class ModelService {
       ); } catch { /* Best-effort audit only. */ }
       throw error;
     }
+  }
+
+  async generate(input: ModelInvocation): Promise<ModelResponse> {
+    return this.generateWithOutputBudget(input, this.config.defaultMaxOutputTokens);
+  }
+
+  /**
+   * Server-owned output policy for evidence synthesis. Callers cannot pass an
+   * arbitrary token count; ordinary chat continues to use the configured default.
+   */
+  async generateResearch(input: ModelInvocation): Promise<ModelResponse> {
+    return this.generateWithOutputBudget(
+      input,
+      Math.max(this.config.defaultMaxOutputTokens, RESEARCH_MAX_OUTPUT_TOKENS)
+    );
   }
 
   async *stream(input: ModelInvocation): AsyncIterable<ModelStreamEvent> {
