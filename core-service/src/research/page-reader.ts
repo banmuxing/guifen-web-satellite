@@ -82,14 +82,19 @@ function isNonContentContainer(tag: string, attributes: string): boolean {
   const id = attributes.match(/\bid\s*=\s*["']([^"']+)["']/i)?.[1] ?? "";
   const className = attributes.match(/\bclass\s*=\s*["']([^"']+)["']/i)?.[1] ?? "";
   const identity = (id + " " + className + " " + label).toLowerCase();
-  if (/\bhidden\b/i.test(attributes) || /\baria-hidden\s*=\s*["']true["']/i.test(attributes)) return true;
+  // Match the actual boolean hidden attribute and known visually-hidden utility
+  // classes. A broad /\bhidden\b/ check also matches unrelated metadata such
+  // as data-state="not-hidden", which can hide an entire GitHub content subtree.
+  const hasHiddenAttribute = /(?:^|\s)hidden(?:\s|=|$)/i.test(attributes);
+  const hasVisuallyHiddenClass = /(?:^|\s)(?:visually-hidden|sr-only|d-none|hidden)(?:\s|$)/i.test(className);
+  if (hasHiddenAttribute || hasVisuallyHiddenClass || /\baria-hidden\s*=\s*["']true["']/i.test(attributes)) return true;
   if (role.toLowerCase() === "navigation") return true;
   if (role.toLowerCase() === "menu" || role.toLowerCase() === "menubar" || role.toLowerCase() === "tablist") return true;
   return /global[-_ ]?nav|repository[-_ ]?(?:nav|navigation)|side[-_ ]?bar|sidebar|breadcrumb|app[-_ ]?header|site[-_ ]?header|site[-_ ]?footer|underline[-_ ]?nav|flash[-_ ]?container|(?:^|[-_ ])(?:nav|navbar|navigation|menu|header|footer|toolbar|topbar|pagination|social|share)(?:$|[-_ ])/.test(identity);
 }
 
 function visibleHtmlText(fragment: string): string {
-  const tokens = /<!--[\s\S]*?-->|<![^>]*>|<\/?([a-z][\w:-]*)\b([^>]*)>/gi;
+  const tokens = /<!--[\s\S]*?-->|<![^>]*>|<\/?([a-z][\w:-]*)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
   const stack: Array<{ tag: string; excluded: boolean }> = [];
   let excludedDepth = 0;
   let cursor = 0;
@@ -245,14 +250,15 @@ function extractStructuredHtmlText(html: string): string {
   const seen = new Set<string>();
   const add = (value: unknown): void => {
     if (typeof value !== "string" || value.length < 80) return;
-    const looksLikeHtml = /<\/?[a-z][\s>]/i.test(value);
-    const normalized = looksLikeHtml ? visibleHtmlText(value) : normalizeHtmlText(value);
+    const decoded = decodeHtmlText(value);
+    const looksLikeHtml = /<\/?[a-z][\s>]/i.test(decoded);
+    const normalized = looksLikeHtml ? visibleHtmlText(decoded) : normalizeHtmlText(decoded);
     if (normalized.length < 80 || seen.has(normalized)) return;
     seen.add(normalized);
     values.push(normalized);
   };
 
-  const wantedKey = /^(?:description|full_description|long_description|readme|readme_content|overview|documentation|markdown|body)$/i;
+  const wantedKey = /^(?:description|description_html|descriptionhtml|full_description|long_description|readme|readme_content|readme_html|readmehtml|overview|documentation|markdown|body|body_html|bodyhtml|release_notes|releasenotes)$/i;
   const visit = (value: unknown, key: string, depth: number, budget: { nodes: number }): void => {
     if (depth > 12 || budget.nodes >= 20_000 || values.join("").length >= MAX_HTML_CANDIDATE_TEXT_CHARACTERS) return;
     budget.nodes += 1;
@@ -381,6 +387,10 @@ export function htmlToText(html: string): HtmlTextExtraction {
     .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "");
   const tree = parseHtmlTree(structuralHtml);
   const documentMetrics = measureHtmlNode(tree);
+  // Independent streaming fallback for malformed/irregular HTML trees. It does
+  // not execute scripts or load resources, and is used only when the tree parser
+  // finds no document text. The same substantive-content gate still applies.
+  const fallbackText = documentMetrics.text.length === 0 ? visibleHtmlText(structuralHtml) : "";
   const candidates: HtmlTreeNode[] = [];
   const pending = [...tree.children].reverse();
   while (pending.length > 0 && candidates.length < MAX_HTML_CANDIDATES) {
@@ -406,7 +416,7 @@ export function htmlToText(html: string): HtmlTextExtraction {
     if (!selected || score > selected.score) selected = { node: candidate, metrics, score };
   }
   const selectedCandidate = selected !== null && selected.score > -5 ? selected : null;
-  const documentCandidate = selectedCandidate?.metrics.text ?? documentMetrics.text;
+  const documentCandidate = selectedCandidate?.metrics.text ?? (documentMetrics.text || fallbackText);
   const structuredText = extractStructuredHtmlText(html);
   const documentIsSubstantive = isSubstantiveHtmlText(documentCandidate);
   const structuredIsSubstantive = isSubstantiveHtmlText(structuredText);
@@ -429,7 +439,7 @@ export function htmlToText(html: string): HtmlTextExtraction {
     candidateCharacters: {
       main: mainCharacters,
       article: articleCharacters,
-      document: Math.max(documentMetrics.text.length, structuredText.length)
+      document: Math.max(documentMetrics.text.length, fallbackText.length, structuredText.length)
     }
   };
 }
