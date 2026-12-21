@@ -77,6 +77,27 @@ test("does not allow callers to supply or increase the server token budget", asy
   assert.equal(captured?.maxOutputTokens, 512);
 });
 
+test("uses a larger server-owned output budget for research without changing ordinary chat", async () => {
+  const captured: ModelRequest[] = [];
+  const service = new ModelService(fakeProvider(async request => {
+    captured.push(request);
+    return response;
+  }, async function* () {}), config);
+
+  await service.generate({
+    requestId: "req-normal-budget",
+    messages: [{ role: "user", content: "普通聊天" }]
+  });
+  await service.generateResearch({
+    requestId: "req-research-budget",
+    messages: [{ role: "user", content: "多来源研究" }],
+    maxOutputTokens: 999_999
+  } as never);
+
+  assert.equal(captured[0]?.maxOutputTokens, 512);
+  assert.equal(captured[1]?.maxOutputTokens, 8_192);
+});
+
 test("rejects invalid messages without invoking the provider", async () => {
   let called = false;
   const service = new ModelService(fakeProvider(async () => {

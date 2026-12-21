@@ -695,9 +695,11 @@ export class CognitionService {
     }
     const responses: ModelResponse[] = [];
     let finalResponse: ModelResponse | null = null;
+    const generateModelResponse = (input: Parameters<ModelService["generate"]>[0]) =>
+      researchIntent.required ? this.model.generateResearch(input) : this.model.generate(input);
 
     for (let round = 0; round < 3; round += 1) {
-      const response = await this.model.generate({
+      const response = await generateModelResponse({
         requestId,
         messages,
         ...(signal === undefined ? {} : { signal }),
@@ -798,7 +800,7 @@ export class CognitionService {
     }
 
     if (!finalResponse) {
-      const response = await this.model.generate({
+      const response = await generateModelResponse({
         requestId,
         messages,
         ...(signal === undefined ? {} : { signal })
@@ -827,19 +829,22 @@ export class CognitionService {
     // Continue only plain assistant text, with no tools exposed, and keep the already
     // executed tool results in context. This never replays a settled external action.
     let continuationCount = 0;
+    // Each continuation response is appended as its own assistant message. Re-appending
+    // the accumulated answer duplicates earlier chunks in the next provider request.
+    let continuationChunk = finalResponse.text;
     while (finalResponse.finishReason === "length" &&
            !(finalResponse.toolCalls?.length) &&
            continuationCount < MAX_FINAL_RESPONSE_CONTINUATIONS) {
-      if (!finalResponse.text.trim()) {
+      if (!continuationChunk.trim()) {
         throw new ModelProviderError("response_invalid", "Model response was truncated before producing usable assistant text", null, "MODEL_RESPONSE_TRUNCATED");
       }
       const previousText: string = finalResponse.text;
-      messages.push({ role: "assistant", content: previousText });
+      messages.push({ role: "assistant", content: continuationChunk });
       messages.push({
         role: "system",
         content: "上一条 assistant 正文因输出长度限制被截断。请从原文最后一个字符之后继续写完，不要复述、重写或总结已经输出的内容；保持原有语言、结构和事实边界。当前续写阶段不允许调用任何工具，只能完成文字回答。如果已经自然结束，请只简短说明已完成。"
       });
-      const continuation = await this.model.generate({
+      const continuation = await generateModelResponse({
         requestId,
         messages,
         ...(signal === undefined ? {} : { signal })
@@ -872,6 +877,7 @@ export class CognitionService {
         durationMs: finalResponse.durationMs + continuation.durationMs
       };
       continuationCount += 1;
+      continuationChunk = continuation.text;
     }
     if (finalResponse.finishReason === "length") {
       throw new ModelProviderError("response_invalid", "Model response remained truncated after bounded continuation attempts", null, "MODEL_RESPONSE_TRUNCATED");
