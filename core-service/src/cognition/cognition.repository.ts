@@ -259,7 +259,7 @@ export class CognitionRepository {
               "；output=" + (response.usage.outputTokens ?? "未提供") +
               "；total=" + (response.usage.totalTokens ?? "未提供") + "。",
             "- 提交时间：" + now + "。"
-          ].join("\\n")
+          ].join("\n")
         : "";
       const candidateContent = baseContent + completionAudit;
       // Preserve the existing hard message-size limit. Very long research answers
