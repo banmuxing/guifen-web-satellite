@@ -3,7 +3,7 @@ import { requestPublicHttps, type PublicHttpOptions, type PublicHttpResponse } f
 
 const MAX_REDIRECTS = 3;
 const MAX_PAGE_BYTES = 1_000_000;
-const MAX_PAGE_TEXT_CHARACTERS = 32_000;
+const MAX_PAGE_TEXT_CHARACTERS = 40_000;
 const MAX_HTML_CANDIDATES = 256;
 const MAX_HTML_CANDIDATE_TEXT_CHARACTERS = 48_000;
 const PAGE_TIMEOUT_MS = 8_000;
