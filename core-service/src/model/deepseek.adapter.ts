@@ -387,6 +387,14 @@ export class DeepSeekAdapter implements ModelProvider {
       const citations = normalizeCitations(choice.message.annotations, text ?? "");
       const researchSources = normalizeResearchSources(choice.message.server_tool_calls);
       const providerToolCalls = normalizeProviderToolCalls(choice.message.server_tool_calls);
+      if (choice.finish_reason === "length" && toolCalls.length > 0) {
+        throw new ModelProviderError(
+          "response_invalid",
+          "Model provider returned truncated tool calls",
+          null,
+          "MODEL_TOOL_CALLS_TRUNCATED"
+        );
+      }
       if (choice.finish_reason === "tool_calls" && toolCalls.length === 0 && providerToolCalls.length === 0) {
         throw new ModelProviderError(
           "response_invalid",
