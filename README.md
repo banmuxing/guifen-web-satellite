@@ -73,7 +73,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 
 - Nestor 0.7.0 仍属于 `legacy-uncorrelated`，不提供严格的 requestId 回复关联；兼容模式必须保持单飞 FIFO，不能宣称具备 Core 的请求级关联能力。
 - Core 当前使用 requestId、幂等提交和 REST 状态查询；`eventResume=false`，不能宣称完整 Backend Protocol v1 conformance 或完整流式事件续接。
-- Core Satellite pending 恢复容量为 32（有界）；超过容量仍整批 fail-closed。Nestor legacy 队列容量保持 8。
+- Core 新消息本地交付队列上限为 32（`maxPendingMessages`，统计 queued/sending/waiting-reply）；请求恢复/关联追踪总容量为 128（`maxTrackedRequests`，已占用的 Outbox 请求也会占用名额）。恢复批次超过剩余追踪容量时整批 fail-closed。Nestor legacy 单飞 FIFO 保持独立，队列上限为 8。
 - 已验收正常 Core 重启，不等于异常崩溃、运行中模型请求被中断、Satellite/Core 网络断开后的真实设备故障注入已通过。
 - 语音端到端链路仍需在隔离环境和真实设备中继续验证：Core 语音轮次、连续语音 FIFO、ASR 乱序、断网恢复及 TTS 插话组合场景。
 - 当前新增的“关闭/重新查看”有源码契约自动化测试并经过 CI；完整浏览器 DOM/E2E 组件级测试仍可继续补强。CI 成功不等于所有浏览器、手机和硬件组合均已验收。
@@ -90,7 +90,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 ## 5. 下一步工作顺序
 
 1. 在隔离环境继续做异常恢复故障注入：运行中请求期间刷新、Satellite/Core 断网、Core 异常退出后恢复；核对原 requestId、幂等和无重复执行。
-2. 对 Core pending 恢复容量 32 做边界验收：32 条完整恢复、33 条整批 fail-closed；验证浏览器提示、无部分恢复和无自动派发。
+2. 对两个不同边界分别验收：新消息队列 32 条可接收、33 条拒绝入队；请求恢复追踪容量 128 条可完整恢复、129 条整批 fail-closed（若本地 Outbox 已占用名额，则按剩余容量计算）。同时验证无部分恢复、无自动派发和错误提示。
 3. 补强浏览器组件/E2E 测试：多会话切换与回复路由、历史恢复去重、不确定提示关闭/刷新后保持/重新查看，以及失败和 recoveryIncomplete 状态优先级。
 4. 完成 Core 语音真实链路验收：finalized ASR、连续语音 FIFO、ASR 乱序、断网恢复、TTS 播报与有效插话；不把单项音频模块通过等同于完整语音对话通过。
 5. 在隔离多终端环境验证同一身份下不同终端的会话归属、独立 Outbox 与请求恢复；再评估 Android、ESP32、摄像头/视觉和桌面机器人终端。

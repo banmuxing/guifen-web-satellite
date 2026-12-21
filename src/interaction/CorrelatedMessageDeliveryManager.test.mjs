@@ -603,7 +603,7 @@ test("fails closed without partially restoring or dispatching when pending recov
   h.manager.dispose();
 });
 
-test("the production Core capacity of 32 restores a nine-request backlog atomically in FIFO order", () => {
+test("a nine-request Core recovery backlog fits the 128-slot tracker independently of the 32-message outgoing queue", () => {
   const h = createHarness({ maxPendingMessages: 32, maxTrackedRequests: 128 });
   const requests = Array.from({ length: 9 }, (_, index) => ({
     requestId: `production-capacity-${index + 1}`,
@@ -748,5 +748,76 @@ test("refuses to reuse an Outbox after its authenticated Core device identity ch
   h.manager.bindOutboxOwner("core-device-b");
   assert.equal(h.manager.getSnapshot().recoveryIncomplete, true);
   assert.equal(h.submitted.length, 0);
+  h.manager.dispose();
+});
+
+
+test("the Core outgoing delivery queue accepts exactly 32 pending messages and rejects the 33rd", () => {
+  const h = createHarness({ maxPendingMessages: 32, maxTrackedRequests: 128 });
+  h.manager.setConnectionState(true);
+
+  const accepted = Array.from({ length: 32 }, (_, index) =>
+    h.manager.enqueue({ source: "user-text", text: `队列消息${index + 1}` }),
+  );
+  assert.equal(accepted.every(Boolean), true);
+  assert.equal(h.submitted.length, 1, "only the head of the FIFO may be active");
+  assert.equal(h.manager.getSnapshot().messages.length, 32);
+  assert.equal(h.manager.getSnapshot().queuedCount, 31);
+  assert.equal(h.manager.enqueue({ source: "user-text", text: "第 33 条消息" }), null);
+  assert.equal(h.manager.getSnapshot().messages.length, 32, "rejecting overflow must preserve the original 32 records");
+  assert.equal(h.manager.getSnapshot().queuedCount, 31);
+  assert.equal(h.faults.at(-1).code, "delivery.queue-full");
+  h.manager.dispose();
+});
+
+test("the Core recovery tracker restores exactly 128 pending requests in FIFO order", () => {
+  const h = createHarness({
+    maxPendingMessages: 32,
+    maxTrackedRequests: 128,
+    maxHistoryMessages: 128,
+  });
+  const requests = Array.from({ length: 128 }, (_, index) => ({
+    requestId: `recovery-capacity-${index + 1}`,
+    conversationId: "conversation-capacity",
+    sequenceNo: index + 1,
+    text: `恢复请求${index + 1}`,
+    status: "indeterminate",
+  }));
+
+  h.manager.restorePending(requests);
+  const snapshot = h.manager.getSnapshot();
+
+  assert.equal(snapshot.recoveryIncomplete, false);
+  assert.equal(snapshot.messages.length, 128);
+  assert.deepEqual(snapshot.messages.map(message => message.requestId),
+    requests.map(request => request.requestId));
+  assert.deepEqual(snapshot.messages.map(message => message.text),
+    requests.map(request => request.text));
+  assert.equal(snapshot.blockedByUncertainMessageId, snapshot.messages[0].messageId);
+  assert.equal(h.submitted.length, 0, "restoration must only reconcile original request IDs");
+  h.manager.dispose();
+});
+
+test("the 129th Core recovery request fails closed without partial restore or dispatch", () => {
+  const h = createHarness({
+    maxPendingMessages: 32,
+    maxTrackedRequests: 128,
+    maxHistoryMessages: 128,
+  });
+  const requests = Array.from({ length: 129 }, (_, index) => ({
+    requestId: `recovery-overflow-${index + 1}`,
+    text: `超容量恢复请求${index + 1}`,
+    status: "indeterminate",
+  }));
+
+  h.manager.restorePending(requests);
+  const snapshot = h.manager.getSnapshot();
+
+  assert.equal(snapshot.recoveryIncomplete, true);
+  assert.equal(snapshot.messages.length, 0, "an over-capacity snapshot must not be partially restored");
+  assert.equal(snapshot.blockedByUncertainMessageId, null);
+  assert.equal(h.faults.some(fault => fault.code === "delivery.pending-recovery-capacity"), true);
+  assert.equal(h.manager.enqueue({ source: "user-text", text: "恢复不完整时的新消息" }), null);
+  assert.equal(h.submitted.length, 0, "neither restore nor a later enqueue may dispatch");
   h.manager.dispose();
 });

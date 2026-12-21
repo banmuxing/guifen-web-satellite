@@ -10,7 +10,7 @@ Core's server-side ordering is immutable insertion FIFO. `updated_at` is not use
 
 ## Local delivery capacity
 
-The correlated delivery manager validates the complete restored set before adding any records. If the complete set exceeds the available pending-message or tracker capacity, it restores none of the set, reports `delivery.pending-recovery-capacity`, sets `recoveryIncomplete`, rejects new enqueue attempts, and keeps dispatch paused. This is deliberately fail-closed.
+The correlated delivery manager validates the complete restored set before adding any records. Recovery is bounded by the available request-tracker slots, not by the separate outgoing-message queue. The current Core composition uses `maxTrackedRequests: 128`; records already restored from the browser Outbox consume those slots, so a server snapshot may add only the remaining capacity. If the full set does not fit, it restores none of that server batch, reports `delivery.pending-recovery-capacity`, sets `recoveryIncomplete`, rejects new enqueue attempts, and keeps dispatch paused. This is deliberately fail-closed.
 
 Restored requests retain their original requestId and text. The manager queries/reconciles them in FIFO order; it never manufactures a replacement requestId or blindly resubmits an uncertain request. A terminal resolution of the oldest restored request permits recovery of the next one.
 
@@ -25,6 +25,8 @@ Automated coverage includes:
 - Stable page cursor progression and invalid/repeating cursor rejection.
 - 23 Core repository records over multiple pages, with a concurrent later insertion excluded by the snapshot.
 - FIFO restoration, requestId deduplication, and no new submit during restore.
+- Exact 32/33 outgoing queue boundary: 32 remain queued/in flight; the 33rd is rejected without mutating the first 32.
+- Exact 128/129 request-tracker recovery boundary: 128 restore in FIFO order; 129 fail closed with zero partial restore and zero submit.
 - Capacity overflow fails closed without partially restoring or sending.
 - Existing Nestor and legacy delivery tests remain part of the full repository test suite.
 
@@ -54,11 +56,16 @@ The implementation PR #49 is merged into `satellite/main` at `2615242a3839e7778b
 - Keep Identity/Memory inactive and do not send real dialogue or voice turns.
 - If the device or backend regresses, restore the previously recorded image digest without changing Core data or Caddy/Nginx.
 
-## Current Core-mode capacity limit
+## Current Core-mode queue and recovery limits (audited 2026-12-21)
 
-The Core session composition now configures a bounded `maxPendingMessages: 32` (with `maxTrackedRequests: 128`). This allows the observed nine-request backlog to restore in full while preserving the all-or-nothing guard. If the complete server backlog exceeds 32, the delivery manager still rejects the entire batch, exposes `recoveryIncomplete`, and pauses all new submissions; it never restores only the first 32.
+The Core session composition configures two independent bounds:
 
-The limit is deliberately finite to bound browser memory and UI state. The restored requests retain their original requestIds and are reconciled in FIFO order; restore itself does not submit replacement requests. The regression test verifies all nine requests are restored, in order, with no submit triggered by the restore operation.
+- `maxPendingMessages: 32` limits new local deliveries in `queued`, `sending`, or `waiting-reply` state. The 33rd concurrent pending message is rejected with `delivery.queue-full`; the first 32 remain intact.
+- `maxTrackedRequests: 128` limits the request tracker used for request correlation and server-owned pending recovery. With no prior Outbox records, 128 restored requests fit; 129 do not. If Outbox records have already been restored, they consume tracker slots and reduce the remaining server-recovery capacity.
+
+`restorePending()` checks the complete server snapshot against the remaining tracker capacity before registering any request. An over-capacity batch is rejected atomically: zero records from that batch are added, `recoveryIncomplete` is set, new enqueue attempts are rejected, and no request is submitted. Restored requests retain their original requestIds and are reconciled in FIFO order. The Core adapter's separate startup scan ceiling remains 1,000 unresolved records across fixed-snapshot pages; it is not the browser tracker capacity.
+
+The historical 2026-12-17 note below records the earlier interpretation that 32 was the recovery cap. The 2026-12-21 source audit corrects that wording: 32 is the outgoing queue cap, while 128 is the request-tracking/recovery cap.
 
 
 ---
@@ -76,7 +83,7 @@ The limit is deliberately finite to bound browser memory and UI state. The resto
 
 - 真实隔离验收发现 Core 返回 9 条待恢复请求，而 Satellite Core 会话本地容量仍为 8，导致完整快照被安全拒绝。
 - 将 Core 会话 `maxPendingMessages` 从 8 调整为 32；Nestor legacy 队列仍保持原有 8，不改变其行为。
-- 新增回归：9 条原始 requestId 全部按 FIFO 恢复，不创建替代 requestId、不在恢复阶段发送新请求；超过 32 条仍整批 fail-closed。
+- 新增回归：9 条原始 requestId 全部按 FIFO 恢复，不创建替代 requestId、不在恢复阶段发送新请求。注：当时将 `maxPendingMessages: 32` 解释为恢复上限；2026-12-21 的源码审计已校正为“新消息队列 32、请求追踪/恢复 128”，以本文当前容量说明为准。
 - 该修正仅改变 Satellite 的有界本地恢复容量，不改变 Core 队列、数据库、权限、幂等语义或自动重发策略。
 
 
