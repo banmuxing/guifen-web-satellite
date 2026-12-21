@@ -61,9 +61,72 @@ const deliverySnapshot = ref<MessageDeliverySnapshot>({
   blockedByFailedMessageId: null,
   messages: [],
 });
-const uncertainDelivery = computed(() => deliverySnapshot.value.messages.find(
-  (message) => message.messageId === deliverySnapshot.value.blockedByUncertainMessageId,
-));
+const HIDDEN_UNCERTAIN_DELIVERIES_KEY = "guifen-satellite-hidden-uncertain-deliveries";
+
+function loadHiddenUncertainMessageIds(): string[] {
+  try {
+    if (typeof window === "undefined") return [];
+    const stored = window.localStorage.getItem(HIDDEN_UNCERTAIN_DELIVERIES_KEY);
+    if (!stored) return [];
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((value): value is string =>
+      typeof value === "string" && value.length > 0 && value.length <= 200,
+    ))].slice(-32);
+  } catch {
+    return [];
+  }
+}
+
+const hiddenUncertainMessageIds = ref<string[]>(loadHiddenUncertainMessageIds());
+const showHiddenDeliveryHistory = ref(false);
+const uncertainDelivery = computed(() => {
+  const messageId = deliverySnapshot.value.blockedByUncertainMessageId;
+  if (!messageId || hiddenUncertainMessageIds.value.includes(messageId)) return undefined;
+  return deliverySnapshot.value.messages.find((message) => message.messageId === messageId);
+});
+const hiddenDeliveryRecords = computed(() => {
+  const hiddenIds = new Set(hiddenUncertainMessageIds.value);
+  return deliverySnapshot.value.messages.filter((message) => hiddenIds.has(message.messageId));
+});
+
+function persistHiddenUncertainMessageIds(): void {
+  try {
+    window.localStorage.setItem(
+      HIDDEN_UNCERTAIN_DELIVERIES_KEY,
+      JSON.stringify(hiddenUncertainMessageIds.value.slice(-32)),
+    );
+  } catch {
+    // Hiding remains effective for this page even when browser storage is unavailable.
+  }
+}
+
+function hideUncertainDelivery(): void {
+  const messageId = deliverySnapshot.value.blockedByUncertainMessageId;
+  if (!messageId || hiddenUncertainMessageIds.value.includes(messageId)) return;
+  hiddenUncertainMessageIds.value = [...hiddenUncertainMessageIds.value, messageId].slice(-32);
+  persistHiddenUncertainMessageIds();
+}
+
+function restoreUncertainDelivery(messageId: string): void {
+  hiddenUncertainMessageIds.value = hiddenUncertainMessageIds.value.filter((id) => id !== messageId);
+  persistHiddenUncertainMessageIds();
+  showHiddenDeliveryHistory.value = false;
+}
+
+function deliveryStateLabel(state: string): string {
+  const labels: Record<string, string> = {
+    queued: "等待发送",
+    sending: "正在发送",
+    "waiting-reply": "等待回复",
+    completed: "已完成",
+    failed: "执行失败",
+    uncertain: "结果待核实",
+    abandoned: "已停止等待",
+    skipped: "已跳过",
+  };
+  return labels[state] ?? "历史请求";
+}
 const failedDelivery = computed(() => deliverySnapshot.value.messages.find(
   (message) => message.messageId === deliverySnapshot.value.blockedByFailedMessageId,
 ));
@@ -895,8 +958,17 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <section v-if="deliverySnapshot.blockedByUncertainMessageId" class="delivery-warning">
-      <strong>历史请求结果待核实</strong>
+    <section v-if="uncertainDelivery" class="delivery-warning">
+      <div class="delivery-warning-heading">
+        <strong>历史请求结果待核实</strong>
+        <button
+          class="delivery-warning-close"
+          type="button"
+          aria-label="关闭此提示"
+          title="仅隐藏提示，原请求与审计记录保留"
+          @click="hideUncertainDelivery"
+        >×</button>
+      </div>
       <p>这条请求可能已执行，但终端没有收到可确认的回复。Core 会保留原 requestId 和审计状态；它不会阻止新消息提交，也不会被自动重发。</p>
       <p v-if="uncertainDelivery && 'text' in uncertainDelivery">待确认内容：{{ uncertainDelivery.text }}</p>
       <div v-if="backendMode === 'nestor'" class="delivery-actions">
@@ -906,6 +978,31 @@ onUnmounted(() => {
       <div v-else class="delivery-actions">
         <button type="button" @click="recoverCoreUncertain">查询 Core 原请求状态</button>
         <p>无需放弃等待即可继续聊天。可以查询原请求状态，查询不会重新提交它。</p>
+      </div>
+    </section>
+    <section v-if="hiddenDeliveryRecords.length > 0" class="hidden-delivery-history">
+      <button
+        class="hidden-delivery-history-toggle"
+        type="button"
+        :aria-expanded="showHiddenDeliveryHistory"
+        @click="showHiddenDeliveryHistory = !showHiddenDeliveryHistory"
+      >
+        已隐藏 {{ hiddenDeliveryRecords.length }} 条请求提示 · {{ showHiddenDeliveryHistory ? "收起" : "重新查看" }}
+      </button>
+      <div v-if="showHiddenDeliveryHistory" class="hidden-delivery-history-list">
+        <article v-for="record in hiddenDeliveryRecords" :key="record.messageId" class="hidden-delivery-history-item">
+          <div>
+            <strong>{{ deliveryStateLabel(record.state) }}</strong>
+            <p>{{ "text" in record ? record.text : "唤醒通知" }}</p>
+            <small v-if="record.requestId">原 requestId：{{ record.requestId }}</small>
+            <small>关闭只隐藏提示；请求状态与审计记录仍保留。</small>
+          </div>
+          <button
+            v-if="record.state === 'uncertain' && record.messageId === deliverySnapshot.blockedByUncertainMessageId"
+            type="button"
+            @click="restoreUncertainDelivery(record.messageId)"
+          >重新显示提示</button>
+        </article>
       </div>
     </section>
     <section v-else-if="deliverySnapshot.blockedByFailedMessageId" class="delivery-warning">
