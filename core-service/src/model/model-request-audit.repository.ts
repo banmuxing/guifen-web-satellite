@@ -417,6 +417,8 @@ export class ModelRequestAuditRepository {
       }
       if (row.provider_response_id) lines.push("  - 供应商响应 ID：" + row.provider_response_id + "。");
       if (row.input_tokens !== null) lines.push("  - 供应商返回 input_tokens=" + row.input_tokens + "。");
+      if (row.output_tokens !== null) lines.push("  - 供应商返回 output_tokens=" + row.output_tokens + "。");
+      if (row.total_tokens !== null) lines.push("  - 供应商返回 total_tokens=" + row.total_tokens + "。");
       if (row.error_kind) lines.push("  - 调用错误类型：" + row.error_kind + "。");
     }
     lines.push("- **证据边界：** dispatch_attempted 表示 Core 调用了 fetch；HTTP 响应状态表示收到上游响应；completed 表示 Core 成功解析了模型响应。即使 HTTP 200，也不能证明模型内部逐字读取或正确使用了全部正文。");
