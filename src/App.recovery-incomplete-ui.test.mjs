@@ -63,3 +63,31 @@ test("an uncertain historical delivery remains visible but does not disable new 
   assert.doesNotMatch(guard, /blockedByUncertainMessageId/);
   assert.match(appSource, /它不会阻止新消息提交/);
 });
+
+test("closing an uncertain warning only stores a local presentation preference", () => {
+  assert.match(appSource, /HIDDEN_UNCERTAIN_DELIVERIES_KEY/);
+  assert.match(appSource, /localStorage\.setItem\(\s*HIDDEN_UNCERTAIN_DELIVERIES_KEY/);
+  assert.match(appSource, /@click="hideUncertainDelivery"/);
+
+  const start = appSource.indexOf("function hideUncertainDelivery");
+  const end = appSource.indexOf("function restoreUncertainDelivery", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = appSource.slice(start, end);
+  assert.match(handler, /hiddenUncertainMessageIds\.value/);
+  assert.match(handler, /persistHiddenUncertainMessageIds\(\)/);
+  assert.doesNotMatch(handler, /backendSession|recoverUncertain|resolveUncertain|abandonUncertain|enqueue|retry/);
+});
+
+test("hidden request records remain available and can be shown again", () => {
+  assert.match(appSource, /hiddenDeliveryRecords/);
+  assert.match(appSource, /已隐藏 \{\{ hiddenDeliveryRecords\.length \}\} 条请求提示/);
+  assert.match(appSource, /@click="restoreUncertainDelivery\(record\.messageId\)"/);
+  assert.match(appSource, /重新显示提示/);
+  assert.match(appSource, /请求状态与审计记录仍保留/);
+});
+
+test("hiding an uncertain warning does not change request-state recovery behavior", () => {
+  assert.match(appSource, /function recoverCoreUncertain\(\): void/);
+  assert.match(appSource, /void backendSession\.recoverUncertain\(\)/);
+  assert.match(appSource, /它不会阻止新消息提交，也不会被自动重发/);
+});
