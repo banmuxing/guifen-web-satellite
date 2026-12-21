@@ -10,6 +10,7 @@ import { CognitionService } from "../src/cognition/cognition.service.js";
 import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 import { ModelProviderError } from "../src/model/model.error.js";
 import { ModelService } from "../src/model/model.service.js";
+import { ModelRequestAuditRepository } from "../src/model/model-request-audit.repository.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
 
@@ -66,6 +67,8 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
     stream: async function* (): AsyncIterable<ModelStreamEvent> {}
   };
   const model = new ModelService(provider, config);
+  const modelRequestAudits = new ModelRequestAuditRepository(database);
+  model.setRequestAuditFactory((request, providerId) => modelRequestAudits.begin(request, providerId));
   const cognition = new CognitionService(database, model, undefined, tools);
   return { database, databasePath, dialogue, conversation, cognition, model, getCalls: () => calls };
 }
