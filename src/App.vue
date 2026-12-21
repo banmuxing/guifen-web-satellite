@@ -83,8 +83,8 @@ const showHiddenDeliveryHistory = ref(false);
 
 function deliveryNoticeKey(message: { messageId: string; requestId?: string }): string {
   return message.requestId
-    ? \`request:\${message.requestId}\`
-    : \`message:\${message.messageId}\`;
+    ? `request:${message.requestId}`
+    : `message:${message.messageId}`;
 }
 
 const uncertainDelivery = computed(() => {
