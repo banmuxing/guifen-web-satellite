@@ -833,7 +833,7 @@ export class CognitionService {
       if (!finalResponse.text.trim()) {
         throw new ModelProviderError("response_invalid", "Model response was truncated before producing usable assistant text", null, "MODEL_RESPONSE_TRUNCATED");
       }
-      const previousText = finalResponse.text;
+      const previousText: string = finalResponse.text;
       messages.push({ role: "assistant", content: previousText });
       messages.push({
         role: "system",
