@@ -980,6 +980,27 @@ onUnmounted(() => {
         <p>无需放弃等待即可继续聊天。可以查询原请求状态，查询不会重新提交它。</p>
       </div>
     </section>
+    <section v-else-if="deliverySnapshot.blockedByFailedMessageId" class="delivery-warning">
+      <strong>消息未被后台接受，队列已暂停</strong>
+      <p>这条消息没有被后台接受。为保证指令顺序，后续消息不会越过它自动发送。</p>
+      <p v-if="failedDelivery && 'text' in failedDelivery">未发送内容：{{ failedDelivery.text }}</p>
+      <p v-if="failedDelivery?.failure">
+        错误代码：<code>{{ failedDelivery.failure.code }}</code>；{{ failedDelivery.failure.message }}
+      </p>
+      <div class="delivery-actions">
+        <button v-if="backendMode === 'nestor'" type="button" @click="retryFailedDelivery">重新发送此条</button>
+        <p v-else>Core 已明确标记本条未执行。当前不提供同一 requestId 的安全重试；可跳过后继续，或保留现场等待后续处理。</p>
+        <button type="button" @click="skipFailedDelivery">跳过此条，继续队列</button>
+      </div>
+    </section>
+    <section v-else-if="deliverySnapshot.recoveryIncomplete" class="delivery-warning">
+      <strong>待恢复请求未能完整装载，所有新指令已暂停</strong>
+      <p>Core 返回的待恢复请求超过本地安全容量、恢复数据未通过完整性校验，或浏览器 Outbox 无法安全读取/写入。系统没有部分恢复请求，也不会自动重发或丢弃请求。</p>
+      <p>请暂时不要切换后台或重复提交这些指令。需要先检查 Core 待恢复队列并确认每条原请求的状态，再决定如何继续。</p>
+    </section>
+    <p v-else-if="deliverySnapshot.queuedCount > 0" class="delivery-queue-status">
+      {{ deliverySnapshot.queuedCount }} 条消息正在按顺序排队等待处理
+    </p>
     <section v-if="hiddenDeliveryRecords.length > 0" class="hidden-delivery-history">
       <button
         class="hidden-delivery-history-toggle"
@@ -1005,27 +1026,6 @@ onUnmounted(() => {
         </article>
       </div>
     </section>
-    <section v-else-if="deliverySnapshot.blockedByFailedMessageId" class="delivery-warning">
-      <strong>消息未被后台接受，队列已暂停</strong>
-      <p>这条消息没有被后台接受。为保证指令顺序，后续消息不会越过它自动发送。</p>
-      <p v-if="failedDelivery && 'text' in failedDelivery">未发送内容：{{ failedDelivery.text }}</p>
-      <p v-if="failedDelivery?.failure">
-        错误代码：<code>{{ failedDelivery.failure.code }}</code>；{{ failedDelivery.failure.message }}
-      </p>
-      <div class="delivery-actions">
-        <button v-if="backendMode === 'nestor'" type="button" @click="retryFailedDelivery">重新发送此条</button>
-        <p v-else>Core 已明确标记本条未执行。当前不提供同一 requestId 的安全重试；可跳过后继续，或保留现场等待后续处理。</p>
-        <button type="button" @click="skipFailedDelivery">跳过此条，继续队列</button>
-      </div>
-    </section>
-    <section v-else-if="deliverySnapshot.recoveryIncomplete" class="delivery-warning">
-      <strong>待恢复请求未能完整装载，所有新指令已暂停</strong>
-      <p>Core 返回的待恢复请求超过本地安全容量、恢复数据未通过完整性校验，或浏览器 Outbox 无法安全读取/写入。系统没有部分恢复请求，也不会自动重发或丢弃请求。</p>
-      <p>请暂时不要切换后台或重复提交这些指令。需要先检查 Core 待恢复队列并确认每条原请求的状态，再决定如何继续。</p>
-    </section>
-    <p v-else-if="deliverySnapshot.queuedCount > 0" class="delivery-queue-status">
-      {{ deliverySnapshot.queuedCount }} 条消息正在按顺序排队等待处理
-    </p>
 
 
       </div>
