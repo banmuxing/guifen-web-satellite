@@ -497,3 +497,35 @@ test("reports the exact serialized provider body and HTTP response to request au
   assert.equal(httpStatus, 200);
   assert.equal(dispatchedBody.includes("test-secret"), false);
 });
+
+
+test("rejects tool calls when the provider marks the response as length-truncated", async () => {
+  const client = adapter(async () => response({
+    choices: [{
+      message: {
+        role: "assistant",
+        content: null,
+        tool_calls: [{
+          id: "call-partial",
+          type: "function",
+          function: { name: "web_search", arguments: JSON.stringify({ query: "partial" }) }
+        }]
+      },
+      finish_reason: "length"
+    }]
+  }));
+  const tools = [{
+    type: "function" as const,
+    function: {
+      name: "web_search",
+      description: "Search public information",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] }
+    }
+  }];
+  await assert.rejects(client.generate({ ...request, tools }), (error: unknown) =>
+    error instanceof ModelProviderError &&
+    error.kind === "response_invalid" &&
+    error.diagnosticCode === "MODEL_TOOL_CALLS_TRUNCATED"
+  );
+});
+
