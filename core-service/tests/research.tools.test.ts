@@ -158,3 +158,35 @@ describe("research page text delivery", () => {
   });
 });
 
+describe("research public-page delivery ceiling", () => {
+  it("delivers a 34k-character page without silently truncating the evidence", async () => {
+    const longText = "Docker Compose release evidence and changelog details. ".repeat(650);
+    assert.ok(longText.length > 32_000 && longText.length < 40_000);
+    const page: PublicPage = {
+      url: "https://github.com/docker/compose/releases",
+      title: "Releases · docker/compose",
+      contentType: "text/html",
+      rawContentType: "text/html; charset=utf-8",
+      sourceType: "html",
+      statusCode: 200,
+      responseBytes: Buffer.byteLength(longText, "utf8"),
+      candidateCharacters: { main: longText.length, article: longText.length, document: longText.length },
+      text: longText,
+      contentCharacters: longText.length,
+      contentTruncated: false,
+      contentQuality: "substantive",
+      extractionMethod: "main",
+      fetchedAt: "2026-12-21T00:00:00.000Z"
+    };
+    const tools = createResearchTools(undefined, { readPublicPage: async () => page });
+    const readTool = tools.find(tool => tool.id === "read_public_page");
+    assert.ok(readTool);
+    const result = await readTool.execute({ url: page.url }, context) as Record<string, unknown>;
+    assert.equal(result.text, longText);
+    assert.equal(result.textCharacters, longText.length);
+    assert.equal(result.textUtf8Bytes, Buffer.byteLength(longText, "utf8"));
+    assert.equal(result.contentTruncated, false);
+    assert.equal(result.excerptTruncated, false);
+  });
+});
+
