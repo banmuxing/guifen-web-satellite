@@ -1237,7 +1237,7 @@ describe("CognitionService", () => {
       response_finish_reason: string;
       dispatch_status: string;
     };
-    assert.equal(linkage.external_request_id, "research-audit-context:1");
+    assert.equal(linkage.external_request_id, "research-audit-context");
     assert.equal(linkage.model_audit_request_id, result.invocation.id);
     assert.equal(linkage.response_finish_reason, "stop");
     assert.equal(linkage.dispatch_status, "completed");
