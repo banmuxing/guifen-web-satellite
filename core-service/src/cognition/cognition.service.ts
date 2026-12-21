@@ -700,13 +700,13 @@ export class CognitionService {
 
     let lastResearchAuditContext = "";
     const appendResearchAuditContext = (): void => {
-      if (!researchIntent.required && researchExecutions.length === 0) return;
+      if (weatherIntent || (!researchIntent.required && researchExecutions.length === 0)) return;
       const executionAudit = this.researchExecutionRepository.formatForInvocation(requestId);
       const previousModelAudit = this.modelRequestAuditRepository.formatForRequest(requestId);
       const snapshot = [executionAudit, previousModelAudit].filter(section => section.trim().length > 0).join("\n\n");
       if (!snapshot || snapshot === lastResearchAuditContext) return;
       lastResearchAuditContext = snapshot;
-      messages.push({
+      const auditMessage: ModelMessage = {
         role: "system",
         content: [
           "【Core 持久化 Research 审计快照】",
@@ -718,7 +718,12 @@ export class CognitionService {
           "最终对话 Turn 状态要等 Core 保存最终回答后才能确定。不得提前声称 Turn 已 completed；Core 会在最终输出中追加本轮完整模型请求审计。",
           snapshot
         ].join("\n\n")
-      });
+      };
+      const currentUserIndex = messages.reduce(
+        (lastIndex, message, index) => message.role === "user" ? index : lastIndex,
+        -1
+      );
+      messages.splice(currentUserIndex >= 0 ? currentUserIndex : messages.length, 0, auditMessage);
     };
 
     for (let round = 0; round < 3; round += 1) {
