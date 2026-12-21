@@ -508,7 +508,7 @@ test("rejects tool calls when the provider marks the response as length-truncate
         tool_calls: [{
           id: "call-partial",
           type: "function",
-          function: { name: "web_search", arguments: "{\\"query\\":\\"partial\\"}" }
+          function: { name: "web_search", arguments: JSON.stringify({ query: "partial" }) }
         }]
       },
       finish_reason: "length"
