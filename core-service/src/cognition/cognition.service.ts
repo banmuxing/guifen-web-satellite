@@ -149,6 +149,10 @@ type ResearchExecutionRecord = {
   readonly reused?: boolean;
 };
 
+type CognitionGeneratedResponse = ModelResponse & {
+  readonly coreResearchAuditRequired?: boolean;
+};
+
 function safeResearchLabel(value: unknown, maxLength = 160): string {
   if (typeof value !== "string") return "";
   const normalized = value.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
@@ -447,7 +451,7 @@ export class CognitionService {
     this.modelRequestAuditRepository = modelRequestAuditRepository ?? new ModelRequestAuditRepository(database);
   }
 
-  private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal): Promise<ModelResponse> {
+  private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal): Promise<CognitionGeneratedResponse> {
     const startedAt = Date.now();
     const latestUserText = [...initialMessages].reverse().find(message => message.role === "user")?.content ?? "";
     const previousWeatherLocation = extractPreviousWeatherLocation(initialMessages);
@@ -1003,7 +1007,8 @@ export class CognitionService {
         cacheMissInputTokens: aggregate("cacheMissInputTokens"),
         reasoningTokens: aggregate("reasoningTokens")
       },
-      durationMs: Math.max(0, Date.now() - startedAt)
+      durationMs: Math.max(0, Date.now() - startedAt),
+      coreResearchAuditRequired: researchAuditNeeded
     };
   }
 
@@ -1177,7 +1182,12 @@ export class CognitionService {
         };
       }
 
-      const completed = this.repository.completeInvocation(input.principalId, accepted.turn.id, response);
+      const completed = this.repository.completeInvocation(
+        input.principalId,
+        accepted.turn.id,
+        response,
+        response.coreResearchAuditRequired === true
+      );
       return {
         status: completed.turn.status,
         duplicate: false,
