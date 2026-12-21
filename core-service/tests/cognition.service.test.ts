@@ -10,6 +10,7 @@ import { CognitionService } from "../src/cognition/cognition.service.js";
 import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 import { ModelProviderError } from "../src/model/model.error.js";
 import { ModelService } from "../src/model/model.service.js";
+import { ModelRequestAuditRepository } from "../src/model/model-request-audit.repository.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
 
@@ -66,6 +67,8 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
     stream: async function* (): AsyncIterable<ModelStreamEvent> {}
   };
   const model = new ModelService(provider, config);
+  const modelRequestAudits = new ModelRequestAuditRepository(database);
+  model.setRequestAuditFactory((request, providerId) => modelRequestAudits.begin(request, providerId));
   const cognition = new CognitionService(database, model, undefined, tools);
   return { database, databasePath, dialogue, conversation, cognition, model, getCalls: () => calls };
 }
@@ -1178,6 +1181,68 @@ describe("CognitionService", () => {
   });
 
 
+
+  it("provides persisted Research execution audit context before final synthesis", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({
+        url: input.url,
+        title: "Official page",
+        sourceType: "text",
+        contentCharacters: 38,
+        text: "Persisted page body for audit context."
+      })
+    });
+    let captured: ModelRequest | undefined;
+    const state = setup(async request => {
+      captured = request;
+      return response(request);
+    }, tools);
+    const url = "https://example.com/persisted-audit";
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-audit-context",
+      content: "请读取这个官方页面并完整核实：" + url
+    });
+
+    assert.equal(result.status, "completed");
+    assert.ok(result.invocation?.id);
+    const auditContext = captured?.messages
+      .filter(message => message.role === "system")
+      .map(message => message.content)
+      .filter(content => content.includes("Core 持久化 Research 审计快照"))
+      .join("\n") ?? "";
+    assert.match(auditContext, /Research 数据库级审计统计/);
+    assert.match(auditContext, new RegExp("invocation_id：" + result.invocation.id));
+    assert.match(auditContext, /执行记录总数：1；成功：1；失败：0；待完成：0；状态不确定：0/);
+    assert.match(auditContext, /最终对话 Turn 状态要等 Core 保存最终回答后才能确定/);
+
+    const linkage = state.database.prepare(`
+      SELECT mi.request_id AS external_request_id, mra.request_id AS model_audit_request_id,
+             mra.response_finish_reason, mra.dispatch_status
+      FROM model_invocations mi
+      JOIN model_request_audits mra ON mra.request_id = mi.id
+      WHERE mi.id = ?
+    `).get(result.invocation.id) as {
+      external_request_id: string;
+      model_audit_request_id: string;
+      response_finish_reason: string;
+      dispatch_status: string;
+    };
+    assert.equal(linkage.external_request_id, "research-audit-context");
+    assert.equal(linkage.model_audit_request_id, result.invocation.id);
+    assert.equal(linkage.response_finish_reason, "stop");
+    assert.equal(linkage.dispatch_status, "completed");
+    state.database.close();
+  });
 
   it("executes a requested page read before generation and never exposes search when search is forbidden", async () => {
     const tools = new ExternalToolRegistry();

@@ -698,7 +698,36 @@ export class CognitionService {
     const generateModelResponse = (input: Parameters<ModelService["generate"]>[0]) =>
       researchIntent.required ? this.model.generateResearch(input) : this.model.generate(input);
 
+    let lastResearchAuditContext = "";
+    const appendResearchAuditContext = (): void => {
+      if (weatherIntent || (!researchIntent.required && researchExecutions.length === 0)) return;
+      const executionAudit = this.researchExecutionRepository.formatForInvocation(requestId);
+      const previousModelAudit = this.modelRequestAuditRepository.formatForRequest(requestId);
+      const snapshot = [executionAudit, previousModelAudit].filter(section => section.trim().length > 0).join("\n\n");
+      if (!snapshot || snapshot === lastResearchAuditContext) return;
+      lastResearchAuditContext = snapshot;
+      const auditMessage: ModelMessage = {
+        role: "system",
+        content: [
+          "【Core 持久化 Research 审计快照】",
+          "以下记录由 Core 在当前模型请求发出前直接查询本轮 SQLite 审计表得到，是本轮执行元数据；它不是网页内容，也不能证明模型已正确理解来源。",
+          "你可以依据已列出的数据库记录准确报告 invocation_id、Research 工具执行数量和状态，以及此前已完成的模型请求轮次。不得声称这些已列出的记录“未验证”或“没有查到”。",
+          previousModelAudit
+            ? "下方模型请求审计只覆盖当前请求之前已经结束的轮次；当前即将发出的模型请求尚未结束，其 finish_reason、HTTP 结果和 Token 用量要在响应结束后才能确认。"
+            : "当前请求之前还没有已结束的模型请求审计轮次；即将发出的请求尚未结束，其 finish_reason、HTTP 结果和 Token 用量要在响应结束后才能确认。",
+          "最终对话 Turn 状态要等 Core 保存最终回答后才能确定。不得提前声称 Turn 已 completed；Core 会在最终输出中追加本轮完整模型请求审计。",
+          snapshot
+        ].join("\n\n")
+      };
+      const currentUserIndex = messages.reduce(
+        (lastIndex, message, index) => message.role === "user" ? index : lastIndex,
+        -1
+      );
+      messages.splice(currentUserIndex >= 0 ? currentUserIndex : messages.length, 0, auditMessage);
+    };
+
     for (let round = 0; round < 3; round += 1) {
+      appendResearchAuditContext();
       const response = await generateModelResponse({
         requestId,
         messages,
@@ -839,6 +868,7 @@ export class CognitionService {
         throw new ModelProviderError("response_invalid", "Model response was truncated before producing usable assistant text", null, "MODEL_RESPONSE_TRUNCATED");
       }
       const previousText: string = finalResponse.text;
+      appendResearchAuditContext();
       messages.push({ role: "assistant", content: continuationChunk });
       messages.push({
         role: "system",
