@@ -221,11 +221,16 @@ export class CognitionRepository {
     return mapMessage(row);
   }
 
-  completeInvocation(principalId: string, turnId: string, response: ModelResponse): {
+  completeInvocation(
+    principalId: string,
+    turnId: string,
+    response: ModelResponse,
+    includeResearchCompletionAudit = false
+  ): {
     invocation: ModelInvocationRecord; turn: DialogueTurnRecord; assistantMessage: DialogueMessageRecord;
   } {
-    const content = response.text.trim();
-    if (!content || content.length > 32_000) throw new Error("COGNITION_INVALID_MODEL_RESPONSE");
+    const baseContent = response.text.trim();
+    if (!baseContent || baseContent.length > 32_000) throw new Error("COGNITION_INVALID_MODEL_RESPONSE");
     const complete = this.database.transaction(() => {
       const invocationRow = this.database.prepare(
         "SELECT * FROM model_invocations WHERE principal_id = ? AND turn_id = ?"
@@ -242,6 +247,24 @@ export class CognitionRepository {
       if (!conversation) throw new Error("DIALOGUE_CONVERSATION_NOT_FOUND");
 
       const now = new Date().toISOString();
+      const completionAudit = includeResearchCompletionAudit
+        ? [
+            "",
+            "",
+            "---",
+            "**Core 最终提交审计（与 Turn 状态在同一 SQLite 事务中写入）**",
+            "- invocation_id：" + invocationRow.id + "；Invocation 状态=completed；错误码=NULL。",
+            "- turn_id：" + turnRow.id + "；Turn 状态=completed；错误码=NULL。",
+            "- 模型 Token：input=" + (response.usage.inputTokens ?? "未提供") +
+              "；output=" + (response.usage.outputTokens ?? "未提供") +
+              "；total=" + (response.usage.totalTokens ?? "未提供") + "。",
+            "- 提交时间：" + now + "。"
+          ].join("\n")
+        : "";
+      const candidateContent = baseContent + completionAudit;
+      // Preserve the existing hard message-size limit. Very long research answers
+      // keep their original content; the same completion facts remain queryable in SQLite.
+      const content = candidateContent.length <= 32_000 ? candidateContent : baseContent;
       const messageId = randomUUID();
       this.database.prepare(
         "UPDATE conversations SET next_sequence = next_sequence + 1, updated_at = ? WHERE id = ? AND principal_id = ?"

@@ -1241,6 +1241,19 @@ describe("CognitionService", () => {
     assert.equal(linkage.model_audit_request_id, result.invocation.id);
     assert.equal(linkage.response_finish_reason, "stop");
     assert.equal(linkage.dispatch_status, "completed");
+
+    assert.equal(result.turn.status, "completed");
+    assert.equal(result.turn.errorCode, null);
+    assert.equal(result.invocation.status, "completed");
+    assert.equal(result.invocation.errorCode, null);
+    const finalAnswer = result.assistantMessage?.content ?? "";
+    assert.match(finalAnswer, /供应商返回 input_tokens=18/);
+    assert.match(finalAnswer, /供应商返回 output_tokens=9/);
+    assert.match(finalAnswer, /供应商返回 total_tokens=27/);
+    assert.match(finalAnswer, /Core 最终提交审计/);
+    assert.match(finalAnswer, new RegExp("turn_id：" + result.turn.id + "；Turn 状态=completed；错误码=NULL"));
+    assert.match(finalAnswer, new RegExp("invocation_id：" + result.invocation.id + "；Invocation 状态=completed；错误码=NULL"));
+    assert.match(finalAnswer, /模型 Token：input=18；output=9；total=27/);
     state.database.close();
   });
 
