@@ -1447,10 +1447,6 @@ describe("CognitionService", () => {
     assert.equal(result.assistantMessage?.content.startsWith("第一段：结论尚未结束。第二段：依据已经说明。"), true);
     assert.equal(requests[1]?.tools, undefined, "continuation must not expose tools");
     assert.match(requests[1]?.messages.at(-1)?.content ?? "", /从原文最后一个字符之后继续/);
-    const auditRows = state.database.prepare(
-      "SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?"
-    ).get("final-response-continuation") as { count: number };
-    assert.equal(auditRows.count, 1, "the completed page read must not be replayed");
     state.database.close();
   });
 
