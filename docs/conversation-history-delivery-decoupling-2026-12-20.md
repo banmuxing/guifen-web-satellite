@@ -12,9 +12,11 @@ Status: implementation contract for Core and Satellite, 2026-12-20.
 
 **Conversation history** contains persisted user and assistant messages, stable message/turn IDs, sequence numbers, timestamps, and the conversation selected by Core.
 
-**Delivery state** describes whether one requestId is queued locally, submitting, awaiting a reply, completed, failed, or uncertain. An uncertain request remains visible and auditable, but uncertainty about one old request does not disable unrelated new requestIds.
+**Delivery state** describes whether one requestId is queued locally, submitting, awaiting a reply, completed, failed, or uncertain. An uncertain request remains retained and auditable even when its warning is hidden; uncertainty about one old request does not disable unrelated new requestIds.
 
-A status lookup is read-only. It may reconcile the original requestId, but it must never submit it again. A manual abandon action remains available as an explicit audit disposition; it is no longer required just to continue chatting.
+A status lookup is read-only. It may reconcile the original requestId, but it must never submit it again. The current Satellite chat UI does not expose an abandon action. Instead, a user may dismiss one uncertain-request warning as a presentation-only preference. This dismissal is stored separately in browser localStorage and is keyed by the stable Core requestId (falling back to the local messageId for uncorrelated transports). A compact hidden-notice shelf can display the request text, current local delivery state and requestId again, and can restore the warning for the still-uncertain request.
+
+Dismissing or restoring a warning does not call Core, write a delivery disposition, alter the request status, delete the Outbox record, cancel the request, or resubmit it.
 
 ## Ordering and concurrency
 
