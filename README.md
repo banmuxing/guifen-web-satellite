@@ -95,6 +95,8 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 4. 完成 Core 语音真实链路验收：finalized ASR、连续语音 FIFO、ASR 乱序、断网恢复、TTS 播报与有效插话；不把单项音频模块通过等同于完整语音对话通过。
 5. 在隔离多终端环境验证同一身份下不同终端的会话归属、独立 Outbox 与请求恢复；再评估 Android、ESP32、摄像头/视觉和桌面机器人终端。
 
+## 6. 架构与能力边界
+
 
 
 ### 音频输入与本地感知
@@ -117,7 +119,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 - 页面通过 BackendAdapter 隔离具体后台实现；NestorAdapter 是 legacy 实现。
 - requestId、eventId、streamCursor 是不同概念，必须保留各自语义。
 - 排队、执行超时、后台回复超时、失败和不确定结果需要独立状态。
-- 失败或不确定消息阻塞 FIFO 时，必须由用户明确重试或跳过；不得自动重复发送不确定请求。
+- 已明确失败且未执行的消息按既有规则由用户跳过/处置；uncertain 请求保留原 requestId 并只做只读状态核对，不自动重试，也不阻断无关的新 requestId。
 
 ## 7. 重要设计文档
 
@@ -397,19 +399,19 @@ Satellite 当前生产镜像仍为 `sha-0705c69`，本轮未发布或部署新�
 - 若恢复时历史快照已包含该 Turn 的助手消息，通过 turnId 去重，避免再次追加。
 - 当前仍是全局串行队列，尚非每会话独立并行队列；浏览器本地 Outbox 与 Core disposition API 已在阶段 A 扩展中实现，仍需真实浏览器/多设备故障场景验收。
 
-### 30.3 从终端状态页处置旧交付阻塞
+### 历史设计：旧交付阻塞的处置入口（已由后续 UI 行为更新）
 
-Core 模式下，结果未知的旧请求不会被自动删除或重新提交。终端状态页与聊天页都提供明确的“放弃等待，继续交流”入口；用户确认后，Satellite 调用 Core 的正式 delivery disposition API，Core 持久化审计记录，再解除本终端 FIFO 阻塞。刷新后由 Core 返回的 disposition 恢复为已处置状态，不会再次阻塞，也不会把原 Turn 改写成 completed/failed。
+早期版本曾提供“放弃等待，继续交流”的显式 disposition 入口；该入口不等同于关闭提示。当前 Satellite 聊天 UI 不再提供放弃等待按钮：Core uncertain 请求保留原 requestId 和审计状态，用户可以只查询原请求状态，也可以单独隐藏提示。隐藏提示不调用 disposition API，不改变 Core 状态、不解除或删除请求，也不会重新提交请求。
 
-已明确失败且未执行的请求使用“跳过”处置；失败记录仍留在有界本地历史中。此操作不重试原 requestId。历史消息恢复与 Outbox 交付恢复仍是两条独立路径：恢复聊天历史不会重新提交旧请求。
+已明确失败且未执行的请求仍使用“跳过”处置；此操作不重试原 requestId。历史消息恢复与 Outbox 交付恢复仍是两条独立路径：恢复聊天历史不会重新提交旧请求。
 
 ## Conversation history and uncertain delivery
 
-Core is authoritative for conversation history and turn ordering. Satellite's browser Outbox is only a bounded transport journal; it is not a second conversation store and it never automatically resubmits an uncertain request.
+Core is authoritative for conversation history, message identity, request execution state and turn ordering. Satellite's browser Outbox is a bounded transport journal, not a second conversation database; it never automatically resubmits an uncertain request.
 
-A valid old request whose result is unknown remains visible and auditable, but it no longer locks the whole chat. New user messages receive independent request IDs and can continue to Core. Core serializes model execution per conversation so requests from the same conversation build context and commit assistant replies in order. A status query remains read-only; an explicit abandon action is retained for audit but is not required to continue chatting.
+A valid uncertain request retains its original requestId and audit history, but it does not lock unrelated new messages. A read-only status query may reconcile the original request. The current chat UI does not expose an abandon action. Its per-request close control only hides the warning: the dismissal preference is stored separately in browser localStorage, keyed by the stable Core requestId (falling back to the local messageId only for uncorrelated transports). The expandable hidden-notice shelf can show the request text, state and requestId again; restoring a notice changes presentation only.
 
-A corrupt or incompletely restored Outbox still fails closed, because the terminal cannot safely infer which local requests may have reached Core. This integrity safeguard is separate from an ordinary uncertain request.
+Closing or restoring a notice never cancels, abandons, resolves, deletes or resubmits the request. A corrupt or incompletely restored Outbox still fails closed because the terminal cannot safely infer which local intents may have reached Core. This integrity safeguard is separate from an ordinary uncertain request.
 
 See [Conversation history and delivery state are independent](docs/conversation-history-delivery-decoupling-2026-12-20.md) for the invariants and implementation boundary.
 
