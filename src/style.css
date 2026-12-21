@@ -474,6 +474,83 @@ footer {
   color: #ffd7a6;
 }
 
+.delivery-warning-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.delivery-warning-close {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hidden-delivery-history {
+  margin: 8px 0 12px;
+  color: #a6abc1;
+  font-size: 12px;
+}
+
+.hidden-delivery-history-toggle {
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hidden-delivery-history-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.hidden-delivery-history-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #454064;
+  border-radius: 10px;
+  background: #211f35;
+}
+
+.hidden-delivery-history-item p {
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+
+.hidden-delivery-history-item small {
+  display: block;
+  margin-top: 4px;
+  color: #a6abc1;
+  overflow-wrap: anywhere;
+}
+
+.hidden-delivery-history-item button {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border: 1px solid #8b72c7;
+  border-radius: 8px;
+  background: #30294a;
+  color: #e5dcff;
+  cursor: pointer;
+}
+
 .delivery-warning p {
   margin: 8px 0;
 }
@@ -774,6 +851,23 @@ body {
   color: #76511e;
 }
 .delivery-warning strong { color: var(--core-warning-text); }
+.delivery-warning-close {
+  border-color: var(--core-border);
+  color: var(--core-muted);
+}
+.hidden-delivery-history {
+  color: var(--core-muted);
+}
+.hidden-delivery-history-item {
+  border-color: var(--core-border);
+  background: var(--core-surface);
+}
+.hidden-delivery-history-item small { color: var(--core-muted); }
+.hidden-delivery-history-item button {
+  border-color: var(--core-border-strong);
+  background: var(--core-primary-soft);
+  color: var(--core-primary-strong);
+}
 .delivery-actions button {
   border-color: #d9bd8b;
   background: #fffaf0;
