@@ -1193,7 +1193,7 @@ describe("CognitionService", () => {
         url: input.url,
         title: "Official page",
         sourceType: "text",
-        contentCharacters: 29,
+        contentCharacters: 38,
         text: "Persisted page body for audit context."
       })
     });
@@ -1216,7 +1216,7 @@ describe("CognitionService", () => {
       .filter(message => message.role === "system")
       .map(message => message.content)
       .filter(content => content.includes("Core 持久化 Research 审计快照"))
-      .join("\\n") ?? "";
+      .join("\n") ?? "";
     assert.match(auditContext, /Research 数据库级审计统计/);
     assert.match(auditContext, new RegExp("invocation_id：" + result.invocation.id));
     assert.match(auditContext, /执行记录总数：1；成功：1；失败：0；待完成：0；状态不确定：0/);
