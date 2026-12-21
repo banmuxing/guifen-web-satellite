@@ -1410,5 +1410,70 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("continues a length-truncated final answer without re-executing completed research tools", async () => {
+    let pageReads = 0;
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => {
+        pageReads += 1;
+        return { url: input.url, contentCharacters: 28, text: "Verified public page content." };
+      }
+    });
+    const requests: ModelRequest[] = [];
+    const state = setup(async request => {
+      requests.push(request);
+      if (requests.length === 1) {
+        return { ...response(request), text: "第一段：结论尚未", finishReason: "length" };
+      }
+      return { ...response(request), text: "结束。第二段：依据已经说明。", finishReason: "stop" };
+    }, tools);
+    const url = "https://example.com/official";
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "final-response-continuation",
+      content: "请读取这个官方页面并完整回答：" + url
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(state.getCalls(), 2);
+    assert.equal(pageReads, 1);
+    assert.equal(result.assistantMessage?.content.startsWith("第一段：结论尚未结束。第二段：依据已经说明。"), true);
+    assert.equal(requests[1]?.tools, undefined, "continuation must not expose tools");
+    assert.match(requests[1]?.messages.at(-1)?.content ?? "", /从原文最后一个字符之后继续/);
+    const auditRows = state.database.prepare(
+      "SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?"
+    ).get("final-response-continuation") as { count: number };
+    assert.equal(auditRows.count, 1, "the completed page read must not be replayed");
+    state.database.close();
+  });
+
+  it("keeps a repeatedly truncated final response indeterminate instead of marking it completed", async () => {
+    const state = setup(async request => ({
+      ...response(request),
+      text: "仍未写完。",
+      finishReason: "length"
+    }));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "final-response-still-truncated",
+      content: "请给出完整回答"
+    });
+    assert.equal(result.status, "indeterminate");
+    assert.equal(result.invocation?.errorKind, "response_invalid");
+    assert.equal(result.invocation?.errorCode, "MODEL_RESPONSE_TRUNCATED");
+    assert.equal(result.assistantMessage, null);
+    assert.equal(state.getCalls(), 3, "one initial response plus two bounded continuations");
+    state.database.close();
+  });
+
+
 
 });
