@@ -1,6 +1,6 @@
 # Conversation history and delivery state are independent
 
-Status: implementation contract for Core and Satellite, 2026-12-20.
+Status: implementation contract for Core and Satellite; updated 2026-12-21.
 
 ## Authority
 
