@@ -45,7 +45,7 @@ test("automatically warns about common Compose deployment hazards", () => {
     fence
   ].join("\n");
   const notice = buildEngineeringQualityNotice("请生成 Docker Compose 部署配置", answer);
-  assert.match(notice, /有限的静态风险扫描/);
+  assert.match(notice, /部署前有几项需要确认/);
   assert.match(notice, /version 字段/);
   assert.match(notice, /latest/);
   assert.match(notice, /privileged/);
@@ -54,7 +54,7 @@ test("automatically warns about common Compose deployment hazards", () => {
   assert.match(notice, /所有宿主机接口/);
   assert.match(notice, /只保证启动顺序/);
   assert.match(notice, /docker compose config -q/);
-  assert.match(notice, /没有启动或修改容器/);
+  assert.match(notice, /没有连接目标 Docker Engine/);
 });
 
 test("does not claim that an unrecognized YAML block is a Compose file", () => {
