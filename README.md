@@ -494,12 +494,14 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 
 ---
 
-## 2026-12-22 DeepSeek DSML 工具预算耗尽后的最终回答修复
+## 2026-12-22 DeepSeek DSML 最终回答阶段修复
 
-- **根因：** Research 达到 Core 的 8 次工具预算后，Cognition 会在不再向模型暴露工具定义的情况下请求最终综合回答；DeepSeek 适配器却在解析 DSML 时先按空工具白名单拒绝了模型残留的工具调用，抛出 `MODEL_DSML_TOOL_NOT_EXPOSED`，使 Cognition 原有的“预算耗尽后不执行工具调用”保护逻辑无法接管。
-- **修复：** 增加内部显式策略 `allowUnexposedToolCalls`，仅在 Research 工具预算已耗尽、且最终请求没有暴露工具时启用。该策略只允许解析残留调用，不授予执行权限；工具调用仍由 Cognition 统一拦截并丢弃/记录。普通无工具请求、工具白名单和供应商原生搜索路径仍保持严格校验。
-- **回归测试：** 覆盖 DSML 默认拒绝未开放工具、仅在显式预算耗尽策略下解析、DeepSeek 适配器及 Cognition 预算耗尽链路。
-- **代码状态：** PR [#240](https://github.com/banmuxing/guifen-web-satellite/pull/240) 已合入 `core/main`；合并提交 `8ea8b173713c985c75e214ca8301cc8a501e9b58`。
-- **CI：** PR Core Service CI #51001966527 通过；合并后 Core Service CI #51002200680 通过，包含 `npm run check`、Docker 镜像构建和容器启动/持久化冒烟测试。
-- **镜像发布：** `ghcr.io/banmuxing/guifen-core:edge` 与 `ghcr.io/banmuxing/guifen-core:sha-8ea8b173713c985c75e214ca8301cc8a501e9b58` 已推送；digest `sha256:8f121aad7d1adc48ca751250e820641083e284075d91e5b2716b6aea963c8fc1`。
-- **生产边界：** 本轮没有更新生产 Core 容器、没有修改生产数据库，也没有重发此前处于 `indeterminate` 的请求。新镜像发布不等于生产部署；生产部署和真实设备验证仍需单独执行。
+- **生产根因：** 本次生产 invocation 实际执行了 5 次 Research 工具调用，低于独立的 8 次执行预算。真正触发空工具列表的是 Cognition 的 3 轮工具交互上限：循环结束后 Core 发起不再暴露工具的最终综合请求；DeepSeek 仍返回 DSML 工具调用，适配器在 Cognition 执行“轮数已达上限、不得再执行工具”的保护逻辑之前抛出 `MODEL_DSML_TOOL_NOT_EXPOSED`。
+- **预算边界保护：** PR [#240](https://github.com/banmuxing/guifen-web-satellite/pull/240) 增加显式 parse-only 策略，覆盖 8 次工具执行预算耗尽场景。该策略不授予工具执行权限，普通未开放工具仍严格拒绝。
+- **实际故障修复：** PR [#242](https://github.com/banmuxing/guifen-web-satellite/pull/242) 在 3 轮交互结束后的最终综合阶段显式启用 parse-only 解析。若模型仍提出工具调用，Core 不执行它们，而是写入合成的 `TOOL_ROUND_LIMIT_EXHAUSTED` 结果，再进行**最多一次**无工具综合重试；重试仍要求工具时直接丢弃并如实告知，不会执行外部操作。
+- **回归覆盖：** 验证 5 次已执行读取、3 轮工具交互后出现残留调用时，最终调用不会执行，并且最多增加一次无工具综合请求；同时保留 8 次预算耗尽路径测试。
+- **代码状态：** PR #240 与 PR #242 均已合入 `core/main`；本次最终合并提交 `d592fc18a4eb22121752e7101d3ef84099ca1d98`。
+- **CI：** PR #242 Core Service CI #51002820973 通过；合并后 Core Service CI #51003000409 通过，包含 `npm run check`、Docker 镜像构建与持久化冒烟测试。
+- **镜像发布：** `ghcr.io/banmuxing/guifen-core:edge` 与 `ghcr.io/banmuxing/guifen-core:sha-d592fc18a4eb22121752e7101d3ef84099ca1d98` 已推送；digest `sha256:45f13242378ff26a09d5bbc04b590871ea93f2acf57c12bfdd9e66fbe8f0cfc6`。
+- **Satellite 审查：** `satellite/main` 的 requestId 幂等提交、Outbox 持久化和只读状态恢复符合“不确定结果不自动重发”原则，本轮没有必要修改 Satellite。
+- **生产边界：** 本轮没有更新生产 Core 容器、没有修改生产数据库，也没有重发原本处于 `indeterminate` 的请求。新镜像发布不等于生产部署；旧请求仍需独立状态核实，修复不会追溯生成其缺失的 Assistant 回复。
