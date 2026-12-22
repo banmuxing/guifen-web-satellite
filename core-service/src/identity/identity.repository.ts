@@ -39,11 +39,21 @@ function hashDocument(json: string): string {
 
 function mapVersion(row: IdentityVersionRow | undefined): IdentityVersionRecord | null {
   if (!row) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(row.document_json) as unknown;
+  } catch {
+    throw new Error("IDENTITY_DOCUMENT_INVALID_JSON");
+  }
+  const document = validateIdentityDocument(parsed);
+  if (hashDocument(row.document_json) !== row.content_hash) {
+    throw new Error("IDENTITY_CONTENT_HASH_MISMATCH");
+  }
   return {
     id: row.id,
     version: row.version,
     status: row.status,
-    document: JSON.parse(row.document_json) as IdentityDocument,
+    document,
     contentHash: row.content_hash,
     changeSummary: row.change_summary,
     source: row.source,
