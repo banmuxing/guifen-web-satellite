@@ -526,8 +526,8 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
 }
 
 function assertMigrationDatabaseHealthy(database: ReturnType<typeof openDatabaseReadOnly>): void {
-  const integrity = database.pragma("integrity_check") as string[];
-  if (integrity.length !== 1 || integrity[0] !== "ok") {
+  const integrity = database.pragma("integrity_check") as Array<{ integrity_check: string }>;
+  if (integrity.length !== 1 || integrity[0]?.integrity_check !== "ok") {
     throw new Error("CORE_MIGRATION_PREFLIGHT_INTEGRITY_FAILED");
   }
   const foreignKeyErrors = database.pragma("foreign_key_check") as unknown[];
