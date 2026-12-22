@@ -829,7 +829,7 @@ export class CognitionService {
         : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
           ? "本轮确实执行了联网工具调用，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用注释；即使存在来源元数据，也不能证明模型答案已得到逐项引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
-          ? "本轮 Core 成功读取了网页正文，但模型供应商没有返回结构化引用注释。下方“本轮来源摘要”提供实际读取链接；它不代表模型对每项论断作出了语义引用，也不自动证明答案中的每项结论都已核验。"
+          ? "本轮 Core 成功读取了网页正文，但模型供应商没有返回结构化引用注释。下方“参考来源”列出本轮实际读取的链接；它不代表模型对每项论断作出了语义引用，也不自动证明答案中的每项结论都已核验。"
           : "";
     const toolBudgetNotice = toolOutputBudgetExceeded
       ? "至少一项网页正文超过单轮交付预算，Core 已按不完整证据处理。"
