@@ -737,7 +737,8 @@ export class CognitionService {
         messages,
         ...(signal === undefined ? {} : { signal }),
         ...(definitions.length > 0 && toolCallsUsed < MAX_RESEARCH_TOOL_CALLS ? { tools: definitions } : {}),
-        ...(webSearch ? { webSearch: true } : {})
+        ...(webSearch ? { webSearch: true } : {}),
+        ...(toolCallsUsed >= MAX_RESEARCH_TOOL_CALLS ? { allowUnexposedToolCalls: true } : {})
       });
       responses.push(response);
       const calls = response.toolCalls ?? [];
@@ -836,7 +837,8 @@ export class CognitionService {
       const response = await generateModelResponse({
         requestId,
         messages,
-        ...(signal === undefined ? {} : { signal })
+        ...(signal === undefined ? {} : { signal }),
+        ...(toolCallsUsed >= MAX_RESEARCH_TOOL_CALLS ? { allowUnexposedToolCalls: true } : {})
       });
       responses.push(response);
       if (response.toolCalls?.length) {
