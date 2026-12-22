@@ -419,3 +419,32 @@ test("uses the canonical docker-library docs path for an Official Image shell wi
   assert.match(page.text, /Mount \/var\/lib\/postgresql to persist the database/);
 });
 
+
+
+test("records the requested URL, each redirect, and the final response URL separately", async () => {
+  const requestedUrl = "https://docs.example.test/compose/release-notes/";
+  const finalUrl = "https://github.com/docker/compose/releases";
+  const redirectResponse: PublicHttpResponse = {
+    statusCode: 302,
+    headers: { location: finalUrl },
+    body: new Uint8Array(),
+    url: requestedUrl
+  };
+  const finalResponse: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+    body: new TextEncoder().encode("Docker Compose release notes contain substantive version and change details."),
+    url: finalUrl
+  };
+  const requested: string[] = [];
+  const page = await readPublicPage(requestedUrl, undefined, async url => {
+    requested.push(url);
+    return url === requestedUrl ? redirectResponse : finalResponse;
+  });
+
+  assert.deepEqual(requested, [requestedUrl, finalUrl]);
+  assert.equal(page.requestedUrl, requestedUrl);
+  assert.equal(page.url, finalUrl);
+  assert.deepEqual(page.redirects, [{ statusCode: 302, from: requestedUrl, to: finalUrl }]);
+  assert.equal(page.sourceEvidence?.[0]?.url, finalUrl);
+});
