@@ -116,6 +116,11 @@ export class BackendSessionController {
     return this.coreAdapter.selectConversation(conversationId);
   }
 
+  renameConversation(conversationId: string, title: string): Promise<CoreConversation> {
+    if (!this.coreAdapter) return Promise.reject(new Error("CORE_CONVERSATIONS_UNAVAILABLE"));
+    return this.coreAdapter.renameConversation(conversationId, title);
+  }
+
   getCurrentConversationId(): string | null {
     return this.coreAdapter?.getCurrentConversationId() ?? null;
   }

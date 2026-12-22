@@ -195,6 +195,13 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     return result.conversation;
   }
 
+  async renameConversation(conversationId: string, title: string): Promise<CoreConversation> {
+    if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
+    const result = await this.api.renameConversation(conversationId, title);
+    if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
+    return result.conversation;
+  }
+
   async selectConversation(conversationId: string): Promise<readonly import("../../core/CorrelatedBackendAdapter.ts").CorrelatedConversationHistoryMessage[]> {
     if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
     const listed = await this.api.listConversations(100);

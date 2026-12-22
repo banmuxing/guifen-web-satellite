@@ -174,6 +174,12 @@ export class CoreApiClient {
     return this.request(`/core/v1/conversations?${query.toString()}`, { method: "GET" });
   }
 
+  async renameConversation(conversationId: string, title: string): Promise<{ conversation: CoreConversation }> {
+    return this.request(`/core/v1/conversations/${encodeURIComponent(conversationId)}/title`, {
+      method: "PATCH", body: JSON.stringify({ title }),
+    });
+  }
+
   async createConversation(title?: string | null): Promise<{ conversation: CoreConversation }> {
     return this.request("/core/v1/conversations", {
       method: "POST",
@@ -231,7 +237,7 @@ export class CoreApiClient {
 
   private async request<T>(
     path: string,
-    options: { method: "GET" | "POST"; body?: string },
+    options: { method: "GET" | "POST" | "PATCH"; body?: string },
   ): Promise<T> {
     const headers = new Headers({ accept: "application/json" });
     if (options.body !== undefined) headers.set("content-type", "application/json");

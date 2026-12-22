@@ -426,3 +426,10 @@ See [Conversation history and delivery state are independent](docs/conversation-
 - 现有 Core 交付边界保持分离：待发送队列 32、请求恢复追踪 128、持久化 Outbox 132；恢复溢出不部分恢复、不自动重发。
 - CI 通过不代表生产 Satellite 镜像已更新。本轮工作流与测试改动没有要求部署 Unraid 或修改 Caddy。
 - 详细记录见 [阶段1可靠性加固验收](https://github.com/banmuxing/guifen-web-satellite/blob/core/main/docs/stage1-reliability-hardening-2026-12-22.md)。
+
+## 2026-12-22 Core 多终端会话选择与标题
+
+- Core 的会话列表和历史仍按 Principal 共享；不同浏览器的当前会话选择改为按稳定终端 ID 分别保存在各自 localStorage 中。
+- 页面重连时优先恢复该终端上次选择的会话；若记录失效，则回退到 Core 当前可用会话。
+- 会话标题由 Core 根据第一条用户消息生成；手动重命名经 Core API 持久化，因此其他终端会看到同一标题。
+- 本轮实现正在 PR 中接受 CI；尚未部署到生产 Satellite。
