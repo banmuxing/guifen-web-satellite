@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import Database from "better-sqlite3";
 import { openDatabase, openDatabaseReadOnly, openExistingDatabaseForAdminWrite } from "../src/database.js";
-import { runMigrations } from "../src/migrations.js";
+import { inspectMigrationPlan, runMigrations } from "../src/migrations.js";
 import { identityMigrationV1 } from "../src/identity/identity.migrations.js";
 import { dialogueMigrationV2 } from "../src/dialogue/dialogue.migrations.js";
 import { cognitionMigrationV3, cognitionMemoryContextMigrationV6 } from "../src/cognition/cognition.migrations.js";
@@ -212,6 +212,41 @@ describe("Core migration runner", () => {
     const pairingScopes = upgraded.prepare("SELECT name FROM pragma_table_info('device_pairing_codes') WHERE name = 'scopes_json'").get();
     assert.ok(pairingScopes);
     upgraded.close();
+  });
+
+  it("preflights pending migrations without writing and reports the exact apply plan", () => {
+    const database = new Database(":memory:");
+    database.pragma("foreign_keys = ON");
+    database.exec(`
+      CREATE TABLE schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+    `);
+    const migrations = [
+      identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3,
+      memoryMigrationV4, memorySearchMigrationV5, cognitionMemoryContextMigrationV6,
+      memoryDeletionLedgerMigrationV7, deviceMigrationV8, deviceMemoryScopesMigrationV9
+    ];
+    runMigrations(database, migrations.slice(0, 7));
+
+    const before = database.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get() as { count: number };
+    const plan = inspectMigrationPlan(database, migrations);
+    const after = database.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get() as { count: number };
+    assert.equal(plan.currentVersion, 7);
+    assert.equal(plan.latestVersion, 9);
+    assert.deepEqual(plan.pending, [
+      { version: 8, name: "device_pairing_tokens_and_audit" },
+      { version: 9, name: "device_pairing_memory_scopes" }
+    ]);
+    assert.deepEqual(after, before, "read-only preflight must not apply or record migrations");
+
+    runMigrations(database, migrations);
+    const completed = inspectMigrationPlan(database, migrations);
+    assert.equal(completed.currentVersion, 9);
+    assert.deepEqual(completed.pending, []);
+    database.close();
   });
 
   it("rolls back a failed migration and its schema ledger entry", () => {
