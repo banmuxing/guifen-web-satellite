@@ -76,7 +76,18 @@ export function buildPageProvenanceAuditAnswer(
     }))];
     const hasBody = typeof data?.text === "string" && data.text.length > 0 &&
       typeof data.contentCharacters === "number" && data.contentCharacters > 0;
-    const bodyTruncated = data?.contentTruncated === true || data?.excerptTruncated === true;
+    const contentCharacters = typeof data?.contentCharacters === "number" &&
+      Number.isSafeInteger(data.contentCharacters) && data.contentCharacters >= 0
+      ? data.contentCharacters : null;
+    const contentUtf8Bytes = typeof data?.contentUtf8Bytes === "number" &&
+      Number.isSafeInteger(data.contentUtf8Bytes) && data.contentUtf8Bytes >= 0
+      ? data.contentUtf8Bytes : null;
+    const contentSha256 = typeof data?.contentSha256 === "string" &&
+      /^[a-f0-9]{64}$/iu.test(data.contentSha256) ? data.contentSha256 : null;
+    const contentTruncated = typeof data?.contentTruncated === "boolean"
+      ? data.contentTruncated : null;
+    const excerptTruncated = typeof data?.excerptTruncated === "boolean"
+      ? data.excerptTruncated : null;
     const lines = pages.length > 1 ? ["### 网页读取 " + (index + 1)] : [];
 
     lines.push(
@@ -110,7 +121,9 @@ export function buildPageProvenanceAuditAnswer(
         "）；本次没有可确认的成功正文或 sourceEvidence。");
     } else {
       lines.push("   - 正文：" + (hasBody
-        ? (finalUrl ?? "最终响应地址未知") + (bodyTruncated ? "；正文存在截断标记，不能视为完整。" : "；工具未标记正文截断。")
+        ? (finalUrl ?? "最终响应地址未知") + (contentTruncated === true
+          ? "；正文已截断。" : contentTruncated === false
+            ? "；正文未截断。" : "；正文截断状态未知。")
         : "未取得可确认的非空正文。"));
       lines.push("   - sourceEvidence.url：" +
         (evidenceUrls.length > 0 ? evidenceUrls.join("；") : "工具结果未提供有效 sourceEvidence URL。"));
@@ -119,6 +132,14 @@ export function buildPageProvenanceAuditAnswer(
           (evidenceUrls.includes(finalUrl) ? "一致。" : "不一致；需要进一步审计来源映射。"));
       }
     }
+    lines.push(
+      "6. **正文完整性指标：**",
+      "   - 正文字符数：" + (contentCharacters ?? "未知"),
+      "   - UTF-8 字节数：" + (contentUtf8Bytes ?? "未知"),
+      "   - 正文 SHA256：" + (contentSha256 ?? "未知"),
+      "   - 正文是否截断：" + (contentTruncated === null ? "未知" : contentTruncated ? "是" : "否"),
+      "   - 摘录是否截断：" + (excerptTruncated === null ? "未知" : excerptTruncated ? "是" : "否")
+    );
     return lines.join("\n");
   });
 
