@@ -266,7 +266,7 @@ function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[])
     ...[...entries].slice(0, 8).map(([url, title]) =>
       "- [" + title + "](" + url + ")"
     )
-  ].join("\\n");
+  ].join("\n");
 }
 
 export class CognitionService {
