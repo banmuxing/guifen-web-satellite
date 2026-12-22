@@ -23,7 +23,14 @@ describe("Memory recall policy", () => {
     assert.equal(plan.continuityIntent, true);
   });
 
-  it("rejects oversized input instead of silently changing the query", () => {
-    assert.throws(() => buildMemoryRecallPlan("字".repeat(201)), /MEMORY_INVALID_SEARCH_QUERY/);
+  it("preserves bounded chunking for long messages", () => {
+    const plan = buildMemoryRecallPlan("项目".repeat(300));
+    assert.ok(plan.queries.length > 1);
+    assert.ok(plan.queries.length <= 8);
+    assert.ok(plan.queries.every(query => Array.from(query).length <= 200));
+  });
+
+  it("rejects input beyond the Dialogue message ceiling", () => {
+    assert.throws(() => buildMemoryRecallPlan("字".repeat(32_001)), /MEMORY_INVALID_SEARCH_QUERY/);
   });
 });

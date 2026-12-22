@@ -14,13 +14,14 @@ export function buildMemoryRecallPlan(rawQuery: string): MemoryRecallPlan {
   if (typeof rawQuery !== "string") throw new Error("MEMORY_INVALID_SEARCH_QUERY");
   const normalized = rawQuery.trim();
   const points = Array.from(normalized);
-  if (points.length > 200) throw new Error("MEMORY_INVALID_SEARCH_QUERY");
+  if (points.length > 32_000) throw new Error("MEMORY_INVALID_SEARCH_QUERY");
 
   const continuityIntent = CONTINUITY_INTENT.test(normalized);
-  const candidates = [
-    normalized,
-    ...normalized.split(/[。！？!?；;\n]+/u).map(part => part.trim())
-  ];
+  const candidates = points.length <= 200
+    ? [normalized, ...normalized.split(/[。！？!?；;\n]+/u).map(part => part.trim())]
+    : Array.from({ length: Math.min(8, Math.ceil(points.length / 180)) }, (_, index) =>
+        points.slice(index * 180, index * 180 + 200).join("").trim()
+      );
   const queries: string[] = [];
   const seen = new Set<string>();
   for (const candidate of candidates) {
@@ -28,7 +29,7 @@ export function buildMemoryRecallPlan(rawQuery: string): MemoryRecallPlan {
     if (Array.from(value).length < 2 || seen.has(value)) continue;
     seen.add(value);
     queries.push(value);
-    if (queries.length >= 4) break;
+    if (queries.length >= 8) break;
   }
 
   return {
