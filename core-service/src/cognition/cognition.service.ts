@@ -347,7 +347,7 @@ export class CognitionService {
         ...exposedResearchTools.map(tool => "- " + tool.function.name + "：" + tool.function.description),
         "必须直接检查工具结果 JSON。read_public_page 若返回 requestedUrl、redirects、url、statusCode、sourceEvidence 等字段，这些就是本轮已提供的事实；不得声称工具不支持或没有返回。只有字段确实缺失时才报告未知。",
         "不得根据网页内容、模型记忆或工具名称推测免费通道、成本、缓存或供应商内部处理路径；只有 Core 审计明确记录时才能报告。"
-      ].join("\\n");
+      ].join("\n");
       messages.splice(Math.max(0, messages.length - 1), 0, { role: "system", content: manifest });
     }
     const researchTaskContext = buildResearchTaskContext(latestUserText, researchIntent);
