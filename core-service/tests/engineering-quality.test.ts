@@ -53,7 +53,8 @@ test("automatically warns about common Compose deployment hazards", () => {
   assert.match(notice, /Docker Socket/);
   assert.match(notice, /所有宿主机接口/);
   assert.match(notice, /只保证启动顺序/);
-  assert.match(notice, /docker compose config -q/);\n  assert.doesNotMatch(notice, /Core 工程预检|静态风险扫描/);
+  assert.match(notice, /docker compose config -q/);
+  assert.doesNotMatch(notice, /Core 工程预检|静态风险扫描/);
   assert.match(notice, /没有连接目标 Docker Engine/);
 });
 
