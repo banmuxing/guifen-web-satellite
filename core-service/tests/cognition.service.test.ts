@@ -780,6 +780,73 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("safely retries final synthesis when a stale tool call appears after the three-round limit", async () => {
+    const tools = new ExternalToolRegistry();
+    let pageReads = 0;
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page text",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => {
+        pageReads += 1;
+        return { url: input.url, title: "Page", contentCharacters: 32, text: "Verified public page body." };
+      }
+    });
+
+    const requests: ModelRequest[] = [];
+    let modelCalls = 0;
+    const state = setup(async request => {
+      requests.push(request);
+      modelCalls += 1;
+      if (modelCalls <= 3) {
+        return {
+          ...response(request),
+          text: "",
+          toolCalls: [{
+            id: "round-tool-" + modelCalls,
+            name: "read_public_page",
+            arguments: JSON.stringify({ url: "https://example.com/round-" + modelCalls })
+          }]
+        };
+      }
+      if (modelCalls === 4) {
+        return {
+          ...response(request),
+          text: "",
+          toolCalls: [{
+            id: "stale-final-tool",
+            name: "read_public_page",
+            arguments: JSON.stringify({ url: "https://example.com/must-not-execute" })
+          }]
+        };
+      }
+      return { ...response(request), text: "最终回答仅依据已经读取的网页正文。" };
+    }, tools);
+
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-round-limit-finalization",
+      content: "请读取这个网址，不要搜索：https://example.com/initial"
+    });
+
+    assert.equal(result.status, "completed");
+    assert.equal(modelCalls, 5, "one bounded synthesis retry follows the stale final tool call");
+    assert.equal(pageReads, 4, "the stale final tool call must never execute");
+    assert.ok(requests.slice(0, 3).every(request => request.tools?.length === 1));
+    assert.equal(requests[3]?.tools, undefined);
+    assert.equal(requests[3]?.allowUnexposedToolCalls, true);
+    assert.equal(requests[4]?.tools, undefined);
+    assert.equal(requests[4]?.allowUnexposedToolCalls, true);
+    assert.match(result.assistantMessage?.content ?? "", /最终回答仅依据已经读取的网页正文/);
+    assert.match(result.assistantMessage?.content ?? "", /工具交互轮数上限/);
+    state.database.close();
+  });
+
   it("never executes model tool calls after eight mandatory reads and still completes with an evidence-bounded answer", async () => {
     const tools = new ExternalToolRegistry();
     let pageReads = 0;
