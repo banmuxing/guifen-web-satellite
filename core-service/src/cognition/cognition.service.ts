@@ -571,7 +571,6 @@ export class CognitionService {
       researchIntent.required ? this.model.generateResearch(input) : this.model.generate(input);
 
     for (let round = 0; round < 3; round += 1) {
-
       const response = await generateModelResponse({
         requestId,
         messages,
@@ -744,7 +743,6 @@ export class CognitionService {
         throw new ModelProviderError("response_invalid", "Model response was truncated before producing usable assistant text", null, "MODEL_RESPONSE_TRUNCATED");
       }
       const previousText: string = finalResponse.text;
-
       messages.push({ role: "assistant", content: continuationChunk });
       messages.push({
         role: "system",
@@ -853,7 +851,7 @@ export class CognitionService {
         : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
           ? "本轮确实执行了联网工具调用，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用注释；即使存在来源元数据，也不能证明模型答案已得到逐项引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
-          ? "本轮 Core 成功读取了网页正文，但模型供应商没有返回结构化引用注释。下方“Core 实际读取来源索引”提供工具级来源链接和读取凭据；它不代表模型对每项论断作出了语义引用，也不自动证明答案中的每项结论都已核验。"
+          ? "本轮 Core 成功读取了网页正文，但模型供应商没有返回结构化引用注释。下方“本轮来源摘要”提供实际读取链接；它不代表模型对每项论断作出了语义引用，也不自动证明答案中的每项结论都已核验。"
           : "";
     const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete ||
       researchEvidenceMissing;
