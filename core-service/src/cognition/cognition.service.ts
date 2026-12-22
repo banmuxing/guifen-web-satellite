@@ -233,6 +233,7 @@ function appendGitHubApiRequestTrace(lines: string[], data: unknown): void {
 }
 
 /** Render only useful, successfully read source links for the conversation. */
+/** Render only useful, successfully read source links for the conversation. */
 function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[]): string {
   const entries = new Map<string, string>();
   for (const record of records.slice(0, 8)) {
@@ -248,18 +249,12 @@ function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[])
       entries.set(url, title);
     } else if (record.toolId === "read_github_releases") {
       const requests = Array.isArray(data.apiRequests) ? data.apiRequests : [];
-      let apiSourceAdded = false;
       for (const item of requests.slice(0, 4)) {
         if (typeof item !== "object" || item === null) continue;
         const request = item as Record<string, unknown>;
         const status = request.statusCode;
         if (typeof status !== "number" || !Number.isInteger(status) || status < 200 || status >= 300) continue;
         const url = safeResearchUrl(request.url);
-        if (url) entries.set(url, "GitHub 官方 Releases API");
-      }
-      }
-      if (!apiSourceAdded && record.requestedUrl) {
-        const url = safeResearchUrl(record.requestedUrl);
         if (url) entries.set(url, "GitHub 官方 Releases API");
       }
     }
@@ -275,6 +270,7 @@ function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[])
     )
   ].join("\n");
 }
+
 
 export class CognitionService {
   private readonly identity: IdentityService;
