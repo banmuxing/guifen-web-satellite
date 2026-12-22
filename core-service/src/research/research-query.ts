@@ -16,7 +16,11 @@ export function extractExplicitSearchQuery(userText: string): string | null {
   if (!isSafeSearchQuery(text)) {
     return null;
   }
-  const match = text.match(/^(?:请|麻烦)?(?:帮我)?(?:联网|网上|上网)?(?:搜索|搜一下|查找|检索|研究|调查|调研|了解)(?:一下)?\s*([\s\S]+)$/u) ??
+  // Natural Chinese requests commonly begin with "我想研究一下如何……".
+  // Recognize these explicit first-person research intents so Core can perform
+  // its deterministic search path instead of relying on the model to volunteer
+  // a function call. Keep the extracted query subject-only and privacy-checked.
+  const match = text.match(/^(?:(?:我想要|我想|我希望|我需要|想要)\s*)?(?:请|麻烦)?(?:帮我)?(?:联网|网上|上网)?(?:搜索|搜一下|查找|检索|研究|调查|调研|了解)(?:一下)?\s*([\s\S]+)$/u) ??
     text.match(/^(?:please\s+)?(?:search|look\s+up|find|research|investigate)\s+(.+)$/iu);
   if (!match?.[1]) return null;
   let query = match[1].split(/[，,。！？!?\n]/u, 1)[0]?.trim() ?? "";
