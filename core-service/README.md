@@ -415,3 +415,12 @@ Identity 版本读取现在逐次核验 schema 与 SHA-256；运行时投影包�
 
 
 阶段2 PR [#229](https://github.com/banmuxing/guifen-web-satellite/pull/229) 已合并，提交 `30d7efca380821847ad60bf1b7e10aee1fcf0e64`。PR CI 与合并后 Core CI（run [50976861586](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50976861586)、[50977043900](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50977043900)）均通过；镜像发布 run [50977043936](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50977043936) 成功。镜像：`ghcr.io/banmuxing/guifen-core:sha-30d7efca380821847ad60bf1b7e10aee1fcf0e64`；Digest：`sha256:e7dce473984bb4296d4c4b9f63bcd5cb8992456cd05976af21a23f06390c7c35`。此镜像尚不能据此视为已部署到 Unraid。
+
+
+## 阶段3：Model 模型适配系统（2026-12-22）
+
+阶段3复审记录：[Model 阶段3完整验收](../docs/stage3-model-adapter-acceptance-2026-12-22.md)。
+
+原始阶段3基础目标已由现有实现满足：Provider-neutral 契约、DeepSeek 原生 Adapter、OpenAI/Gemini 兼容 Adapter、统一流式/非流式 ModelService、超时/取消/错误分类、服务端模型策略、加密凭据、调用审计与 Mock 测试均已具备。最新基线 CI（run 50977274313）及 Core 镜像发布（run 50977274337）成功。
+
+**范围说明：** 阶段3基础适配完成不代表完整 Model Center 路线全部结束。Anthropic 原生 Adapter、OpenAI/Gemini 价格核验、历史余额快照、按任务路由和完整隔离浏览器验收仍作为后续扩展项；生产真实 Provider 调用、生产凭据与部署继续遵守单独授权。
