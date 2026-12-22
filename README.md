@@ -899,3 +899,20 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 已完成的代码加固包括 Satellite CI/镜像发布前验证门禁、Memory 删除账本逐条一致性、Outbox 容量边界测试、Core 迁移预检与显式执行入口，以及 Research 证据审计和公网读取安全边界。
 
 阶段1不包含自动修改生产 Unraid、SQLite、Caddy 或路由器配置。CI 通过和 GHCR 镜像发布均不等于生产部署完成。Satellite 正式依赖锁文件与公网入口运行时只读核验保留为后续运维事项。
+
+
+---
+
+## 2026-12-22：阶段2 Identity 身份与人格系统加固
+
+Core 阶段2已合并至 `core/main`：PR [#229](https://github.com/banmuxing/guifen-web-satellite/pull/229)，合并提交 `30d7efca380821847ad60bf1b7e10aee1fcf0e64`。
+
+- Identity 版本读取逐次校验 schema 与 SHA-256；发现损坏或篡改时 fail-closed。
+- 运行时身份投影补齐身份定位字段，projectionVersion 升至 v2。
+- 稳定价值观 key 强制唯一，未确认提案不会进入正式人格上下文。
+- 增加跨 ModelProvider 一致性集成测试，确保更换模型不会更换桂芬儿身份。
+- 冻结的 Identity V3 原文保持不变；本阶段没有创建 V4、激活/回退生产人格或修改生产数据库。
+
+完整记录：[Identity 阶段2工程记录](https://github.com/banmuxing/guifen-web-satellite/blob/core/main/docs/stage2-identity-hardening-2026-12-22.md)。
+
+**验收边界：** PR CI 已通过；合并后的 Core CI 和 SHA 镜像发布以对应 GitHub Actions 实际结果为准。镜像发布不代表 Unraid 已部署。
