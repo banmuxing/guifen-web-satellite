@@ -1191,7 +1191,7 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /这次我没有完成实际联网核查/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /未经引用的模型声称/);
-    assert.match(result.assistantMessage?.content ?? "", /参考来源/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /参考来源/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /搜索摘要|检索词|供应商日期字段/);
     state.database.close();
   });
