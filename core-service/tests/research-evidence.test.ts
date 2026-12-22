@@ -29,8 +29,8 @@ test("renders source links even when provider returned no citations", () => {
   const source: ModelResearchSource = {
     url: "https://example.com/a",
     title: "Uncited source",
-    sourceType: "search",
-    snippet: "Clue only",
+    sourceType: "page",
+    snippet: null,
     siteName: "Example",
     publishedAt: null
   };
