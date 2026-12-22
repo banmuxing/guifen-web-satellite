@@ -1,0 +1,251 @@
+# 同类开源项目参考与技术借鉴：项目索引
+
+- **版本：** v0.1（初始候选池）
+- **建立日期：** 2026-12-22
+- **维护分支：** `satellite/main`
+- **项目原则：** 先检索成熟开源方案，再决定自行实现；优先复用、适配和借鉴，避免重复造轮子。
+- **证据状态：** 本索引是候选项目目录，不等于逐仓库完成源码审计、许可证审查或生产适用性认证。项目名称、官方仓库链接和维护状态在正式采用前必须重新核验。
+
+## 0. 使用说明
+
+本项目池用于发现、比较和跟踪优秀开源项目。任何候选项目均不得自动成为桂芬儿的运行依赖。
+
+研究流程：发现 → 核验官方来源/许可证/维护状态 → 阅读架构与关键源码 → 对照桂芬儿现状 → 隔离验证 → 决策。决策统一分为：直接借鉴、独立复用、适配接入、暂缓观察、不予采用。
+
+架构底线：
+- Core 是身份、人格、长期记忆、认知、权限与决策的权威中枢。
+- Satellite 是可替换的感知和交互终端。
+- 外部项目不得绕过 Core 的身份、记忆治理、授权和审计。
+- 研究或测试通过不代表获得生产部署授权。
+- 优先复用成熟协议和组件，不为追求项目数量而引入重复服务。
+
+## 1. 数字生命、虚拟角色与 AI 伴侣
+
+重点：角色表现、Live2D/VRM/3D、实时语音、表情动作、情绪表达和多模态交互。
+
+| 项目 | 官方仓库/入口 | 研究重点 |
+|---|---|---|
+| AIRI | https://github.com/moeru-ai/airi | 数字生命、实时多模态、Live2D/VRM |
+| Open-LLM-VTuber | https://github.com/Open-LLM-VTuber/Open-LLM-VTuber | Live2D、语音交互、打断 |
+| AI-Vtuber | https://github.com/Ikaros-521/AI-Vtuber | AI虚拟主播和平台互动 |
+| SillyTavern | https://github.com/SillyTavern/SillyTavern | 角色卡、世界书、角色对话体验 |
+| RisuAI | https://github.com/kwaroran/RisuAI | 多模型角色对话 |
+| Inochi2D | https://github.com/Inochi2D/inochi2d | 开源2D角色动画运行时 |
+| VRM Specification | https://github.com/vrm-c/vrm-specification | 3D角色格式与生态标准 |
+| Three.js | https://github.com/mrdoob/three.js | Web 3D渲染 |
+| Babylon.js | https://github.com/BabylonJS/Babylon.js | Web 3D引擎和交互 |
+
+## 2. 个人 AI 助手、常驻 Agent
+
+重点：常驻运行、长期记忆、主动任务、多渠道、技能系统、工具执行和安全边界。
+
+| 项目 | 官方仓库/入口 | 研究重点 |
+|---|---|---|
+| Nestor | https://github.com/nestor-home/nestor | 家庭助手、多终端、记忆和任务；需关注 Preview 成熟度 |
+| OpenClaw | https://github.com/openclaw/openclaw | 常驻个人助手、多渠道和工具生态 |
+| Hermes Agent | https://github.com/NousResearch/hermes-agent | 持久记忆、技能积累、定时任务 |
+| nanobot | https://github.com/HKUDS/nanobot | 轻量个人 Agent |
+| ZeroClaw | https://github.com/zeroclaw-labs/zeroclaw | Rust、轻量和自托管 Agent |
+| IronClaw | https://github.com/nearai/ironclaw | 工具隔离、凭据和安全执行 |
+| Agent Zero | https://github.com/agent0ai/agent-zero | 自主任务和工具环境 |
+| Khoj | https://github.com/khoj-ai/khoj | 个人知识库、研究和自动化 |
+| Leon | https://github.com/leon-ai/leon | 私有数字助手和技能扩展 |
+| Open Interpreter | https://github.com/OpenInterpreter/open-interpreter | 自然语言控制计算机 |
+| OpenHands | https://github.com/All-Hands-AI/OpenHands | 软件开发 Agent 和执行环境 |
+
+## 3. Agent 编排、规划与任务执行
+
+重点：状态机、长任务、可恢复执行、多 Agent 协作、结构化工具调用。
+
+| 项目 | 官方仓库/入口 | 研究重点 |
+|---|---|---|
+| LangGraph | https://github.com/langchain-ai/langgraph | 有状态 Agent、持久化和恢复 |
+| LangChain | https://github.com/langchain-ai/langchain | 模型与工具生态 |
+| LlamaIndex | https://github.com/run-llama/llama_index | 数据接入、检索和 Agent |
+| CrewAI | https://github.com/crewAIInc/crewAI | 多 Agent 角色协作 |
+| AutoGen | https://github.com/microsoft/autogen | 多 Agent 对话和协作 |
+| Semantic Kernel | https://github.com/microsoft/semantic-kernel | Agent、插件和编排 |
+| PydanticAI | https://github.com/pydantic/pydantic-ai | 类型安全 Agent 开发 |
+| Haystack | https://github.com/deepset-ai/haystack | RAG 与 Agent 流水线 |
+| Dify | https://github.com/langgenius/dify | AI 应用与工作流 |
+| Flowise | https://github.com/FlowiseAI/Flowise | 可视化流程编排 |
+| Langflow | https://github.com/langflow-ai/langflow | 可视化 AI 工作流 |
+| n8n | https://github.com/n8n-io/n8n | 事件触发和自动化 |
+| Rasa | https://github.com/RasaHQ/rasa | 对话状态和意图管理 |
+
+## 4. 长期记忆、知识图谱与 RAG
+
+重点：记忆形成、更新、冲突、时间关系、检索、删除和可追溯性。
+
+| 项目 | 官方仓库/入口 | 研究重点 |
+|---|---|---|
+| Letta / MemGPT | https://github.com/letta-ai/letta | 有状态 Agent 和长期记忆 |
+| Mem0 | https://github.com/mem0ai/mem0 | 记忆提取、更新和检索 |
+| Zep | https://github.com/getzep/zep | 对话记忆和上下文 |
+| Graphiti | https://github.com/getzep/graphiti | 时序知识图谱和关系记忆 |
+| Cognee | https://github.com/topoteretes/cognee | 知识图谱和 AI 记忆 |
+| LightRAG | https://github.com/HKUDS/LightRAG | 图增强检索 |
+| RAGFlow | https://github.com/infiniflow/ragflow | 文档理解和 RAG |
+| HippoRAG | https://github.com/OSU-NLP-Group/HippoRAG | 联想式知识检索 |
+| Chroma | https://github.com/chroma-core/chroma | 向量数据库 |
+| Qdrant | https://github.com/qdrant/qdrant | 向量检索数据库 |
+| Milvus | https://github.com/milvus-io/milvus | 大规模向量数据库 |
+
+## 5. 语音助手、ASR、TTS 与实时音频
+
+重点：唤醒词、VAD、ASR、TTS、全双工、低延迟、打断和终端协议。
+
+| 项目 | 官方仓库/入口 | 研究重点 |
+|---|---|---|
+| OpenVoiceOS | https://github.com/OpenVoiceOS | 开源语音助手生态 |
+| Willow | https://github.com/Willow-Voice | 私有语音助手和硬件终端；核对官方组织仓库 |
+| Wyoming | https://github.com/rhasspy/wyoming | 语音服务通信协议 |
+| Wyoming Satellite | https://github.com/rhasspy/wyoming-satellite | 远程语音终端 |
+| Rhasspy | https://github.com/rhasspy/rhasspy | 离线语音助手架构；原仓库归档状态需核验 |
+| Piper | https://github.com/rhasspy/piper | 本地语音合成；维护归属/后续分支需核验 |
+| whisper.cpp | https://github.com/ggml-org/whisper.cpp | 本地语音识别 |
+| faster-whisper | https://github.com/SYSTRAN/faster-whisper | 高效语音识别 |
+| sherpa-onnx | https://github.com/k2-fsa/sherpa-onnx | 离线 ASR/TTS/唤醒词 |
+| Vosk | https://github.com/alphacep/vosk-api | 离线语音识别 |
+| Kokoro | https://github.com/hexgrad/kokoro | 轻量语音合成模型 |
+| CosyVoice | https://github.com/FunAudioLLM/CosyVoice | 多语言语音生成 |
+| F5-TTS | https://github.com/SWivid/F5-TTS | 语音合成和音色建模 |
+| Fish Speech | https://github.com/fishaudio/fish-speech | 表现力语音合成 |
+| LiveKit Agents | https://github.com/livekit/agents | 实时语音/视频 Agent |
+| Pipecat | https://github.com/pipecat-ai/pipecat | 实时音频/视频 Agent 流水线 |
+| Ultravox | https://github.com/fixie-ai/ultravox | 实时语音对话模型 |
+| Moshi | https://github.com/kyutai-labs/moshi | 实时双向语音交互 |
+
+## 6. 智能家居、家庭中枢与设备接入
+
+重点：设备抽象、状态事件、自动化、MQTT、Matter、Zigbee、权限和本地执行。
+
+| 项目 | 官方仓库/入口 | 研究重点 |
+|---|---|---|
+| Home Assistant | https://github.com/home-assistant/core | 智能家居核心平台 |
+| openHAB | https://github.com/openhab/openhab-core | 跨品牌自动化 |
+| Domoticz | https://github.com/domoticz/domoticz | 设备和传感器管理 |
+| Gladys Assistant | https://github.com/GladysAssistant/Gladys | 自托管家庭助手 |
+| Node-RED | https://github.com/node-red/node-red | 事件驱动和流程编排 |
+| ESPHome | https://github.com/esphome/esphome | ESP32/ESP8266 设备接入 |
+| Tasmota | https://github.com/arendst/Tasmota | 智能设备固件 |
+| Zigbee2MQTT | https://github.com/Koenkk/zigbee2mqtt | Zigbee 设备接入 |
+| Z-Wave JS | https://github.com/zwave-js/zwave-js | Z-Wave 设备接入 |
+| Matter / connectedhomeip | https://github.com/project-chip/connectedhomeip | Matter 标准实现 |
+| Eclipse Mosquitto | https://github.com/eclipse-mosquitto/mosquitto | MQTT 消息中间件 |
+| Home Assistant MCP | https://github.com/homeassistant-ai/ha-mcp | MCP 与 Home Assistant 集成 |
+
+## 7. 机器人、具身智能与现实世界行动
+
+重点：机器人中间件、感知、导航、动作规划、仿真和本地安全闭环。
+
+| 项目 | 官方仓库/入口 | 研究重点 |
+|---|---|---|
+| ROS 2 | https://github.com/ros2/ros2 | 机器人基础软件平台 |
+| LeRobot | https://github.com/huggingface/lerobot | 低成本机器人学习和控制 |
+| OpenVLA | https://github.com/openvla/openvla | 视觉-语言-动作模型 |
+| MoveIt 2 | https://github.com/moveit/moveit2 | 机械臂运动规划 |
+| Navigation2 | https://github.com/ros-navigation/navigation2 | 自主导航 |
+| Isaac ROS | https://github.com/NVIDIA-ISAAC-ROS | GPU 加速机器人感知 |
+| Gazebo | https://github.com/gazebosim | 机器人仿真 |
+| InMoov | https://github.com/inmoov | 开源人形机器人 |
+| Reachy 2 | https://github.com/pollen-robotics/reachy2 | 开源服务机器人 |
+| OpenBot | https://github.com/ob-f/OpenBot | 手机驱动低成本机器人 |
+
+## 8. 视觉感知、环境理解与多模态
+
+重点：图像处理、目标检测、人体/手势、摄像头分析、深度估计和本地视觉。
+
+| 项目 | 官方仓库/入口 | 研究重点 |
+|---|---|---|
+| OpenCV | https://github.com/opencv/opencv | 图像处理和计算机视觉 |
+| Ultralytics | https://github.com/ultralytics/ultralytics | 目标检测、分割和姿态 |
+| MediaPipe | https://github.com/google-ai-edge/mediapipe | 人脸、手势和人体追踪 |
+| InsightFace | https://github.com/deepinsight/insightface | 人脸分析；需审查隐私和用途边界 |
+| ComfyUI | https://github.com/comfyanonymous/ComfyUI | 图像生成工作流 |
+| Frigate | https://github.com/blakeblackshear/frigate | 本地摄像头 AI 检测 |
+| Depth Anything | https://github.com/DepthAnything | 单目深度估计 |
+
+## 9. 聊天终端、多模型平台与本地推理
+
+重点：终端交互、管理 UI、多模型适配、本地模型运行和知识库体验。
+
+| 项目 | 官方仓库/入口 | 研究重点 |
+|---|---|---|
+| Open WebUI | https://github.com/open-webui/open-webui | 自托管 AI 聊天平台 |
+| LobeChat | https://github.com/lobehub/lobehub | 多模型聊天和插件 |
+| LibreChat | https://github.com/danny-avila/LibreChat | 多模型聊天和工具 |
+| AnythingLLM | https://github.com/Mintplex-Labs/anything-llm | RAG、Agent 和文档知识库 |
+| Big-AGI | https://github.com/enricoros/big-AGI | 多模型 AI 工作台 |
+| NextChat | https://github.com/ChatGPTNextWeb/NextChat | 轻量聊天终端 |
+| Jan | https://github.com/janhq/jan | 本地 AI 桌面应用 |
+| llama.cpp | https://github.com/ggml-org/llama.cpp | 本地大模型推理 |
+| Ollama | https://github.com/ollama/ollama | 本地模型运行 |
+| vLLM | https://github.com/vllm-project/vllm | 高吞吐模型推理 |
+| LiteLLM | https://github.com/BerriAI/litellm | 多模型供应商统一接口 |
+
+## 10. 协议、工具互操作与基础设施
+
+重点：工具标准、Agent互操作、可靠任务、事件总线、实时通信和搜索。
+
+| 项目/标准 | 官方仓库/入口 | 研究重点 |
+|---|---|---|
+| Model Context Protocol | https://github.com/modelcontextprotocol | AI 工具和上下文接入协议 |
+| Agent2Agent | https://github.com/a2aproject/A2A | Agent 间协作通信 |
+| OpenAPI Specification | https://github.com/OAI/OpenAPI-Specification | HTTP API 描述标准 |
+| WebRTC | https://github.com/w3c/webrtc-pc | 实时音视频标准 |
+| NATS | https://github.com/nats-io/nats-server | 事件消息系统 |
+| Temporal | https://github.com/temporalio/temporal | 长任务可靠执行和恢复 |
+| Redis | https://github.com/redis/redis | 缓存、队列和状态存储 |
+| SearXNG | https://github.com/searxng/searxng | 自托管搜索引擎 |
+
+## 11. 项目发现目录
+
+以下目录可用于持续发现候选项目；目录中的项目也必须逐个核验。
+
+- Awesome Personal AI Assistants: https://github.com/elyase/awesome-personal-ai-assistants
+- Awesome Personal Agents: https://github.com/upgundecha/awesome-personal-agents
+- Awesome AI VTubers: https://github.com/proj-airi/awesome-ai-vtubers
+
+## 12. 初始研究优先级
+
+### P0：先研究架构和关键实现
+AIRI、Nestor、OpenClaw、Hermes Agent、Letta、Mem0、Graphiti、Open-LLM-VTuber、Pipecat、Home Assistant、LangGraph、IronClaw。
+
+### P1：围绕近期能力建设研究
+OpenVoiceOS、Wyoming、sherpa-onnx、PydanticAI、Cognee、LightRAG、ESPHome、Node-RED、Frigate、Open WebUI、LiteLLM、Temporal。
+
+### P2：中长期储备
+ROS 2、LeRobot、OpenVLA、MoveIt 2、Gazebo、Reachy 2、VRM、Inochi2D、MediaPipe、Depth Anything。
+
+优先级是研究顺序，不是采用排名，也不意味着已完成验证。
+
+## 13. 逐项目研究档案模板
+
+每个项目研究后补齐：
+
+- 项目名称、官方仓库和官方文档：
+- 研究日期、默认分支、核对 commit/tag/release：
+- 许可证及依赖许可证：
+- 最近提交/发布、维护活跃度、维护者：
+- 项目定位、成熟度、部署方式和资源需求：
+- 重点源码模块、数据模型、API/协议：
+- 与桂芬儿现有实现的差异：
+- 可借鉴设计、可复用代码和适配成本：
+- 隔离验证环境、步骤、测试结果：
+- 安全、隐私、供应链和许可证风险：
+- 最终结论：直接借鉴 / 独立复用 / 适配接入 / 暂缓观察 / 不予采用：
+- 对应桂芬儿模块、后续任务和复核条件：
+
+## 14. 长期维护规则
+
+1. 新问题优先检索本索引和相关成熟开源项目，再决定自行开发。
+2. 新增项目必须有官方仓库链接、分类、研究价值和来源核验状态。
+3. 研究记录必须固定到具体 commit/tag/release，避免“项目名相同但代码已变化”。
+4. 许可证必须在复制代码、引入依赖或分发前核验；不能只看仓库是否公开。
+5. 关键依赖要检查维护活跃度、漏洞、安全公告、构建链和供应链风险。
+6. 对项目的功能描述与采用结论必须有源码、文档或测试证据。
+7. 不允许因为某项目热门就引入重复的数据库、Agent运行时或常驻服务。
+8. 所有生产集成仍须遵循桂芬儿既有授权、备份、测试和回滚要求。
+
+**长期目标：站在成熟开源社区的肩膀上成长，把时间花在桂芬儿独有的身份、记忆、认知和体验上，而不是重复实现社区已经解决得很好的基础能力。**
