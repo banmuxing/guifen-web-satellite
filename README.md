@@ -411,3 +411,16 @@ See [Conversation history and delivery state are independent](docs/conversation-
 - Core CI、Docker 构建和持久化卷 smoke test 已通过；Satellite CI 与镜像发布前验证门禁已增强。
 
 **边界：** 以上是代码、自动化测试与仓库配置状态，不代表生产 Unraid 已部署新镜像或执行数据库迁移。Satellite 当前仍未提交 package-lock.json；Caddy/路由器公网入口本轮只做静态边界审查，未执行生产运行时扫描。
+
+
+---
+
+## 阶段2：Identity 身份与人格系统加固（2026-12-22）
+
+阶段2工程记录：[Identity 阶段2完整记录](docs/stage2-identity-hardening-2026-12-22.md)。
+
+- Identity 每次读取均重新校验 schema 与原始 JSON SHA-256；损坏或篡改时 fail-closed。
+- 运行时身份投影补齐结构化身份定位字段，投影版本升至 v2。
+- 稳定价值观 key 强制唯一；未确认提案不进入正式人格上下文。
+- 增加跨 ModelProvider 集成测试，确保模型切换不会改变 Core 权威身份上下文。
+- 用户确认的 Identity V3 冻结文件不变；本阶段不修改生产人格状态或执行激活。
