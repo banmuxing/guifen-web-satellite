@@ -76,3 +76,17 @@ Schema 现在拒绝重复的稳定价值观 key，避免版本治理、差异审
 阶段2的 Identity 领域完整性与跨模型一致性代码加固已完成；合并和 CI 结果以 PR、Actions 实际状态为准。生产人格状态、生产数据库及真实设备交流行为不由本阶段的代码测试推断。
 
 下一阶段按原 Core 1.0 路线进入 Model 适配与模型无关性深化；已有 Provider-neutral 接口不重写，优先核验多供应商配置切换、失败隔离、流式/非流式一致性与审计。
+
+
+## 合并、CI 与镜像记录
+
+- PR：[ #229 ](https://github.com/banmuxing/guifen-web-satellite/pull/229) 已合并。
+- Core 合并提交：`30d7efca380821847ad60bf1b7e10aee1fcf0e64`。
+- PR CI：run [50976861586](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50976861586)，成功。
+- 合并后 Core Service CI：run [50977043900](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50977043900)，成功；TypeScript 构建、全部测试、依赖审计、Docker 构建和持久化卷 smoke test 均通过。
+- Core 镜像发布：run [50977043936](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50977043936)，成功。
+- 已发布镜像：`ghcr.io/banmuxing/guifen-core:sha-30d7efca380821847ad60bf1b7e10aee1fcf0e64`。
+- 镜像 Digest：`sha256:e7dce473984bb4296d4c4b9f63bcd5cb8992456cd05976af21a23f06390c7c35`。
+- 同步浮动标签：`ghcr.io/banmuxing/guifen-core:edge`。
+
+**发布不等于生产部署。** 本阶段没有更新 Unraid 容器，没有执行生产 SQLite 迁移，也没有读取生产 Identity 状态。是否将该镜像部署到 Unraid，应由独立生产升级验收流程处理。
