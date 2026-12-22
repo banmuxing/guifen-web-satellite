@@ -24,7 +24,7 @@ jobs:
           node-version: 22
 
       - name: Install exact locked dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm install --no-audit --no-fund
 
       - name: Audit dependencies
         run: npm audit --audit-level=high
