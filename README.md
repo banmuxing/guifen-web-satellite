@@ -432,4 +432,7 @@ See [Conversation history and delivery state are independent](docs/conversation-
 - Core 的会话列表和历史仍按 Principal 共享；不同浏览器的当前会话选择改为按稳定终端 ID 分别保存在各自 localStorage 中。
 - 页面重连时优先恢复该终端上次选择的会话；若记录失效，则回退到 Core 当前可用会话。
 - 会话标题由 Core 根据第一条用户消息生成；手动重命名经 Core API 持久化，因此其他终端会看到同一标题。
-- 本轮实现正在 PR 中接受 CI；尚未部署到生产 Satellite。
+- **代码状态：** PR [#236](https://github.com/banmuxing/guifen-web-satellite/pull/236) 已合入 `satellite/main`；合并提交 `7f876da1212040a90eeb4a95c33ad9a40770dc66`。
+- **验收状态：** Satellite PR CI #50991591729、合并后验证 #50991976462 均通过。
+- **镜像发布：** `ghcr.io/banmuxing/guifen-web-satellite:sha-7f876da` 与 `satellite-edge` 已推送；digest `sha256:5a4b58f871d4c6a2dd944bc0814d7573ee8373bf214a3511dcf3ded73a491f46`。
+- **生产边界：** 生产 Satellite 容器尚未更新；镜像发布不等于 Unraid 部署。
