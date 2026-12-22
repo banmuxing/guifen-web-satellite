@@ -545,6 +545,7 @@ export class CognitionService {
     let requiredSourceBudgetExceeded = false;
     let requiredSourceCountExceeded = false;
     let ignoredToolCallsAfterBudget = false;
+    let ignoredToolCallsAfterRoundLimit = false;
     let toolOutputBudgetExceeded = false;
     let requiredSourceDeliveryIncomplete = false;
     const researchCacheKey = (toolId: string, input: unknown): string => {
@@ -834,26 +835,56 @@ export class CognitionService {
     }
 
     if (!finalResponse) {
+      // The three-round interaction loop has ended. This final synthesis request
+      // exposes no tools, regardless of the separate eight-execution budget.
       const response = await generateModelResponse({
         requestId,
         messages,
         ...(signal === undefined ? {} : { signal }),
-        ...(toolCallsUsed >= MAX_RESEARCH_TOOL_CALLS ? { allowUnexposedToolCalls: true } : {})
+        allowUnexposedToolCalls: true
       });
       responses.push(response);
       if (response.toolCalls?.length) {
-        if (toolCallsUsed >= MAX_RESEARCH_TOOL_CALLS) {
-          ignoredToolCallsAfterBudget = true;
+        ignoredToolCallsAfterRoundLimit = true;
+        // A stale DSML call at this point is not executable: the interaction
+        // round limit has been reached and this request exposed no tools.
+        messages.push({ role: "assistant", content: response.text, toolCalls: response.toolCalls });
+        for (const call of response.toolCalls) {
+          messages.push({
+            role: "tool",
+            toolCallId: call.id,
+            content: JSON.stringify({
+              toolId: call.name,
+              ok: false,
+              trust: "untrusted_public_data",
+              error: "TOOL_ROUND_LIMIT_EXHAUSTED",
+              durationMs: 0
+            })
+          });
+        }
+        messages.push({
+          role: "system",
+          content: "Core 本轮最多三轮工具交互已结束。刚才提出的工具调用均未执行，当前仍禁止调用任何工具。请只根据此前已经提供的网页正文、工具结果和审计信息给出最终回答；证据不足时明确说明，不得要求 Core 继续执行工具。"
+        });
+        const synthesis = await generateModelResponse({
+          requestId,
+          messages,
+          ...(signal === undefined ? {} : { signal }),
+          allowUnexposedToolCalls: true
+        });
+        responses.push(synthesis);
+        if (synthesis.toolCalls?.length) {
+          ignoredToolCallsAfterRoundLimit = true;
           finalResponse = {
-            ...response,
+            ...synthesis,
             text: [
-              response.text.trim(),
-              "Core 本轮研究工具预算已耗尽；模型随后提出的工具调用均未执行。以上内容仅限于已取得的证据。"
+              synthesis.text.trim(),
+              "Core 已达到本轮工具交互轮数上限；模型再次提出的工具调用均未执行。"
             ].filter(Boolean).join("\n\n"),
             toolCalls: []
           };
         } else {
-          throw new ModelProviderError("response_invalid", "Model exceeded the Core tool round limit");
+          finalResponse = synthesis;
         }
       } else {
         finalResponse = response;
@@ -991,12 +1022,16 @@ export class CognitionService {
           ...(toolOutputBudgetExceeded ? ["至少一项工具结果超过单轮交付预算，Core 以明确错误标记替代了超限正文；未将其伪装为完整交付。"] : [])
         ].join("\n\n")
       : "";
+    const toolRoundLimitNotice = ignoredToolCallsAfterRoundLimit
+      ? "Core 已达到本轮工具交互轮数上限；最终综合阶段提出的额外工具调用均未执行。"
+      : "";
     const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete ||
       researchEvidenceMissing;
     const answerText = [
       evidenceGateBlocksAnswer ? researchEvidenceGateNotice : finalResponse.text.trim(),
       !evidenceGateBlocksAnswer ? researchEvidenceGateNotice : "",
-      toolBudgetNotice
+      toolBudgetNotice,
+      toolRoundLimitNotice
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
