@@ -853,11 +853,19 @@ export class CognitionService {
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
           ? "本轮 Core 成功读取了网页正文，但模型供应商没有返回结构化引用注释。下方“本轮来源摘要”提供实际读取链接；它不代表模型对每项论断作出了语义引用，也不自动证明答案中的每项结论都已核验。"
           : "";
+    const toolBudgetNotice = toolOutputBudgetExceeded
+      ? "至少一项网页正文超过单轮交付预算，Core 已按不完整证据处理。"
+      : ignoredToolCallsAfterBudget ? "本轮研究工具预算已耗尽，额外工具调用未执行。" : "";
+    const toolRoundLimitNotice = ignoredToolCallsAfterRoundLimit
+      ? "本轮工具交互轮数已达上限，额外工具调用未执行。"
+      : "";
     const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete ||
       researchEvidenceMissing;
     const answerText = [
       evidenceGateBlocksAnswer ? researchEvidenceGateNotice : finalResponse.text.trim(),
-      !evidenceGateBlocksAnswer ? researchEvidenceGateNotice : ""
+      !evidenceGateBlocksAnswer ? researchEvidenceGateNotice : "",
+      toolBudgetNotice,
+      toolRoundLimitNotice
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
