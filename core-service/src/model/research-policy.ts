@@ -8,7 +8,7 @@ export interface ResearchIntent {
 }
 
 const URL_PATTERN = /https?:\/\/[^\s<>"']+/giu;
-const SEARCH_PROHIBITION_PATTERN = /不要搜索|不需要搜索|无需搜索|禁止搜索|别搜索|不搜索|不进行搜索|不要进行搜索|不要联网搜索|禁止联网搜索|只做网页读取|只读取|仅读取|只读网页|只读页面|no\s+search|no\s+web\s+search|do not search|do not use web search|don't search|don't use web search|only read the page/iu;
+const SEARCH_PROHIBITION_PATTERN = /不要搜索|不需要搜索|无需搜索|禁止搜索|别搜索|不搜索|不进行搜索|不要进行搜索|不要联网|不联网|无需联网|禁止联网|仅使用本地|只使用本地|不要联网搜索|禁止联网搜索|只做网页读取|只读取|仅读取|只读网页|只读页面|no\s+search|no\s+web\s+search|do not search|do not use web search|don't search|don't use web search|only read the page/iu;
 const PAGE_READ_PATTERN = /读取|阅读|打开|访问|查看|读一下|read|open|visit|fetch/iu;
 const MEMORY_LOOKUP_PATTERN = /(?:长期记忆|已保存记忆|记忆|以前|之前|曾经|上次|历史对话|跨对话).{0,48}(?:检索|查询|查找|查看|找回|记得|告诉过|说过|提过|保存)|(?:检索|查询|查找|查看|找回).{0,48}(?:长期记忆|已保存记忆|记忆|以前|之前|历史对话)/iu;
 const API_CHECK_PATTERN = /(?:GitHub.{0,30}(?:Releases|发布).{0,12}(?:API|接口)|(?:Releases|发布).{0,12}(?:API|接口)|GitHub.{0,12}API|官方 API|官方接口)/iu;
