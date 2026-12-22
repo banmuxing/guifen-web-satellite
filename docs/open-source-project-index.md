@@ -1,10 +1,10 @@
 # 同类开源项目参考与技术借鉴：项目索引
 
-- **版本：** v0.1（初始候选池）
+- **版本：** v0.2（阶段 0 项目索引基线）
 - **建立日期：** 2026-12-22
 - **维护分支：** `satellite/main`
 - **项目原则：** 先检索成熟开源方案，再决定自行实现；优先复用、适配和借鉴，避免重复造轮子。
-- **证据状态：** 本索引是候选项目目录，不等于逐仓库完成源码审计、许可证审查或生产适用性认证。项目名称、官方仓库链接和维护状态在正式采用前必须重新核验。
+- **证据状态：** 本索引是候选项目目录，不等于逐仓库完成源码审计、许可证审查或生产适用性认证。阶段 0 已对核心优先项目及补充候选执行 GitHub 仓库元数据存在性抽查；其余条目仍需在逐项研究时核对。仓库存在不代表项目活跃、成熟或安全。
 
 ## 0. 使用说明
 
@@ -30,6 +30,9 @@
 | AI-Vtuber | https://github.com/Ikaros-521/AI-Vtuber | AI虚拟主播和平台互动 |
 | SillyTavern | https://github.com/SillyTavern/SillyTavern | 角色卡、世界书、角色对话体验 |
 | RisuAI | https://github.com/kwaroran/RisuAI | 多模型角色对话 |
+| xiaoke.ai / AIHuman | https://github.com/Voidmort/xiaokeai-aihuman | 3D数字人、虚拟形象与交互 |
+| Waifu-RT3D | https://github.com/WestonGFX/waifu-rt3d | 3D角色、实时语音和动作交互 |
+| VTube Studio | https://github.com/DenchiSoft/VTubeStudio | Live2D角色驱动生态与接口参考；需区分软件本体和公开接口代码 |
 | Inochi2D | https://github.com/Inochi2D/inochi2d | 开源2D角色动画运行时 |
 | VRM Specification | https://github.com/vrm-c/vrm-specification | 3D角色格式与生态标准 |
 | Three.js | https://github.com/mrdoob/three.js | Web 3D渲染 |
@@ -51,6 +54,11 @@
 | Khoj | https://github.com/khoj-ai/khoj | 个人知识库、研究和自动化 |
 | Leon | https://github.com/leon-ai/leon | 私有数字助手和技能扩展 |
 | Open Interpreter | https://github.com/OpenInterpreter/open-interpreter | 自然语言控制计算机 |
+| MIRA | https://github.com/Vexillon-ai/MIRA | 个人 AI 助手、多渠道和主动交互 |
+| PersonalClaw | https://github.com/PersonalClaw/PersonalClaw | 个人 Agent、记忆与技能系统 |
+| Sentient | https://github.com/existence-master/sentient | 本地个人助手、语音和主动能力 |
+| LightClaw | https://github.com/orcakit/lightclaw | 个人 Agent、记忆和模型路由 |
+| OpenAgent | https://github.com/the-open-agent/openagent | Agent、知识检索和工具执行 |
 | OpenHands | https://github.com/All-Hands-AI/OpenHands | 软件开发 Agent 和执行环境 |
 
 ## 3. Agent 编排、规划与任务执行
@@ -72,6 +80,7 @@
 | Langflow | https://github.com/langflow-ai/langflow | 可视化 AI 工作流 |
 | n8n | https://github.com/n8n-io/n8n | 事件触发和自动化 |
 | Rasa | https://github.com/RasaHQ/rasa | 对话状态和意图管理 |
+| SuperAGI | https://github.com/TransformerOptimus/SuperAGI | 自主 Agent、工具与任务管理；需核对当前维护活跃度 |
 
 ## 4. 长期记忆、知识图谱与 RAG
 
@@ -87,6 +96,7 @@
 | LightRAG | https://github.com/HKUDS/LightRAG | 图增强检索 |
 | RAGFlow | https://github.com/infiniflow/ragflow | 文档理解和 RAG |
 | HippoRAG | https://github.com/OSU-NLP-Group/HippoRAG | 联想式知识检索 |
+| Supermemory | https://github.com/supermemoryai/supermemory | 个人知识与长期记忆检索 |
 | Chroma | https://github.com/chroma-core/chroma | 向量数据库 |
 | Qdrant | https://github.com/qdrant/qdrant | 向量检索数据库 |
 | Milvus | https://github.com/milvus-io/milvus | 大规模向量数据库 |
@@ -150,6 +160,9 @@
 | Gazebo | https://github.com/gazebosim | 机器人仿真 |
 | InMoov | https://github.com/inmoov | 开源人形机器人 |
 | Reachy 2 | https://github.com/pollen-robotics/reachy2 | 开源服务机器人 |
+| InMoov ROS 2 | https://github.com/aalonsopuig/Inmoov_ROS2 | 人形机器人与 ROS 2 集成参考 |
+| ROSpider | https://github.com/Hiwonder/ROSpider | ROS 2 六足机器人、导航与视觉 |
+| ROBOTIS OP3 | https://github.com/ROBOTIS-GIT/ROBOTIS-OP3 | 开源人形机器人硬件与控制参考 |
 | OpenBot | https://github.com/ob-f/OpenBot | 手机驱动低成本机器人 |
 
 ## 8. 视觉感知、环境理解与多模态
@@ -249,3 +262,65 @@ ROS 2、LeRobot、OpenVLA、MoveIt 2、Gazebo、Reachy 2、VRM、Inochi2D、Medi
 8. 所有生产集成仍须遵循桂芬儿既有授权、备份、测试和回滚要求。
 
 **长期目标：站在成熟开源社区的肩膀上成长，把时间花在桂芬儿独有的身份、记忆、认知和体验上，而不是重复实现社区已经解决得很好的基础能力。**
+
+## 15. 阶段 0：项目索引建立记录（2026-12-22）
+
+### 15.1 本阶段交付范围
+
+- 将前期收集的候选项目统一归入本索引，按技术领域分类，保留官方仓库入口和研究重点。
+- 补入此前清单中遗漏的数字生命、个人 Agent、长期记忆和机器人候选：xiaoke.ai / AIHuman、Waifu-RT3D、VTube Studio、MIRA、PersonalClaw、Sentient、LightClaw、OpenAgent、SuperAGI、Supermemory、InMoov ROS 2、ROSpider、ROBOTIS OP3。
+- 保留项目发现目录，作为后续持续扩展的入口。
+- 为每个项目保留逐项研究档案字段；本索引不把候选收录等同于采用。
+
+### 15.2 仓库入口抽查结果
+
+已通过 GitHub 仓库元数据接口确认以下重点仓库可访问，记录其默认分支和归档状态作为阶段 0 的基础证据：
+
+| 仓库 | 抽查结果 | 默认分支 / 状态 |
+|---|---|---|
+| moeru-ai/airi | 存在 | main / 未归档 |
+| nestor-home/nestor | 存在 | main / 未归档；项目自身 Preview 成熟度另行评估 |
+| openclaw/openclaw | 存在 | main / 未归档 |
+| NousResearch/hermes-agent | 存在 | main / 未归档 |
+| HKUDS/nanobot | 存在 | main / 未归档 |
+| zeroclaw-labs/zeroclaw | 存在 | master / 未归档 |
+| nearai/ironclaw | 存在 | main / 未归档 |
+| agent0ai/agent-zero | 存在 | main / 未归档 |
+| khoj-ai/khoj | 存在 | master / 未归档 |
+| letta-ai/letta | 存在 | main / 未归档 |
+| mem0ai/mem0 | 存在 | main / 未归档 |
+| getzep/graphiti | 存在 | main / 未归档 |
+| Open-LLM-VTuber/Open-LLM-VTuber | 存在 | main / 未归档 |
+| pipecat-ai/pipecat | 存在 | main / 未归档 |
+| home-assistant/core | 存在 | dev / 未归档 |
+| langchain-ai/langgraph | 存在 | main / 未归档 |
+| pydantic/pydantic-ai | 存在 | main / 未归档 |
+| OpenVoiceOS/OpenVoiceOS | 存在 | main / 未归档 |
+| rhasspy/piper | 存在 | master / 已归档 |
+| huggingface/lerobot | 存在 | main / 未归档 |
+| WestonGFX/waifu-rt3d | 存在 | master / 未归档 |
+| Vexillon-ai/MIRA | 存在 | main / 未归档 |
+| PersonalClaw/PersonalClaw | 存在 | main / 未归档 |
+| existence-master/sentient | 存在 | main / 未归档 |
+| orcakit/lightclaw | 存在 | main / 未归档 |
+| supermemoryai/supermemory | 存在 | main / 未归档 |
+| DenchiSoft/VTubeStudio | 存在 | master / 未归档 |
+| aalonsopuig/Inmoov_ROS2 | 存在 | main / 未归档 |
+| Hiwonder/ROSpider | 存在 | Jetson_Nano_ROS2 / 未归档 |
+| Voidmort/xiaokeai-aihuman | 存在 | main / 未归档 |
+| the-open-agent/openagent | 存在 | main / 未归档 |
+| TransformerOptimus/SuperAGI | 存在 | main / 未归档 |
+| ROBOTIS-GIT/ROBOTIS-OP3 | 存在 | master / 未归档 |
+
+**注意：** 仓库元数据存在性抽查不等于 README、代码、许可证、依赖、最近提交、发布记录或安全公告已完成审查。Piper 当前仓库已归档，保留为历史技术参考，不作为默认新部署建议。Willow 的官方仓库入口在本阶段未能确认，因此不把组织主页误记为已核验项目；后续找到明确官方仓库再登记。
+
+### 15.3 阶段 0 验收边界
+
+- [x] 建立统一项目索引文件和分类目录。
+- [x] 将此前候选清单纳入分类项目池，并补齐遗漏候选。
+- [x] 建立项目研究优先级和逐项研究档案模板。
+- [x] 对核心及补充候选执行 GitHub 仓库入口抽查，并标记已归档项目。
+- [ ] 全量项目的许可证、维护活跃度、最近发布和安全状态逐一核验（转入逐项目深度研究）。
+- [ ] 逐项目阅读源码、隔离运行、性能与安全测试（转入后续研究阶段）。
+
+**阶段 0 结论：项目索引基线已建立，可进入逐项目深度研究；不宣称候选池中的所有项目已完成技术审计或可用于生产。**
