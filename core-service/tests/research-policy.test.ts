@@ -60,6 +60,12 @@ test("routes explicit long-term-memory lookup to local Memory, not Research", as
     assert.equal(buildResearchTaskContext(prompt, intent), null);
   }
 });
+test("keeps contextual project retrieval eligible for web research", async () => {
+  const { classifyResearchIntent } = await import("../src/model/research-policy.js");
+  const intent = classifyResearchIntent("检索 Docker Compose 的最新版本");
+  assert.equal(intent.required, true);
+  assert.equal(intent.allowSearch, true);
+});
 test("does not treat 检索 alone as web-search authorization", async () => {
   const { classifyResearchIntent } = await import("../src/model/research-policy.js");
   const intent = classifyResearchIntent("检索");
