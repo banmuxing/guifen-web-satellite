@@ -142,6 +142,14 @@ docker exec -it guifen-core node dist/src/admin.js identity rollback-draft 2 --c
 
 详细设计见：`docs/core-identity-admin.md`。
 
+## 研究工具与模型无关事实契约
+
+- Core 统一管理研究工具能力和执行事实；模型不得否认工具结果中已经存在的字段。
+- 网页读取明确区分最初请求地址、逐跳重定向、最终响应地址与正文来源证据。
+- 对明确要求审计网页来源链且禁止搜索的请求，Core 从工具执行账本生成确定性回答，不依赖模型重新解释来源字段，也不产生供应商模型调用。
+- DeepSeek 与 OpenAI-compatible 模型适配器共享工具消息序列化器；模型请求审计的完整性匹配只证明工具结果进入请求体，不代表模型语义理解正确。
+- 设计与验收标准见 [`docs/independent-web-research.md`](docs/independent-web-research.md)。
+
 ## 依赖可复现性
 
 `package-lock.json` 是依赖树的唯一锁定依据。CI 在首次构建时生成锁文件，并将其提交到当前 Core 分支；之后本地安装和 Docker 构建统一使用 `npm ci`，避免同一份代码解析出不同的间接依赖版本。
