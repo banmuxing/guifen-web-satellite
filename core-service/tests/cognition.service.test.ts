@@ -1135,7 +1135,7 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /我尝试查找资料/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /TOOL_EXECUTION_FAILED/);
-    assert.match(result.assistantMessage?.content ?? "", /暂时不能提供未经核实的研究结论/);
+    assert.match(result.assistantMessage?.content ?? "", /因此暂时不能给出声称已核实的研究结论/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /你好，我是桂芬儿/);
     state.database.close();
   });
@@ -1191,7 +1191,9 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /这次我没有完成实际联网核查/);
-    assert.doesNotMatch(result.assistantMessage?.content ?? "", /未经引用的模型声称/);\n    assert.match(result.assistantMessage?.content ?? "", /参考来源/);\n    assert.doesNotMatch(result.assistantMessage?.content ?? "", /搜索摘要|检索词|供应商日期字段/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /未经引用的模型声称/);
+    assert.match(result.assistantMessage?.content ?? "", /参考来源/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /搜索摘要|检索词|供应商日期字段/);
     state.database.close();
   });
 
