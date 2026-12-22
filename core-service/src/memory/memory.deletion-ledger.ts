@@ -189,6 +189,79 @@ export class MemoryDeletionLedger {
     return entries;
   }
 
+  private assertSqliteTombstoneConsistency(
+    entries: LedgerEntry[],
+    checkpointSequence: number
+  ): { active: number; released: number } {
+    const expected = new Map<string, MemoryDeletionLedgerTombstone>();
+
+    // Only replay entries already represented by the SQLite checkpoint. An
+    // appended-but-uncommitted ledger suffix is intentionally reported as
+    // replayRequired by verify() and must not be compared as committed state.
+    for (const entry of entries.slice(0, checkpointSequence)) {
+      if (entry.eventType === "bootstrap" || entry.eventType === "delete") {
+        for (const tombstone of entry.tombstones) {
+          if (expected.has(tombstone.id)) {
+            throw new Error("MEMORY_LEDGER_SQLITE_TOMBSTONE_MISMATCH");
+          }
+          expected.set(tombstone.id, {
+            ...tombstone,
+            releasedAt: tombstone.releasedAt ?? null,
+            releaseReasonCode: tombstone.releaseReasonCode ?? null
+          });
+        }
+      } else if (entry.eventType === "release_commit") {
+        for (const tombstoneId of entry.tombstoneIds) {
+          const tombstone = expected.get(tombstoneId);
+          if (!tombstone || tombstone.principalId !== entry.principalId || tombstone.releasedAt) {
+            throw new Error("MEMORY_LEDGER_SQLITE_TOMBSTONE_MISMATCH");
+          }
+          expected.set(tombstoneId, {
+            ...tombstone,
+            releasedAt: entry.recordedAt,
+            releaseReasonCode: "USER_EXPLICIT_REMEMBER"
+          });
+        }
+      }
+    }
+
+    const rows = this.database.prepare(
+      "SELECT id, principal_id, source_type, source_ref, source_locator, deleted_at, released_at, release_reason_code FROM memory_deletion_tombstones ORDER BY id"
+    ).all() as Array<{
+      id: string;
+      principal_id: string;
+      source_type: MemoryDeletionLedgerTombstone["sourceType"];
+      source_ref: string;
+      source_locator: string | null;
+      deleted_at: string;
+      released_at: string | null;
+      release_reason_code: string | null;
+    }>;
+
+    if (rows.length !== expected.size) {
+      throw new Error("MEMORY_LEDGER_SQLITE_TOMBSTONE_MISMATCH");
+    }
+
+    let active = 0;
+    let released = 0;
+    for (const row of rows) {
+      const tombstone = expected.get(row.id);
+      if (!tombstone ||
+          tombstone.principalId !== row.principal_id ||
+          tombstone.sourceType !== row.source_type ||
+          tombstone.sourceRef !== row.source_ref ||
+          tombstone.sourceLocator !== row.source_locator ||
+          tombstone.deletedAt !== row.deleted_at ||
+          (tombstone.releasedAt ?? null) !== row.released_at ||
+          (tombstone.releaseReasonCode ?? null) !== row.release_reason_code) {
+        throw new Error("MEMORY_LEDGER_SQLITE_TOMBSTONE_MISMATCH");
+      }
+      if (row.released_at === null) active += 1;
+      else released += 1;
+    }
+    return { active, released };
+  }
+
   private appendRecoveryEntryExclusive(entry: Omit<RecoveryEntry, "entryHash">): RecoveryEntry {
     if (this.ledgerPath === ":memory:") throw new Error("MEMORY_LEDGER_RECOVERY_PERSISTENT_PATH_REQUIRED");
     const complete = { ...entry, entryHash: hashEntry(entry) } as RecoveryEntry;
@@ -553,8 +626,10 @@ export class MemoryDeletionLedger {
     } else if (state.last_sequence !== 0) {
       throw new Error("MEMORY_LEDGER_UNINITIALIZED_CHECKPOINT_INVALID");
     }
-    const counts = this.database.prepare("SELECT SUM(CASE WHEN released_at IS NULL THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN released_at IS NOT NULL THEN 1 ELSE 0 END) AS released FROM memory_deletion_tombstones")
-      .get() as { active: number | null; released: number | null };
+    const counts = state.initialized === 1 && entries.length === state.last_sequence
+      ? this.assertSqliteTombstoneConsistency(entries, state.last_sequence)
+      : this.database.prepare("SELECT SUM(CASE WHEN released_at IS NULL THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN released_at IS NOT NULL THEN 1 ELSE 0 END) AS released FROM memory_deletion_tombstones")
+        .get() as { active: number | null; released: number | null };
     const intents = new Set<string>();
     const committed = new Set<string>();
     for (const entry of entries) {
@@ -603,8 +678,7 @@ export class MemoryDeletionLedger {
       this.blocked = true;
       throw new Error("MEMORY_LEDGER_CHECKPOINT_MISMATCH");
     }
-    const counts = this.database.prepare("SELECT SUM(CASE WHEN released_at IS NULL THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN released_at IS NOT NULL THEN 1 ELSE 0 END) AS released FROM memory_deletion_tombstones")
-      .get() as { active: number | null; released: number | null };
+    const counts = this.assertSqliteTombstoneConsistency(entries, state.last_sequence);
     return {
       ledgerId: state.ledger_id,
       sequence: state.last_sequence,

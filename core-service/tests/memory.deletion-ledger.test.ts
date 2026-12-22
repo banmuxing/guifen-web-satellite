@@ -142,6 +142,35 @@ describe("Memory independent deletion ledger", () => {
     state.database.close();
   });
 
+  it("fails verification when a journaled SQLite tombstone is missing", () => {
+    const state = setup();
+    state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "host-admin"
+    });
+    state.database.prepare("DELETE FROM memory_deletion_tombstones").run();
+    assert.throws(() => state.ledger.verify(), /MEMORY_LEDGER_SQLITE_TOMBSTONE_MISMATCH/);
+    state.database.close();
+  });
+
+  it("fails verification when a SQLite tombstone field differs from its ledger record", () => {
+    const state = setup();
+    state.repository.deleteMemory("principal-a", "memory-a", "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "host-admin"
+    });
+    state.database.prepare("UPDATE memory_deletion_tombstones SET source_ref = 'tampered-source'").run();
+    assert.throws(() => state.ledger.verify(), /MEMORY_LEDGER_SQLITE_TOMBSTONE_MISMATCH/);
+    state.database.close();
+  });
+
+  it("fails verification when SQLite contains an unjournaled tombstone", () => {
+    const state = setup();
+    state.database.prepare(
+      "INSERT INTO memory_deletion_tombstones (id, principal_id, source_type, source_ref, source_locator, deleted_at) VALUES (?, ?, ?, ?, ?, ?)"
+    ).run("extra-tombstone", "principal-a", "dialogue_message", "message-a", null, "2026-12-15T00:05:00.000Z");
+    assert.throws(() => state.ledger.verify(), /MEMORY_LEDGER_SQLITE_TOMBSTONE_MISMATCH/);
+    state.database.close();
+  });
+
   it("bootstraps pre-existing v6 tombstones into the first independent ledger", () => {
     const state = setup();
     const now = "2026-12-15T00:04:00.000Z";
@@ -284,6 +313,9 @@ describe("Memory independent deletion ledger", () => {
       }]
     }, { principalId: "principal-a", actorType: "user", actorId: "host-admin" });
     assert.equal(remembered.item.status, "active");
+    const verification = state.ledger.verify();
+    assert.equal(verification.activeTombstones, 0);
+    assert.equal(verification.releasedTombstones, 1);
     state.database.close();
 
     copyFileSync(backupPath, state.databasePath);
