@@ -20,6 +20,7 @@ import { ResearchToolResultBudget } from "./research-tool-budget.js";
 import { CognitionRepository, type ModelInvocationRecord } from "./cognition.repository.js";
 import { MemoryService } from "../memory/memory.service.js";
 import { buildMemoryContext } from "./memory-context.js";
+import { buildMemoryRecallPlan } from "./memory-recall-policy.js";
 import { assembleContext } from "./context-manager.js";
 import { extractExplicitSearchQuery } from "../research/research-query.js";
 import { buildPageProvenanceAuditAnswer, isPageProvenanceAuditRequest } from "./research-provenance.js";
@@ -1014,17 +1015,22 @@ export class CognitionService {
     const memoryQuery = input.content.trim();
     if (this.memory) {
       try {
-        const points = Array.from(memoryQuery);
-        const queries: string[] = [];
-        if (points.length <= 200) queries.push(memoryQuery);
-        else for (let offset = 0; offset < points.length && queries.length < 8; offset += 180) {
-          const part = points.slice(offset, offset + 200).join("").trim();
-          if (Array.from(part).length >= 3) queries.push(part);
-        }
+        const recallPlan = buildMemoryRecallPlan(memoryQuery);
         const found = new Map<string, ReturnType<MemoryService["search"]>[number]>();
-        for (const query of queries) {
-          for (const result of this.memory.search(input.principalId, query, { limit: 5 })) {
-            found.set(result.memory.item.id, result);
+        // For explicit continuity requests, search confirmed project/commitment
+        // memories first; then broaden to the normal memory set without duplicates.
+        for (const memoryTypes of [
+          ...(recallPlan.priorityMemoryTypes.length > 0 ? [recallPlan.priorityMemoryTypes] : []),
+          []
+        ]) {
+          for (const query of recallPlan.queries) {
+            for (const result of this.memory.search(input.principalId, query, {
+              limit: 5,
+              ...(memoryTypes.length > 0 ? { memoryTypes: [...memoryTypes] } : {})
+            })) {
+              found.set(result.memory.item.id, result);
+              if (found.size >= 5) break;
+            }
             if (found.size >= 5) break;
           }
           if (found.size >= 5) break;
