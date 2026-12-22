@@ -14,6 +14,12 @@ import type {
 
 const MAX_MESSAGE_LENGTH = 32_000;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
+function deriveConversationTitle(content: string): string {
+  const value = content.replace(/^\s*(?:请帮我|请问|请|麻烦|帮我|我想|我需要|能否|能不能)\s*/u, "")
+    .replace(/[\r\n\t]+/gu, " ").replace(/\s{2,}/gu, " ")
+    .replace(/[。！？!?；;，,、]+$/u, "").trim();
+  return Array.from(value).slice(0, 32).join("").trim() || "新聊天";
+}
 
 interface ConversationRow {
   id: string; principal_id: string; title: string | null; status: ConversationStatus;
@@ -89,6 +95,20 @@ export class DialogueRepository {
     return result;
   }
 
+  renameConversation(principalId: string, conversationId: string, title: string): ConversationRecord {
+    const normalized = title.trim();
+    if (!normalized || Array.from(normalized).length > 80) throw new Error("DIALOGUE_INVALID_CONVERSATION_TITLE");
+    const run = this.database.transaction(() => {
+      if (!this.getConversation(principalId, conversationId)) throw new Error("DIALOGUE_CONVERSATION_NOT_FOUND");
+      this.database.prepare("UPDATE conversations SET title = ?, title_locked = 1, updated_at = ? WHERE id = ? AND principal_id = ?")
+        .run(normalized, new Date().toISOString(), conversationId, principalId);
+      return this.getConversation(principalId, conversationId);
+    });
+    const result = run();
+    if (!result) throw new Error("DIALOGUE_CONVERSATION_RENAME_FAILED");
+    return result;
+  }
+
   getConversation(principalId: string, conversationId: string): ConversationRecord | null {
     const row = this.database.prepare(
       "SELECT * FROM conversations WHERE principal_id = ? AND id = ?"
@@ -159,6 +179,11 @@ export class DialogueRepository {
       this.database.prepare(
         "UPDATE dialogue_turns SET user_message_id = ? WHERE id = ?"
       ).run(messageId, turnId);
+      if (sequenceNo === 1) this.database.prepare(`
+        UPDATE conversations SET title = ?, updated_at = ?
+        WHERE id = ? AND principal_id = ? AND title_locked = 0
+          AND (title IS NULL OR trim(title) = '' OR title IN ('新聊天', '桂芬儿'))
+      `).run(deriveConversationTitle(content), now, conversationId, principalId);
 
       const turn = mapTurn(this.database.prepare(
         "SELECT * FROM dialogue_turns WHERE id = ?"

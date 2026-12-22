@@ -26,6 +26,7 @@ interface SendMessageBody {
   requestId: string;
   content: string;
 }
+interface RenameConversationBody { title: string; }
 interface DeliveryDispositionBody {
   action: "abandon_delivery";
   reason?: string | null;
@@ -257,6 +258,25 @@ export function registerDialogueRoutes(
       return reply.code(mapped.status).send({ error: mapped.code });
     }
   });
+
+  app.patch<{ Params: ConversationParams; Body: RenameConversationBody }>(
+    "/core/v1/conversations/:conversationId/title",
+    { bodyLimit: 4096, schema: {
+      params: { type: "object", required: ["conversationId"], properties: { conversationId: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, required: ["title"], properties: { title: { type: "string", minLength: 1, maxLength: 320 } } }
+    } },
+    async (request, reply) => {
+      reply.header("cache-control", "no-store");
+      if (!requireOrigin(request, reply, options.allowedOrigin)) return;
+      const device = requireDevice(request, reply, options.devices, "dialogue:write");
+      if (!device) return;
+      if (!writeLimiter.consume(device.id)) return reply.header("retry-after", "60").code(429).send({ error: "DEVICE_WRITE_RATE_LIMITED" });
+      try {
+        const conversation = options.dialogue.renameConversation(device.principalId, request.params.conversationId, request.body.title);
+        return { conversation: publicConversation(conversation) };
+      } catch (error) { const mapped = mappedError(error); return reply.code(mapped.status).send({ error: mapped.code }); }
+    }
+  );
 
   app.get<{ Params: ConversationParams; Querystring: HistoryQuery }>(
     "/core/v1/conversations/:conversationId/messages",

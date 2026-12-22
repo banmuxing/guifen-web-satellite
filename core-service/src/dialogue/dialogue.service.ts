@@ -49,6 +49,10 @@ export class DialogueService {
     );
   }
 
+  renameConversation(principalId: string, conversationId: string, title: string): ConversationRecord {
+    return this.repository.renameConversation(validatePrincipalId(principalId), conversationId, validateConversationTitle(title) ?? "");
+  }
+
   listConversations(principalId: string, limit = 50, beforeUpdatedAt?: string): ConversationRecord[] {
     return this.repository.listConversations(
       validatePrincipalId(principalId),

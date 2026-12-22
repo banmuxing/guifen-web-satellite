@@ -148,7 +148,7 @@ describe("Cognition Memory integration", () => {
     assert.equal(state.getCalls(), 0);
   });
 
-  it("skips retrieval for over-limit queries without truncating the user's message", async () => {
+  it("searches bounded windows for over-limit queries without truncating the user's message", async () => {
     const state = setup();
     const content = "甲".repeat(201);
     const result = await state.cognition.respond({
@@ -158,8 +158,14 @@ describe("Cognition Memory integration", () => {
       content
     });
     assert.equal(result.status, "completed");
-    assert.equal(state.authorization.calls, 0);
+    assert.equal(state.authorization.calls, 2);
     assert.equal(state.getRequest()?.messages.at(-1)?.content, content);
     assert.deepEqual(result.invocation?.memoryContextRefs, []);
+    const audit = state.database.prepare("SELECT status, query_characters, result_count, query_sha256 FROM memory_search_executions WHERE turn_id = ?")
+      .get(result.turn.id) as { status: string; query_characters: number; result_count: number; query_sha256: string };
+    assert.equal(audit.status, "executed");
+    assert.equal(audit.query_characters, 201);
+    assert.equal(audit.result_count, 0);
+    assert.match(audit.query_sha256, /^[a-f0-9]{64}$/);
   });
 });

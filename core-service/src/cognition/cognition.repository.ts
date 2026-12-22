@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 import type { ModelResponse, ModelUsage } from "../model/model.types.js";
 import type { DialogueMessageRecord, DialogueTurnRecord } from "../dialogue/dialogue.types.js";
@@ -100,6 +100,18 @@ function mapMessage(row: MessageRow | undefined): DialogueMessageRecord | null {
 
 export class CognitionRepository {
   constructor(private readonly database: CoreDatabase) {}
+  recordMemorySearch(input: { principalId: string; turnId: string; status: "executed" | "skipped" | "failed"; query: string; resultCount: number | null; memoryRefs?: readonly string[]; errorCode?: string | null }): void {
+    const query = input.query.trim();
+    const hash = query ? createHash("sha256").update(query, "utf8").digest("hex") : null;
+    const refs = [...new Set((input.memoryRefs ?? []).filter(value => typeof value === "string" && value.length > 0 && value.length <= 128))].slice(0, 5);
+    this.database.prepare(`INSERT OR IGNORE INTO memory_search_executions
+      (id, principal_id, turn_id, status, query_sha256, query_characters, result_count, memory_refs_json, error_code, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      randomUUID(), input.principalId, input.turnId, input.status, hash,
+      Array.from(query).length, input.resultCount, JSON.stringify(refs),
+      input.errorCode ?? null, new Date().toISOString()
+    );
+  }
 
   recoverPendingInvocations(): number {
     const recover = this.database.transaction(() => {

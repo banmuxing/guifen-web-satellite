@@ -52,6 +52,24 @@ test("derives the GitHub Releases API URL only when no explicit API URL was supp
   assert.deepEqual(intent.requiredGitHubApiUrls, ["https://github.com/docker/compose/releases"]);
 });
 
+test("routes explicit long-term-memory lookup to local Memory, not Research", async () => {
+  const { classifyResearchIntent, buildResearchTaskContext } = await import("../src/model/research-policy.js");
+  for (const prompt of ["请检索一下我们之前讨论过的紫色星云-8526", "请查看已保存的长期记忆，告诉我以前说过什么", "不要联网，只从长期记忆里查找我之前提到的项目"]) {
+    const intent = classifyResearchIntent(prompt);
+    assert.deepEqual(intent, { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [] });
+    assert.equal(buildResearchTaskContext(prompt, intent), null);
+  }
+});
+test("does not treat 检索 alone as web-search authorization", async () => {
+  const { classifyResearchIntent } = await import("../src/model/research-policy.js");
+  const intent = classifyResearchIntent("检索");
+  assert.equal(intent.required, false);
+  assert.equal(intent.allowSearch, false);
+  const noWeb = classifyResearchIntent("不要联网，研究这段我提供的文本");
+  assert.equal(noWeb.required, true);
+  assert.equal(noWeb.allowSearch, false);
+});
+
 test("adds claim-to-evidence discipline to general web research tasks", () => {
   const prompt = buildResearchTaskContext("请联网研究 Docker Compose 生产部署的最佳实践", {
     required: true,

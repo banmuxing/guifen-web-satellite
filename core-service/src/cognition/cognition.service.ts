@@ -1113,22 +1113,38 @@ export class CognitionService {
       throw error;
     }
     let memoryContext = buildMemoryContext([]);
-    if (this.memory && Array.from(input.content.trim()).length <= 200) {
+    const memoryQuery = input.content.trim();
+    if (this.memory) {
       try {
-        const memoryResults = this.memory.search(input.principalId, input.content, { limit: 5 });
-        memoryContext = buildMemoryContext(memoryResults);
+        const points = Array.from(memoryQuery);
+        const queries: string[] = [];
+        if (points.length <= 200) queries.push(memoryQuery);
+        else for (let offset = 0; offset < points.length && queries.length < 8; offset += 180) {
+          const part = points.slice(offset, offset + 200).join("").trim();
+          if (Array.from(part).length >= 3) queries.push(part);
+        }
+        const found = new Map<string, ReturnType<MemoryService["search"]>[number]>();
+        for (const query of queries) {
+          for (const result of this.memory.search(input.principalId, query, { limit: 5 })) {
+            found.set(result.memory.item.id, result);
+            if (found.size >= 5) break;
+          }
+          if (found.size >= 5) break;
+        }
+        const results = [...found.values()];
+        memoryContext = buildMemoryContext(results);
+        this.repository.recordMemorySearch({ principalId: input.principalId, turnId: accepted.turn.id,
+          status: "executed", query: memoryQuery, resultCount: results.length,
+          memoryRefs: memoryContext.references.map(reference => reference.memoryId) });
       } catch {
-        const failedTurn = this.dialogue.markFailed(
-          input.principalId, accepted.turn.id, "COGNITION_MEMORY_RETRIEVAL_FAILED"
-        );
-        return {
-          status: failedTurn.status,
-          duplicate: accepted.duplicate,
-          turn: failedTurn,
-          invocation: null,
-          assistantMessage: null
-        };
+        this.repository.recordMemorySearch({ principalId: input.principalId, turnId: accepted.turn.id,
+          status: "failed", query: memoryQuery, resultCount: null, errorCode: "COGNITION_MEMORY_RETRIEVAL_FAILED" });
+        const failedTurn = this.dialogue.markFailed(input.principalId, accepted.turn.id, "COGNITION_MEMORY_RETRIEVAL_FAILED");
+        return { status: failedTurn.status, duplicate: accepted.duplicate, turn: failedTurn, invocation: null, assistantMessage: null };
       }
+    } else {
+      this.repository.recordMemorySearch({ principalId: input.principalId, turnId: accepted.turn.id,
+        status: "skipped", query: memoryQuery, resultCount: null, errorCode: "MEMORY_SERVICE_UNAVAILABLE" });
     }
 
     const messages: ModelMessage[] = [
