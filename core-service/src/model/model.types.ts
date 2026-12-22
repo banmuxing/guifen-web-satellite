@@ -86,6 +86,8 @@ export interface ModelRequest {
   readonly signal?: AbortSignal;
   readonly tools?: readonly ModelToolDefinition[];
   readonly webSearch?: boolean;
+  /** Allow parsing (never executing) stale tool calls only after Core exhausts its tool budget. */
+  readonly allowUnexposedToolCalls?: boolean;
   /** Internal audit callbacks; never serialized into provider payloads. */
   readonly audit?: ModelRequestAuditHooks;
 }
