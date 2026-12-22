@@ -92,6 +92,8 @@ describe("BackendSessionController", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(state.paired, true);
     assert.equal(state.connected, true);
+    assert.deepEqual(conversationChanges, [], "initial discovery must not overwrite this terminal's saved selection");
+    await session.selectConversation(conversation.id);
     assert.deepEqual(conversationChanges, [conversation.id]);
 
     const accepted = session.enqueueUserText("你好");

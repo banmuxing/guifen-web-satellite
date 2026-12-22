@@ -8,7 +8,7 @@ Core 的会话与长期记忆仍按 Principal 共享；浏览器终端只保存�
 
 - deviceIdentity 为每个浏览器提供稳定 terminal/device ID。
 - 当前会话选择使用 guifen-satellite-active-conversation:<deviceId> 存储键，不使用 Principal 级共享键。
-- CoreBackendAdapter 在初始化恢复、显式新建、显式切换，以及首次消息触发的延迟建会话后，都会通知终端当前会话变化。
+- CoreBackendAdapter 在终端恢复已保存选择（显式选择）、显式新建、显式切换，以及首次消息触发的延迟建会话后，都会通知终端当前会话变化；初始发现的“最近会话”不会覆盖浏览器已有的保存选择。
 - BackendSessionController 将该事件传递给 Satellite 页面；页面立即持久化对应 deviceId 的当前会话。
 - 刷新会话列表时也同步保存当前选择，覆盖回复完成后的刷新路径。
 - Core 仍是会话列表、消息历史、标题与 Memory 的唯一权威存储；浏览器 localStorage 只保存一个 conversationId，不保存聊天正文或记忆。

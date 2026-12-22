@@ -486,8 +486,8 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       this.callbacks?.onPendingRequests?.([...pendingByRequestId.values()]);
       // A paired device may be connected before the user starts a conversation.
       // Keep conversationId null until submit() receives an explicit user message.
-      if (conversation) this.setCurrentConversationId(conversation.id);
-      else this.conversationId = null;
+      // Do not overwrite a browser's saved selection before the host restores it.
+      this.conversationId = conversation?.id ?? null;
       this.connected = true;
       this.retryAttempt = 0;
       this.cancelRetry();

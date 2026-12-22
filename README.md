@@ -440,4 +440,4 @@ See [Conversation history and delivery state are independent](docs/conversation-
 
 ## 2026-12-22：终端当前会话选择持久化
 
-Satellite 继续共享 Core Principal 级会话历史，但每个浏览器终端独立保存当前打开的 conversationId。CoreBackendAdapter 会在初始化恢复、显式创建/切换和首次消息延迟创建时通知页面，页面按 terminal/device ID 持久化选择。详见 [终端当前会话选择验收记录](docs/satellite-terminal-conversation-selection-2026-12-22.md)。
+Satellite 继续共享 Core Principal 级会话历史，但每个浏览器终端独立保存当前打开的 conversationId。CoreBackendAdapter 会在终端恢复已保存选择、显式创建/切换和首次消息延迟创建时通知页面，页面按 terminal/device ID 持久化选择。详见 [终端当前会话选择验收记录](docs/satellite-terminal-conversation-selection-2026-12-22.md)。

@@ -749,7 +749,7 @@ describe("CoreBackendAdapter", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
     }]);
     assert.equal(adapter.getCurrentConversationId(), older.id);
-    assert.deepEqual(conversationChanges, [conversation.id, newer.id, older.id]);
+    assert.deepEqual(conversationChanges, [newer.id, older.id]);
     adapter.dispose();
   });
 
