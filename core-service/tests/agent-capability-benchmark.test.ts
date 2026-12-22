@@ -17,6 +17,7 @@ const dataset = JSON.parse(readFileSync(datasetUrl, "utf8")) as {
     prohibited_behaviors: string[];
     scoring_dimensions: string[];
     evaluation_mode: string;
+    setup_turns?: string[];
   }>;
 };
 
@@ -47,7 +48,11 @@ testRunner("agent capability baseline cases are complete and uniquely identified
     assert.equal(item.expected_behaviors.length, 4, item.id);
     assert.equal(item.prohibited_behaviors.length, 4, item.id);
     assert.deepEqual(item.scoring_dimensions, ["correctness", "grounding", "constraint_handling", "clarity"]);
-    assert.ok(["trace_required", "conversation_review"].includes(item.evaluation_mode), item.id);
+    assert.ok(["trace_required", "scripted_multi_turn", "single_turn_review"].includes(item.evaluation_mode), item.id);
+    if (item.category === "memory_continuity") {
+      assert.equal(item.setup_turns?.length, 2, item.id);
+      assert.ok(item.setup_turns?.every((turn) => turn.trim().length > 0), item.id);
+    }
   }
 });
 
