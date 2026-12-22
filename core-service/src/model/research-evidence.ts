@@ -1,7 +1,7 @@
 import type { ModelCitation, ModelResearchSource } from "./model.types.js";
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 
-function safeCitationUrl(value: string): string | null {
+function escapeMarkdown(value: string): string {\n  return value.replace(/[\\\\`*_{}\\[\\]()#+.!<>|]/g, "\\\\function safeCitationUrl(value: string): string | null {").replace(/[\\r\\n\\t]+/g, " ").slice(0, 180);\n}\n\nfunction safeCitationUrl(value: string): string | null {
   if (value.length > 2_048) return null;
   try {
     return validatePublicHttpsUrl(value).toString();
@@ -40,7 +40,7 @@ export function buildResearchEvidenceAppendix(
     "---",
     "**参考来源**",
     ...[...entries].slice(0, 8).map(([url, title]) =>
-      "- [" + title.replace(/[\\[\\]\\r\\n]/g, " ").slice(0, 180) + "](" + url + ")"
+      "- [" + escapeMarkdown(title) + "](" + url + ")"
     )
   ].join("\n");
 }
