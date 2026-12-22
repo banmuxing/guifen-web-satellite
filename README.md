@@ -490,3 +490,16 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - **验收状态：** PR CI #50991849142、#50992207079 通过；Core 主分支 CI #50992037583 通过，包含构建、单元测试、Docker 镜像构建和持久化冒烟测试。
 - **镜像发布：** `ghcr.io/banmuxing/guifen-core:sha-a187b0b57b5a417e532ee15191f29bda0fbb6dce` 与 `edge` 已推送；digest `sha256:e9b85ddadc2c60c675730ae1740a0587d3babf3f89240827d863421f02381ab5`。
 - **生产边界：** schema v23 尚未在生产数据库执行迁移；生产 Core 容器未更新。本轮只完成 GitHub 合并、CI 与镜像发布。
+
+
+---
+
+## 2026-12-22 DeepSeek DSML 工具预算耗尽后的最终回答修复
+
+- **根因：** Research 达到 Core 的 8 次工具预算后，Cognition 会在不再向模型暴露工具定义的情况下请求最终综合回答；DeepSeek 适配器却在解析 DSML 时先按空工具白名单拒绝了模型残留的工具调用，抛出 `MODEL_DSML_TOOL_NOT_EXPOSED`，使 Cognition 原有的“预算耗尽后不执行工具调用”保护逻辑无法接管。
+- **修复：** 增加内部显式策略 `allowUnexposedToolCalls`，仅在 Research 工具预算已耗尽、且最终请求没有暴露工具时启用。该策略只允许解析残留调用，不授予执行权限；工具调用仍由 Cognition 统一拦截并丢弃/记录。普通无工具请求、工具白名单和供应商原生搜索路径仍保持严格校验。
+- **回归测试：** 覆盖 DSML 默认拒绝未开放工具、仅在显式预算耗尽策略下解析、DeepSeek 适配器及 Cognition 预算耗尽链路。
+- **代码状态：** PR [#240](https://github.com/banmuxing/guifen-web-satellite/pull/240) 已合入 `core/main`；合并提交 `8ea8b173713c985c75e214ca8301cc8a501e9b58`。
+- **CI：** PR Core Service CI #51001966527 通过；合并后 Core Service CI #51002200680 通过，包含 `npm run check`、Docker 镜像构建和容器启动/持久化冒烟测试。
+- **镜像发布：** `ghcr.io/banmuxing/guifen-core:edge` 与 `ghcr.io/banmuxing/guifen-core:sha-8ea8b173713c985c75e214ca8301cc8a501e9b58` 已推送；digest `sha256:8f121aad7d1adc48ca751250e820641083e284075d91e5b2716b6aea963c8fc1`。
+- **生产边界：** 本轮没有更新生产 Core 容器、没有修改生产数据库，也没有重发此前处于 `indeterminate` 的请求。新镜像发布不等于生产部署；生产部署和真实设备验证仍需单独执行。
