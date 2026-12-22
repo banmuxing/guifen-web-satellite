@@ -741,8 +741,8 @@ describe("CognitionService", () => {
       sequence_no: index, tool_id: "read_public_page", status: "succeeded"
     })));
     const answer = result.assistantMessage?.content ?? "";
-    assert.match(answer, /https:\/\/example\.com\/five/);
-    assert.match(answer, /参考来源/);
+    assert.doesNotMatch(answer, /https:\/\/example\.com\/five/);
+    assert.doesNotMatch(answer, /参考来源/);
     state.database.close();
   });
 
@@ -943,7 +943,7 @@ describe("CognitionService", () => {
     const requests: ModelRequest[] = [];
     const state = setup(async request => {
       requests.push(request);
-      return { ...response(request), text: "官方页面没有正式 Release。" };
+      return { ...response(request), text: "官方页面没有正式 Release。来源：https://github.com/searxng/searxng/releases" };
     }, tools);
 
     const result = await state.cognition.respond({
@@ -1029,7 +1029,10 @@ describe("CognitionService", () => {
           ]
         };
       }
-      return response(request);
+      return {
+        ...response(request),
+        text: "网页来源：https://example.com/releases；API 来源：https://api.github.com/repos/example/project/releases?per_page=100"
+      };
     }, tools);
     const result = await state.cognition.respond({
       principalId: "principal-a",
@@ -1081,7 +1084,7 @@ describe("CognitionService", () => {
     });
     const state = setup(async request => ({
       ...response(request),
-      text: "Docker Compose 用于定义和运行多容器应用。"
+      text: "Docker Compose 用于定义和运行多容器应用。来源：https://docs.docker.com/compose/"
     }), tools);
     const result = await state.cognition.respond({
       principalId: "principal-a",
@@ -1255,7 +1258,7 @@ describe("CognitionService", () => {
           }]
         };
       }
-      return { ...response(request), text: "网页和 API 证据已分别读取。" };
+      return { ...response(request), text: "网页和 API 证据已分别读取。网页：https://github.com/example/project/releases；API：https://api.github.com/repos/example/project/releases?per_page=100" };
     }, tools);
 
     const result = await state.cognition.respond({
@@ -1342,7 +1345,8 @@ describe("CognitionService", () => {
     assert.equal(result.invocation.errorCode, null);
     const finalAnswer = result.assistantMessage?.content ?? "";
     assert.doesNotMatch(finalAnswer, /Core 最终提交审计|供应商返回 input_tokens|模型 Token：input=/);
-    assert.match(finalAnswer, /参考来源/);
+    assert.doesNotMatch(finalAnswer, /参考来源/);
+    assert.doesNotMatch(finalAnswer, /https:\/\/example\.com\/persisted-audit/);
     assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM model_request_audits WHERE request_id = ?").get(result.invocation.id) as {count:number}).count, 1);
     assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?").get(result.invocation.id) as {count:number}).count, 1);
     state.database.close();
