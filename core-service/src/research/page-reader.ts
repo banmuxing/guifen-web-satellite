@@ -19,8 +19,19 @@ export interface PublicPageSourceEvidence {
   readonly deliveredSha256: string | null;
 }
 
+export interface PublicPageRedirect {
+  readonly statusCode: number;
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface PublicPage {
+  /** URL supplied to read_public_page before any HTTP redirect. */
+  readonly requestedUrl?: string;
+  /** Final URL whose HTTP response supplied the primary page body. */
   readonly url: string;
+  /** Every followed HTTP redirect, in request order. */
+  readonly redirects?: readonly PublicPageRedirect[];
   readonly title: string | null;
   readonly contentType: string;
   readonly rawContentType: string;
@@ -470,6 +481,8 @@ function isGitHubNavigationShell(url: string, text: string): boolean {
 
 interface DockerHubLinkedContent {
   readonly url: string;
+  readonly requestedUrl?: string;
+  readonly redirects?: readonly PublicPageRedirect[];
   readonly discoveryMethod: "explicit-link" | "official-image-path";
   readonly title: string | null;
   readonly statusCode: number;
@@ -533,7 +546,9 @@ export async function readPublicPage(
   signal?: AbortSignal,
   request: PageRequest = requestPublicHttps
 ): Promise<PublicPage> {
+  const requestedUrl = rawUrl;
   let currentUrl = rawUrl;
+  const redirects: PublicPageRedirect[] = [];
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
     const response = await request(currentUrl, {
       maxBytes: MAX_PAGE_BYTES,
@@ -544,8 +559,11 @@ export async function readPublicPage(
     if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
       const location = response.headers.location;
       if (typeof location !== "string" || redirect === MAX_REDIRECTS) throw new Error("PUBLIC_WEB_REDIRECT_NOT_ALLOWED");
-      try { currentUrl = new URL(location, response.url).toString(); }
+      let nextUrl: string;
+      try { nextUrl = new URL(location, response.url).toString(); }
       catch { throw new Error("PUBLIC_WEB_REDIRECT_INVALID"); }
+      redirects.push({ from: response.url, statusCode: response.statusCode, to: nextUrl });
+      currentUrl = nextUrl;
       continue;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -601,6 +619,8 @@ export async function readPublicPage(
           const linkedBodyDelivered = linkedTextCapped.slice(provenance.length);
           const linkedContentSource: DockerHubLinkedContent = {
             url: linkedPage.url,
+            requestedUrl: linkedPage.requestedUrl ?? linkedSource.url,
+            redirects: linkedPage.redirects ?? [],
             discoveryMethod: linkedSource.discoveryMethod,
             title: linkedPage.title,
             statusCode: linkedPage.statusCode ?? 200,
@@ -612,7 +632,9 @@ export async function readPublicPage(
             fetchedAt: linkedPage.fetchedAt
           };
           return {
+            requestedUrl,
             url: response.url,
+            redirects,
             title: extracted.title,
             contentType,
             rawContentType: rawContentType.slice(0, 200) || contentType,
@@ -679,7 +701,9 @@ export async function readPublicPage(
       deliveredSha256: createHash("sha256").update(text, "utf8").digest("hex")
     }];
     return {
+      requestedUrl,
       url: response.url,
+      redirects,
       title: extracted.title,
       contentType,
       rawContentType: rawContentType.slice(0, 200) || contentType,
