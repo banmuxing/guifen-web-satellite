@@ -479,3 +479,11 @@ Core Cognition 已将 active Identity、Dialogue turn、Memory 只读上下文�
 Core 持有会话历史、消息身份、requestId 与执行状态的唯一权威记录；Satellite 具备设备作用域浏览器 Outbox、断线重连、只读状态核对、固定快照分页、FIFO 恢复、容量保护及显式不确定交付处置。页面刷新不会把历史消息当作新请求重发；indeterminate 请求不会自动重试；跨会话回复按原 conversationId 关联。
 
 **边界：** 本阶段是既有基础能力的复审与归档，没有重复实现第二套恢复系统。真正的 SSE/event resume、跨多实例分布式调度、双终端实时并发验收及生产故障演练仍未完成。本轮不修改生产环境；CI/镜像发布不等于生产部署。
+
+## 2026-12-22 Memory 检索与 Dialogue 标题/终端连续性改造
+
+- 明确的长期记忆/跨对话记忆查询优先走 Core 本地 Memory，不进入联网 Research；明确禁止联网时，Research 策略必须关闭搜索。
+- 长提示采用最多 8 个、每个最多 200 code point 的重叠窗口检索，单轮最多合并 5 条记忆结果；用户原始消息保持完整，不因检索窗口而截断。
+- 新增 `memory_search_executions` 审计：`executed / skipped / failed`、查询 SHA-256、字符数、结果数、记忆引用和错误码；不保存原始查询正文。schema v23 通过显式迁移流程升级。
+- 第一条用户消息提交时由 Core 在事务内生成最多 32 code point 的标题；手动重命名通过 Principal 认证的 `PATCH /core/v1/conversations/:conversationId/title` 持久化，并锁定自动标题。
+- 本轮改造尚需 CI 与合并验收；生产数据库未迁移，生产容器未更新。
