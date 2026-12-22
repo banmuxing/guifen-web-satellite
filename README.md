@@ -468,3 +468,14 @@ Core 已具备 Dialogue 经历来源层、SQLite 长期语义记忆层和 Cognit
 Core Cognition 已将 active Identity、Dialogue turn、Memory 只读上下文、ModelService、受限工具执行、Token usage 与 invocation 审计组织为单轮认知链路。具备有界历史、requestId 幂等、会话内顺序保护、失败/未知状态区分、重启 pending 恢复保护和工具预算限制。
 
 **边界：** Cognition 不会根据模型回复自动写入或确认长期记忆；记忆变更仍走 MemoryService 独立授权动作。当前历史预算按消息数/字符数而非 tokenizer 精确 Token；持久化对话摘要、跨进程分布式调度、端到端可恢复流式交付和生产故障演练仍属后续工作。本阶段为现有软件基础能力复审与文档归档，不修改生产环境。
+
+
+---
+
+## 阶段7：Continuity 连续性与恢复（2026-12-22）
+
+阶段7基础连续性能力已完成源码复审与自动化覆盖核对，详见[阶段7完整验收记录](docs/stage7-continuity-acceptance-2026-12-22.md)。
+
+Core 持有会话历史、消息身份、requestId 与执行状态的唯一权威记录；Satellite 具备设备作用域浏览器 Outbox、断线重连、只读状态核对、固定快照分页、FIFO 恢复、容量保护及显式不确定交付处置。页面刷新不会把历史消息当作新请求重发；indeterminate 请求不会自动重试；跨会话回复按原 conversationId 关联。
+
+**边界：** 本阶段是既有基础能力的复审与归档，没有重复实现第二套恢复系统。真正的 SSE/event resume、跨多实例分布式调度、双终端实时并发验收及生产故障演练仍未完成。本轮不修改生产环境；CI/镜像发布不等于生产部署。
