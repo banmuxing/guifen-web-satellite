@@ -38,6 +38,25 @@ describe("CoreApiClient", () => {
     });
   });
 
+  it("renames a conversation through the authenticated Core title endpoint", async () => {
+    let call;
+    const conversation = {
+      id: "conversation-1", title: "新的标题", status: "active",
+      createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:01.000Z",
+    };
+    const client = new CoreApiClient("https://guifen.example.test", async (url, init) => {
+      call = { url: String(url), init };
+      return jsonResponse(200, { conversation });
+    });
+    const result = await client.renameConversation("conversation/1", "新的标题");
+    assert.equal(result.conversation.title, "新的标题");
+    assert.equal(call.url, "https://guifen.example.test/core/v1/conversations/conversation%2F1/title");
+    assert.equal(call.init.method, "PATCH");
+    assert.deepEqual(JSON.parse(call.init.body), { title: "新的标题" });
+    assert.equal(call.init.credentials, "include");
+    assert.equal(call.init.cache, "no-store");
+  });
+
   it("uses the non-sensitive Core connectivity probe independently of device authentication", async () => {
     let requestUrl;
     const client = new CoreApiClient("https://guifen.example.test", async input => {
