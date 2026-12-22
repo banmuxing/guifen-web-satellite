@@ -387,3 +387,21 @@ GitHub 专用 Releases reader 除格式化的 Release 结果外，还返回本�
 - 用户提供的 API URL 不会再被当作普通 HTML 页面读取，也不会被静默替换为 latest、默认分页或其他 API 端点。
 - 结果和审计记录保留精确请求范围；未知 query 参数不进入审计 URL。
 - 详见 [独立联网研究边界](docs/independent-web-research.md)。
+
+
+---
+
+## 2026-12-22：迁移预检与阶段1可靠性加固
+
+Core 当前登记数据库迁移为 v1–v22。正式升级前可在新镜像中对既有数据库执行：
+
+```bash
+node dist/src/admin.js migration plan
+node dist/src/admin.js migration apply
+```
+
+`migration plan` 为只读检查，会核验 SQLite 完整性、外键、迁移版本连续性、已应用迁移名称，并列出待执行版本。`migration apply` 只打开已存在数据库，必须在交互式 TTY 中输入精确确认短语；每条迁移及其版本账本记录在同一事务内提交，结束后再次检查数据库完整性和外键。
+
+当前 Core 服务启动时仍保留既有自动迁移兼容行为；以上命令用于升级前显式预检和执行，不改变现有容器启动约定。生产升级仍应先完成独立备份与回滚准备，不能把 CI 或镜像发布视为生产迁移验收。
+
+Memory 删除账本现在会将已提交账本前缀重建出的 tombstone 与 SQLite 逐条核对；发现缺失、额外或字段不一致时 fail-closed。Research 审计、Outbox 容量与网络边界的阶段1完整记录见 [阶段1可靠性加固验收](../../docs/stage1-reliability-hardening-2026-12-22.md)。
