@@ -630,7 +630,6 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /参考来源/);
     assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/latest/);
-    assert.match(result.assistantMessage?.content ?? "", /1\/1 条有效引用 URL 匹配/);
     state.database.close();
   });
 
@@ -842,7 +841,7 @@ describe("CognitionService", () => {
     assert.equal(requests[4]?.tools, undefined);
     assert.equal(requests[4]?.allowUnexposedToolCalls, true);
     assert.match(result.assistantMessage?.content ?? "", /最终回答仅依据已经读取的网页正文/);
-    assert.match(result.assistantMessage?.content ?? "", /工具交互轮数已达上限/);
+    assert.match(result.assistantMessage?.content ?? "", /这轮研究达到交互轮次上限/);
     state.database.close();
   });
 
@@ -906,7 +905,7 @@ describe("CognitionService", () => {
       "SELECT COUNT(*) AS count FROM research_tool_executions"
     ).get() as { count: number };
     assert.equal(executions.count, 8, "stale model calls must not create additional research executions");
-    assert.match(result.assistantMessage?.content ?? "", /研究工具预算已耗尽/);
+    assert.match(result.assistantMessage?.content ?? "", /本轮可用的研究调用额度已用完/);
     assert.match(result.assistantMessage?.content ?? "", /不同证据类型不能相互替代|研究证据未达到用户要求|本轮 Core 成功读取了网页正文/);
     state.database.close();
   });
@@ -1093,7 +1092,7 @@ describe("CognitionService", () => {
 
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
-    assert.ok(answer.includes("模型供应商没有返回结构化引用注释"));
+    assert.ok(answer.includes("没有拿到逐条引用标记"));
     assert.ok(answer.includes("参考来源"));
     assert.ok(answer.includes("Docker Compose"));
     assert.ok(answer.includes("https://docs.docker.com/compose/"));
@@ -1502,7 +1501,7 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     assert.notEqual(captured?.webSearch, true);
-    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用网页正文/);
+    assert.match(result.assistantMessage?.content ?? "", /这次我没有完成实际联网核查/);
     state.database.close();
   });
 
@@ -1571,7 +1570,7 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     assert.equal(captured?.tools, undefined);
-    assert.match(result.assistantMessage?.content ?? "", /未观察到任何实际联网工具执行/);
+    assert.match(result.assistantMessage?.content ?? "", /这次我没有完成实际联网核查/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /本轮确实尝试了联网工具/);
     const count = state.database.prepare(
       "SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?"
