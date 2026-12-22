@@ -628,12 +628,9 @@ describe("CognitionService", () => {
     assert.match(safetyPolicy, /证据不足时明确标注“未核实”/);
     assert.match(safetyPolicy, /没有可用来源时，坦诚说明无法核实/);
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /来源：/);
+    assert.match(result.assistantMessage?.content ?? "", /参考来源/);
     assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/latest/);
-    assert.match(result.assistantMessage?.content ?? "", /联网检索记录/);
     assert.match(result.assistantMessage?.content ?? "", /1\/1 条有效引用 URL 匹配/);
-    assert.match(result.assistantMessage?.content ?? "", /这是供应商返回的搜索摘要/);
-    assert.match(result.assistantMessage?.content ?? "", /不等于独立事实核验/);
     state.database.close();
   });
 
@@ -967,7 +964,7 @@ describe("CognitionService", () => {
     assert.deepEqual(executedToolNames, ["web_search", "read_public_page"]);
     assert.equal(requests[0]?.messages.at(-1)?.role, "tool");
     assert.match(result.assistantMessage?.content ?? "", /参考来源/);
-    assert.ok((result.assistantMessage?.content ?? "").includes("https://example.com/releases"));
+    assert.ok((result.assistantMessage?.content ?? "").includes("https://github.com/searxng/searxng/releases"));
     state.database.close();
   });
 
@@ -1136,8 +1133,7 @@ describe("CognitionService", () => {
       content: "请联网搜索 Example 官方发布说明"
     });
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /read_public_page：未成功/);
-    assert.match(result.assistantMessage?.content ?? "", /PUBLIC_WEB_CONTENT_INCOMPLETE/);
+    assert.match(result.assistantMessage?.content ?? "", /我尝试查找资料/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /TOOL_EXECUTION_FAILED/);
     assert.match(result.assistantMessage?.content ?? "", /暂时不能提供未经核实的研究结论/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /你好，我是桂芬儿/);
@@ -1168,9 +1164,8 @@ describe("CognitionService", () => {
       content: "请联网搜索 Example 项目的最新正式版本"
     });
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用/);
+    assert.match(result.assistantMessage?.content ?? "", /这次我没有完成实际联网核查/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /99\.99/);
-    assert.match(result.assistantMessage?.content ?? "", /获得 0 条搜索线索/);
     state.database.close();
   });
 
@@ -1195,9 +1190,8 @@ describe("CognitionService", () => {
       content: "请联网搜索最近的产品发布"
     });
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用/);
-    assert.doesNotMatch(result.assistantMessage?.content ?? "", /未经引用的模型声称/);
-    assert.match(result.assistantMessage?.content ?? "", /搜索摘要（仅线索/);
+    assert.match(result.assistantMessage?.content ?? "", /这次我没有完成实际联网核查/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /未经引用的模型声称/);\n    assert.match(result.assistantMessage?.content ?? "", /参考来源/);\n    assert.doesNotMatch(result.assistantMessage?.content ?? "", /搜索摘要|检索词|供应商日期字段/);
     state.database.close();
   });
 
