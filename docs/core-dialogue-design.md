@@ -1,7 +1,8 @@
 # Core Dialogue 设计与实施规范
 
-状态：阶段 4 设计基线，待按本文件实施与验收  
-适用分支：`feature/core-1.0`
+状态：阶段 4 基础实现与自动化验收完成（2026-12-22）；历史摘要、跨进程调度和事件续传不属于本阶段完成声明。  
+适用分支：`core/main`  
+完整验收：[阶段4 Dialogue 对话连续性验收记录](stage4-dialogue-acceptance-2026-12-22.md)
 
 ## 1. 目标
 
@@ -154,26 +155,26 @@ Dialogue 不负责 Token 估算或裁剪。Context Manager 后续消费其有序
 - [x] 创建主体、会话、轮次、消息表及约束/索引。
 - [x] 建立 DialogueRepository 和领域类型。
 - [x] 自动化覆盖会话隔离、requestId 幂等/冲突、消息顺序、最近历史分页、失败/未知状态、归档、输入限制和重启持久化。
-- [ ] 最新提交的 CI、Docker smoke 和完整测试结果确认后，封存 D1。
+- [x] CI、Docker smoke 和完整测试结果已由后续 Core CI 基线确认；D1 封存。
 
 ### D2：服务层与幂等
-- [ ] 建立 DialogueService。
-- [ ] 创建会话、追加用户消息、完成助手消息、读取历史和归档。
-- [ ] 相同 requestId + fingerprint 不重复写入。
-- [ ] 相同 requestId + 不同 fingerprint 返回冲突。
-- [ ] 未知 principal 或其他 principal 的会话访问均不可泄露数据。
+- [x] 建立 DialogueService。
+- [x] 创建会话、追加用户消息、完成助手消息、读取历史和归档。
+- [x] 相同 requestId + fingerprint 不重复写入。
+- [x] 相同 requestId + 不同 fingerprint 返回冲突。
+- [x] 未知 principal 或其他 principal 的会话访问均不可泄露数据。
 
 ### D3：Model 编排
-- [ ] Cognition 使用 DialogueService 读取上下文。
-- [ ] 先持久化 user turn，再发起 Model 请求。
-- [ ] 成功后持久化 assistant message 和 usage 关联信息。
-- [ ] 失败与 indeterminate 状态明确区分。
-- [ ] 网络请求不持有 SQLite 写事务。
+- [x] Cognition 使用 DialogueService 读取上下文。
+- [x] 先持久化 user turn，再发起 Model 请求。
+- [x] 成功后持久化 assistant message 和 usage 关联信息。
+- [x] 失败与 indeterminate 状态明确区分。
+- [x] 网络请求不持有 SQLite 写事务。
 
 ### D4：接口与恢复
-- [ ] 先定义内部调用契约和请求/响应 schema。
-- [ ] 只有认证/授权和限流完成后，才讨论受保护的 HTTP API。
-- [ ] 与 Satellite 对接前验证 requestId、断线重连、重复投递、迟到响应和重启恢复。
+- [x] 已定义 requestId、turn 状态、request status、capabilities 与 disposition 契约及 schema。
+- [x] 已有配对设备认证、独立 read/write scope、Origin 校验和设备写入限流。
+- [x] 自动化覆盖 requestId 幂等、浏览器断线后查询结果、重复投递、indeterminate 不重试和 Core 重启恢复；event resume 明确未支持。
 
 ## 11. 当前不做
 
@@ -194,3 +195,10 @@ Dialogue 不负责 Token 估算或裁剪。Context Manager 后续消费其有序
 代码提交：`4540f7b7e7d4bb443b06dfda6a3643f83a0dcbdb`。后续历史分页修正与测试提交：`42e4bdae72235fca74b60d286c0f8d16f12847fb`。
 
 新增 `src/dialogue/dialogue.migrations.ts`、`dialogue.types.ts`、`dialogue.repository.ts`，并将 migration v2 接入数据库启动流程。新增 repository 测试，并同步调整 migration runner 测试以容纳 v2。第一轮 CI（提交 4540f7b）通过 93 项测试、npm audit 0 vulnerabilities、Docker build 与持久化 smoke；随后增加最近历史分页测试，最新提交等待完整 CI 再验证。未开放 HTTP 聊天接口，未触发真实模型请求。
+
+
+## 阶段4验收封存（2026-12-22）
+
+阶段4基础目标已完成代码复审与自动化验收归档。完整实现范围、测试覆盖、CI 证据和剩余边界见 [阶段4完整验收记录](stage4-dialogue-acceptance-2026-12-22.md)。
+
+当前明确不宣称完成：历史摘要/压缩、跨进程分布式调度、event resume、生产故障注入及完整数据导出/保留/删除治理。原始消息仍由 Core SQLite 保存；上下文窗口裁剪不删除历史。
