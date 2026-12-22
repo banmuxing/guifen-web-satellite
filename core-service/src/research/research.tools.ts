@@ -72,7 +72,7 @@ export function createResearchTools(
   const readGitHub = dependencies.readGitHubResource ?? readGitHubResource;
   const readTool: ExternalToolDefinition<ReadInput, unknown> = {
     id: "read_public_page",
-    description: "读取 HTTPS 公网网页的实际 HTTP 响应与正文。此工具只读取用户提供的网页，不会将 GitHub 网页转换为 GitHub API 请求；接受 HTML、XHTML、Markdown 和纯文本。HTML 优先提取 main/article 和高质量内容容器；当动态站点的 HTML 外壳缺少正文时，只解析 application/json、JSON-LD 和受限 hydration 数据中的正文候选，不执行脚本、不加载远程资源。Docker Hub 官方镜像页若明确提示完整说明已被截短并提供 docker-library/docs 官方链接，可跟随该链接读取补充正文；若 HTTP 外壳没有嵌入链接，则仅对 /_/ 命名空间且标题明确标识 Official Image 的页面，按 docker-library/docs 对应镜像目录定位 README。两种补充方式都必须单独标明补充来源与发现方式，不得将补充来源伪装成原页面 HTTP 正文。HTML 正文需通过最低实质内容质量检查；HTTP 200 但只有导航、标签或短简介时明确失败。最多提取 96,000 字符，并向模型传递最多 384,000 UTF-8 字节；超过上限时明确标记截断，绝不把截断正文标记为完整。",
+    description: "读取 HTTPS 公网网页的实际 HTTP 响应与正文。此工具只读取用户提供的网页，不会将 GitHub 网页转换为 GitHub API 请求；接受 HTML、XHTML、Markdown 和纯文本。HTML 优先提取 main/article 和高质量内容容器；当动态站点的 HTML 外壳缺少正文时，只解析 application/json、JSON-LD 和受限 hydration 数据中的正文候选，不执行脚本、不加载远程资源。Docker Hub 官方镜像页若明确提示完整说明已被截短并提供 docker-library/docs 官方链接，可跟随该链接读取补充正文；若 HTTP 外壳没有嵌入链接，则仅对 /_/ 命名空间且标题明确标识 Official Image 的页面，按 docker-library/docs 对应镜像目录定位 README。两种补充方式都必须单独标明补充来源与发现方式，不得将补充来源伪装成原页面 HTTP 正文。HTML 正文需通过最低实质内容质量检查；HTTP 200 但只有导航、标签或短简介时明确失败。成功结果会分别返回 requestedUrl（最初请求地址）、redirects（逐跳 statusCode/from/to）、url（最终响应地址）、statusCode（最终响应状态）和 sourceEvidence（正文片段的实际来源 URL 与哈希）；这些字段属于 Core 工具的结构化事实，模型必须读取实际返回值，不得声称工具未提供。不得推测免费通道、费用或供应商内部处理方式。最多提取 96,000 字符，并向模型传递最多 384,000 UTF-8 字节；超过上限时明确标记截断，绝不把截断正文标记为完整。",
     permission: "public_read",
     trust: "untrusted_public_data",
     parameters: {
