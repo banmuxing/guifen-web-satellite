@@ -727,6 +727,8 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 
 **完整项目索引：** [同类开源项目参考与技术借鉴：项目索引](https://github.com/banmuxing/guifen-web-satellite/blob/satellite/main/docs/open-source-project-index.md)（持续维护的候选项目池；具体项目采用前必须核验版本、许可证、维护状态和安全性）。
 
+**首个深度研究成果：** [AIRI 深度研究报告](https://github.com/banmuxing/guifen-web-satellite/blob/satellite/main/docs/research/airi-deep-research.md)（源码与架构研究；不代表已引入 AIRI 代码或运行时依赖）。
+
 **阶段 0 已完成：** 已建立分类项目索引，收录 123 条无重复 GitHub 项目仓库入口；对 33 个重点/补充仓库完成元数据存在性抽查，并标记已归档的 Piper。全量许可证、维护活跃度、源码和安全审查留待逐项目深度研究，不把收录视为采用。
 
 **建立日期：2026-12-22**  
