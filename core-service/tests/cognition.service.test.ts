@@ -74,6 +74,54 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
 }
 
 describe("CognitionService", () => {
+  it("answers explicit page provenance audits from Core execution records without model interpretation", async () => {
+    const tools = new ExternalToolRegistry();
+    const requestedUrl = "https://docs.example.test/release-notes/";
+    const finalUrl = "https://github.com/example/project/releases";
+    tools.register({
+      id: "read_public_page",
+      description: "Read a public page with HTTP provenance",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({
+        requestedUrl: input.url,
+        redirects: [{ statusCode: 301, from: requestedUrl, to: finalUrl }],
+        url: finalUrl,
+        statusCode: 200,
+        contentCharacters: 20,
+        contentTruncated: false,
+        excerptTruncated: false,
+        text: "Verified release body.",
+        sourceEvidence: [{ url: finalUrl, role: "primary-page" }]
+      })
+    });
+    const state = setup(async request => response(request), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "deterministic-page-provenance",
+      content: "我请只读取 " + requestedUrl + " 的网页正文，不要搜索。请明确报告最初请求地址、是否发生 HTTP 重定向、每一跳的状态码和目标地址、最终实际响应地址、正文和 sourceEvidence 实际属于哪个 URL。"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(state.getCalls(), 0, "a structured provenance audit must not depend on model interpretation");
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /最初请求地址/);
+    assert.match(answer, /HTTP 301/);
+    assert.match(answer, /HTTP 200/);
+    assert.match(answer, /sourceEvidence/);
+    assert.match(answer, /正文最终响应地址与 sourceEvidence URL：一致/);
+    assert.doesNotMatch(answer, /工具不返回|免费通道|无法获取重定向/);
+    const executions = state.database.prepare(
+      "SELECT tool_id, status FROM research_tool_executions ORDER BY sequence_no"
+    ).all() as Array<{ tool_id: string; status: string }>;
+    assert.deepEqual(executions, [{ tool_id: "read_public_page", status: "succeeded" }]);
+    state.database.close();
+  });
+
+
   it("refuses to accept a message or call the model without an active identity", async () => {
     const { databasePath } = openTestDatabase();
     const database = openDatabase(databasePath);
