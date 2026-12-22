@@ -16,6 +16,8 @@ export interface InvocationIdentitySnapshot {
 export interface ModelInvocationRecord extends InvocationIdentitySnapshot {
   memoryContextRefs: MemoryContextReference[];
   memoryContextPolicyVersion: number;
+  dialogueSummaryId: string | null;
+  projectStateSnapshotId: string | null;
   id: string;
   principalId: string;
   conversationId: string;
@@ -48,7 +50,8 @@ interface InvocationRow {
   reasoning_tokens: number | null; duration_ms: number | null; error_kind: string | null;
   error_code: string | null; identity_version: number; identity_content_hash: string;
   projection_version: number; projection_hash: string; memory_context_refs_json: string;
-  memory_context_policy_version: number; created_at: string; completed_at: string | null;
+  memory_context_policy_version: number; dialogue_summary_id: string | null;
+  project_state_snapshot_id: string | null; created_at: string; completed_at: string | null;
 }
 interface TurnRow {
   id: string; principal_id: string; conversation_id: string; request_id: string;
@@ -76,6 +79,8 @@ function mapInvocation(row: InvocationRow): ModelInvocationRecord {
     projectionVersion: row.projection_version, projectionHash: row.projection_hash,
     memoryContextRefs: JSON.parse(row.memory_context_refs_json) as MemoryContextReference[],
     memoryContextPolicyVersion: row.memory_context_policy_version,
+    dialogueSummaryId: row.dialogue_summary_id,
+    projectStateSnapshotId: row.project_state_snapshot_id,
     createdAt: row.created_at, completedAt: row.completed_at
   };
 }
@@ -142,7 +147,8 @@ export class CognitionRepository {
     principalId: string,
     turnId: string,
     identity: InvocationIdentitySnapshot,
-    memoryContext: Pick<MemoryContextSnapshot, "references" | "policyVersion"> = { references: [], policyVersion: 0 }
+    memoryContext: Pick<MemoryContextSnapshot, "references" | "policyVersion"> = { references: [], policyVersion: 0 },
+    continuity: { dialogueSummaryId?: string | null; projectStateSnapshotId?: string | null } = {}
   ): ClaimInvocationResult {
     const claim = this.database.transaction(() => {
       const turnRow = this.database.prepare(
@@ -183,12 +189,14 @@ export class CognitionRepository {
         INSERT INTO model_invocations (
           id, principal_id, conversation_id, turn_id, request_id, status,
           identity_version, identity_content_hash, projection_version, projection_hash,
-          memory_context_refs_json, memory_context_policy_version, created_at
-        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)
+          memory_context_refs_json, memory_context_policy_version,
+          dialogue_summary_id, project_state_snapshot_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         invocationId, principalId, turnRow.conversation_id, turnId, turnRow.request_id,
         identity.identityVersion, identity.identityContentHash, identity.projectionVersion,
-        identity.projectionHash, JSON.stringify(memoryContext.references), memoryContext.policyVersion, now
+        identity.projectionHash, JSON.stringify(memoryContext.references), memoryContext.policyVersion,
+        continuity.dialogueSummaryId ?? null, continuity.projectStateSnapshotId ?? null, now
       );
       const invocation = this.database.prepare(
         "SELECT * FROM model_invocations WHERE id = ?"

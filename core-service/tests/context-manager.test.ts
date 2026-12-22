@@ -24,6 +24,38 @@ describe("Core Context Manager v1", () => {
     assert.equal(result.policyVersion, 1);
   });
 
+  it("includes verified continuity context before memory and history when it fits", () => {
+    const result = assembleContext({
+      safetyContext: "S",
+      identityContext: "I",
+      continuityMessage: { role: "system", content: "历史摘要" },
+      memoryMessage: { role: "system", content: "长期记忆" },
+      history: [user("当前问题")]
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.deepEqual(result.messages.map(message => message.content), [
+      "S", "I", "历史摘要", "长期记忆", "当前问题"
+    ]);
+    assert.equal(result.continuityIncluded, true);
+    assert.equal(result.memoryIncluded, true);
+  });
+
+  it("drops optional continuity before it can displace mandatory current content", () => {
+    const result = assembleContext({
+      safetyContext: "S",
+      identityContext: "I",
+      continuityMessage: { role: "system", content: "C".repeat(50) },
+      memoryMessage: null,
+      maxCharacters: 10,
+      history: [user("now")]
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.continuityIncluded, false);
+    assert.equal(result.messages.at(-1)?.content, "now");
+  });
+
   it("drops old dialogue in complete user/assistant groups under pressure", () => {
     const result = assembleContext({
       safetyContext: "S",

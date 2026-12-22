@@ -21,6 +21,8 @@ import { CognitionRepository, type ModelInvocationRecord } from "./cognition.rep
 import { MemoryService } from "../memory/memory.service.js";
 import { buildMemoryContext } from "./memory-context.js";
 import { buildMemoryRecallPlan } from "./memory-recall-policy.js";
+import { ContinuityRepository, type ProjectStateSnapshotEntry } from "./continuity.repository.js";
+import type { MemorySearchResult } from "../memory/memory.types.js";
 import { assembleContext } from "./context-manager.js";
 import { extractExplicitSearchQuery } from "../research/research-query.js";
 import { buildPageProvenanceAuditAnswer, isPageProvenanceAuditRequest } from "./research-provenance.js";
@@ -117,6 +119,58 @@ function buildHistory(messages: DialogueMessageRecord[]): DialogueMessageRecord[
     if (removed) characters -= removed.content.length;
   }
   return selected;
+}
+
+function toProjectSnapshotEntry(result: MemorySearchResult): ProjectStateSnapshotEntry | null {
+  const aggregate = result.memory;
+  const version = aggregate.currentVersion;
+  if (!version || aggregate.item.status !== "active" ||
+      (aggregate.item.memoryType !== "project" && aggregate.item.memoryType !== "commitment") ||
+      !["user_confirmed", "explicit_remember_request", "source_verified"].includes(version.confirmationState)) {
+    return null;
+  }
+  return {
+    memoryId: aggregate.item.id,
+    memoryType: aggregate.item.memoryType,
+    versionId: version.id,
+    content: version.content,
+    confirmationState: version.confirmationState as ProjectStateSnapshotEntry["confirmationState"],
+    sourceIds: aggregate.sources.map(source => source.id).sort(),
+    recordedAt: version.recordedAt,
+    validFrom: aggregate.item.validFrom,
+    validUntil: aggregate.item.validUntil,
+    expiresAt: aggregate.item.expiresAt
+  };
+}
+
+function renderProjectSnapshot(entries: readonly ProjectStateSnapshotEntry[]): string {
+  return [
+    "以下是从用户已确认的项目与承诺记忆生成的状态快照。",
+    "快照只是可重建的检索缓存；每条内容仍以对应的当前记忆版本及来源为准，不得据此推断未记录的进度或完成状态。",
+    ...entries.map(entry => "- [" + entry.memoryType + "; memory=" + entry.memoryId +
+      "; version=" + entry.versionId + "; sources=" + entry.sourceIds.length + "] " + entry.content)
+  ].join("\\n");
+}
+
+function projectSnapshotEntryIsCurrent(
+  entry: ProjectStateSnapshotEntry,
+  aggregate: ReturnType<MemoryService["getMemory"]>,
+  now: number
+): boolean {
+  if (!aggregate) return false;
+  const version = aggregate.currentVersion;
+  if (aggregate.item.status !== "active" || aggregate.item.id !== entry.memoryId ||
+      aggregate.item.memoryType !== entry.memoryType || !version || version.id !== entry.versionId ||
+      version.content !== entry.content || version.confirmationState !== entry.confirmationState) return false;
+  const ids = aggregate.sources.map(source => source.id).sort();
+  if (JSON.stringify(ids) !== JSON.stringify([...entry.sourceIds].sort())) return false;
+  const validFrom = aggregate.item.validFrom ? Date.parse(aggregate.item.validFrom) : null;
+  const validUntil = aggregate.item.validUntil ? Date.parse(aggregate.item.validUntil) : null;
+  const expiresAt = aggregate.item.expiresAt ? Date.parse(aggregate.item.expiresAt) : null;
+  if ((validFrom !== null && (!Number.isFinite(validFrom) || validFrom > now)) ||
+      (validUntil !== null && (!Number.isFinite(validUntil) || validUntil < now)) ||
+      (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt < now))) return false;
+  return true;
 }
 
 function classifyFailure(error: unknown): { status: "failed" | "indeterminate"; kind: string; code: string } {
@@ -283,6 +337,7 @@ export class CognitionService {
   private readonly identity: IdentityService;
   private readonly dialogue: DialogueService;
   private readonly repository: CognitionRepository;
+  private readonly continuityRepository: ContinuityRepository;
   private readonly researchExecutionRepository: ResearchExecutionRepository;
   private readonly modelRequestAuditRepository: ModelRequestAuditRepository;
   /** Serialize model execution per conversation so independently correlated requests
@@ -300,6 +355,7 @@ export class CognitionService {
     this.identity = new IdentityService(database);
     this.dialogue = new DialogueService(database);
     this.repository = new CognitionRepository(database);
+    this.continuityRepository = new ContinuityRepository(database);
     this.repository.recoverPendingInvocations();
     this.researchExecutionRepository = new ResearchExecutionRepository(database);
     this.researchExecutionRepository.recoverPending();
@@ -1012,6 +1068,17 @@ export class CognitionService {
       throw error;
     }
     let memoryContext = buildMemoryContext([]);
+    let dialogueSummary: ReturnType<ContinuityRepository["getOrCreateDialogueSummary"]> = null;
+    let projectStateSnapshotId: string | null = null;
+    let projectStateSnapshotText: string | null = null;
+    try {
+      dialogueSummary = this.continuityRepository.getOrCreateDialogueSummary(
+        input.principalId, input.conversationId, accepted.userMessage.sequenceNo, MAX_HISTORY_MESSAGES
+      );
+    } catch {
+      // A derived summary is optional. A summary failure must never block the authoritative raw dialogue.
+      dialogueSummary = null;
+    }
     const memoryQuery = input.content.trim();
     if (this.memory) {
       try {
@@ -1037,6 +1104,33 @@ export class CognitionService {
         }
         const results = [...found.values()];
         memoryContext = buildMemoryContext(results);
+        if (recallPlan.continuityIntent) {
+          const projectEntries = results.map(toProjectSnapshotEntry)
+            .filter((entry): entry is ProjectStateSnapshotEntry => entry !== null);
+          if (projectEntries.length > 0) {
+            this.continuityRepository.saveProjectStateSnapshot(
+              input.principalId, input.conversationId, projectEntries
+            );
+          } else {
+            const saved = this.continuityRepository.getProjectStateSnapshot(
+              input.principalId, input.conversationId
+            );
+            if (saved) {
+              const now = Date.now();
+              const valid = saved.entries.every(entry =>
+                projectSnapshotEntryIsCurrent(
+                  entry, this.memory!.getMemory(input.principalId, entry.memoryId), now
+                )
+              );
+              if (valid) {
+                projectStateSnapshotId = saved.id;
+                projectStateSnapshotText = renderProjectSnapshot(saved.entries);
+              } else {
+                this.continuityRepository.markProjectStateSnapshotStale(input.principalId, saved.id);
+              }
+            }
+          }
+        }
         this.repository.recordMemorySearch({ principalId: input.principalId, turnId: accepted.turn.id,
           status: "executed", query: memoryQuery, resultCount: results.length,
           memoryRefs: memoryContext.references.map(reference => reference.memoryId) });
@@ -1051,9 +1145,17 @@ export class CognitionService {
         status: "skipped", query: memoryQuery, resultCount: null, errorCode: "MEMORY_SERVICE_UNAVAILABLE" });
     }
 
+    const continuityParts = [
+      dialogueSummary?.summaryText ?? null,
+      projectStateSnapshotText
+    ].filter((value): value is string => value !== null && value.length > 0);
+    const continuityMessage = continuityParts.length > 0
+      ? { role: "system" as const, content: continuityParts.join("\\n\\n") }
+      : null;
     const context = assembleContext({
       safetyContext: CORE_SAFETY_CONTEXT,
       identityContext: projected.systemContext,
+      continuityMessage,
       memoryMessage: memoryContext.message,
       history: history.map(message => ({ role: message.role, content: message.content }))
     });
@@ -1076,7 +1178,10 @@ export class CognitionService {
       identityContentHash: activeIdentity.contentHash,
       projectionVersion: projected.projectionVersion,
       projectionHash: projectionHash(projected.systemContext)
-    }, context.memoryIncluded ? memoryContext : buildMemoryContext([]));
+    }, context.memoryIncluded ? memoryContext : buildMemoryContext([]), {
+      dialogueSummaryId: context.continuityIncluded ? dialogueSummary?.id ?? null : null,
+      projectStateSnapshotId: context.continuityIncluded ? projectStateSnapshotId : null
+    });
 
     if (!claim.claimed) {
       return {

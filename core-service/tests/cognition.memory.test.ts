@@ -93,7 +93,7 @@ function setup(options: { authorize?: boolean } = {}) {
     stream: async function* (): AsyncIterable<ModelStreamEvent> {}
   };
   const cognition = new CognitionService(database, new ModelService(provider, config), memoryService);
-  return { database, cognition, authorization, remembered, getCalls: () => calls, getRequest: () => captured, conversation };
+  return { database, cognition, authorization, remembered, memoryRepository, dialogue, seed, getCalls: () => calls, getRequest: () => captured, conversation };
 }
 
 afterEach(() => {
@@ -132,6 +132,66 @@ describe("Cognition Memory integration", () => {
       .get("memory-context-1") as { memory_context_refs_json: string };
     assert.ok(audit.memory_context_refs_json.includes(state.remembered.item.id));
     assert.equal(audit.memory_context_refs_json.includes("用户偏好简体中文回复。"), false);
+  });
+
+  it("injects source-validated project snapshots and persistent dialogue summaries across turns", async () => {
+    const state = setup();
+    state.memoryRepository.createRememberedMemory({
+      principalId: "principal-a",
+      memoryType: "project",
+      sensitivity: "ordinary",
+      content: "桂芬儿 Core P2 当前进度：跨会话项目记忆召回已经完成，持久化摘要与项目状态快照仍在建设。",
+      confidence: 1,
+      importance: 95,
+      changeReason: "用户明确确认的项目状态",
+      sources: [{
+        sourceKind: "user_remember_request",
+        sourceType: "dialogue_message",
+        sourceRef: state.seed.userMessage.id,
+        sourceCapturedAt: "2026-12-23T00:00:00.000Z",
+        extractionMethod: "explicit-project-state"
+      }]
+    }, { principalId: "principal-a", actorType: "user", actorId: "user-a" });
+
+    for (let index = 1; index <= 11; index += 1) {
+      const accepted = state.dialogue.acceptUserMessage(
+        "principal-a", state.conversation.id, "continuity-history-" + index, "历史项目讨论 " + index
+      );
+      state.dialogue.completeAssistantMessage(
+        "principal-a", accepted.turn.id, "历史讨论回复 " + index
+      );
+    }
+
+    const first = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "continuity-snapshot-create",
+      content: "查询桂芬儿 Core P2 当前进度"
+    });
+    assert.equal(first.status, "completed");
+    const savedSnapshot = state.database.prepare(
+      "SELECT id, status FROM project_state_snapshots WHERE principal_id = ? AND conversation_id = ?"
+    ).get("principal-a", state.conversation.id) as { id: string; status: string } | undefined;
+    assert.ok(savedSnapshot);
+    assert.equal(savedSnapshot.status, "active");
+
+    const second = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "continuity-snapshot-recall",
+      content: "继续上次项目，之前决定是什么？"
+    });
+    assert.equal(second.status, "completed");
+    const audit = state.database.prepare(
+      "SELECT dialogue_summary_id, project_state_snapshot_id FROM model_invocations WHERE turn_id = ?"
+    ).get(second.turn.id) as { dialogue_summary_id: string | null; project_state_snapshot_id: string | null };
+    assert.ok(audit.dialogue_summary_id);
+    assert.equal(audit.project_state_snapshot_id, savedSnapshot.id);
+    const request = state.getRequest();
+    assert.ok(request);
+    assert.ok(request.messages.some(message =>
+      message.role === "system" && message.content.includes("从用户已确认的项目与承诺记忆生成的状态快照")
+    ));
   });
 
   it("fails closed before provider invocation when internal memory search is unauthorized", async () => {

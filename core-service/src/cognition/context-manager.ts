@@ -7,6 +7,7 @@ export interface ContextAssemblyInput {
   readonly safetyContext: string;
   readonly identityContext: string;
   readonly memoryMessage: ModelMessage | null;
+  readonly continuityMessage?: ModelMessage | null;
   readonly history: readonly ModelMessage[];
   readonly maxCharacters?: number;
 }
@@ -19,6 +20,7 @@ export interface ContextAssemblySuccess {
   readonly retainedHistoryMessages: number;
   readonly droppedHistoryMessages: number;
   readonly memoryIncluded: boolean;
+  readonly continuityIncluded: boolean;
 }
 
 export interface ContextAssemblyFailure {
@@ -76,6 +78,15 @@ export function assembleContext(input: ContextAssemblyInput): ContextAssemblyRes
     return { ok: false, policyVersion: CONTEXT_POLICY_VERSION, errorCode: "CONTEXT_REQUIRED_SECTIONS_EXCEED_BUDGET" };
   }
 
+  let continuityIncluded = false;
+  if (input.continuityMessage) {
+    const continuityCharacters = messageCharacters(input.continuityMessage);
+    if (usedCharacters + continuityCharacters <= maxCharacters) {
+      usedCharacters += continuityCharacters;
+      continuityIncluded = true;
+    }
+  }
+
   let memoryIncluded = false;
   if (input.memoryMessage) {
     const memoryCharacters = messageCharacters(input.memoryMessage);
@@ -97,6 +108,7 @@ export function assembleContext(input: ContextAssemblyInput): ContextAssemblyRes
   const messages: ModelMessage[] = [
     safety,
     identity,
+    ...(continuityIncluded && input.continuityMessage ? [input.continuityMessage] : []),
     ...(memoryIncluded && input.memoryMessage ? [input.memoryMessage] : []),
     ...retainedHistory,
     current
@@ -108,6 +120,7 @@ export function assembleContext(input: ContextAssemblyInput): ContextAssemblyRes
     characterCount: usedCharacters,
     retainedHistoryMessages: retainedHistory.length + 1,
     droppedHistoryMessages: input.history.length - (retainedHistory.length + 1),
-    memoryIncluded
+    memoryIncluded,
+    continuityIncluded
   };
 }
