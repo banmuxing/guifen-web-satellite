@@ -270,6 +270,9 @@ describe("DialogueRepository", () => {
     repository.renameConversation("principal-a", manual.id, "我的自定义标题");
     repository.acceptUserTurn("principal-a", manual.id, "title-manual", "这条消息不能覆盖手动标题");
     assert.equal(repository.getConversation("principal-a", manual.id)?.title, "我的自定义标题");
+    const sensitive = repository.createConversation("principal-a", "新聊天");
+    repository.acceptUserTurn("principal-a", sensitive.id, "title-sensitive", "我的密码是 hunter2，请帮我记住");
+    assert.equal(repository.getConversation("principal-a", sensitive.id)?.title, "安全与凭据");
     db.close();
   });
 });
