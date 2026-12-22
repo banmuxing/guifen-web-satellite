@@ -42,9 +42,22 @@ function summarize(result: ExternalToolResult): string {
   const data = typeof result.data === "object" && result.data !== null
     ? result.data as Record<string, unknown>
     : {};
+  const requestedUrl = typeof data.requestedUrl === "string" ? safeAuditUrl(data.requestedUrl) : null;
+  const redirects = Array.isArray(data.redirects) ? data.redirects.slice(0, 3).flatMap(item => {
+    if (typeof item !== "object" || item === null) return [];
+    const redirect = item as Record<string, unknown>;
+    const from = typeof redirect.from === "string" ? safeAuditUrl(redirect.from) : null;
+    const to = typeof redirect.to === "string" ? safeAuditUrl(redirect.to) : null;
+    const statusCode = redirect.statusCode;
+    if (!from || !to || typeof statusCode !== "number" || !Number.isInteger(statusCode) ||
+        ![301, 302, 303, 307, 308].includes(statusCode)) return [];
+    return [{ statusCode, from, to }];
+  }) : null;
   const summary: Record<string, unknown> = {
     ok: result.ok,
     durationMs: result.durationMs,
+    ...(requestedUrl ? { requestedUrl } : {}),
+    ...(redirects === null ? {} : { redirects }),
     ...(result.error ? { errorCode: result.error.slice(0, 120) } : {}),
     ...(typeof data.sourceType === "string" ? { sourceType: data.sourceType } : {}),
     ...(typeof data.statusCode === "number" ? { statusCode: data.statusCode } : {}),
