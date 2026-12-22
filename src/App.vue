@@ -62,6 +62,40 @@ const deliverySnapshot = ref<MessageDeliverySnapshot>({
   messages: [],
 });
 const HIDDEN_UNCERTAIN_DELIVERIES_KEY = "guifen-satellite-hidden-uncertain-deliveries";
+function activeConversationStorageKey(): string {
+  return `guifen-satellite-active-conversation:${deviceId.value || "uninitialized"}`;
+}
+function persistActiveConversation(conversationId: string | null): void {
+  try {
+    if (conversationId) window.localStorage.setItem(activeConversationStorageKey(), conversationId);
+    else window.localStorage.removeItem(activeConversationStorageKey());
+  } catch { /* The current page session still works when storage is unavailable. */ }
+}
+async function restorePreferredConversation(): Promise<void> {
+  if (backendMode.value !== "core" || !backendSessionInitialized || !connected.value) return;
+  let saved: string | null = null;
+  try { saved = window.localStorage.getItem(activeConversationStorageKey()); } catch { /* Ignore unavailable storage. */ }
+  if (saved) {
+    try {
+      const history = await backendSession.selectConversation(saved);
+      messages.value = history.map(message => ({
+        role: message.role === "user" ? "我" : "桂芬儿",
+        text: message.content, id: message.id, conversationId: message.conversationId,
+        turnId: message.turnId, sequenceNo: message.sequenceNo,
+      }));
+      activeConversationId.value = saved;
+      scrollChatToLatest(true);
+      return;
+    } catch {
+      persistActiveConversation(null);
+    }
+  }
+  const current = backendSession.getCurrentConversationId();
+  if (current) {
+    activeConversationId.value = current;
+    persistActiveConversation(current);
+  }
+}
 
 function loadHiddenDeliveryKeys(): string[] {
   try {
@@ -331,6 +365,7 @@ async function createNewConversation(): Promise<void> {
     const conversation = await backendSession.createConversation("新聊天");
     conversations.value = [conversation, ...conversations.value.filter((item) => item.id !== conversation.id)];
     activeConversationId.value = conversation.id;
+    persistActiveConversation(conversation.id);
     messages.value = [];
     inputText.value = "";
     currentView.value = "chat";
@@ -364,6 +399,7 @@ async function openConversation(conversation: CoreConversation): Promise<void> {
       sequenceNo: message.sequenceNo,
     }));
     activeConversationId.value = conversation.id;
+    persistActiveConversation(conversation.id);
     scrollChatToLatest(true);
     inputText.value = "";
     currentView.value = "chat";
@@ -372,6 +408,19 @@ async function openConversation(conversation: CoreConversation): Promise<void> {
   } finally {
     conversationActionBusy.value = false;
   }
+}
+async function renameConversation(conversation: CoreConversation): Promise<void> {
+  if (backendMode.value !== "core" || !connected.value || conversationActionBusy.value) return;
+  const next = window.prompt("重命名聊天", conversation.title || "新聊天");
+  if (next === null) return;
+  if (!next.trim()) { conversationError.value = "标题不能为空。"; return; }
+  conversationActionBusy.value = true;
+  try {
+    const updated = await backendSession.renameConversation(conversation.id, next.trim());
+    conversations.value = conversations.value.map(item => item.id === updated.id ? updated : item);
+  } catch (error) {
+    conversationError.value = error instanceof Error ? error.message : "重命名聊天失败";
+  } finally { conversationActionBusy.value = false; }
 }
 function formatDbfs(value: number | null): string {
   return value === null ? "等待采集" : value.toFixed(1) + " dBFS";
@@ -459,6 +508,7 @@ function initializeBackendSession(currentDeviceId: string): void {
       onConnectionChange: (value) => {
         if (value) {
           void refreshConversations();
+          void restorePreferredConversation();
           statusText.value = `已连接 ${backendModeLabel.value}，可以开始交流`;
         } else if (paired.value) {
           audioController.setSpeechState("idle");
@@ -934,6 +984,9 @@ onUnmounted(() => {
           @click="openConversation(conversation)">
           <span class="conversation-item-title">{{ conversation.title || '新聊天' }}</span>
           <small>{{ new Date(conversation.updatedAt).toLocaleDateString() }}</small>
+          <span class="conversation-item-actions">
+            <button type="button" @click.stop="renameConversation(conversation)">重命名</button>
+          </span>
         </button>
         <p v-if="conversationError" class="conversation-error" role="alert">{{ conversationError }}</p>
       </aside>
