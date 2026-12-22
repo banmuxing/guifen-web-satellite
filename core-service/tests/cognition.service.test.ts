@@ -845,7 +845,7 @@ describe("CognitionService", () => {
     assert.equal(requests[4]?.tools, undefined);
     assert.equal(requests[4]?.allowUnexposedToolCalls, true);
     assert.match(result.assistantMessage?.content ?? "", /最终回答仅依据已经读取的网页正文/);
-    assert.match(result.assistantMessage?.content ?? "", /工具交互轮数上限/);
+    assert.match(result.assistantMessage?.content ?? "", /工具交互轮数已达上限/);
     state.database.close();
   });
 
@@ -909,7 +909,7 @@ describe("CognitionService", () => {
       "SELECT COUNT(*) AS count FROM research_tool_executions"
     ).get() as { count: number };
     assert.equal(executions.count, 8, "stale model calls must not create additional research executions");
-    assert.match(result.assistantMessage?.content ?? "", /研究工具预算耗尽/);
+    assert.match(result.assistantMessage?.content ?? "", /研究工具预算已耗尽/);
     assert.match(result.assistantMessage?.content ?? "", /不同证据类型不能相互替代|研究证据未达到用户要求|本轮 Core 成功读取了网页正文/);
     state.database.close();
   });
