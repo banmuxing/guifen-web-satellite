@@ -869,7 +869,7 @@ export class CognitionService {
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
-      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions),
+      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice,
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
