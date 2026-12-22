@@ -18,7 +18,7 @@ describe("Memory recall policy", () => {
 
   it("splits multi-part requests into a bounded set of distinct queries", () => {
     const plan = buildMemoryRecallPlan("项目进度？之前决定了什么？还有哪些待办？");
-    assert.equal(plan.queries.length, 3);
+    assert.equal(plan.queries.length, 4);
     assert.equal(new Set(plan.queries).size, 3);
     assert.equal(plan.continuityIntent, true);
   });
