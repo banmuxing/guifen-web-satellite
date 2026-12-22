@@ -483,8 +483,6 @@ function isGitHubNavigationShell(url: string, text: string): boolean {
 
 interface DockerHubLinkedContent {
   readonly url: string;
-  readonly requestedUrl?: string;
-  readonly redirects?: readonly PublicPageRedirect[];
   readonly discoveryMethod: "explicit-link" | "official-image-path";
   readonly title: string | null;
   readonly statusCode: number;
@@ -621,8 +619,6 @@ export async function readPublicPage(
           const linkedBodyDelivered = linkedTextCapped.slice(provenance.length);
           const linkedContentSource: DockerHubLinkedContent = {
             url: linkedPage.url,
-            requestedUrl: linkedPage.requestedUrl ?? linkedSource.url,
-            redirects: linkedPage.redirects ?? [],
             discoveryMethod: linkedSource.discoveryMethod,
             title: linkedPage.title,
             statusCode: linkedPage.statusCode ?? 200,
