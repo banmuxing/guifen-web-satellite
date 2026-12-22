@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install exact locked dependencies
+      - name: Install dependencies
         run: npm install --no-audit --no-fund
 
       - name: Audit dependencies
