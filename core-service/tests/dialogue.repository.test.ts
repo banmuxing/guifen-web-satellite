@@ -259,4 +259,17 @@ describe("DialogueRepository", () => {
     );
     db.close();
   });
+  it("derives the title from the first message and preserves a manual rename", () => {
+    const db = openDatabase(":memory:");
+    const repository = new DialogueRepository(db);
+    repository.createPrincipal("principal-a");
+    const automatic = repository.createConversation("principal-a", "新聊天");
+    repository.acceptUserTurn("principal-a", automatic.id, "title-first", "请帮我研究一下 Docker Compose 的最新更新。");
+    assert.equal(repository.getConversation("principal-a", automatic.id)?.title, "研究一下 Docker Compose 的最新更新");
+    const manual = repository.createConversation("principal-a", "新聊天");
+    repository.renameConversation("principal-a", manual.id, "我的自定义标题");
+    repository.acceptUserTurn("principal-a", manual.id, "title-manual", "这条消息不能覆盖手动标题");
+    assert.equal(repository.getConversation("principal-a", manual.id)?.title, "我的自定义标题");
+    db.close();
+  });
 });
