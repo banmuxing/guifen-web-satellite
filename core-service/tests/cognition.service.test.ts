@@ -744,7 +744,9 @@ describe("CognitionService", () => {
     assert.deepEqual(rows, urls.map((_, index) => ({
       sequence_no: index, tool_id: "read_public_page", status: "succeeded"
     })));
-    assert.match(result.assistantMessage?.content ?? "", /网页来源 5/);
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /https:\/\/example\.com\/five/);
+    assert.equal((answer.match(/正文读取成功/g) ?? []).length, 5);
     state.database.close();
   });
 
@@ -843,7 +845,7 @@ describe("CognitionService", () => {
     assert.equal(requests[4]?.tools, undefined);
     assert.equal(requests[4]?.allowUnexposedToolCalls, true);
     assert.match(result.assistantMessage?.content ?? "", /最终回答仅依据已经读取的网页正文/);
-    assert.match(result.assistantMessage?.content ?? "", /工具交互轮数上限/);
+    assert.match(result.assistantMessage?.content ?? "", /工具交互轮数已达上限/);
     state.database.close();
   });
 
@@ -907,7 +909,7 @@ describe("CognitionService", () => {
       "SELECT COUNT(*) AS count FROM research_tool_executions"
     ).get() as { count: number };
     assert.equal(executions.count, 8, "stale model calls must not create additional research executions");
-    assert.match(result.assistantMessage?.content ?? "", /研究工具预算耗尽/);
+    assert.match(result.assistantMessage?.content ?? "", /研究工具预算已耗尽/);
     assert.match(result.assistantMessage?.content ?? "", /不同证据类型不能相互替代|研究证据未达到用户要求|本轮 Core 成功读取了网页正文/);
     state.database.close();
   });
@@ -1041,20 +1043,12 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
-    assert.match(answer, /本轮联网工具执行记录/);
-    assert.match(answer, /Research 数据库级审计统计/);
-    assert.match(answer, /执行记录总数：2；成功：2；失败：0/);
+    assert.match(answer, /本轮来源摘要/);
     assert.match(answer, /正文读取成功/);
+    assert.match(answer, /GitHub Releases API：读取成功/);
     assert.match(answer, /https:\/\/example\.com\/releases/);
-    assert.match(answer, /实际正文摘录/);
-    assert.match(answer, /The release notes state the supported release information/);
-    assert.match(answer, /网页响应 Content-Type：text\/html/);
-    assert.match(answer, /GitHub Releases API：执行成功/);
-    assert.match(answer, /API 输出类型：GitHub Releases 结构化 API 记录/);
-    assert.match(answer, /API 结构化结果摘要（非网页正文）/);
-    assert.match(answer, /GitHub API 请求：https:\/\/api\.github\.com\/repos\/example\/project\/releases\?per_page=100/);
-    assert.match(answer, /Content-Type application\/json/);
-    assert.match(answer, /响应正文 \[\]/);
+    assert.match(answer, /https:\/\/api\.github\.com\/repos\/example\/project\/releases\?per_page=100/);
+    assert.doesNotMatch(answer, /本轮联网工具执行记录|Research 数据库级审计统计|Core 模型请求交付审计|实际正文摘录|HTTP 请求体|input_tokens=/);
     state.database.close();
   });
 
@@ -1103,14 +1097,11 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
     assert.ok(answer.includes("模型供应商没有返回结构化引用注释"));
-    assert.ok(answer.includes("Core 实际读取来源索引"));
+    assert.ok(answer.includes("本轮来源摘要"));
     assert.ok(answer.includes("Docker Compose"));
     assert.ok(answer.includes("https://docs.docker.com/compose/"));
-    assert.ok(answer.includes("来源类型：Markdown 源文档"));
-    assert.ok(answer.includes("原始 Content-Type：text/markdown; charset=utf-8"));
-    assert.ok(answer.includes("HTTP 响应字节数："));
-    assert.ok(answer.includes("HTML 候选区域字符数：不适用"));
-    assert.ok(answer.includes("抓取时间：2026-12-20T17:48:38.347Z"));
+    assert.ok(answer.includes("工具交付未报告截断"));
+    assert.doesNotMatch(answer, /原始 Content-Type|HTTP 响应字节数|HTML 候选区域|抓取时间/);
     assert.equal(answer.includes("已过滤导航、页眉、页脚和侧栏"), false);
     state.database.close();
   });
@@ -1145,7 +1136,7 @@ describe("CognitionService", () => {
       content: "请联网搜索 Example 官方发布说明"
     });
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /read_public_page：执行失败/);
+    assert.match(result.assistantMessage?.content ?? "", /read_public_page：未成功/);
     assert.match(result.assistantMessage?.content ?? "", /PUBLIC_WEB_CONTENT_INCOMPLETE/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /TOOL_EXECUTION_FAILED/);
     assert.match(result.assistantMessage?.content ?? "", /暂时不能提供未经核实的研究结论/);
@@ -1179,7 +1170,7 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /99\.99/);
-    assert.match(result.assistantMessage?.content ?? "", /返回 0 条有效搜索结果/);
+    assert.match(result.assistantMessage?.content ?? "", /获得 0 条搜索线索/);
     state.database.close();
   });
 
@@ -1284,16 +1275,16 @@ describe("CognitionService", () => {
     assert.equal(pageReads, 1);
     assert.equal(apiReads, 1);
     const answer = result.assistantMessage?.content ?? "";
-    assert.match(answer, /read_public_page：正文读取成功/);
-    assert.match(answer, /GitHub Releases API：执行成功/);
-    assert.match(answer, /重复调用：复用本轮已有 API 结果，未再次请求上游/);
-    assert.match(answer, /GitHub API 请求：https:\/\/api\.github\.com\/repos\/example\/project\/releases\?per_page=100/);
+    assert.match(answer, /本轮来源摘要/);
+    assert.match(answer, /正文读取成功/);
+    assert.match(answer, /GitHub Releases API：读取成功/);
+    assert.doesNotMatch(answer, /重复调用：复用|GitHub API 请求：/);
     state.database.close();
   });
 
 
 
-  it("provides persisted Research execution audit context before final synthesis", async () => {
+  it("keeps Research audit in SQLite without injecting or appending it to conversation text", async () => {
     const tools = new ExternalToolRegistry();
     tools.register({
       id: "read_public_page",
@@ -1331,10 +1322,7 @@ describe("CognitionService", () => {
       .map(message => message.content)
       .filter(content => content.includes("Core 持久化 Research 审计快照"))
       .join("\n") ?? "";
-    assert.match(auditContext, /Research 数据库级审计统计/);
-    assert.match(auditContext, new RegExp("invocation_id：" + result.invocation.id));
-    assert.match(auditContext, /执行记录总数：1；成功：1；失败：0；待完成：0；状态不确定：0/);
-    assert.match(auditContext, /最终对话 Turn 状态要等 Core 保存最终回答后才能确定/);
+    assert.equal(auditContext, "");
 
     const linkage = state.database.prepare(`
       SELECT mi.request_id AS external_request_id, mra.request_id AS model_audit_request_id,
@@ -1358,13 +1346,10 @@ describe("CognitionService", () => {
     assert.equal(result.invocation.status, "completed");
     assert.equal(result.invocation.errorCode, null);
     const finalAnswer = result.assistantMessage?.content ?? "";
-    assert.match(finalAnswer, /供应商返回 input_tokens=18/);
-    assert.match(finalAnswer, /供应商返回 output_tokens=9/);
-    assert.match(finalAnswer, /供应商返回 total_tokens=27/);
-    assert.match(finalAnswer, /Core 最终提交审计/);
-    assert.match(finalAnswer, new RegExp("turn_id：" + result.turn.id + "；Turn 状态=completed；错误码=NULL"));
-    assert.match(finalAnswer, new RegExp("invocation_id：" + result.invocation.id + "；Invocation 状态=completed；错误码=NULL"));
-    assert.match(finalAnswer, /模型 Token：input=18；output=9；total=27/);
+    assert.doesNotMatch(finalAnswer, /Core 最终提交审计|供应商返回 input_tokens|模型 Token：input=/);
+    assert.match(finalAnswer, /本轮来源摘要/);
+    assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM model_request_audits WHERE request_id = ?").get(result.invocation.id) as {count:number}).count, 1);
+    assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?").get(result.invocation.id) as {count:number}).count, 1);
     state.database.close();
   });
 
@@ -1453,7 +1438,7 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /指定网页正文未成功读取/);
-    assert.match(result.assistantMessage?.content ?? "", /GitHub Releases API：执行成功/);
+    assert.match(result.assistantMessage?.content ?? "", /GitHub Releases API：读取成功/);
     const rows = state.database.prepare(
       "SELECT tool_id, status FROM research_tool_executions ORDER BY sequence_no"
     ).all() as Array<{ tool_id: string; status: string }>;
