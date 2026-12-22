@@ -902,7 +902,7 @@ describe("CognitionService", () => {
 
     assert.equal(result.status, "completed");
     assert.equal(pageReads, 8, "only the eight explicitly required reads may execute");
-    assert.equal(modelCalls, 4, "three bounded tool rounds plus one final response attempt");
+    assert.equal(modelCalls, 5, "three bounded tool rounds, one final attempt, and one bounded synthesis retry");
     const executions = state.database.prepare(
       "SELECT COUNT(*) AS count FROM research_tool_executions"
     ).get() as { count: number };
