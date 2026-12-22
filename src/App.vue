@@ -990,7 +990,7 @@ onUnmounted(() => {
           <span class="conversation-item-actions">
             <button type="button" @click.stop="renameConversation(conversation)">重命名</button>
           </span>
-        </button>
+        </div>
         <p v-if="conversationError" class="conversation-error" role="alert">{{ conversationError }}</p>
       </aside>
 
