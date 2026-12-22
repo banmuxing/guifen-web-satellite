@@ -486,4 +486,7 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - 长提示采用最多 8 个、每个最多 200 code point 的重叠窗口检索，单轮最多合并 5 条记忆结果；用户原始消息保持完整，不因检索窗口而截断。
 - 新增 `memory_search_executions` 审计：`executed / skipped / failed`、查询 SHA-256、字符数、结果数、记忆引用和错误码；不保存原始查询正文。schema v23 通过显式迁移流程升级。
 - 第一条用户消息提交时由 Core 在事务内生成最多 32 code point 的标题；手动重命名通过 Principal 认证的 `PATCH /core/v1/conversations/:conversationId/title` 持久化，并锁定自动标题。
-- 本轮改造尚需 CI 与合并验收；生产数据库未迁移，生产容器未更新。
+- **代码状态：** PR [#235](https://github.com/banmuxing/guifen-web-satellite/pull/235) 与隐私/路由补充 PR [#237](https://github.com/banmuxing/guifen-web-satellite/pull/237) 均已合入 `core/main`；最终合并提交 `a187b0b57b5a417e532ee15191f29bda0fbb6dce`。
+- **验收状态：** PR CI #50991849142、#50992207079 通过；Core 主分支 CI #50992037583 通过，包含构建、单元测试、Docker 镜像构建和持久化冒烟测试。
+- **镜像发布：** `ghcr.io/banmuxing/guifen-core:sha-a187b0b57b5a417e532ee15191f29bda0fbb6dce` 与 `edge` 已推送；digest `sha256:e9b85ddadc2c60c675730ae1740a0587d3babf3f89240827d863421f02381ab5`。
+- **生产边界：** schema v23 尚未在生产数据库执行迁移；生产 Core 容器未更新。本轮只完成 GitHub 合并、CI 与镜像发布。
