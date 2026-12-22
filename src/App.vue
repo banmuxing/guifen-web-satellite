@@ -978,10 +978,13 @@ onUnmounted(() => {
         </div>
         <p v-if="conversationsLoading" class="conversation-hint">正在读取聊天……</p>
         <p v-else-if="conversations.length === 0 && backendMode === 'core'" class="conversation-hint">还没有聊天，点击上方创建第一段对话。</p>
-        <button v-for="conversation in conversations" :key="conversation.id" type="button"
+        <div v-for="conversation in conversations" :key="conversation.id"
           class="conversation-item" :class="{ active: conversation.id === activeConversationId }"
-          :disabled="conversationActionBusy || (conversation.id !== activeConversationId && conversationSwitchBlocked)"
-          @click="openConversation(conversation)">
+          role="button" tabindex="0"
+          :aria-disabled="conversationActionBusy || (conversation.id !== activeConversationId && conversationSwitchBlocked)"
+          @click="openConversation(conversation)"
+          @keydown.enter.prevent="openConversation(conversation)"
+          @keydown.space.prevent="openConversation(conversation)">
           <span class="conversation-item-title">{{ conversation.title || '新聊天' }}</span>
           <small>{{ new Date(conversation.updatedAt).toLocaleDateString() }}</small>
           <span class="conversation-item-actions">
