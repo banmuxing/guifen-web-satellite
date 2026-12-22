@@ -288,7 +288,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
       }
     }
   }
-  return lines.length > 4 ? lines.join("\\n") : "";
+  return lines.length > 4 ? lines.join("\n") : "";
 }
 
 export class CognitionService {
