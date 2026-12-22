@@ -324,3 +324,14 @@ ROS 2、LeRobot、OpenVLA、MoveIt 2、Gazebo、Reachy 2、VRM、Inochi2D、Medi
 - [ ] 逐项目阅读源码、隔离运行、性能与安全测试（转入后续研究阶段）。
 
 **阶段 0 结论：项目索引基线已建立，可进入逐项目深度研究；不宣称候选池中的所有项目已完成技术审计或可用于生产。**
+
+## 16. AIRI 深度研究记录（2026-12-22）
+
+- **研究报告：** [AIRI 深度研究报告](./research/airi-deep-research.md)
+- **研究对象：** `moeru-ai/airi`，基线 commit `15ccd04a7ffe50ff94c28d12e35b44c65c3453c4`，Release `v0.16.2`。
+- **结论：** 高价值架构参考；选择性吸收设计；暂不将 AIRI 作为桂芬儿运行时依赖。
+- **重点借鉴：** Agent Turn/Round/Tool Receipt 状态建模、统一语音生命周期、角色身份与渲染器分离、插件权限声明与授权分离。
+- **明确不照搬：** AIRI 当前客户端 IndexedDB 权威记忆路线；桂芬儿继续由 Core 持有唯一权威记忆。
+- **重要观察：** Memory Alaya 仍为 WIP；`memory-pgvector` 当前入口尚未体现完整向量记忆实现；插件平台文档标记 Active design，语音插件没有通用资源配额。
+- **研究边界：** 本轮完成源码与架构阅读，未本地构建、未运行全量测试、未进行安全渗透或性能认证。
+- **后续：** 将四项可借鉴设计整理为桂芬儿内部设计提案；后续研究 OpenClaw / Hermes Agent 时，继续沿用同一审查模板。
