@@ -183,8 +183,40 @@ describe("Identity foundation", () => {
       .run(JSON.stringify(tampered), draft.version);
 
     assert.throws(() => service.activate(draft.version, "test-admin"), /IDENTITY_CONTENT_HASH_MISMATCH/);
-    assert.equal(service.getVersion(draft.version)?.status, "review");
+    assert.throws(() => service.getVersion(draft.version), /IDENTITY_CONTENT_HASH_MISMATCH/);
     assert.equal(service.getCurrent(), null);
+    database.close();
+  });
+
+  it("rejects duplicate stable-value keys", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    const initial = service.getVersion(1);
+    assert.ok(initial);
+    const duplicated = structuredClone(initial.document);
+    duplicated.values.push({ ...duplicated.values[0]! });
+    assert.throws(
+      () => service.createDraft(duplicated, "重复键测试", "test", "test-admin"),
+      /duplicate key/
+    );
+    assert.equal(service.listVersions().length, 1);
+    database.close();
+  });
+
+  it("detects tampering of an already active identity on every read", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    service.submitForReview(1, "test-admin");
+    service.activate(1, "test-admin");
+
+    database.exec("DROP TRIGGER identity_version_content_immutable");
+    const tampered = structuredClone(service.getCurrent()!.document);
+    tampered.identity.role = "被篡改的角色";
+    database.prepare("UPDATE identity_versions SET document_json = ? WHERE version = 1")
+      .run(JSON.stringify(tampered));
+
+    assert.throws(() => service.getCurrent(), /IDENTITY_CONTENT_HASH_MISMATCH/);
+    assert.throws(() => service.listVersions(), /IDENTITY_CONTENT_HASH_MISMATCH/);
     database.close();
   });
 
@@ -198,7 +230,9 @@ describe("Identity foundation", () => {
     const second = projectIdentity(initial);
     assert.deepEqual(first, second);
     assert.equal(first.identityVersion, 1);
+    assert.equal(first.projectionVersion, 2);
     assert.match(first.systemContext, /桂芬儿/);
+    assert.match(first.systemContext, /身份定位：/);
 
     const withProposedValue = structuredClone(initial);
     withProposedValue.document.values.push({
