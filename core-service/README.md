@@ -424,3 +424,17 @@ Identity 版本读取现在逐次核验 schema 与 SHA-256；运行时投影包�
 原始阶段3基础目标已由现有实现满足：Provider-neutral 契约、DeepSeek 原生 Adapter、OpenAI/Gemini 兼容 Adapter、统一流式/非流式 ModelService、超时/取消/错误分类、服务端模型策略、加密凭据、调用审计与 Mock 测试均已具备。最新基线 CI（run 50977274313）及 Core 镜像发布（run 50977274337）成功。
 
 **范围说明：** 阶段3基础适配完成不代表完整 Model Center 路线全部结束。Anthropic 原生 Adapter、OpenAI/Gemini 价格核验、历史余额快照、按任务路由和完整隔离浏览器验收仍作为后续扩展项；生产真实 Provider 调用、生产凭据与部署继续遵守单独授权。
+
+
+## 阶段4：Dialogue 对话连续性系统（2026-12-22）
+
+阶段4基础验收记录：[Dialogue 对话连续性完整验收](../docs/stage4-dialogue-acceptance-2026-12-22.md)。
+
+- SQLite 是会话、turn 与消息历史的唯一权威；按 Principal 隔离，消息序号由事务分配。
+- requestId + 内容指纹实现幂等；冲突复用拒绝；状态区分 accepted/processing/completed/failed/indeterminate。
+- Cognition 按 Principal/Conversation 串行组装历史；SQLite invocation claim 防止重复执行并保护顺序。
+- 上下文窗口有界，历史原文保留；断线后可按 requestId 查询结果，重启时 pending 调用转 indeterminate，不自动重放。
+- Delivery disposition 与执行状态分离；HTTP API 使用配对设备认证、scope、Origin 检查和写入限流。
+- 自动化覆盖 FIFO、并发、断线、重放、重启恢复与主体隔离。
+
+**边界：** 历史摘要、跨进程分布式调度、事件续传、生产故障注入及完整数据治理仍未纳入阶段4完成声明。代码/CI状态不等于生产故障演练。
