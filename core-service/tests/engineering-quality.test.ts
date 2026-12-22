@@ -65,4 +65,6 @@ test("does not claim that an unrecognized YAML block is a Compose file", () => {
 test("does not claim full validation when the Compose block has no known warning pattern", () => {
   const answer = [fence + "yaml", "services:", "  app:", "    image: example/app:1.2.3", fence].join("\n");
   const notice = buildEngineeringQualityNotice("请生成 Docker Compose 配置", answer);
+  assert.match(notice, /docker compose config -q/);
+  assert.doesNotMatch(notice, /Core 工程预检|静态风险扫描/);
 });
