@@ -67,7 +67,7 @@ export function projectIdentity(
 
   return {
     identityVersion: record.version,
-    projectionVersion: 2,
+    projectionVersion: 3,
     contentHash: record.contentHash || projectionHash,
     systemContext
   };
