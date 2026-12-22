@@ -6,7 +6,14 @@ export interface CoreMigration {
   up(database: CoreDatabase): void;
 }
 
-export function runMigrations(database: CoreDatabase, migrations: CoreMigration[]): void {
+export interface CoreMigrationPlan {
+  currentVersion: number;
+  latestVersion: number;
+  applied: Array<{ version: number; name: string }>;
+  pending: Array<{ version: number; name: string }>;
+}
+
+function orderAndValidateMigrations(migrations: CoreMigration[]): CoreMigration[] {
   const ordered = [...migrations].sort((a, b) => a.version - b.version);
   const seenVersions = new Set<number>();
   const seenNames = new Set<string>();
@@ -26,28 +33,49 @@ export function runMigrations(database: CoreDatabase, migrations: CoreMigration[
     seenVersions.add(migration.version);
     seenNames.add(migration.name);
   }
+  return ordered;
+}
 
-  const latestRegistered = ordered.at(-1)?.version ?? 0;
-  const latestApplied = database.prepare(
-    "SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations"
-  ).get() as { version: number };
+/** Read-only inspection. It never creates schema objects or applies migrations. */
+export function inspectMigrationPlan(database: CoreDatabase, migrations: CoreMigration[]): CoreMigrationPlan {
+  const ordered = orderAndValidateMigrations(migrations);
+  const latestVersion = ordered.at(-1)?.version ?? 0;
+  const rows = database.prepare(
+    "SELECT version, name FROM schema_migrations ORDER BY version"
+  ).all() as Array<{ version: number; name: string }>;
+  const registered = new Map(ordered.map(migration => [migration.version, migration]));
+  const applied: Array<{ version: number; name: string }> = [];
 
-  if (latestApplied.version > latestRegistered) {
-    throw new Error("CORE_DATABASE_SCHEMA_NEWER_THAN_CODE");
+  for (const [index, row] of rows.entries()) {
+    if (row.version !== index + 1) throw new Error("CORE_MIGRATION_HISTORY_GAP");
+    if (row.version > latestVersion) throw new Error("CORE_DATABASE_SCHEMA_NEWER_THAN_CODE");
+    const migration = registered.get(row.version);
+    if (!migration) throw new Error("CORE_DATABASE_SCHEMA_NEWER_THAN_CODE");
+    if (migration.name !== row.name) throw new Error("CORE_MIGRATION_NAME_MISMATCH");
+    applied.push({ version: row.version, name: row.name });
   }
 
-  for (const migration of ordered) {
-    const applied = database.prepare(
-      "SELECT name FROM schema_migrations WHERE version = ?"
-    ).get(migration.version) as { name: string } | undefined;
+  const appliedVersions = new Set(applied.map(row => row.version));
+  const pending = ordered
+    .filter(migration => !appliedVersions.has(migration.version))
+    .map(migration => ({ version: migration.version, name: migration.name }));
 
-    if (applied) {
-      if (applied.name !== migration.name) {
-        throw new Error("CORE_MIGRATION_NAME_MISMATCH");
-      }
-      continue;
-    }
+  return {
+    currentVersion: applied.at(-1)?.version ?? 0,
+    latestVersion,
+    applied,
+    pending
+  };
+}
 
+export function runMigrations(database: CoreDatabase, migrations: CoreMigration[]): void {
+  const ordered = orderAndValidateMigrations(migrations);
+  const plan = inspectMigrationPlan(database, ordered);
+  const byVersion = new Map(ordered.map(migration => [migration.version, migration]));
+
+  for (const pending of plan.pending) {
+    const migration = byVersion.get(pending.version);
+    if (!migration) throw new Error("CORE_MIGRATION_PLAN_INVALID");
     const apply = database.transaction(() => {
       migration.up(database);
       database.prepare(

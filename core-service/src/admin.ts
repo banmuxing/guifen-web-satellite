@@ -4,7 +4,8 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
-import { openDatabaseReadOnly, openExistingDatabaseForAdminWrite } from "./database.js";
+import { coreMigrations, openDatabaseReadOnly, openExistingDatabaseForAdminWrite } from "./database.js";
+import { inspectMigrationPlan, runMigrations } from "./migrations.js";
 import { IdentityService } from "./identity/identity.service.js";
 import { executeModelProbe, formatModelProbeResult } from "./model/model.probe.js";
 import { loadModelRuntimeConfig } from "./model/runtime-config.js";
@@ -128,6 +129,10 @@ async function runDeviceAdmin(args: string[]): Promise<void> {
 function usage(): string {
   return [
     "桂芬儿 Core 管理工具",
+    "",
+    "数据库迁移（先 plan 只读预检，再 apply 交互式执行）：",
+    "  node dist/src/admin.js migration plan",
+    "  node dist/src/admin.js migration apply",
     "",
     "模型连接验收（真实请求，必须明确确认）：",
     "  node dist/src/admin.js model probe --confirm-live-request",
@@ -520,7 +525,67 @@ async function runMemoryAdmin(args: string[]): Promise<void> {
   }
 }
 
+function assertMigrationDatabaseHealthy(database: ReturnType<typeof openDatabaseReadOnly>): void {
+  const integrity = database.pragma("integrity_check") as Array<{ integrity_check: string }>;
+  if (integrity.length !== 1 || integrity[0]?.integrity_check !== "ok") {
+    throw new Error("CORE_MIGRATION_PREFLIGHT_INTEGRITY_FAILED");
+  }
+  const foreignKeyErrors = database.pragma("foreign_key_check") as unknown[];
+  if (foreignKeyErrors.length > 0) {
+    throw new Error("CORE_MIGRATION_PREFLIGHT_FOREIGN_KEY_FAILED");
+  }
+}
+
+async function runMigrationAdmin(args: string[]): Promise<void> {
+  const action = args[1];
+  if ((action !== "plan" && action !== "apply") || args.length !== 2) {
+    process.stdout.write(usage() + "\n");
+    process.exitCode = 2;
+    return;
+  }
+  if (action === "apply" && (!stdin.isTTY || !stdout.isTTY)) {
+    throw new Error("数据库迁移必须在交互式终端执行；非交互环境拒绝写入。");
+  }
+
+  const databasePath = process.env.CORE_DATABASE_PATH ?? "/app/data/core.sqlite";
+  const database = action === "apply"
+    ? openExistingDatabaseForAdminWrite(databasePath)
+    : openDatabaseReadOnly(databasePath);
+  try {
+    assertMigrationDatabaseHealthy(database);
+    const plan = inspectMigrationPlan(database, coreMigrations);
+    process.stdout.write(`当前 schema：v${plan.currentVersion}；代码登记最高版本：v${plan.latestVersion}\n`);
+    if (plan.pending.length === 0) {
+      process.stdout.write("没有待执行迁移。\n");
+      return;
+    }
+    process.stdout.write("待执行迁移：\n");
+    for (const migration of plan.pending) {
+      process.stdout.write(`  v${migration.version} | ${migration.name}\n`);
+    }
+    if (action === "plan") {
+      process.stdout.write("以上为只读预检结果；数据库未被修改。\n");
+      return;
+    }
+
+    await requireInteractiveConfirmation(`APPLY CORE MIGRATIONS THROUGH v${plan.latestVersion}`);
+    runMigrations(database, coreMigrations);
+    const completed = inspectMigrationPlan(database, coreMigrations);
+    if (completed.pending.length > 0) {
+      throw new Error("CORE_MIGRATION_POSTCHECK_PENDING");
+    }
+    assertMigrationDatabaseHealthy(database);
+    process.stdout.write(`迁移完成：schema v${completed.currentVersion}；完整性与外键预检通过。\n`);
+  } finally {
+    database.close();
+  }
+}
+
 export async function runAdmin(args: string[]): Promise<void> {
+  if (args[0] === "migration") {
+    await runMigrationAdmin(args);
+    return;
+  }
   if (args[0] === "principal" || args[0] === "device") {
     await runDeviceAdmin(args);
     return;
