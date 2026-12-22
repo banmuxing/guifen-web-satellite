@@ -457,3 +457,14 @@ Core 已具备持久化会话/消息、Principal 隔离、requestId 幂等、同
 Core 已具备 Dialogue 经历来源层、SQLite 长期语义记忆层和 Cognition 有界工作上下文层。记忆生命周期覆盖提案、明确记住、确认、纠正、撤回、确定性检索、Cognition 只读注入、物理删除与删除抑制账本；账本与 SQLite tombstone 逐条核验，异常时 fail-closed。
 
 **范围边界：** 阶段5基础软件能力及自动化测试已完成复审；生产迁移版本、设备 Memory scopes 和真实设备端到端 CRUD/恢复仍需单独核验。本阶段未执行生产数据库迁移、未扩大设备权限、未写入或删除生产记忆。sensitive 当前拒绝保存，secret 永不保存；自动冲突裁决和自动确认不开放。
+
+
+---
+
+## 阶段6：Cognition 认知编排系统（2026-12-22）
+
+阶段6复审记录：[Cognition 阶段6完整验收](docs/stage6-cognition-acceptance-2026-12-22.md)。
+
+Core Cognition 已将 active Identity、Dialogue turn、Memory 只读上下文、ModelService、受限工具执行、Token usage 与 invocation 审计组织为单轮认知链路。具备有界历史、requestId 幂等、会话内顺序保护、失败/未知状态区分、重启 pending 恢复保护和工具预算限制。
+
+**边界：** Cognition 不会根据模型回复自动写入或确认长期记忆；记忆变更仍走 MemoryService 独立授权动作。当前历史预算按消息数/字符数而非 tokenizer 精确 Token；持久化对话摘要、跨进程分布式调度、端到端可恢复流式交付和生产故障演练仍属后续工作。本阶段为现有软件基础能力复审与文档归档，不修改生产环境。

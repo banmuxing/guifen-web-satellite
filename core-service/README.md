@@ -447,3 +447,14 @@ Identity 版本读取现在逐次核验 schema 与 SHA-256；运行时投影包�
 现有实现已覆盖记忆提案/明确记住/确认/纠正/撤回、Principal 与来源归属校验、FTS5 确定性检索、Cognition 有界只读注入、物理删除、独立删除抑制账本及 SQLite tombstone 逐条核验。Dialogue 原始记录、Memory 长期语义记录、Cognition 工作上下文构成三层职责边界，不复制成三份竞争性权威存储。
 
 本阶段软件复审完成不等于生产数据库已应用全部 Memory migrations，也不等于生产设备已获得 Memory scopes 或完成真实 CRUD/恢复验收。不得以镜像发布代替生产迁移证据；不得自动扩大设备权限。sensitive 当前拒绝保存，secret 永不保存。
+
+
+## 阶段6：Cognition 认知编排系统（2026-12-22）
+
+阶段6完整复审记录：[Cognition 阶段6验收](../docs/stage6-cognition-acceptance-2026-12-22.md)。
+
+CognitionService 负责将 active Identity、Dialogue turn、受授权 Memory 只读检索、有限历史上下文、ModelService、受限工具循环、Token usage 聚合和调用审计编排为单轮认知流程。Invocation 持久化身份版本/哈希、投影版本/哈希、记忆引用/策略版本、Provider/model、usage、耗时与执行状态。相同 requestId 不重复调用；不确定结果不自动重试；重启时遗留 pending 转为 indeterminate。
+
+**记忆治理：** 模型输出不会自动成为已确认长期记忆。明确记住、确认、纠正、撤回和删除继续通过 MemoryService 的授权路径完成。sensitive 当前拒绝保存，secret 永不保存。
+
+**边界：** 历史上下文使用消息数/字符数限制，不是精确 tokenizer 预算；尚无持久化摘要流水线、跨进程分布式调度及端到端可恢复流式交付。生产迁移、设备权限和真实故障演练必须独立验收。
