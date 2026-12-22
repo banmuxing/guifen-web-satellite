@@ -31,11 +31,23 @@ describe("explicit web search query extraction", () => {
     );
   });
 
+  it("deterministically extracts natural first-person research requests", () => {
+    assert.equal(
+      extractExplicitSearchQuery("我想研究一下如何使用 Docker Compose 部署一个支持自动备份的 PostgreSQL 服务。请参考 PostgreSQL 官方文档和 Docker 官方镜像文档，给出可实际部署的 Compose 配置。"),
+      "如何使用 Docker Compose 部署一个支持自动备份的 PostgreSQL 服务"
+    );
+    assert.equal(
+      extractExplicitSearchQuery("我想了解一下 PostgreSQL 自动备份的官方最佳实践。"),
+      "PostgreSQL 自动备份的官方最佳实践"
+    );
+  });
+
   it("does not send messages containing personal or sensitive context to search", () => {
     assert.equal(extractExplicitSearchQuery("请联网搜索我的账号余额"), null);
     assert.equal(extractExplicitSearchQuery("请联网搜索我在郑州附近的诊所"), null);
     assert.equal(extractExplicitSearchQuery("搜索这个邮箱 test@example.com 的资料"), null);
     assert.equal(extractExplicitSearchQuery("搜索 +1 555 123 4567"), null);
+    assert.equal(extractExplicitSearchQuery("我想研究我家附近的诊所"), null);
   });
 
   it("does not treat ordinary conversation as an explicit search request", () => {
