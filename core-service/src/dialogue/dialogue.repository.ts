@@ -15,6 +15,7 @@ import type {
 const MAX_MESSAGE_LENGTH = 32_000;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 function deriveConversationTitle(content: string): string {
+  if (/(?:密码|口令|令牌|token|secret|api[_ -]?key|私钥|password|authorization|bearer)/iu.test(content)) return "安全与凭据";
   const value = content.replace(/^\s*(?:请帮我|请问|请|麻烦|帮我|我想|我需要|能否|能不能)\s*/u, "")
     .replace(/[\r\n\t]+/gu, " ").replace(/\s{2,}/gu, " ")
     .replace(/[。！？!?；;，,、]+$/u, "").trim();
