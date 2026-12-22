@@ -69,6 +69,36 @@ test("rejects duplicate request identities and oversized records", () => {
   assert.throws(() => outbox.save([message({ text: "x".repeat(16_001) })]), /CORE_OUTBOX_RECORD_INVALID/);
 });
 
+test("persists exactly 132 bounded Outbox records and rejects the 133rd", () => {
+  const storage = new FakeStorage();
+  const outbox = new BrowserCoreDeliveryOutbox(storage, "terminal-a");
+  outbox.bindOwner("core-device-a");
+  const records = Array.from({ length: 132 }, (_, index) => message({
+    messageId: `local-message-${index + 1}`,
+    requestId: `stable-request-${index + 1}`,
+    state: index % 2 === 0 ? "completed" : "uncertain",
+  }));
+  outbox.save(records);
+  assert.equal(outbox.load().status, "ok");
+  assert.equal(outbox.load().messages.length, 132);
+  assert.throws(
+    () => outbox.save([...records, message({ messageId: "local-message-133", requestId: "stable-request-133" })]),
+    /CORE_OUTBOX_RECORD_INVALID/
+  );
+});
+
+test("fails closed when a persisted Outbox exceeds its 132-record bound", () => {
+  const storage = new FakeStorage();
+  const outbox = new BrowserCoreDeliveryOutbox(storage, "terminal-a");
+  outbox.bindOwner("core-device-a");
+  const records = Array.from({ length: 133 }, (_, index) => message({
+    messageId: `local-message-${index + 1}`,
+    requestId: `stable-request-${index + 1}`,
+  }));
+  storage.setItem("guifen-core-outbox:v1:terminal-a:core-device-a", JSON.stringify({ version: 1, messages: records }));
+  assert.deepEqual(outbox.load(), { status: "invalid", messages: [] });
+});
+
 test("rejects invalid device namespaces", () => {
   assert.throws(() => new BrowserCoreDeliveryOutbox(new FakeStorage(), ""), /CORE_OUTBOX_DEVICE_ID_INVALID/);
 });
