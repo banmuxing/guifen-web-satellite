@@ -26,6 +26,8 @@ describe("deterministic page provenance answers", () => {
           url: "https://github.com/example/project/releases",
           statusCode: 200,
           contentCharacters: 120,
+          contentUtf8Bytes: 124,
+          contentSha256: "a".repeat(64),
           contentTruncated: false,
           excerptTruncated: false,
           text: "release body",
@@ -38,6 +40,11 @@ describe("deterministic page provenance answers", () => {
     assert.match(answer, /https:\/\/github\.com\/example\/project\/releases/);
     assert.match(answer, /HTTP 200/);
     assert.match(answer, /正文最终响应地址与 sourceEvidence URL：一致/);
+    assert.match(answer, /正文字符数：120/);
+    assert.match(answer, /UTF-8 字节数：124/);
+    assert.match(answer, /正文 SHA256：a{64}/);
+    assert.match(answer, /正文是否截断：否/);
+    assert.match(answer, /摘录是否截断：否/);
   });
 
   it("does not infer no redirect when the redirect trace is missing", () => {
@@ -49,6 +56,29 @@ describe("deterministic page provenance answers", () => {
     assert.ok(answer);
     assert.match(answer, /无法核实/);
     assert.doesNotMatch(answer, /明确返回 redirects=\[\]/);
+  });
+
+ 
+  it("reports unavailable integrity metrics as unknown instead of omitting or inferring them", () => {
+    const answer = buildPageProvenanceAuditAnswer(request, [{
+      toolId: "read_public_page",
+      requestedUrl: "https://docs.example.test/release-notes/",
+      result: {
+        ok: true,
+        data: {
+          url: "https://github.com/example/project/releases",
+          statusCode: 200,
+          text: "body",
+          contentCharacters: 4,
+          sourceEvidence: [{ url: "https://github.com/example/project/releases" }]
+        }
+      }
+    }]);
+    assert.ok(answer);
+    assert.match(answer, /UTF-8 字节数：未知/);
+    assert.match(answer, /正文 SHA256：未知/);
+    assert.match(answer, /正文是否截断：未知/);
+    assert.match(answer, /摘录是否截断：未知/);
   });
 
   it("reports failed reads without inventing final URLs or body evidence", () => {
