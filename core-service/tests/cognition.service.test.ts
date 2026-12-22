@@ -627,6 +627,9 @@ describe("CognitionService", () => {
     assert.match(safetyPolicy, /产品发布日期、事件发生日期、媒体报道日期和网页更新时间/);
     assert.match(safetyPolicy, /证据不足时明确标注“未核实”/);
     assert.match(safetyPolicy, /没有可用来源时，坦诚说明无法核实/);
+    assert.match(safetyPolicy, /当前待生成回复不属于历史/);
+    assert.match(safetyPolicy, /必须从实际提供的历史 assistant 消息中逐字摘录/);
+    assert.match(safetyPolicy, /未采信来源和明确排除的来源不得出现在参考来源列表中/);
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /参考来源/);
     assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/latest/);
@@ -741,8 +744,8 @@ describe("CognitionService", () => {
       sequence_no: index, tool_id: "read_public_page", status: "succeeded"
     })));
     const answer = result.assistantMessage?.content ?? "";
-    assert.match(answer, /https:\/\/example\.com\/five/);
-    assert.match(answer, /参考来源/);
+    assert.doesNotMatch(answer, /https:\/\/example\.com\/five/);
+    assert.doesNotMatch(answer, /参考来源/);
     state.database.close();
   });
 
@@ -943,7 +946,7 @@ describe("CognitionService", () => {
     const requests: ModelRequest[] = [];
     const state = setup(async request => {
       requests.push(request);
-      return { ...response(request), text: "官方页面没有正式 Release。" };
+      return { ...response(request), text: "官方页面没有正式 Release。来源：https://github.com/searxng/searxng/releases" };
     }, tools);
 
     const result = await state.cognition.respond({
@@ -1029,7 +1032,10 @@ describe("CognitionService", () => {
           ]
         };
       }
-      return response(request);
+      return {
+        ...response(request),
+        text: "网页来源：https://example.com/releases；API 来源：https://api.github.com/repos/example/project/releases?per_page=100"
+      };
     }, tools);
     const result = await state.cognition.respond({
       principalId: "principal-a",
@@ -1081,7 +1087,7 @@ describe("CognitionService", () => {
     });
     const state = setup(async request => ({
       ...response(request),
-      text: "Docker Compose 用于定义和运行多容器应用。"
+      text: "Docker Compose 用于定义和运行多容器应用。来源：https://docs.docker.com/compose/"
     }), tools);
     const result = await state.cognition.respond({
       principalId: "principal-a",
@@ -1255,7 +1261,7 @@ describe("CognitionService", () => {
           }]
         };
       }
-      return { ...response(request), text: "网页和 API 证据已分别读取。" };
+      return { ...response(request), text: "网页和 API 证据已分别读取。网页：https://github.com/example/project/releases；API：https://api.github.com/repos/example/project/releases?per_page=100" };
     }, tools);
 
     const result = await state.cognition.respond({
@@ -1342,7 +1348,8 @@ describe("CognitionService", () => {
     assert.equal(result.invocation.errorCode, null);
     const finalAnswer = result.assistantMessage?.content ?? "";
     assert.doesNotMatch(finalAnswer, /Core 最终提交审计|供应商返回 input_tokens|模型 Token：input=/);
-    assert.match(finalAnswer, /参考来源/);
+    assert.doesNotMatch(finalAnswer, /参考来源/);
+    assert.doesNotMatch(finalAnswer, /https:\/\/example\.com\/persisted-audit/);
     assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM model_request_audits WHERE request_id = ?").get(result.invocation.id) as {count:number}).count, 1);
     assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?").get(result.invocation.id) as {count:number}).count, 1);
     state.database.close();
@@ -1433,7 +1440,7 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /指定网页正文未成功读取/);
-    assert.ok((result.assistantMessage?.content ?? "").includes("api.github.com"));
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /api\.github\.com/);
     const rows = state.database.prepare(
       "SELECT tool_id, status FROM research_tool_executions ORDER BY sequence_no"
     ).all() as Array<{ tool_id: string; status: string }>;

@@ -25,7 +25,7 @@ test("renders concise citation links without exposing provider audit metadata", 
   assert.doesNotMatch(output, /对应回答片段|搜索摘要|检索词|供应商日期字段|事实核验通过率|匹配到本轮来源记录/);
 });
 
-test("renders source links even when provider returned no citations", () => {
+test("does not promote an uncited page or search discovery into a reference", () => {
   const source: ModelResearchSource = {
     url: "https://example.com/a",
     title: "Uncited source",
@@ -34,9 +34,15 @@ test("renders source links even when provider returned no citations", () => {
     siteName: "Example",
     publishedAt: null
   };
-  const output = buildResearchEvidenceAppendix("Answer", [], [source]);
-  assert.match(output, /Uncited source/);
-  assert.match(output, /https:\/\/example\.com\/a/);
+  const searchResult: ModelResearchSource = {
+    url: "https://example.com/search-only",
+    title: "Search-only result",
+    sourceType: "search",
+    snippet: "Discovery snippet only",
+    siteName: "Example",
+    publishedAt: null
+  };
+  assert.equal(buildResearchEvidenceAppendix("Answer", [], [source, searchResult]), "");
 });
 
 test("does not invent metadata or render untrusted source titles as active Markdown", () => {

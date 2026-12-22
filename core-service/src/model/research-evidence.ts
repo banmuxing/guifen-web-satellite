@@ -34,13 +34,8 @@ export function buildResearchEvidenceAppendix(
     const source = sources.find(item => item.url === url);
     entries.set(url, citation.title ?? source?.title ?? source?.siteName ?? url);
   }
-  if (entries.size === 0) {
-    for (const source of sources.filter(item => item.sourceType === "page").slice(0, 8)) {
-      const url = safeCitationUrl(source.url);
-      if (!url) continue;
-      entries.set(url, source.title ?? source.siteName ?? url);
-    }
-  }
+  // Provider source metadata may include discovered/search-only pages. A source is
+  // not a citation unless the provider supplied an actual citation annotation.
   if (entries.size === 0) return "";
   return [
     "",
