@@ -230,7 +230,7 @@ describe("Identity foundation", () => {
     const second = projectIdentity(initial);
     assert.deepEqual(first, second);
     assert.equal(first.identityVersion, 1);
-    assert.equal(first.projectionVersion, 2);
+    assert.equal(first.projectionVersion, 3);
     assert.match(first.systemContext, /桂芬儿/);
     assert.match(first.systemContext, /身份定位：/);
     assert.match(first.systemContext, /跨任务人格连续性/);
