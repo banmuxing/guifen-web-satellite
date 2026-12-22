@@ -505,3 +505,15 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - **镜像发布：** `ghcr.io/banmuxing/guifen-core:edge` 与 `ghcr.io/banmuxing/guifen-core:sha-d592fc18a4eb22121752e7101d3ef84099ca1d98` 已推送；digest `sha256:45f13242378ff26a09d5bbc04b590871ea93f2acf57c12bfdd9e66fbe8f0cfc6`。
 - **Satellite 审查：** `satellite/main` 的 requestId 幂等提交、Outbox 持久化和只读状态恢复符合“不确定结果不自动重发”原则，本轮没有必要修改 Satellite。
 - **生产边界：** 本轮没有更新生产 Core 容器、没有修改生产数据库，也没有重发原本处于 `indeterminate` 的请求。新镜像发布不等于生产部署；旧请求仍需独立状态核实，修复不会追溯生成其缺失的 Assistant 回复。
+
+---
+
+## 2026-12-22：模型无关的研究工具事实与确定性来源审计
+
+- **问题证据：** 生产模型请求审计显示，网页读取工具结果共 36,767 字符，Core 生成的工具消息与实际发往 DeepSeek 的 HTTP body 完全匹配（`delivery_integrity_match=1`）；但模型仍错误声称工具不提供重定向链、HTTP 状态码和 `sourceEvidence`。这证明字节级交付完整不代表模型语义理解正确。
+- **能力入口：** Cognition 从本轮实际暴露的 Core 工具注册表生成能力清单；模型不得否认工具结果中已存在的字段，也不得臆测免费通道、成本或供应商内部执行路径。
+- **来源事实：** `read_public_page` 明确区分 `requestedUrl`、逐跳 `redirects`、最终 `url`、HTTP `statusCode` 和 `sourceEvidence`。
+- **确定性回答：** 对明确要求来源链审计且禁止搜索的请求，Core 直接根据本轮执行记录生成答案，不再让模型重新解释结构化事实，也不产生供应商模型调用；缺失字段如实报告未知。
+- **模型适配：** DeepSeek 与 OpenAI-compatible 适配器继续共享同一消息序列化器，并增加结构化来源字段保真回归测试。
+- **测试与文档：** PR [#248](https://github.com/banmuxing/guifen-web-satellite/pull/248) 增加正常重定向、缺失跳转链、读取失败、确定性回答与序列化测试，并同步 Core Service README 和独立研究设计文档。
+- **生产边界：** 本阶段不修改生产数据库 schema、Provider 凭据、设备权限、Compose、网络或 Satellite。PR 合并与 GHCR 发布不代表生产部署；生产验收需在 Unraid 更新镜像后进行。
