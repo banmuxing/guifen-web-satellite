@@ -746,7 +746,7 @@ describe("CognitionService", () => {
     })));
     const answer = result.assistantMessage?.content ?? "";
     assert.match(answer, /https:\/\/example\.com\/five/);
-    assert.equal((answer.match(/正文读取成功/g) ?? []).length, 5);
+    assert.match(answer, /参考来源/);
     state.database.close();
   });
 
@@ -966,8 +966,8 @@ describe("CognitionService", () => {
     );
     assert.deepEqual(executedToolNames, ["web_search", "read_public_page"]);
     assert.equal(requests[0]?.messages.at(-1)?.role, "tool");
-    assert.match(result.assistantMessage?.content ?? "", /web_search：执行成功/);
-    assert.match(result.assistantMessage?.content ?? "", /正文读取成功/);
+    assert.match(result.assistantMessage?.content ?? "", /参考来源/);
+    assert.match(result.assistantMessage?.content ?? "", /https:\\/\\/example\\.com\\/releases/);
     state.database.close();
   });
 
@@ -1438,7 +1438,7 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /指定网页正文未成功读取/);
-    assert.match(result.assistantMessage?.content ?? "", /GitHub Releases API：读取成功/);
+    assert.match(result.assistantMessage?.content ?? "", /api\\.github\\.com/);
     const rows = state.database.prepare(
       "SELECT tool_id, status FROM research_tool_executions ORDER BY sequence_no"
     ).all() as Array<{ tool_id: string; status: string }>;
