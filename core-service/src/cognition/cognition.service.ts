@@ -857,9 +857,7 @@ export class CognitionService {
       researchEvidenceMissing;
     const answerText = [
       evidenceGateBlocksAnswer ? researchEvidenceGateNotice : finalResponse.text.trim(),
-      !evidenceGateBlocksAnswer ? researchEvidenceGateNotice : "",
-      toolBudgetNotice,
-      toolRoundLimitNotice
+      !evidenceGateBlocksAnswer ? researchEvidenceGateNotice : ""
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
