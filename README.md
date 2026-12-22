@@ -396,3 +396,18 @@ An indeterminate request remains indeterminate and auditable; it is never automa
 
 See [Conversation history and delivery state are independent](docs/conversation-history-delivery-decoupling-2026-12-20.md).
 
+
+
+---
+
+## 2026-12-22：阶段1可靠性与安全加固
+
+阶段1代码加固记录：[阶段1完整验收记录](docs/stage1-reliability-hardening-2026-12-22.md)。
+
+- Memory 删除账本已增加逐条 SQLite tombstone 一致性校验；缺失、额外或字段篡改均 fail-closed。
+- Core 数据库迁移已提供只读预检 `migration plan` 与交互式显式执行 `migration apply`；当前登记迁移 v1–v22。
+- Research 证据审计覆盖实际工具执行、来源成功状态、正文/模型交付截断和结果预算；证据不完整时降级或拒答。
+- 公网出站读取限制 HTTPS、固定 DNS 解析结果、拒绝非公网地址并执行绝对时限；Core 不信任未经验证的代理转发头。
+- Core CI、Docker 构建和持久化卷 smoke test 已通过；Satellite CI 与镜像发布前验证门禁已增强。
+
+**边界：** 以上是代码、自动化测试与仓库配置状态，不代表生产 Unraid 已部署新镜像或执行数据库迁移。Satellite 当前仍未提交 package-lock.json；Caddy/路由器公网入口本轮只做静态边界审查，未执行生产运行时扫描。
