@@ -81,7 +81,7 @@ describe("durable task planning repository", () => {
       confirmation: "VERIFY STEP " + accepted.steps[1]!.id + " AS PASSED"
     });
     assert.equal(completed.status, "completed");
-    assert.equal(state.repository.listEvents("principal-a", plan.id).length, 8);
+    assert.equal(state.repository.listEvents("principal-a", plan.id).length, 9);
     assert.equal(state.repository.getPlan("principal-b", plan.id), null);
     state.database.close();
   });

@@ -1,8 +1,10 @@
-import type { ModelMessage } from "../model/model.types.js";
+import type { ModelMessage, ModelUsage } from "../model/model.types.js";
 import type { ModelService } from "../model/model.service.js";
 import { TaskPlanRepository, type ProposedTaskStep, type TaskPlanRecord } from "./task-plan.repository.js";
 
 export const TASK_PLANNER_POLICY_VERSION = 1;
+
+export interface TaskPlanningResult {\n  readonly plan: TaskPlanRecord | null;\n  readonly usage: ModelUsage;\n  readonly durationMs: number;\n  readonly errorCode: string | null;\n}\n\nconst EMPTY_USAGE: ModelUsage = { inputTokens: null, outputTokens: null, totalTokens: null, cacheHitInputTokens: null, cacheMissInputTokens: null, reasoningTokens: null };
 const MAX_PLAN_STEPS = 12;
 
 export function isTaskPlanningIntent(text: string): boolean {
@@ -105,9 +107,9 @@ export class TaskPlanningService {
   async propose(input: {
     principalId: string; conversationId: string; sourceTurnId: string;
     userText: string; contextMessages: readonly ModelMessage[];
-  }): Promise<TaskPlanRecord> {
+  }): Promise<TaskPlanningResult> {
     const existing = this.repository.getPlanBySourceTurn(input.principalId, input.sourceTurnId);
-    if (existing) return existing;
+    if (existing) return { plan: existing, usage: EMPTY_USAGE, durationMs: 0, errorCode: null };
     const prompt = [
       "你是桂芬儿 Core 的任务规划提案器，不是执行器。",
       "只输出一个严格 JSON 对象，不要 Markdown、代码围栏或额外说明。",
@@ -119,7 +121,7 @@ export class TaskPlanningService {
       "目标应忠实表达用户当前请求，不添加用户未提出的目标。信息不足时用保守步骤表达待澄清事项。"
     ].join("\n");
     const response = await this.model.generatePlanning({
-      requestId: "plan_" + input.sourceTurnId,
+      requestId: input.requestId,
       messages: [
         ...input.contextMessages,
         { role: "system", content: prompt },

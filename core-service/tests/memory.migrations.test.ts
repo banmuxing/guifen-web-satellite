@@ -183,7 +183,8 @@ describe("Memory SQLite v4 schema", () => {
       "model_request_per_source_hash_audit",
       "model_tool_call_pipeline_audit",
       "memory_search_execution_audit_and_conversation_title_lock",
-      "cognition_dialogue_summary_and_project_state_snapshots",\n      "durable_reasoning_task_plans_steps_events_checkpoints"
+      "cognition_dialogue_summary_and_project_state_snapshots",
+      "durable_reasoning_task_plans_steps_events_checkpoints"
     ]);
     assert.deepEqual(database.pragma("foreign_key_check"), []);
   });

@@ -89,6 +89,22 @@ export function registerAdminTaskPlanRoutes(
     }
   );
 
+  app.post<{ Params: { planId: string; stepId: string }; Body: { principalId?: string; confirmation?: string } }>(
+    "/admin/api/task-plans/:planId/steps/:stepId/reopen",
+    { schema: { body: { type: "object", additionalProperties: false, required: ["principalId", "confirmation"], properties: {
+      principalId: { type: "string", minLength: 1, maxLength: 128 },
+      confirmation: { type: "string", minLength: 1, maxLength: 180 }
+    } } } },
+    async (request, reply) => {
+      try {
+        return { plan: repository.reopenStep(request.body.principalId!, request.params.planId,
+          request.params.stepId, "lan-admin", request.body.confirmation!) };
+      } catch (error) {
+        return reply.code(409).send({ error: error instanceof Error ? error.message : "TASK_PLAN_REOPEN_FAILED" });
+      }
+    }
+  );
+
   app.post<{ Params: { planId: string; stepId: string }; Body: { principalId?: string; outcome?: "passed" | "failed" | "needs_review"; confirmation?: string } }>(
     "/admin/api/task-plans/:planId/steps/:stepId/verification",
     { schema: { body: { type: "object", additionalProperties: false, required: ["principalId", "outcome", "confirmation"], properties: {

@@ -63,23 +63,24 @@ describe("TaskPlanningService", () => {
 
   it("creates a validated, unaccepted plan and records a separate bounded model request", async () => {
     const state = setup();
-    const plan = await state.planner.propose({
+    const planning = await state.planner.propose({
       principalId: "principal-a", conversationId: state.conversation.id,
-      sourceTurnId: state.turn.id, userText: "帮我制定项目升级计划",
+      sourceTurnId: state.turn.id, requestId: "planner-test-request", userText: "帮我制定项目升级计划",
       contextMessages: [{ role: "system", content: "identity" }, { role: "user", content: "帮我制定项目升级计划" }]
     });
+    const plan = planning.plan!;
     assert.equal(plan.status, "proposed");
     assert.equal(plan.steps.length, 2);
     assert.equal(plan.steps[1]?.dependencies[0], 1);
     assert.equal(state.getCalls(), 1);
     assert.equal(state.getCaptured()?.tools, undefined);
-    assert.equal(state.getCaptured()?.requestId, "plan_" + state.turn.id);
+    assert.equal(state.getCaptured()?.requestId, "planner-test-request");
     const replay = await state.planner.propose({
       principalId: "principal-a", conversationId: state.conversation.id,
       sourceTurnId: state.turn.id, userText: "帮我制定项目升级计划",
       contextMessages: [{ role: "user", content: "帮我制定项目升级计划" }]
     });
-    assert.equal(replay.id, plan.id);
+    assert.equal(replay.plan?.id, plan.id);
     assert.equal(state.getCalls(), 1);
     state.database.close();
   });

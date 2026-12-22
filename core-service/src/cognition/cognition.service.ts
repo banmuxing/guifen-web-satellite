@@ -88,6 +88,10 @@ function extractExplicitWeatherLocation(text: string): string | null {
   return englishMatch?.[1]?.trim() ?? null;
 }
 
+function sumKnownUsage(left: number | null, right: number | null): number | null {
+  return left === null || right === null ? null : left + right;
+}
+
 function isWeatherIntentText(text: string): boolean {
   return /天气|气温|温度|多少度|几度|降雨|下雨|下雪|天气预报|带伞|穿什么|\bweather\b|\btemperature\b|\brain\b|\bsnow\b|\bforecast\b/i.test(text);
 }
@@ -353,7 +357,8 @@ export class CognitionService {
     private readonly model: ModelService,
     private readonly memory?: MemoryService,
     private readonly tools: ExternalToolRegistry = new ExternalToolRegistry(),
-    modelRequestAuditRepository?: ModelRequestAuditRepository
+    modelRequestAuditRepository?: ModelRequestAuditRepository,
+    taskPlanRepository?: TaskPlanRepository
   ) {
     this.identity = new IdentityService(database);
     this.dialogue = new DialogueService(database);
@@ -1149,9 +1154,17 @@ export class CognitionService {
         status: "skipped", query: memoryQuery, resultCount: null, errorCode: "MEMORY_SERVICE_UNAVAILABLE" });
     }
 
+    let taskPlanContext: string | null = null;
+    try {
+      const currentPlan = this.taskPlanning.getCurrentPlan(input.principalId, input.conversationId);
+      if (currentPlan) taskPlanContext = formatTaskPlanContext(currentPlan);
+    } catch {
+      taskPlanContext = "Core 检测到当前任务计划的检查点完整性校验失败。不要使用或推断旧计划状态；应告知用户该计划暂不可安全恢复。";
+    }
     const continuityParts = [
       dialogueSummary?.summaryText ?? null,
-      projectStateSnapshotText
+      projectStateSnapshotText,
+      taskPlanContext
     ].filter((value): value is string => value !== null && value.length > 0);
     const continuityMessage = continuityParts.length > 0
       ? { role: "system" as const, content: continuityParts.join("\\n\\n") }
@@ -1199,12 +1212,51 @@ export class CognitionService {
       };
     }
 
+    let planningUsage: ModelUsage | null = null;
+    let planningDurationMs = 0;
     try {
-      const response = await this.generateWithTools(
+      if (isTaskPlanningIntent(input.content)) {
+        try {
+          const planning = await this.taskPlanning.propose({
+            principalId: input.principalId,
+            conversationId: input.conversationId,
+            sourceTurnId: accepted.turn.id,
+            requestId: claim.invocation.id,
+            userText: input.content,
+            contextMessages: messages
+          });
+          planningUsage = planning.usage;
+          planningDurationMs = planning.durationMs;
+          const planContext = planning.plan
+            ? "Core 已将本轮规划请求保存为待确认计划。计划状态尚为 proposed，未被接受、未执行任何步骤。\n" +
+              formatTaskPlanContext(planning.plan) +
+              "\n请自然地向用户说明计划已保存，并告知可在 Core 管理中心查看和明确接受；不得暗示计划已开始执行。"
+            : "本轮结构化计划没有通过校验或持久化，因此没有创建计划。你仍可回答用户并给出普通建议，但不得声称 Core 已创建、保存或启动任务计划。";
+          messages.splice(Math.max(0, messages.length - 1), 0, { role: "system", content: planContext });
+        } catch {
+          messages.splice(Math.max(0, messages.length - 1), 0, {
+            role: "system",
+            content: "本轮结构化计划生成或持久化未能确认成功。你仍可回答用户并给出普通建议，但不得声称 Core 已创建、保存或启动持久化任务计划。"
+          });
+        }
+      }
+      const generated = await this.generateWithTools(
         claim.invocation.id,
         messages,
         input.signal
       );
+      const response: CognitionGeneratedResponse = planningUsage ? {
+        ...generated,
+        usage: {
+          inputTokens: sumKnownUsage(generated.usage.inputTokens, planningUsage.inputTokens),
+          outputTokens: sumKnownUsage(generated.usage.outputTokens, planningUsage.outputTokens),
+          totalTokens: sumKnownUsage(generated.usage.totalTokens, planningUsage.totalTokens),
+          cacheHitInputTokens: sumKnownUsage(generated.usage.cacheHitInputTokens, planningUsage.cacheHitInputTokens),
+          cacheMissInputTokens: sumKnownUsage(generated.usage.cacheMissInputTokens, planningUsage.cacheMissInputTokens),
+          reasoningTokens: sumKnownUsage(generated.usage.reasoningTokens, planningUsage.reasoningTokens)
+        },
+        durationMs: generated.durationMs + planningDurationMs
+      } : generated;
       if (!response.text.trim()) {
         const failure = classifyFailure(new ModelProviderError(
           "response_invalid", "Model provider returned empty assistant text"

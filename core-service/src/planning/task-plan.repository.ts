@@ -172,6 +172,17 @@ export class TaskPlanRepository {
     steps: readonly ProposedTaskStep[]; plannerPolicyVersion: number;
     providerId: string; modelId: string;
   }): TaskPlanRecord {
+    if (!input.goal.trim() || input.goal.length > 2000 || input.steps.length < 2 || input.steps.length > 12 ||
+        !Number.isInteger(input.plannerPolicyVersion) || input.plannerPolicyVersion < 1 ||
+        input.steps.some((step, index) => step.stepNo !== index + 1 ||
+          step.dependencies.length > index ||
+          step.dependencies.some(dep => !Number.isInteger(dep) || dep < 1 || dep >= step.stepNo) ||
+          new Set(step.dependencies).size !== step.dependencies.length ||
+          !step.verificationCriteria.length || step.verificationCriteria.length > 5 ||
+          (step.requiredCapability === "user_action" && step.riskLevel === "read_only") ||
+          (step.requiredCapability === "public_read" && step.riskLevel !== "read_only"))) {
+      throw new Error("TASK_PLAN_INPUT_INVALID");
+    }
     const existing = this.database.prepare(
       "SELECT id FROM task_plans WHERE principal_id = ? AND source_turn_id = ?"
     ).get(input.principalId, input.sourceTurnId) as { id: string } | undefined;
@@ -336,8 +347,8 @@ export class TaskPlanRepository {
         this.database.prepare("UPDATE task_plan_steps SET status = 'completed', verification_status = 'human_confirmed', updated_at = ? WHERE id = ? AND principal_id = ?")
           .run(now, input.stepId, input.principalId);
       } else {
-        this.database.prepare("UPDATE task_plan_steps SET status = 'blocked', verification_status = 'failed', updated_at = ? WHERE id = ? AND principal_id = ?")
-          .run(now, input.stepId, input.principalId);
+        this.database.prepare("UPDATE task_plan_steps SET status = 'blocked', verification_status = ?, updated_at = ? WHERE id = ? AND principal_id = ?")
+          .run(input.outcome === "failed" ? "failed" : "pending", now, input.stepId, input.principalId);
         this.database.prepare("UPDATE task_plans SET status = 'blocked', updated_at = ? WHERE id = ? AND principal_id = ?")
           .run(now, input.planId, input.principalId);
       }
@@ -374,13 +385,42 @@ export class TaskPlanRepository {
     return this.getPlan(input.principalId, input.planId)!;
   }
 
+  reopenStep(principalId: string, planId: string, stepId: string, actorId: string, confirmation: string): TaskPlanRecord {
+    if (confirmation !== "REOPEN STEP " + stepId) throw new Error("TASK_PLAN_REOPEN_CONFIRMATION_REQUIRED");
+    const now = new Date().toISOString();
+    const apply = this.database.transaction(() => {
+      const plan = this.getPlan(principalId, planId);
+      if (!plan) throw new Error("TASK_PLAN_NOT_FOUND");
+      if (plan.status !== "blocked") throw new Error("TASK_PLAN_NOT_BLOCKED");
+      const step = plan.steps.find(item => item.id === stepId);
+      if (!step || step.status !== "blocked") throw new Error("TASK_PLAN_STEP_NOT_BLOCKED");
+      const completed = new Set(plan.steps.filter(item =>
+        item.status === "completed" && item.verificationStatus === "human_confirmed"
+      ).map(item => item.stepNo));
+      const dependenciesReady = step.dependencies.every(dep => completed.has(dep));
+      this.database.prepare(`
+        UPDATE task_plan_steps SET status = ?, verification_status = 'not_started',
+          result_summary = NULL, evidence_refs_json = '[]', updated_at = ?
+        WHERE id = ? AND principal_id = ?
+      `).run(dependenciesReady ? "ready" : "pending", now, stepId, principalId);
+      this.database.prepare("UPDATE task_plans SET status = 'active', updated_at = ? WHERE id = ? AND principal_id = ?")
+        .run(now, planId, principalId);
+      this.appendEvent({ planId, principalId, stepId, eventType: "step_unblocked",
+        actorType: "user", actorId, payload: { previousResult: step.resultSummary }, now });
+      this.writeCheckpoint(planId, principalId, now);
+    });
+    apply.immediate();
+    return this.getPlan(principalId, planId)!;
+  }
+
   listEvents(principalId: string, planId: string): Array<Record<string, unknown>> {
     if (!this.getPlan(principalId, planId)) return [];
-    return this.database.prepare(`
+    const rows = this.database.prepare(`
       SELECT id, step_id AS stepId, event_type AS eventType, actor_type AS actorType,
         actor_id AS actorId, payload_json AS payload, created_at AS createdAt
       FROM task_plan_events WHERE plan_id = ? AND principal_id = ?
       ORDER BY created_at, id
     `).all(planId, principalId) as Array<Record<string, unknown>>;
+    return rows.map(row => ({ ...row, payload: JSON.parse(String(row.payload)) as unknown }));
   }
 }
