@@ -246,12 +246,16 @@ function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[])
       entries.set(url, title);
     } else if (record.toolId === "read_github_releases") {
       const requests = Array.isArray(data.apiRequests) ? data.apiRequests : [];
+      let apiSourceAdded = false;
       for (const item of requests.slice(0, 4)) {
         if (typeof item !== "object" || item === null) continue;
         const url = safeResearchUrl((item as Record<string, unknown>).url);
-        if (url) entries.set(url, "GitHub 官方 Releases API");
+        if (url) {
+          entries.set(url, "GitHub 官方 Releases API");
+          apiSourceAdded = true;
+        }
       }
-      if (entries.size === 0 && record.requestedUrl) {
+      if (!apiSourceAdded && record.requestedUrl) {
         const url = safeResearchUrl(record.requestedUrl);
         if (url) entries.set(url, "GitHub 官方 Releases API");
       }
