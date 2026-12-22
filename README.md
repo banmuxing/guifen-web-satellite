@@ -415,3 +415,14 @@ Closing or restoring a notice never cancels, abandons, resolves, deletes or resu
 
 See [Conversation history and delivery state are independent](docs/conversation-history-delivery-decoupling-2026-12-20.md) for the invariants and implementation boundary.
 
+
+
+---
+
+## 2026-12-22：阶段1可靠性加固补充
+
+- PR [#225](https://github.com/banmuxing/guifen-web-satellite/pull/225) 已合并：Satellite CI 增加高危依赖审计；Docker 镜像发布前独立执行架构检查、单元测试、类型检查和生产构建。
+- PR [#227](https://github.com/banmuxing/guifen-web-satellite/pull/227) 已合并：直接覆盖浏览器 Outbox 132 条上限，133 条保存或恢复均 fail-closed。
+- 现有 Core 交付边界保持分离：待发送队列 32、请求恢复追踪 128、持久化 Outbox 132；恢复溢出不部分恢复、不自动重发。
+- CI 通过不代表生产 Satellite 镜像已更新。本轮工作流与测试改动没有要求部署 Unraid 或修改 Caddy。
+- 详细记录见 [阶段1可靠性加固验收](https://github.com/banmuxing/guifen-web-satellite/blob/core/main/docs/stage1-reliability-hardening-2026-12-22.md)。
