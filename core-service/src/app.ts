@@ -32,6 +32,7 @@ import { ExternalToolRegistry } from "./external-tools/external-tool.registry.js
 import { createWeatherTool } from "./external-tools/weather.tool.js";
 import { SearXNGSearchProvider } from "./research/searxng.provider.js";
 import { createResearchTools } from "./research/research.tools.js";
+import { TaskPlanRepository } from "./planning/task-plan.repository.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -72,6 +73,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   );
   const modelService = new ModelService(modelProvider, runtimeModelConfig);
   const modelRequestAuditRepository = new ModelRequestAuditRepository(database);
+  const taskPlanRepository = new TaskPlanRepository(database);
   modelService.setRequestAuditFactory((request, providerId) => modelRequestAuditRepository.begin(request, providerId));
   modelService.setSelectedModelId(modelRuntimeSelection.modelId);
   modelService.setPreflightGuard((modelId, requestId) => modelBudgetGuard.assertAllowed(modelId, requestId));
@@ -103,7 +105,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const searxngBaseUrl = process.env.CORE_SEARXNG_BASE_URL?.trim();
   const searchProvider = searxngBaseUrl ? new SearXNGSearchProvider(searxngBaseUrl, 2) : undefined;
   for (const researchTool of createResearchTools(searchProvider)) externalTools.register(researchTool);
-  const cognitionService = new CognitionService(database, modelService, memoryService, externalTools, modelRequestAuditRepository);
+  const cognitionService = new CognitionService(database, modelService, memoryService, externalTools, modelRequestAuditRepository, taskPlanRepository);
   const deviceService = new DeviceService(database);
   const dialogueService = new DialogueService(database);
   const identityService = new IdentityService(database);
@@ -131,6 +133,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("modelRuntimeSettings", modelRuntimeSettings);
   app.decorate("modelBudgets", modelBudgets);
   app.decorate("modelBudgetGuard", modelBudgetGuard);
+  app.decorate("taskPlanRepository", taskPlanRepository);
 
   app.addHook("onClose", async () => {
     modelCredentialRepository?.dispose();
@@ -150,7 +153,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     repository: memoryRepository,
     allowedOrigin
   });
-  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository, modelRuntimeSettings, modelService, modelConfig, modelFetch: options.modelFetch, modelBudgets, modelBudgetGuard });
+  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository, modelRuntimeSettings, modelService, modelConfig, modelFetch: options.modelFetch, modelBudgets, modelBudgetGuard, taskPlans: taskPlanRepository });
 
   app.get("/health/live", async () => ({
     status: "alive",

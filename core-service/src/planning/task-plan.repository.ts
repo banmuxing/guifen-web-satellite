@@ -1,0 +1,386 @@
+import { createHash, randomUUID } from "node:crypto";
+import type { CoreDatabase } from "../database.js";
+
+export type TaskPlanStatus = "proposed" | "active" | "blocked" | "completed" | "cancelled";
+export type TaskStepStatus = "pending" | "ready" | "in_progress" | "awaiting_verification" | "blocked" | "completed" | "failed" | "skipped";
+export type TaskStepVerification = "not_started" | "pending" | "passed" | "failed" | "human_confirmed";
+
+export interface ProposedTaskStep {
+  readonly stepNo: number;
+  readonly title: string;
+  readonly description: string;
+  readonly dependencies: readonly number[];
+  readonly verificationCriteria: readonly string[];
+  readonly requiredCapability: "reasoning" | "public_read" | "user_action";
+  readonly riskLevel: "read_only" | "user_confirmation" | "high_risk";
+}
+
+export interface TaskPlanStepRecord extends ProposedTaskStep {
+  readonly id: string;
+  readonly planId: string;
+  readonly principalId: string;
+  readonly status: TaskStepStatus;
+  readonly verificationStatus: TaskStepVerification;
+  readonly resultSummary: string | null;
+  readonly evidenceRefs: readonly string[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface TaskPlanRecord {
+  readonly id: string;
+  readonly principalId: string;
+  readonly conversationId: string;
+  readonly sourceTurnId: string;
+  readonly goal: string;
+  readonly planSha256: string;
+  readonly plannerPolicyVersion: number;
+  readonly providerId: string | null;
+  readonly modelId: string | null;
+  readonly status: TaskPlanStatus;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly acceptedAt: string | null;
+  readonly completedAt: string | null;
+  readonly steps: readonly TaskPlanStepRecord[];
+}
+
+interface PlanRow {
+  id: string; principal_id: string; conversation_id: string; source_turn_id: string;
+  goal: string; plan_sha256: string; planner_policy_version: number;
+  provider_id: string | null; model_id: string | null; status: TaskPlanStatus;
+  created_at: string; updated_at: string; accepted_at: string | null; completed_at: string | null;
+}
+interface StepRow {
+  id: string; plan_id: string; principal_id: string; step_no: number;
+  title: string; description: string; dependencies_json: string;
+  verification_criteria_json: string; required_capability: ProposedTaskStep["requiredCapability"];
+  risk_level: ProposedTaskStep["riskLevel"]; status: TaskStepStatus;
+  verification_status: TaskStepVerification; result_summary: string | null;
+  evidence_refs_json: string; created_at: string; updated_at: string;
+}
+
+function sha256(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+function mapStep(row: StepRow): TaskPlanStepRecord {
+  return {
+    id: row.id, planId: row.plan_id, principalId: row.principal_id, stepNo: row.step_no,
+    title: row.title, description: row.description,
+    dependencies: JSON.parse(row.dependencies_json) as number[],
+    verificationCriteria: JSON.parse(row.verification_criteria_json) as string[],
+    requiredCapability: row.required_capability, riskLevel: row.risk_level,
+    status: row.status, verificationStatus: row.verification_status,
+    resultSummary: row.result_summary,
+    evidenceRefs: JSON.parse(row.evidence_refs_json) as string[],
+    createdAt: row.created_at, updatedAt: row.updated_at
+  };
+}
+function mapPlan(row: PlanRow, steps: readonly TaskPlanStepRecord[]): TaskPlanRecord {
+  return {
+    id: row.id, principalId: row.principal_id, conversationId: row.conversation_id,
+    sourceTurnId: row.source_turn_id, goal: row.goal, planSha256: row.plan_sha256,
+    plannerPolicyVersion: row.planner_policy_version, providerId: row.provider_id,
+    modelId: row.model_id, status: row.status, createdAt: row.created_at,
+    updatedAt: row.updated_at, acceptedAt: row.accepted_at, completedAt: row.completed_at,
+    steps
+  };
+}
+
+export class TaskPlanRepository {
+  constructor(private readonly database: CoreDatabase) {}
+
+  private readRows(planId: string, principalId: string): { plan: PlanRow; steps: StepRow[] } | null {
+    const plan = this.database.prepare(
+      "SELECT * FROM task_plans WHERE id = ? AND principal_id = ?"
+    ).get(planId, principalId) as PlanRow | undefined;
+    if (!plan) return null;
+    const steps = this.database.prepare(
+      "SELECT * FROM task_plan_steps WHERE plan_id = ? AND principal_id = ? ORDER BY step_no"
+    ).all(planId, principalId) as StepRow[];
+    return { plan, steps };
+  }
+
+  private checkpointState(planId: string, principalId: string): string {
+    const rows = this.readRows(planId, principalId);
+    if (!rows) throw new Error("TASK_PLAN_NOT_FOUND");
+    return JSON.stringify({
+      plan: {
+        id: rows.plan.id, principalId: rows.plan.principal_id,
+        conversationId: rows.plan.conversation_id, sourceTurnId: rows.plan.source_turn_id,
+        goal: rows.plan.goal, planSha256: rows.plan.plan_sha256,
+        plannerPolicyVersion: rows.plan.planner_policy_version,
+        providerId: rows.plan.provider_id, modelId: rows.plan.model_id,
+        status: rows.plan.status, createdAt: rows.plan.created_at,
+        updatedAt: rows.plan.updated_at, acceptedAt: rows.plan.accepted_at,
+        completedAt: rows.plan.completed_at
+      },
+      steps: rows.steps.map(row => ({
+        id: row.id, stepNo: row.step_no, title: row.title, description: row.description,
+        dependencies: JSON.parse(row.dependencies_json),
+        verificationCriteria: JSON.parse(row.verification_criteria_json),
+        requiredCapability: row.required_capability, riskLevel: row.risk_level,
+        status: row.status, verificationStatus: row.verification_status,
+        resultSummary: row.result_summary, evidenceRefs: JSON.parse(row.evidence_refs_json),
+        createdAt: row.created_at, updatedAt: row.updated_at
+      }))
+    });
+  }
+
+  private writeCheckpoint(planId: string, principalId: string, now: string): void {
+    const revision = this.database.prepare(
+      "SELECT COALESCE(MAX(revision), 0) + 1 AS revision FROM task_plan_checkpoints WHERE plan_id = ?"
+    ).get(planId) as { revision: number };
+    const stateJson = this.checkpointState(planId, principalId);
+    this.database.prepare(`
+      INSERT INTO task_plan_checkpoints
+        (id, plan_id, principal_id, revision, state_json, state_sha256, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(randomUUID(), planId, principalId, revision.revision, stateJson, sha256(stateJson), now);
+  }
+
+  private appendEvent(input: {
+    planId: string; principalId: string; stepId?: string | null;
+    eventType: string; actorType: "user" | "agent" | "system";
+    actorId?: string | null; payload?: unknown; now: string;
+  }): void {
+    this.database.prepare(`
+      INSERT INTO task_plan_events
+        (id, plan_id, principal_id, step_id, event_type, actor_type, actor_id, payload_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(randomUUID(), input.planId, input.principalId, input.stepId ?? null,
+      input.eventType, input.actorType, input.actorId ?? null,
+      JSON.stringify(input.payload ?? {}), input.now);
+  }
+
+  private mapChecked(planId: string, principalId: string): TaskPlanRecord | null {
+    const rows = this.readRows(planId, principalId);
+    if (!rows) return null;
+    const checkpoint = this.database.prepare(`
+      SELECT state_json, state_sha256 FROM task_plan_checkpoints
+      WHERE plan_id = ? AND principal_id = ? ORDER BY revision DESC LIMIT 1
+    `).get(planId, principalId) as { state_json: string; state_sha256: string } | undefined;
+    if (!checkpoint || sha256(checkpoint.state_json) !== checkpoint.state_sha256 ||
+        checkpoint.state_json !== this.checkpointState(planId, principalId)) {
+      throw new Error("TASK_PLAN_CHECKPOINT_INTEGRITY_ERROR");
+    }
+    return mapPlan(rows.plan, rows.steps.map(mapStep));
+  }
+
+  createProposedPlan(input: {
+    principalId: string; conversationId: string; sourceTurnId: string; goal: string;
+    steps: readonly ProposedTaskStep[]; plannerPolicyVersion: number;
+    providerId: string; modelId: string;
+  }): TaskPlanRecord {
+    const existing = this.database.prepare(
+      "SELECT id FROM task_plans WHERE principal_id = ? AND source_turn_id = ?"
+    ).get(input.principalId, input.sourceTurnId) as { id: string } | undefined;
+    if (existing) {
+      const plan = this.getPlan(input.principalId, existing.id);
+      if (!plan) throw new Error("TASK_PLAN_NOT_FOUND");
+      return plan;
+    }
+    const now = new Date().toISOString();
+    const planId = randomUUID();
+    const canonical = JSON.stringify({ goal: input.goal, steps: input.steps });
+    const save = this.database.transaction(() => {
+      this.database.prepare(`
+        INSERT INTO task_plans (
+          id, principal_id, conversation_id, source_turn_id, goal, plan_sha256,
+          planner_policy_version, provider_id, model_id, status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?)
+      `).run(planId, input.principalId, input.conversationId, input.sourceTurnId,
+        input.goal, sha256(canonical), input.plannerPolicyVersion, input.providerId,
+        input.modelId, now, now);
+      for (const step of input.steps) {
+        this.database.prepare(`
+          INSERT INTO task_plan_steps (
+            id, plan_id, principal_id, step_no, title, description,
+            dependencies_json, verification_criteria_json, required_capability, risk_level,
+            status, verification_status, evidence_refs_json, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'not_started', '[]', ?, ?)
+        `).run(randomUUID(), planId, input.principalId, step.stepNo, step.title,
+          step.description, JSON.stringify(step.dependencies),
+          JSON.stringify(step.verificationCriteria), step.requiredCapability,
+          step.riskLevel, now, now);
+      }
+      this.appendEvent({ planId, principalId: input.principalId, eventType: "plan_proposed",
+        actorType: "agent", actorId: "guifen-core", payload: { sourceTurnId: input.sourceTurnId },
+        now });
+      this.writeCheckpoint(planId, input.principalId, now);
+    });
+    save.immediate();
+    const result = this.getPlan(input.principalId, planId);
+    if (!result) throw new Error("TASK_PLAN_CREATE_FAILED");
+    return result;
+  }
+
+  getPlan(principalId: string, planId: string): TaskPlanRecord | null {
+    return this.mapChecked(planId, principalId);
+  }
+
+  getPlanBySourceTurn(principalId: string, sourceTurnId: string): TaskPlanRecord | null {
+    const row = this.database.prepare(
+      "SELECT id FROM task_plans WHERE principal_id = ? AND source_turn_id = ?"
+    ).get(principalId, sourceTurnId) as { id: string } | undefined;
+    return row ? this.getPlan(principalId, row.id) : null;
+  }
+
+  listPlans(principalId: string, limit = 20): TaskPlanRecord[] {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("TASK_PLAN_LIMIT_INVALID");
+    const rows = this.database.prepare(
+      "SELECT id FROM task_plans WHERE principal_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?"
+    ).all(principalId, limit) as Array<{ id: string }>;
+    return rows.map(row => this.getPlan(principalId, row.id)).filter((plan): plan is TaskPlanRecord => plan !== null);
+  }
+
+  getCurrentPlan(principalId: string, conversationId: string): TaskPlanRecord | null {
+    const row = this.database.prepare(`
+      SELECT id FROM task_plans
+      WHERE principal_id = ? AND conversation_id = ? AND status IN ('proposed', 'active', 'blocked')
+      ORDER BY updated_at DESC, id DESC LIMIT 1
+    `).get(principalId, conversationId) as { id: string } | undefined;
+    return row ? this.getPlan(principalId, row.id) : null;
+  }
+
+  acceptPlan(principalId: string, planId: string, expectedHash: string, confirmation: string, actorId: string): TaskPlanRecord {
+    const now = new Date().toISOString();
+    const apply = this.database.transaction(() => {
+      const current = this.getPlan(principalId, planId);
+      if (!current) throw new Error("TASK_PLAN_NOT_FOUND");
+      if (current.status !== "proposed") throw new Error("TASK_PLAN_NOT_PROPOSED");
+      if (current.planSha256 !== expectedHash) throw new Error("TASK_PLAN_HASH_MISMATCH");
+      if (confirmation !== "ACCEPT PLAN " + planId) throw new Error("TASK_PLAN_CONFIRMATION_REQUIRED");
+      this.database.prepare("UPDATE task_plans SET status = 'active', accepted_at = ?, updated_at = ? WHERE id = ? AND principal_id = ?")
+        .run(now, now, planId, principalId);
+      for (const step of current.steps.filter(item => item.dependencies.length === 0)) {
+        this.database.prepare("UPDATE task_plan_steps SET status = 'ready', updated_at = ? WHERE id = ? AND principal_id = ?")
+          .run(now, step.id, principalId);
+      }
+      this.appendEvent({ planId, principalId, eventType: "plan_accepted", actorType: "user",
+        actorId, payload: { planSha256: expectedHash }, now });
+      this.writeCheckpoint(planId, principalId, now);
+    });
+    apply.immediate();
+    const result = this.getPlan(principalId, planId);
+    if (!result) throw new Error("TASK_PLAN_NOT_FOUND");
+    return result;
+  }
+
+  startStep(principalId: string, planId: string, stepId: string, actorId: string): TaskPlanRecord {
+    const now = new Date().toISOString();
+    const apply = this.database.transaction(() => {
+      const plan = this.getPlan(principalId, planId);
+      if (!plan) throw new Error("TASK_PLAN_NOT_FOUND");
+      if (plan.status !== "active") throw new Error("TASK_PLAN_NOT_ACTIVE");
+      const step = plan.steps.find(item => item.id === stepId);
+      if (!step) throw new Error("TASK_PLAN_STEP_NOT_FOUND");
+      if (step.status !== "ready") throw new Error("TASK_PLAN_STEP_NOT_READY");
+      this.database.prepare("UPDATE task_plan_steps SET status = 'in_progress', updated_at = ? WHERE id = ? AND principal_id = ?")
+        .run(now, stepId, principalId);
+      this.appendEvent({ planId, principalId, stepId, eventType: "step_started",
+        actorType: "user", actorId, now });
+      this.writeCheckpoint(planId, principalId, now);
+    });
+    apply.immediate();
+    return this.getPlan(principalId, planId)!;
+  }
+
+  recordStepObservation(input: {
+    principalId: string; planId: string; stepId: string; actorId: string;
+    resultSummary: string; evidenceRefs: readonly string[];
+  }): TaskPlanRecord {
+    if (input.resultSummary.trim().length < 1 || input.resultSummary.length > 2000 ||
+        input.evidenceRefs.length < 1 || input.evidenceRefs.length > 10 ||
+        input.evidenceRefs.some(ref => typeof ref !== "string" || !ref.trim() || ref.length > 500)) {
+      throw new Error("TASK_PLAN_OBSERVATION_INVALID");
+    }
+    const now = new Date().toISOString();
+    const apply = this.database.transaction(() => {
+      const plan = this.getPlan(input.principalId, input.planId);
+      if (!plan) throw new Error("TASK_PLAN_NOT_FOUND");
+      const step = plan.steps.find(item => item.id === input.stepId);
+      if (!step) throw new Error("TASK_PLAN_STEP_NOT_FOUND");
+      if (plan.status !== "active" || step.status !== "in_progress") throw new Error("TASK_PLAN_STEP_NOT_IN_PROGRESS");
+      const refs = [...new Set(input.evidenceRefs)];
+      this.database.prepare(`
+        UPDATE task_plan_steps SET status = 'awaiting_verification',
+          verification_status = 'pending', result_summary = ?, evidence_refs_json = ?, updated_at = ?
+        WHERE id = ? AND principal_id = ?
+      `).run(input.resultSummary.trim(), JSON.stringify(refs), now, input.stepId, input.principalId);
+      this.appendEvent({ planId: input.planId, principalId: input.principalId, stepId: input.stepId,
+        eventType: "step_observed", actorType: "user", actorId: input.actorId,
+        payload: { evidenceRefs: refs, resultSummary: input.resultSummary.trim() }, now });
+      this.writeCheckpoint(input.planId, input.principalId, now);
+    });
+    apply.immediate();
+    return this.getPlan(input.principalId, input.planId)!;
+  }
+
+  verifyStep(input: {
+    principalId: string; planId: string; stepId: string; actorId: string;
+    outcome: "passed" | "failed" | "needs_review"; confirmation: string;
+  }): TaskPlanRecord {
+    const expected = "VERIFY STEP " + input.stepId + " AS " + input.outcome.toUpperCase();
+    if (input.confirmation !== expected) throw new Error("TASK_PLAN_VERIFICATION_CONFIRMATION_REQUIRED");
+    const now = new Date().toISOString();
+    const apply = this.database.transaction(() => {
+      const plan = this.getPlan(input.principalId, input.planId);
+      if (!plan) throw new Error("TASK_PLAN_NOT_FOUND");
+      const step = plan.steps.find(item => item.id === input.stepId);
+      if (!step) throw new Error("TASK_PLAN_STEP_NOT_FOUND");
+      if (step.status !== "awaiting_verification" || step.evidenceRefs.length === 0) {
+        throw new Error("TASK_PLAN_STEP_NOT_VERIFIABLE");
+      }
+      if (input.outcome === "passed") {
+        this.database.prepare("UPDATE task_plan_steps SET status = 'completed', verification_status = 'human_confirmed', updated_at = ? WHERE id = ? AND principal_id = ?")
+          .run(now, input.stepId, input.principalId);
+      } else {
+        this.database.prepare("UPDATE task_plan_steps SET status = 'blocked', verification_status = 'failed', updated_at = ? WHERE id = ? AND principal_id = ?")
+          .run(now, input.stepId, input.principalId);
+        this.database.prepare("UPDATE task_plans SET status = 'blocked', updated_at = ? WHERE id = ? AND principal_id = ?")
+          .run(now, input.planId, input.principalId);
+      }
+      if (input.outcome === "passed") {
+        const refreshed = this.database.prepare(
+          "SELECT step_no, dependencies_json FROM task_plan_steps WHERE plan_id = ? AND principal_id = ?"
+        ).all(input.planId, input.principalId) as Array<{ step_no: number; dependencies_json: string }>;
+        const completed = new Set((this.database.prepare(
+          "SELECT step_no FROM task_plan_steps WHERE plan_id = ? AND principal_id = ? AND status = 'completed' AND verification_status IN ('passed', 'human_confirmed')"
+        ).all(input.planId, input.principalId) as Array<{ step_no: number }>).map(row => row.step_no));
+        for (const candidate of refreshed) {
+          const deps = JSON.parse(candidate.dependencies_json) as number[];
+          if (deps.length > 0 && deps.every(dep => completed.has(dep))) {
+            this.database.prepare("UPDATE task_plan_steps SET status = 'ready', updated_at = ? WHERE plan_id = ? AND principal_id = ? AND step_no = ? AND status = 'pending'")
+              .run(now, input.planId, input.principalId, candidate.step_no);
+          }
+        }
+        const remaining = this.database.prepare(
+          "SELECT COUNT(*) AS count FROM task_plan_steps WHERE plan_id = ? AND principal_id = ? AND status NOT IN ('completed', 'skipped')"
+        ).get(input.planId, input.principalId) as { count: number };
+        if (remaining.count === 0) {
+          this.database.prepare("UPDATE task_plans SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ? AND principal_id = ?")
+            .run(now, now, input.planId, input.principalId);
+          this.appendEvent({ planId: input.planId, principalId: input.principalId,
+            eventType: "plan_completed", actorType: "system", now });
+        }
+      }
+      this.appendEvent({ planId: input.planId, principalId: input.principalId, stepId: input.stepId,
+        eventType: input.outcome === "passed" ? "step_verified" : "step_failed",
+        actorType: "user", actorId: input.actorId, payload: { outcome: input.outcome }, now });
+      this.writeCheckpoint(input.planId, input.principalId, now);
+    });
+    apply.immediate();
+    return this.getPlan(input.principalId, input.planId)!;
+  }
+
+  listEvents(principalId: string, planId: string): Array<Record<string, unknown>> {
+    if (!this.getPlan(principalId, planId)) return [];
+    return this.database.prepare(`
+      SELECT id, step_id AS stepId, event_type AS eventType, actor_type AS actorType,
+        actor_id AS actorId, payload_json AS payload, created_at AS createdAt
+      FROM task_plan_events WHERE plan_id = ? AND principal_id = ?
+      ORDER BY created_at, id
+    `).all(planId, principalId) as Array<Record<string, unknown>>;
+  }
+}

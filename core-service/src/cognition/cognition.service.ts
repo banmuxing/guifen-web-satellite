@@ -26,6 +26,8 @@ import type { MemorySearchResult } from "../memory/memory.types.js";
 import { assembleContext } from "./context-manager.js";
 import { extractExplicitSearchQuery } from "../research/research-query.js";
 import { buildPageProvenanceAuditAnswer, isPageProvenanceAuditRequest } from "./research-provenance.js";
+import { TaskPlanRepository } from "../planning/task-plan.repository.js";
+import { TaskPlanningService, formatTaskPlanContext, isTaskPlanningIntent } from "../planning/task-planning.service.js";
 
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_HISTORY_CHARACTERS = 16_000;
@@ -340,6 +342,7 @@ export class CognitionService {
   private readonly continuityRepository: ContinuityRepository;
   private readonly researchExecutionRepository: ResearchExecutionRepository;
   private readonly modelRequestAuditRepository: ModelRequestAuditRepository;
+  private readonly taskPlanning: TaskPlanningService;
   /** Serialize model execution per conversation so independently correlated requests
    * cannot build context from the same stale history or commit assistant replies out of order.
    */
@@ -360,6 +363,7 @@ export class CognitionService {
     this.researchExecutionRepository = new ResearchExecutionRepository(database);
     this.researchExecutionRepository.recoverPending();
     this.modelRequestAuditRepository = modelRequestAuditRepository ?? new ModelRequestAuditRepository(database);
+    this.taskPlanning = new TaskPlanningService(model, taskPlanRepository ?? new TaskPlanRepository(database));
   }
 
   private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal): Promise<CognitionGeneratedResponse> {
