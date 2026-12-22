@@ -166,7 +166,7 @@ describe("Cognition Memory integration", () => {
       principalId: "principal-a",
       conversationId: state.conversation.id,
       requestId: "continuity-snapshot-create",
-      content: "查询桂芬儿 Core P2 当前进度"
+      content: "桂芬儿 Core P2 当前进度"
     });
     assert.equal(first.status, "completed");
     const savedSnapshot = state.database.prepare(

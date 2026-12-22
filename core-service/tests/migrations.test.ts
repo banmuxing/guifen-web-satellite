@@ -166,7 +166,7 @@ describe("Core migration runner", () => {
     database.close();
   });
 
-  it("upgrades a real v7 database to v23 without changing existing principal data", () => {
+  it("upgrades a real v7 database to v24 without changing existing principal data", () => {
     const directory = mkdtempSync(join(tmpdir(), "guifen-v7-to-v9-test-"));
     directories.push(directory);
     const path = join(directory, "core.sqlite");

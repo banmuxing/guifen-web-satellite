@@ -152,13 +152,13 @@ describe("Memory SQLite v4 schema", () => {
     }
   });
 
-  it("applies v4-v23 after v1-v3 and leaves earlier migration names unchanged", () => {
+  it("applies v4-v24 after v1-v3 and leaves earlier migration names unchanged", () => {
     const database = openTestDatabase();
     const rows = database.prepare(
       "SELECT version, name FROM schema_migrations ORDER BY version"
     ).all() as Array<{ version: number; name: string }>;
 
-    assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+    assert.deepEqual(rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
     assert.deepEqual(rows.map((row) => row.name), [
       "identity_versioned_storage",
       "dialogue_principals_conversations_turns_messages",
@@ -182,7 +182,8 @@ describe("Memory SQLite v4 schema", () => {
       "model_request_delivery_audit",
       "model_request_per_source_hash_audit",
       "model_tool_call_pipeline_audit",
-      "memory_search_execution_audit_and_conversation_title_lock"
+      "memory_search_execution_audit_and_conversation_title_lock",
+      "cognition_dialogue_summary_and_project_state_snapshots"
     ]);
     assert.deepEqual(database.pragma("foreign_key_check"), []);
   });
