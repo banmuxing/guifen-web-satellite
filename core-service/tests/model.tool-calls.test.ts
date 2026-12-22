@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeDeepSeekDsmlToolCalls, normalizeModelToolCalls, serializeModelMessages } from "../src/model/model.tool-calls.js";
-const serializer = { serializeModelMessages };
 
 test("normalizes valid provider function calls without parsing arguments", () => {
   const calls = normalizeModelToolCalls([{
@@ -126,7 +125,6 @@ test("accepts the doubled visible DSML delimiter used by the chat transcript and
 });
 
 test("preserves structured page provenance identically in the shared provider message serializer", () => {
-  const { serializeModelMessages } = requireToolCallSerializer();
   const toolResult = {
     toolId: "read_public_page",
     ok: true,
@@ -147,7 +145,3 @@ test("preserves structured page provenance identically in the shared provider me
   }]);
 });
 
-function requireToolCallSerializer(): typeof import("../src/model/model.tool-calls.js") {
-  // Static import below is used by both DeepSeek and OpenAI-compatible adapters.
-  return serializer;
-}
