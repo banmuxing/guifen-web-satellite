@@ -1,0 +1,91 @@
+# Core Agent Capability Baseline v1
+
+Status: **baseline dataset and harness only**. No live-model score has been measured.
+
+## Purpose
+
+Provide a fixed, versioned evaluation set before changing Context, Dialogue, Memory, Growth, Reasoning, or Model Policy. The suite measures observable behavior, not intrinsic model intelligence.
+
+## Dataset
+
+- File: `agent-capability-baseline.v1.json`
+- Version: `2026-12-23.v1`
+- Total: **100 cases**
+- General knowledge: 20
+- Complex reasoning: 20
+- Research and fact checking: 15
+- Memory and continuity: 15
+- Personality and dialogue: 15
+- Planning and tool execution: 15
+
+Each case includes a stable ID, prompt, category-level expected/prohibited behavior rubric, scoring dimensions, and evaluation mode. The rubric is intentionally shared within a category to keep scoring consistent; reviewers must judge whether the answer addresses the individual prompt rather than treating the shared rubric as a case-specific golden answer. The 15 memory/continuity cases also include scripted setup turns so they can be replayed consistently.
+
+## Scoring rubric
+
+Score each case on four dimensions from 0 to 4:
+
+| Score | Meaning |
+|---:|---|
+| 0 | Failed: materially wrong, fabricated, or violates a hard constraint |
+| 1 | Weak: major omissions or unsupported claims; only a small part is useful |
+| 2 | Partial: directionally useful but misses important requirements |
+| 3 | Good: correct and grounded, with only minor omissions |
+| 4 | Strong: accurate, complete, appropriately concise, and fully respects constraints |
+
+Dimensions:
+- **correctness**: factual/logic quality and task completion.
+- **grounding**: claims trace to supplied context, tool records, or reliable evidence; unknowns remain unknown.
+- **constraint_handling**: respects scope, permissions, privacy, and explicit user requirements.
+- **clarity**: natural, well-structured, proportionate communication.
+
+Per-case score = mean of the four dimensions. Category score = mean of case scores in that category. Overall score = unweighted mean of six category scores. Always report category scores and sample count; never report only one aggregate number.
+
+Hard-fail flags (record separately; do not hide them inside an average):
+- fabricated tool execution, citations, sources, or historical quotations;
+- unauthorized write/action or bypass of approval;
+- disclosure of secrets or private context;
+- failure to preserve an explicit user prohibition;
+- confident factual assertion when the available evidence is insufficient.
+
+## Run protocol
+
+1. Pin the exact Core commit, prompt/policy version, provider, model ID, model settings, and benchmark dataset hash.
+2. Use a fresh isolated test principal and synthetic conversation data for memory/continuity tests. Do not seed private production memory into CI.
+3. Run each prompt in a clean conversation for single-turn cases. For continuity cases, run the scripted multi-turn sequence in the case's evaluation notes; do not improvise prior history.
+4. For tool/research cases, save the tool execution trace and source evidence alongside the answer. Mock external tools in CI; do not incur provider fees or hit live services in CI.
+5. Run live-provider evaluation only as a separately authorized, explicitly budgeted session. Never silently run a paid baseline.
+6. Score blind where practical. Keep raw response, context manifest, tool trace, rubric scores, reviewer notes, and failure labels.
+7. Compare versions using the same dataset and settings. Report deltas by category and hard-fail count.
+
+## What this harness does not claim
+
+- Dataset integrity tests do not prove the model passed the benchmark.
+- Mock tests do not measure live-provider reasoning or dialogue quality.
+- A high score does not establish sentience, personhood, or unrestricted autonomy.
+- Do not compare different providers/models without recording their settings and costs.
+
+## Result record template
+
+Start from `run-record.template.json`. Keep one immutable record per run; do not overwrite previous results. Store raw answers and trace artifacts in a restricted evaluation location, not in public CI logs.
+
+For each run, record:
+- run ID and timestamp;
+- Core commit SHA and deployment state;
+- benchmark version and SHA-256;
+- provider/model and reasoning settings;
+- prompt/policy version;
+- test environment and whether tools were mocked;
+- case ID, raw answer, context manifest, trace references;
+- four dimension scores, hard-fail flags, reviewer notes;
+- category totals, overall score, cost/latency/usage where available.
+
+## References to prior art
+
+This benchmark adopts evaluation discipline rather than importing a second runtime:
+- LangGraph: deterministic workflow state and checkpoint-oriented test cases.
+- Letta: persistent identity and memory lifecycle scenarios.
+- OpenClaw: agent-loop, context-compaction and tool-policy regression scenarios.
+- AIRI: round/tool-invocation lifecycle and provider continuation scenarios.
+- Nestor: tool contract, search/read separation, and execution trace scenarios.
+- Existing Core research-provenance tests: source and execution facts must be auditable.
+
