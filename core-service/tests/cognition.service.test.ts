@@ -1440,7 +1440,7 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /指定网页正文未成功读取/);
-    assert.ok((result.assistantMessage?.content ?? "").includes("api.github.com"));
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /api\.github\.com/);
     const rows = state.database.prepare(
       "SELECT tool_id, status FROM research_tool_executions ORDER BY sequence_no"
     ).all() as Array<{ tool_id: string; status: string }>;
