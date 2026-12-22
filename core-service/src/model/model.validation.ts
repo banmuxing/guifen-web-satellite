@@ -121,6 +121,12 @@ export function validateModelRequest(input: unknown): ModelRequest {
   if (input.webSearch !== undefined && typeof input.webSearch !== "boolean") {
     throw new ModelRequestValidationError("webSearch must be boolean");
   }
+  if (input.allowUnexposedToolCalls !== undefined && typeof input.allowUnexposedToolCalls !== "boolean") {
+    throw new ModelRequestValidationError("allowUnexposedToolCalls must be boolean");
+  }
+  if (input.allowUnexposedToolCalls === true && (Array.isArray(input.tools) && input.tools.length > 0 || input.webSearch === true)) {
+    throw new ModelRequestValidationError("allowUnexposedToolCalls requires a request without exposed tools");
+  }
   if (input.signal !== undefined &&
       (typeof input.signal !== "object" || input.signal === null || typeof (input.signal as AbortSignal).aborted !== "boolean")) {
     throw new ModelRequestValidationError("signal must be an AbortSignal");
@@ -157,6 +163,7 @@ export function validateModelRequest(input: unknown): ModelRequest {
     ...(input.temperature === undefined ? {} : { temperature: input.temperature as number }),
     ...(input.signal === undefined ? {} : { signal: input.signal as AbortSignal }),
     ...(input.tools === undefined ? {} : { tools: validateTools(input.tools) }),
-    ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch })
+    ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }),
+    ...(input.allowUnexposedToolCalls === true ? { allowUnexposedToolCalls: true } : {})
   };
 }
