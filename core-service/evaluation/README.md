@@ -18,7 +18,7 @@ Provide a fixed, versioned evaluation set before changing Context, Dialogue, Mem
 - Personality and dialogue: 15
 - Planning and tool execution: 15
 
-Each case includes a stable ID, prompt, expected behaviors, prohibited behaviors, scoring dimensions, and evaluation mode.
+Each case includes a stable ID, prompt, case-specific expected behaviors, prohibited behaviors, scoring dimensions, and evaluation mode. The 15 memory/continuity cases also include scripted setup turns so they can be replayed consistently.
 
 ## Scoring rubric
 
@@ -65,6 +65,8 @@ Hard-fail flags (record separately; do not hide them inside an average):
 - Do not compare different providers/models without recording their settings and costs.
 
 ## Result record template
+
+Start from `run-record.template.json`. Keep one immutable record per run; do not overwrite previous results. Store raw answers and trace artifacts in a restricted evaluation location, not in public CI logs.
 
 For each run, record:
 - run ID and timestamp;
