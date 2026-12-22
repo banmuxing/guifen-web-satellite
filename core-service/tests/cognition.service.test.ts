@@ -744,7 +744,9 @@ describe("CognitionService", () => {
     assert.deepEqual(rows, urls.map((_, index) => ({
       sequence_no: index, tool_id: "read_public_page", status: "succeeded"
     })));
-    assert.match(result.assistantMessage?.content ?? "", /网页来源 5/);
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /https:\/\/example\.com\/five/);
+    assert.equal((answer.match(/正文读取成功/g) ?? []).length, 5);
     state.database.close();
   });
 
@@ -1095,14 +1097,11 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
     assert.ok(answer.includes("模型供应商没有返回结构化引用注释"));
-    assert.ok(answer.includes("Core 实际读取来源索引"));
+    assert.ok(answer.includes("本轮来源摘要"));
     assert.ok(answer.includes("Docker Compose"));
     assert.ok(answer.includes("https://docs.docker.com/compose/"));
-    assert.ok(answer.includes("来源类型：Markdown 源文档"));
-    assert.ok(answer.includes("原始 Content-Type：text/markdown; charset=utf-8"));
-    assert.ok(answer.includes("HTTP 响应字节数："));
-    assert.ok(answer.includes("HTML 候选区域字符数：不适用"));
-    assert.ok(answer.includes("抓取时间：2026-12-20T17:48:38.347Z"));
+    assert.ok(answer.includes("工具交付未报告截断"));
+    assert.doesNotMatch(answer, /原始 Content-Type|HTTP 响应字节数|HTML 候选区域|抓取时间/);
     assert.equal(answer.includes("已过滤导航、页眉、页脚和侧栏"), false);
     state.database.close();
   });
@@ -1137,7 +1136,7 @@ describe("CognitionService", () => {
       content: "请联网搜索 Example 官方发布说明"
     });
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /read_public_page：执行失败/);
+    assert.match(result.assistantMessage?.content ?? "", /read_public_page：未成功/);
     assert.match(result.assistantMessage?.content ?? "", /PUBLIC_WEB_CONTENT_INCOMPLETE/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /TOOL_EXECUTION_FAILED/);
     assert.match(result.assistantMessage?.content ?? "", /暂时不能提供未经核实的研究结论/);
@@ -1171,7 +1170,7 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /99\.99/);
-    assert.match(result.assistantMessage?.content ?? "", /返回 0 条有效搜索结果/);
+    assert.match(result.assistantMessage?.content ?? "", /获得 0 条搜索线索/);
     state.database.close();
   });
 
