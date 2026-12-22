@@ -140,7 +140,7 @@ describe("Cognition Memory integration", () => {
       principalId: "principal-a",
       memoryType: "project",
       sensitivity: "ordinary",
-      content: "桂芬儿 Core P2 当前进度：跨会话项目记忆召回已经完成，持久化摘要与项目状态快照仍在建设。",
+      content: "继续桂芬儿 Core P2 当前进度：跨会话项目记忆召回已经完成，持久化摘要与项目状态快照仍在建设。",
       confidence: 1,
       importance: 95,
       changeReason: "用户明确确认的项目状态",
@@ -166,7 +166,7 @@ describe("Cognition Memory integration", () => {
       principalId: "principal-a",
       conversationId: state.conversation.id,
       requestId: "continuity-snapshot-create",
-      content: "桂芬儿 Core P2 当前进度"
+      content: "继续桂芬儿 Core P2 当前进度"
     });
     assert.equal(first.status, "completed");
     const savedSnapshot = state.database.prepare(
