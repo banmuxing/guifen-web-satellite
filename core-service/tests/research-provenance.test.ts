@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { buildPageProvenanceAuditAnswer, isPageProvenanceAuditRequest } from "../src/cognition/research-provenance.js";
+
+const request = "请只读取 https://docs.example.test/release-notes/ 的网页正文，不要搜索。请明确报告：最初请求地址、是否发生 HTTP 重定向、每一跳的状态码和目标地址、最终实际响应地址、正文和 sourceEvidence 实际属于哪个 URL。";
+
+describe("deterministic page provenance answers", () => {
+  it("recognizes explicit provenance audit requests", () => {
+    assert.equal(isPageProvenanceAuditRequest(request), true);
+    assert.equal(isPageProvenanceAuditRequest("帮我研究一下 Compose 最近的变化"), false);
+  });
+
+  it("reports requested URL, every redirect, final URL and evidence ownership from the execution record", () => {
+    const answer = buildPageProvenanceAuditAnswer(request, [{
+      toolId: "read_public_page",
+      requestedUrl: "https://docs.example.test/release-notes/",
+      result: {
+        ok: true,
+        data: {
+          requestedUrl: "https://docs.example.test/release-notes/",
+          redirects: [{
+            statusCode: 301,
+            from: "https://docs.example.test/release-notes/",
+            to: "https://github.com/example/project/releases"
+          }],
+          url: "https://github.com/example/project/releases",
+          statusCode: 200,
+          contentCharacters: 120,
+          contentTruncated: false,
+          excerptTruncated: false,
+          text: "release body",
+          sourceEvidence: [{ url: "https://github.com/example/project/releases" }]
+        }
+      }
+    }]);
+    assert.ok(answer);
+    assert.match(answer, /HTTP 301/);
+    assert.match(answer, /https:\/\/github\.com\/example\/project\/releases/);
+    assert.match(answer, /HTTP 200/);
+    assert.match(answer, /正文最终响应地址与 sourceEvidence URL：一致/);
+  });
+
+  it("does not infer no redirect when the redirect trace is missing", () => {
+    const answer = buildPageProvenanceAuditAnswer(request, [{
+      toolId: "read_public_page",
+      requestedUrl: "https://docs.example.test/release-notes/",
+      result: { ok: true, data: { url: "https://github.com/example/project/releases", statusCode: 200, text: "body", contentCharacters: 4 } }
+    }]);
+    assert.ok(answer);
+    assert.match(answer, /无法核实/);
+    assert.doesNotMatch(answer, /明确返回 redirects=\[\]/);
+  });
+
+  it("reports failed reads without inventing final URLs or body evidence", () => {
+    const answer = buildPageProvenanceAuditAnswer(request, [{
+      toolId: "read_public_page",
+      requestedUrl: "https://docs.example.test/release-notes/",
+      result: { ok: false, error: "PUBLIC_WEB_UPSTREAM_HTTP_ERROR_415" }
+    }]);
+    assert.ok(answer);
+    assert.match(answer, /读取失败/);
+    assert.match(answer, /没有可确认的成功正文或 sourceEvidence/);
+  });
+});
