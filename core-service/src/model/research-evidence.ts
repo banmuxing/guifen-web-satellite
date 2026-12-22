@@ -1,7 +1,15 @@
 import type { ModelCitation, ModelResearchSource } from "./model.types.js";
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 
-function escapeMarkdown(value: string): string {\n  return value.replace(/[\\\\`*_{}\\[\\]()#+.!<>|]/g, "\\\\function safeCitationUrl(value: string): string | null {").replace(/[\\r\\n\\t]+/g, " ").slice(0, 180);\n}\n\nfunction safeCitationUrl(value: string): string | null {
+function escapeMarkdown(value: string): string {
+  const markdown = new Set(["\\\\", String.fromCharCode(96), "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", ".", "!", "<", ">", "|"]);
+  return Array.from(value, character => markdown.has(character) ? "\\\\" + character : character)
+    .join("")
+    .replace(/[\\r\\n\\t]+/g, " ")
+    .slice(0, 180);
+}
+
+function safeCitationUrl(value: string): string | null {
   if (value.length > 2_048) return null;
   try {
     return validatePublicHttpsUrl(value).toString();
@@ -42,5 +50,5 @@ export function buildResearchEvidenceAppendix(
     ...[...entries].slice(0, 8).map(([url, title]) =>
       "- [" + escapeMarkdown(title) + "](" + url + ")"
     )
-  ].join("\n");
+  ].join("\\n");
 }
