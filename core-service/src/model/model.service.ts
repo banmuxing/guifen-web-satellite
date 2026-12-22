@@ -14,6 +14,7 @@ export interface ModelInvocation {
   readonly signal?: AbortSignal;
   readonly tools?: readonly ModelToolDefinition[];
   readonly webSearch?: boolean;
+  readonly allowUnexposedToolCalls?: boolean;
 }
 
 export class ModelService {
@@ -83,7 +84,8 @@ export class ModelService {
       ...(this.config.defaultTemperature === undefined ? {} : { temperature: this.config.defaultTemperature }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
       ...(input.tools === undefined ? {} : { tools: input.tools }),
-      ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch })
+      ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }),
+      ...(input.allowUnexposedToolCalls === undefined ? {} : { allowUnexposedToolCalls: input.allowUnexposedToolCalls })
     });
   }
 
