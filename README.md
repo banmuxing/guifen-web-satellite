@@ -888,3 +888,14 @@ Core 代码分支构建/发布成功不代表 Unraid 当前容器运行该 SHA�
 
 **最终目标：让桂芬儿站在成熟开源社区的肩膀上成长，减少重复造轮子，同时始终保留自己的身份、架构、记忆权威和发展方向。**
 
+
+
+---
+
+## 阶段1：可靠性、安全与可恢复性加固
+
+阶段1工程记录：[完整验收与证据](https://github.com/banmuxing/guifen-web-satellite/blob/core/main/docs/stage1-reliability-hardening-2026-12-22.md)。
+
+已完成的代码加固包括 Satellite CI/镜像发布前验证门禁、Memory 删除账本逐条一致性、Outbox 容量边界测试、Core 迁移预检与显式执行入口，以及 Research 证据审计和公网读取安全边界。
+
+阶段1不包含自动修改生产 Unraid、SQLite、Caddy 或路由器配置。CI 通过和 GHCR 镜像发布均不等于生产部署完成。Satellite 正式依赖锁文件与公网入口运行时只读核验保留为后续运维事项。
