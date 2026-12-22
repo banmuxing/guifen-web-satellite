@@ -1,6 +1,10 @@
 # Core P2：跨会话记忆与项目连续性
 
-> 状态：P2 开发实现范围完成，等待 CI、合并与镜像发布验证。生产部署和真实数据验收仍由用户控制。
+> 状态：P2 已合并并发布 Core 镜像；生产部署与真实数据验收仍由用户控制。
+> PR #254 已合并至 core/main，合并提交：67be6151daad14f400ebad089b7ca367ef81a46a。
+> Core CI：525/525 测试通过，0 失败；依赖审计 0 vulnerabilities；Docker 构建、健康检查一致性与持久化启动测试通过。
+> 镜像：ghcr.io/banmuxing/guifen-core:sha-67be6151daad14f400ebad089b7ca367ef81a46a
+> Digest：sha256:9164b4bfe1ed423a6478ea21e4f081017d04871936e3a1e480b2c3d01bb37762。
 > 设计基线：SQLite 是唯一权威存储；Dialogue 原文不可被摘要替代；只有已确认且仍有效的 Memory 可作为项目状态来源。
 
 ## 1. P2 交付范围
