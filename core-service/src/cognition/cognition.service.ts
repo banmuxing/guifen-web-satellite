@@ -233,7 +233,6 @@ function appendGitHubApiRequestTrace(lines: string[], data: unknown): void {
 }
 
 /** Render only useful, successfully read source links for the conversation. */
-/** Render only useful, successfully read source links for the conversation. */
 function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[]): string {
   const entries = new Map<string, string>();
   for (const record of records.slice(0, 8)) {
