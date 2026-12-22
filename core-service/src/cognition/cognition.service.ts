@@ -20,6 +20,7 @@ import { ResearchToolResultBudget } from "./research-tool-budget.js";
 import { CognitionRepository, type ModelInvocationRecord } from "./cognition.repository.js";
 import { MemoryService } from "../memory/memory.service.js";
 import { buildMemoryContext } from "./memory-context.js";
+import { assembleContext } from "./context-manager.js";
 import { extractExplicitSearchQuery } from "../research/research-query.js";
 import { buildPageProvenanceAuditAnswer, isPageProvenanceAuditRequest } from "./research-provenance.js";
 
@@ -1044,15 +1045,25 @@ export class CognitionService {
         status: "skipped", query: memoryQuery, resultCount: null, errorCode: "MEMORY_SERVICE_UNAVAILABLE" });
     }
 
-    const messages: ModelMessage[] = [
-      { role: "system", content: CORE_SAFETY_CONTEXT },
-      { role: "system", content: projected.systemContext },
-      ...(memoryContext.message ? [memoryContext.message] : []),
-      ...history.map(message => ({
-        role: message.role,
-        content: message.content
-      }))
-    ];
+    const context = assembleContext({
+      safetyContext: CORE_SAFETY_CONTEXT,
+      identityContext: projected.systemContext,
+      memoryMessage: memoryContext.message,
+      history: history.map(message => ({ role: message.role, content: message.content }))
+    });
+    if (!context.ok) {
+      const failedTurn = this.dialogue.markFailed(
+        input.principalId, accepted.turn.id, context.errorCode
+      );
+      return {
+        status: failedTurn.status,
+        duplicate: accepted.duplicate,
+        turn: failedTurn,
+        invocation: null,
+        assistantMessage: null
+      };
+    }
+    const messages: ModelMessage[] = [...context.messages];
 
     const claim = this.repository.claimInvocation(input.principalId, accepted.turn.id, {
       identityVersion: projected.identityVersion,
