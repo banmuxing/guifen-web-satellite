@@ -190,3 +190,37 @@ describe("research public-page delivery ceiling", () => {
   });
 });
 
+
+
+describe("research redirect provenance delivery", () => {
+  it("passes the original URL, redirect chain, and final source URL to the model", async () => {
+    const requestedUrl = "https://docs.example.test/compose/release-notes/";
+    const finalUrl = "https://github.com/docker/compose/releases";
+    const page: PublicPage = {
+      requestedUrl,
+      url: finalUrl,
+      redirects: [{ statusCode: 302, from: requestedUrl, to: finalUrl }],
+      title: "Releases · docker/compose",
+      contentType: "text/html",
+      rawContentType: "text/html; charset=utf-8",
+      sourceType: "html",
+      statusCode: 200,
+      responseBytes: 256,
+      candidateCharacters: { main: 60, article: 60, document: 60 },
+      text: "Docker Compose release notes contain substantive version and change details.",
+      contentCharacters: 74,
+      contentTruncated: false,
+      extractionMethod: "main",
+      fetchedAt: "2026-12-22T00:00:00.000Z"
+    };
+    const tools = createResearchTools(undefined, { readPublicPage: async () => page });
+    const readTool = tools.find(tool => tool.id === "read_public_page");
+    assert.ok(readTool);
+    const result = await readTool.execute({ url: requestedUrl }, context) as Record<string, unknown>;
+
+    assert.equal(result.requestedUrl, requestedUrl);
+    assert.equal(result.url, finalUrl);
+    assert.deepEqual(result.redirects, [{ statusCode: 302, from: requestedUrl, to: finalUrl }]);
+    assert.equal(result.sourceEvidence && (result.sourceEvidence as Array<Record<string, unknown>>)[0]?.url, finalUrl);
+  });
+});
