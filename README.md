@@ -424,3 +424,14 @@ See [Conversation history and delivery state are independent](docs/conversation-
 - 稳定价值观 key 强制唯一；未确认提案不进入正式人格上下文。
 - 增加跨 ModelProvider 集成测试，确保模型切换不会改变 Core 权威身份上下文。
 - 用户确认的 Identity V3 冻结文件不变；本阶段不修改生产人格状态或执行激活。
+
+
+---
+
+## 阶段3：Model 模型适配系统（2026-12-22）
+
+阶段3基础适配已完成复审，详见 [阶段3完整验收记录](docs/stage3-model-adapter-acceptance-2026-12-22.md)。
+
+Core 已具备 Provider-neutral ModelService、DeepSeek 原生适配器、OpenAI/Gemini 兼容适配器、流式/非流式调用、超时取消、错误归一化、加密凭据、服务端模型选择和调用审计。基线 CI 与 Core 镜像发布均成功。
+
+此结论仅覆盖原始 Core 1.0 阶段3的基础模型适配目标；Anthropic、更多价格/余额/路由能力和完整 Model Center 隔离验收仍按独立路线继续，不代表生产已配置或真实调用所有 Provider。
