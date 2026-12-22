@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeDeepSeekDsmlToolCalls, normalizeModelToolCalls } from "../src/model/model.tool-calls.js";
+import { normalizeDeepSeekDsmlToolCalls, normalizeModelToolCalls, serializeModelMessages } from "../src/model/model.tool-calls.js";
+const serializer = { serializeModelMessages };
 
 test("normalizes valid provider function calls without parsing arguments", () => {
   const calls = normalizeModelToolCalls([{
@@ -123,3 +124,30 @@ test("accepts the doubled visible DSML delimiter used by the chat transcript and
   const calls = normalizeDeepSeekDsmlToolCalls(content, new Set(["example_tool"]), "double");
   assert.equal(JSON.parse(calls?.[0]?.arguments ?? "{}")["__proto__"], "safe-value");
 });
+
+test("preserves structured page provenance identically in the shared provider message serializer", () => {
+  const { serializeModelMessages } = requireToolCallSerializer();
+  const toolResult = {
+    toolId: "read_public_page",
+    ok: true,
+    data: {
+      requestedUrl: "https://docs.example.test/releases",
+      redirects: [{ statusCode: 301, from: "https://docs.example.test/releases", to: "https://github.com/example/project/releases" }],
+      url: "https://github.com/example/project/releases",
+      statusCode: 200,
+      sourceEvidence: [{ url: "https://github.com/example/project/releases" }],
+      text: "release body"
+    }
+  };
+  const serialized = serializeModelMessages([{ role: "tool", toolCallId: "read_1", content: JSON.stringify(toolResult) }]);
+  assert.deepEqual(serialized, [{
+    role: "tool",
+    tool_call_id: "read_1",
+    content: JSON.stringify(toolResult)
+  }]);
+});
+
+function requireToolCallSerializer(): typeof import("../src/model/model.tool-calls.js") {
+  // Static import below is used by both DeepSeek and OpenAI-compatible adapters.
+  return serializer;
+}
