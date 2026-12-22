@@ -166,7 +166,7 @@ describe("Core migration runner", () => {
     database.close();
   });
 
-  it("upgrades a real v7 database to v22 without changing existing principal data", () => {
+  it("upgrades a real v7 database to v23 without changing existing principal data", () => {
     const directory = mkdtempSync(join(tmpdir(), "guifen-v7-to-v9-test-"));
     directories.push(directory);
     const path = join(directory, "core.sqlite");
@@ -201,8 +201,8 @@ describe("Core migration runner", () => {
       .all() as Array<{ name: string }>;
     const foreignKeyErrors = upgraded.pragma("foreign_key_check") as unknown[];
 
-    assert.equal(migration.version, 22);
-    assert.equal(migration.name, "model_tool_call_pipeline_audit");
+    assert.equal(migration.version, 23);
+    assert.equal(migration.name, "memory_search_execution_audit_and_conversation_title_lock");
     assert.deepEqual(principal, { id: "legacy-principal", created_at: "2026-12-15T00:00:00.000Z" });
     assert.deepEqual(deviceTables.map(row => row.name), ["device_events", "device_pairing_codes", "device_tokens"]);
     assert.deepEqual(foreignKeyErrors, []);
@@ -211,6 +211,8 @@ describe("Core migration runner", () => {
     assert.equal((upgraded.prepare("SELECT COUNT(*) AS count FROM device_tokens").get() as { count: number }).count, 0);
     const pairingScopes = upgraded.prepare("SELECT name FROM pragma_table_info('device_pairing_codes') WHERE name = 'scopes_json'").get();
     assert.ok(pairingScopes);
+    assert.ok(upgraded.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'memory_search_executions'").get());
+    assert.ok(upgraded.prepare("SELECT name FROM pragma_table_info('conversations') WHERE name = 'title_locked'").get());
     upgraded.close();
   });
 
