@@ -906,7 +906,7 @@ describe("CognitionService", () => {
     ).get() as { count: number };
     assert.equal(executions.count, 8, "stale model calls must not create additional research executions");
     assert.match(result.assistantMessage?.content ?? "", /本轮可用的研究调用额度已用完/);
-    assert.match(result.assistantMessage?.content ?? "", /我成功读取了网页但没有拿到逐条引用标记|本轮可用的研究调用额度已用完/);
+    assert.match(result.assistantMessage?.content ?? "", /我成功读取了网页.*没有拿到逐条引用标记|本轮可用的研究调用额度已用完/);
     state.database.close();
   });
 
