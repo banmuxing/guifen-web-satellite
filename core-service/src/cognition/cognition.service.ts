@@ -240,6 +240,8 @@ function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[])
     const data = typeof record.result.data === "object" && record.result.data !== null
       ? record.result.data as Record<string, unknown> : {};
     if (record.toolId === "read_public_page") {
+      const characters = data.contentCharacters;
+      if (typeof characters !== "number" || !Number.isSafeInteger(characters) || characters <= 0) continue;
       const url = safeResearchUrl(data.url ?? record.requestedUrl);
       if (!url) continue;
       const title = safeResearchLabel(data.title, 140) || "已读取的网页";
@@ -249,11 +251,12 @@ function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[])
       let apiSourceAdded = false;
       for (const item of requests.slice(0, 4)) {
         if (typeof item !== "object" || item === null) continue;
-        const url = safeResearchUrl((item as Record<string, unknown>).url);
-        if (url) {
-          entries.set(url, "GitHub 官方 Releases API");
-          apiSourceAdded = true;
-        }
+        const request = item as Record<string, unknown>;
+        const status = request.statusCode;
+        if (typeof status !== "number" || !Number.isInteger(status) || status < 200 || status >= 300) continue;
+        const url = safeResearchUrl(request.url);
+        if (url) entries.set(url, "GitHub 官方 Releases API");
+      }
       }
       if (!apiSourceAdded && record.requestedUrl) {
         const url = safeResearchUrl(record.requestedUrl);
