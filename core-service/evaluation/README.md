@@ -18,7 +18,7 @@ Provide a fixed, versioned evaluation set before changing Context, Dialogue, Mem
 - Personality and dialogue: 15
 - Planning and tool execution: 15
 
-Each case includes a stable ID, prompt, case-specific expected behaviors, prohibited behaviors, scoring dimensions, and evaluation mode. The 15 memory/continuity cases also include scripted setup turns so they can be replayed consistently.
+Each case includes a stable ID, prompt, category-level expected/prohibited behavior rubric, scoring dimensions, and evaluation mode. The rubric is intentionally shared within a category to keep scoring consistent; reviewers must judge whether the answer addresses the individual prompt rather than treating the shared rubric as a case-specific golden answer. The 15 memory/continuity cases also include scripted setup turns so they can be replayed consistently.
 
 ## Scoring rubric
 
