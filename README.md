@@ -436,3 +436,8 @@ See [Conversation history and delivery state are independent](docs/conversation-
 - **验收状态：** Satellite PR CI #50991591729、合并后验证 #50991976462 均通过。
 - **镜像发布：** `ghcr.io/banmuxing/guifen-web-satellite:sha-7f876da` 与 `satellite-edge` 已推送；digest `sha256:5a4b58f871d4c6a2dd944bc0814d7573ee8373bf214a3511dcf3ded73a491f46`。
 - **生产边界：** 生产 Satellite 容器尚未更新；镜像发布不等于 Unraid 部署。
+
+
+## 2026-12-22：终端当前会话选择持久化
+
+Satellite 继续共享 Core Principal 级会话历史，但每个浏览器终端独立保存当前打开的 conversationId。CoreBackendAdapter 会在终端恢复已保存选择、显式创建/切换和首次消息延迟创建时通知页面，页面按 terminal/device ID 持久化选择。详见 [终端当前会话选择验收记录](docs/satellite-terminal-conversation-selection-2026-12-22.md)。

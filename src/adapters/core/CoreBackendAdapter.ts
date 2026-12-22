@@ -39,6 +39,8 @@ export interface CoreBackendAdapterOptions {
   readonly baseUrl: string;
   readonly client?: CoreApiClient;
   readonly onReady?: (details: { conversationId: string; capabilities: CoreBackendCapabilities }) => void;
+  /** Persist the selected conversation at the terminal boundary, including lazy first-message creation. */
+  readonly onConversationChange?: (conversationId: string) => void;
   /** Injectable so reconnect behavior can be tested without real-time sleeps. */
   readonly retryScheduler?: CoreBackendRetryScheduler;
   readonly retryDelaysMs?: readonly number[];
@@ -159,6 +161,15 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     this.retryDelaysMs = options.retryDelaysMs?.length ? options.retryDelaysMs : DEFAULT_RETRY_DELAYS_MS;
   }
 
+  private setCurrentConversationId(conversationId: string): void {
+    this.conversationId = conversationId;
+    try {
+      this.options.onConversationChange?.(conversationId);
+    } catch {
+      // A terminal persistence observer must never break message delivery.
+    }
+  }
+
   connect(signal: AbortSignal, callbacks: CorrelatedBackendAdapterCallbacks): void {
     if (this.disposed || signal.aborted || this.callbacks) return;
     this.callbacks = callbacks;
@@ -190,7 +201,7 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
     const result = await this.api.createConversation(title);
     if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
-    this.conversationId = result.conversation.id;
+    this.setCurrentConversationId(result.conversation.id);
     this.historyLoaded = true;
     return result.conversation;
   }
@@ -210,7 +221,7 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
     if (conversation.status !== "active") throw new CoreApiError(409, "DIALOGUE_CONVERSATION_ARCHIVED");
     const history = await this.api.getMessages(conversationId, 100);
     if (this.disposed || !this.connected) throw new Error("CORE_BACKEND_NOT_CONNECTED");
-    this.conversationId = conversationId;
+    this.setCurrentConversationId(conversationId);
     this.historyLoaded = true;
     return history.messages.map((message) => ({
       id: message.id,
@@ -241,7 +252,7 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
         if (!this.isCurrent(generation)) return;
         conversationId = created.conversation.id;
         if (!conversationId) throw new Error("CORE_CONVERSATION_CREATE_FAILED");
-        if (!request.conversationId && !this.conversationId) this.conversationId = conversationId;
+        if (!request.conversationId && !this.conversationId) this.setCurrentConversationId(conversationId);
       } catch (error) {
         if (!this.isCurrent(generation)) return;
         // The user message has not been posted yet. Even if the conversation
@@ -475,6 +486,7 @@ export class CoreBackendAdapter implements CorrelatedBackendAdapter {
       this.callbacks?.onPendingRequests?.([...pendingByRequestId.values()]);
       // A paired device may be connected before the user starts a conversation.
       // Keep conversationId null until submit() receives an explicit user message.
+      // Do not overwrite a browser's saved selection before the host restores it.
       this.conversationId = conversation?.id ?? null;
       this.connected = true;
       this.retryAttempt = 0;
