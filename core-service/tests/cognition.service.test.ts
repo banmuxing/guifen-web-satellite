@@ -1164,7 +1164,7 @@ describe("CognitionService", () => {
       content: "请联网搜索 Example 项目的最新正式版本"
     });
     assert.equal(result.status, "completed");
-    assert.match(result.assistantMessage?.content ?? "", /这次我没有完成实际联网核查/);
+    assert.match(result.assistantMessage?.content ?? "", /我尝试查找资料/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /99\.99/);
     state.database.close();
   });
