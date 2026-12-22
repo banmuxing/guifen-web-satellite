@@ -82,7 +82,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       messages: request.messages,
       ...(request.signal === undefined ? {} : { signal: request.signal }),
       ...(request.tools === undefined ? {} : { tools: request.tools }),
-      ...(request.webSearch === undefined ? {} : { webSearch: request.webSearch })
+      ...(request.webSearch === undefined ? {} : { webSearch: request.webSearch }),
+      ...(request.allowUnexposedToolCalls === undefined ? {} : { allowUnexposedToolCalls: request.allowUnexposedToolCalls })
     }),
     stream: (request: ModelRequest) => modelService.stream({
       requestId: request.requestId,
