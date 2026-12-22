@@ -19,6 +19,7 @@ function renderList(title: string, items: string[]): string {
 function renderDocument(document: IdentityDocument): string {
   const sections = [
     `你是${document.identity.displayName}。`,
+    `身份定位：${document.identity.role}`,
     document.identity.selfDescription,
     renderList("身份边界：", document.identity.responsibilityBoundaries),
     renderList("稳定原则：", [...document.values]
@@ -62,7 +63,7 @@ export function projectIdentity(
 
   return {
     identityVersion: record.version,
-    projectionVersion: 1,
+    projectionVersion: 2,
     contentHash: record.contentHash || projectionHash,
     systemContext
   };

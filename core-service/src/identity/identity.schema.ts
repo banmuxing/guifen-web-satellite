@@ -55,6 +55,14 @@ export function validateIdentityDocument(input: unknown): IdentityDocument {
     };
   });
 
+  const valueKeys = new Set<string>();
+  for (const value of values) {
+    if (valueKeys.has(value.key)) {
+      throw new IdentityValidationError(`values contains duplicate key: ${value.key}`);
+    }
+    valueKeys.add(value.key);
+  }
+
   const personality = requireObject(root.personality, "personality");
   const expression = requireObject(root.expression, "expression");
   const relationshipFrame = requireObject(root.relationshipFrame, "relationshipFrame");

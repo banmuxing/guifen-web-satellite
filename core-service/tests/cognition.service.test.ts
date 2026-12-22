@@ -121,6 +121,49 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("keeps the same authoritative identity projection when the model provider changes", async () => {
+    let firstRequest: ModelRequest | null = null;
+    const state = setup(async request => {
+      firstRequest = request;
+      return response(request);
+    });
+    const first = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "identity-provider-a", content: "第一家模型"
+    });
+    assert.equal(first.status, "completed");
+    assert.ok(firstRequest);
+
+    let secondRequest: ModelRequest | null = null;
+    const alternateProvider: ModelProvider = {
+      providerId: "alternate-provider",
+      generate: async request => {
+        secondRequest = request;
+        return response(request);
+      },
+      stream: async function* (): AsyncIterable<ModelStreamEvent> {}
+    };
+    const alternateModel = new ModelService(alternateProvider, config);
+    const audits = new ModelRequestAuditRepository(state.database);
+    alternateModel.setRequestAuditFactory((request, providerId) => audits.begin(request, providerId));
+    const alternateConversation = state.dialogue.createConversation("principal-a");
+    const alternateCognition = new CognitionService(state.database, alternateModel);
+    const second = await alternateCognition.respond({
+      principalId: "principal-a", conversationId: alternateConversation.id,
+      requestId: "identity-provider-b", content: "第二家模型"
+    });
+    assert.equal(second.status, "completed");
+    assert.ok(secondRequest);
+
+    const identitySystemPrompt = (request: ModelRequest) =>
+      request.messages.filter(message => message.role === "system")[1]?.content;
+    assert.equal(identitySystemPrompt(firstRequest!), identitySystemPrompt(secondRequest!));
+    assert.match(identitySystemPrompt(secondRequest!) ?? "", /桂芬儿/);
+    assert.equal(first.invocation?.identityVersion, second.invocation?.identityVersion);
+    assert.equal(first.invocation?.identityContentHash, second.invocation?.identityContentHash);
+    state.database.close();
+  });
+
   it("claims a concurrent duplicate request only once", async () => {
     const state = setup(async request => {
       await Promise.resolve();
