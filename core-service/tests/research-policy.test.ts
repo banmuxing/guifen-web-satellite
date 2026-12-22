@@ -65,6 +65,9 @@ test("does not treat 检索 alone as web-search authorization", async () => {
   const intent = classifyResearchIntent("检索");
   assert.equal(intent.required, false);
   assert.equal(intent.allowSearch, false);
+  const noWeb = classifyResearchIntent("不要联网，研究这段我提供的文本");
+  assert.equal(noWeb.required, true);
+  assert.equal(noWeb.allowSearch, false);
 });
 
 test("adds claim-to-evidence discipline to general web research tasks", () => {
