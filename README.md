@@ -435,3 +435,14 @@ See [Conversation history and delivery state are independent](docs/conversation-
 Core 已具备 Provider-neutral ModelService、DeepSeek 原生适配器、OpenAI/Gemini 兼容适配器、流式/非流式调用、超时取消、错误归一化、加密凭据、服务端模型选择和调用审计。基线 CI 与 Core 镜像发布均成功。
 
 此结论仅覆盖原始 Core 1.0 阶段3的基础模型适配目标；Anthropic、更多价格/余额/路由能力和完整 Model Center 隔离验收仍按独立路线继续，不代表生产已配置或真实调用所有 Provider。
+
+
+---
+
+## 阶段4：Dialogue 对话连续性系统（2026-12-22）
+
+阶段4基础实现已完成复审，详见 [阶段4完整验收记录](docs/stage4-dialogue-acceptance-2026-12-22.md)。
+
+Core 已具备持久化会话/消息、Principal 隔离、requestId 幂等、同会话串行、受限上下文窗口、明确失败/未知状态、断线后结果查询、重启恢复和独立交付状态。阶段4设计清单已同步封存。
+
+历史摘要、跨进程分布式调度、event resume、生产故障注入和完整数据治理仍为后续事项；本阶段没有修改生产数据库或部署生产容器。
