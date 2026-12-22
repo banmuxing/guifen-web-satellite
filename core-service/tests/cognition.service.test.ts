@@ -1043,9 +1043,9 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
-    assert.match(answer, /本轮来源摘要/);
-    assert.match(answer, /正文读取成功/);
-    assert.match(answer, /GitHub Releases API：读取成功/);
+    assert.match(answer, /参考来源/);
+    
+    
     assert.match(answer, /https:\/\/example\.com\/releases/);
     assert.match(answer, /https:\/\/api\.github\.com\/repos\/example\/project\/releases\?per_page=100/);
     assert.doesNotMatch(answer, /本轮联网工具执行记录|Research 数据库级审计统计|Core 模型请求交付审计|实际正文摘录|HTTP 请求体|input_tokens=/);
@@ -1097,10 +1097,10 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
     assert.ok(answer.includes("模型供应商没有返回结构化引用注释"));
-    assert.ok(answer.includes("本轮来源摘要"));
+    assert.ok(answer.includes("参考来源"));
     assert.ok(answer.includes("Docker Compose"));
     assert.ok(answer.includes("https://docs.docker.com/compose/"));
-    assert.ok(answer.includes("工具交付未报告截断"));
+    
     assert.doesNotMatch(answer, /原始 Content-Type|HTTP 响应字节数|HTML 候选区域|抓取时间/);
     assert.equal(answer.includes("已过滤导航、页眉、页脚和侧栏"), false);
     state.database.close();
@@ -1275,10 +1275,10 @@ describe("CognitionService", () => {
     assert.equal(pageReads, 1);
     assert.equal(apiReads, 1);
     const answer = result.assistantMessage?.content ?? "";
-    assert.match(answer, /本轮来源摘要/);
-    assert.match(answer, /正文读取成功/);
-    assert.match(answer, /GitHub Releases API：读取成功/);
-    assert.doesNotMatch(answer, /重复调用：复用|GitHub API 请求：/);
+    assert.match(answer, /参考来源/);
+    
+    
+    assert.doesNotMatch(answer, /重复调用：复用|GitHub API 请求：|本轮来源摘要|执行成功，获得/);
     state.database.close();
   });
 
@@ -1347,7 +1347,7 @@ describe("CognitionService", () => {
     assert.equal(result.invocation.errorCode, null);
     const finalAnswer = result.assistantMessage?.content ?? "";
     assert.doesNotMatch(finalAnswer, /Core 最终提交审计|供应商返回 input_tokens|模型 Token：input=/);
-    assert.match(finalAnswer, /本轮来源摘要/);
+    assert.match(finalAnswer, /参考来源/);
     assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM model_request_audits WHERE request_id = ?").get(result.invocation.id) as {count:number}).count, 1);
     assert.equal((state.database.prepare("SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?").get(result.invocation.id) as {count:number}).count, 1);
     state.database.close();
