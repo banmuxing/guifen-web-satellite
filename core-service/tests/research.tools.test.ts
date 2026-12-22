@@ -159,9 +159,9 @@ describe("research page text delivery", () => {
 });
 
 describe("research public-page delivery ceiling", () => {
-  it("delivers a 34k-character page without silently truncating the evidence", async () => {
-    const longText = "Docker Compose release evidence and changelog details. ".repeat(650);
-    assert.ok(longText.length > 32_000 && longText.length < 40_000);
+  it("delivers a page above the former 40k ceiling without silently truncating the evidence", async () => {
+    const longText = "Docker Compose release evidence and changelog details. ".repeat(1_000);
+    assert.ok(longText.length > 40_000 && longText.length < 96_000);
     const page: PublicPage = {
       url: "https://github.com/docker/compose/releases",
       title: "Releases · docker/compose",

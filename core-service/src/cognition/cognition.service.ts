@@ -235,193 +235,60 @@ function appendGitHubApiRequestTrace(lines: string[], data: unknown): void {
 /** Deterministic execution trace: it records what Core actually ran, not what the model claims it ran. */
 function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecord[]): string {
   if (records.length === 0) return "";
-  const lines = ["", "", "---", "**本轮联网工具执行记录（由 Core 实际执行状态生成）**"];
+  const lines = ["", "", "---", "**本轮来源摘要（Core 实际读取记录）**"];
+  const seen = new Set<string>();
+  const add = (key: string, line: string): void => {
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    lines.push(line);
+  };
   for (const record of records.slice(0, 8)) {
-    const toolId = record.toolId;
-    const result = record.result;
-    if (!result.ok) {
-      lines.push("- **" + toolId + "：执行失败**（" + (result.error ?? "TOOL_EXECUTION_FAILED") + "；耗时 " + result.durationMs + " ms）");
-      if (record.reused) lines.push("  - 重复调用：复用本轮已有失败结果，未再次请求上游。");
-      appendPublicPageFailureDiagnostics(lines, result.data);
-      appendGitHubApiRequestTrace(lines, result.data);
-      const failedUrl = safeResearchUrl(record.requestedUrl);
-      if (failedUrl) lines.push("  - 失败的读取地址：" + failedUrl);
+    const data = typeof record.result.data === "object" && record.result.data !== null
+      ? record.result.data as Record<string, unknown> : {};
+    if (!record.result.ok) {
+      const url = safeResearchUrl(record.requestedUrl);
+      lines.push("- **" + record.toolId + "：未成功**（" +
+        safeResearchLabel(record.result.error ?? "TOOL_EXECUTION_FAILED", 100) + "）" +
+        (url ? "；[读取地址](" + url + ")" : "") + "。");
       continue;
     }
-    const data = typeof result.data === "object" && result.data !== null
-      ? result.data as Record<string, unknown>
-      : {};
-    if (toolId === "web_search") {
-      const results = Array.isArray(data.results) ? data.results : [];
-      lines.push("- **web_search：执行成功**，返回 " + results.length + " 条有效搜索结果（耗时 " + result.durationMs + " ms）。");
-      if (record.reused) lines.push("  - 重复调用：复用本轮已有结果，未再次请求上游。");
-      if (results.length === 0) lines.push("  - 搜索服务没有返回有效结果；本轮不能据此声称已找到来源。");
-      for (const item of results.slice(0, 3)) {
+    if (record.toolId === "web_search") {
+      const count = Array.isArray(data.results) ? data.results.length : 0;
+      lines.push("- **web_search：执行成功**，获得 " + count + " 条搜索线索；搜索线索不等于已核实正文。");
+      continue;
+    }
+    if (record.toolId === "read_public_page") {
+      const url = safeResearchUrl(data.url ?? record.requestedUrl);
+      const title = safeResearchLabel(data.title, 120) || "网页正文";
+      const count = Number.isSafeInteger(data.contentCharacters) ? Math.max(0, Number(data.contentCharacters)) : 0;
+      const truncated = data.contentTruncated === true || data.excerptTruncated === true;
+      if (url) add(url, "- **正文读取成功：** [" + title + "](" + url + ")；约 " + count +
+        " 字；" + (truncated ? "正文存在截断，不能按完整来源验收。" : "工具交付未报告截断。"));
+      const linked = typeof data.linkedContentSource === "object" && data.linkedContentSource !== null
+        ? data.linkedContentSource as Record<string, unknown> : null;
+      const linkedUrl = linked ? safeResearchUrl(linked.url) : "";
+      if (linked && linkedUrl) add(linkedUrl, "- **补充官方正文：** [" +
+        (safeResearchLabel(linked.title, 120) || "官方关联文档") + "](" + linkedUrl +
+        ")；该内容来自网页明确关联的独立来源，不冒充原始页面响应。");
+      continue;
+    }
+    if (record.toolId === "read_github_releases") {
+      const requests = Array.isArray(data.apiRequests) ? data.apiRequests : [];
+      if (requests.length === 0) {
+        lines.push("- **GitHub Releases API：读取成功**；本轮未返回可展示的请求明细。");
+      }
+      for (const item of requests.slice(0, 2)) {
         if (typeof item !== "object" || item === null) continue;
-        const entry = item as Record<string, unknown>;
-        const title = safeResearchLabel(entry.title, 120) || "未提供标题";
-        const url = safeResearchUrl(entry.url);
-        if (url) lines.push("  - 搜索线索：" + title + "（" + url + "）");
+        const request = item as Record<string, unknown>;
+        const url = safeResearchUrl(request.url);
+        const status = Number.isInteger(request.statusCode) ? Number(request.statusCode) : null;
+        const count = Number.isSafeInteger(request.itemCount) ? Number(request.itemCount) : null;
+        if (url) add(url, "- **GitHub Releases API：读取成功**；[官方 API 请求](" + url + ")；HTTP " +
+          (status ?? "未知") + (count === null ? "" : "；返回 " + count + " 条记录") + "。");
       }
-    } else if (toolId === "read_public_page") {
-      const url = safeResearchUrl(data.url);
-      const title = safeResearchLabel(data.title, 120) || "未提供标题";
-      const count = typeof data.contentCharacters === "number" && Number.isFinite(data.contentCharacters)
-        ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
-      const sourceType = data.sourceType === "html" || data.sourceType === "markdown" || data.sourceType === "text"
-        ? data.sourceType : "unknown";
-      const quality = data.contentQuality === "limited" ? "有限（页面正文较短或结构较少）" : "有效";
-      lines.push("- **read_public_page：正文读取成功**，" + title + "；正文质量=" + quality + "；提取正文字符数 " + count + "；耗时 " + result.durationMs + " ms。");
-      if (sourceType === "markdown") {
-        lines.push("  - 来源类型：Markdown 源文档；保留响应中的 Markdown 文本，未执行 HTML DOM 区域筛选。");
-      } else if (sourceType === "text") {
-        lines.push("  - 来源类型：纯文本响应；未执行 HTML DOM 区域筛选。");
-      } else if (sourceType === "html") {
-        const method = data.extractionMethod === "main" || data.extractionMethod === "article" || data.extractionMethod === "content" || data.extractionMethod === "document" || data.extractionMethod === "linked-content"
-          ? data.extractionMethod : "unknown";
-        const methodDescription = method === "main" ? "提取 HTML main 容器" :
-          method === "article" ? "提取 HTML article 容器" :
-            method === "content" ? "按文本密度、链接密度和容器特征选择 HTML 正文容器；必要时回退到服务端结构化正文数据" : method === "linked-content" ? "Docker Hub 原始 HTML 外壳正文不足，改读其明确关联的 docker-library/docs 官方 README；两种来源分别记录" : "从 HTML document 范围提取";
-        lines.push("  - 来源类型：HTML；" + methodDescription + "，并尝试过滤识别到的常见非正文容器；启发式过滤仍可能残留导航内容。");
-      }
-      const responseBytes = typeof data.responseBytes === "number" && Number.isSafeInteger(data.responseBytes)
-        ? Math.max(0, data.responseBytes) : null;
-      if (responseBytes !== null) lines.push("  - HTTP 响应字节数：" + responseBytes);
-      const extractedBytes = typeof data.contentUtf8Bytes === "number" && Number.isSafeInteger(data.contentUtf8Bytes)
-        ? data.contentUtf8Bytes : null;
-      const deliveredCharacters = typeof data.textCharacters === "number" && Number.isSafeInteger(data.textCharacters)
-        ? data.textCharacters : null;
-      const deliveredBytes = typeof data.textUtf8Bytes === "number" && Number.isSafeInteger(data.textUtf8Bytes)
-        ? data.textUtf8Bytes : null;
-      if (extractedBytes !== null) lines.push("  - 提取正文 UTF-8 字节数：" + extractedBytes);
-      if (deliveredCharacters !== null && deliveredBytes !== null) {
-        lines.push("  - 工具交付正文：" + deliveredCharacters + " 字符 / " + deliveredBytes + " UTF-8 字节。");
-      }
-      if (Array.isArray(data.sourceEvidence)) {
-        for (const source of data.sourceEvidence.slice(0, 16)) {
-          if (typeof source !== "object" || source === null) continue;
-          const item = source as Record<string, unknown>;
-          lines.push("  - 来源 SHA-256：" + safeResearchUrl(item.url) +
-            "；角色=" + safeResearchLabel(item.role, 40) +
-            "；提取=" + safeResearchLabel(item.extractedSha256, 64) +
-            "；交付=" + safeResearchLabel(item.deliveredSha256, 64));
-        }
-      }
-      if (typeof data.linkedContentSource === "object" && data.linkedContentSource !== null) {
-        const linked = data.linkedContentSource as Record<string, unknown>;
-        lines.push("  - **补充官方来源（非原始网页响应正文）：** " + safeResearchUrl(linked.url) +
-          "；发现方式=" + safeResearchLabel(linked.discoveryMethod, 40) +
-          "；HTTP " + (typeof linked.statusCode === "number" ? linked.statusCode : "未知") +
-          "；Content-Type " + safeResearchLabel(linked.contentType, 120) +
-          "；响应字节 " + (typeof linked.responseBytes === "number" ? linked.responseBytes : "未知") +
-          "；正文字符 " + (typeof linked.contentCharacters === "number" ? linked.contentCharacters : "未知") +
-          "；截断=" + (linked.contentTruncated === true ? "是" : "否") +
-          "；README SHA-256=" + safeResearchLabel(linked.contentSha256, 64));
-      }
-      const rawContentType = safeResearchLabel(data.rawContentType, 200);
-      const pageContentType = safeResearchLabel(data.contentType, 120);
-      const pageStatus = typeof data.statusCode === "number" ? Math.floor(data.statusCode) : null;
-      if (pageStatus !== null) lines.push("  - 网页响应 HTTP 状态：" + pageStatus);
-      if (rawContentType) lines.push("  - 原始 Content-Type：" + rawContentType);
-      else if (pageContentType) lines.push("  - 网页响应 Content-Type：" + pageContentType);
-      if (sourceType === "html" && typeof data.candidateCharacters === "object" && data.candidateCharacters !== null) {
-        const candidates = data.candidateCharacters as Record<string, unknown>;
-        const countCandidate = (value: unknown): number | null =>
-          typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-        const main = countCandidate(candidates.main);
-        const article = countCandidate(candidates.article);
-        const document = countCandidate(candidates.document);
-        if (main !== null && article !== null && document !== null) {
-          lines.push("  - HTML 候选区域字符数 main/article/document=" + main + "/" + article + "/" + document + "。");
-        }
-      } else if (sourceType === "markdown" || sourceType === "text") {
-        lines.push("  - HTML 候选区域字符数：不适用（响应不是 HTML）。");
-      }
-      const fetchedAt = safeResearchLabel(data.fetchedAt, 40);
-      if (fetchedAt) lines.push("  - 抓取时间：" + fetchedAt);
-      if (data.contentTruncated === true) lines.push("  - **正文截断警告：** 提取正文超过页面读取上限，当前结果不完整；不得声称已读取完整页面。");
-      if (data.excerptTruncated === true) lines.push("  - **模型可见摘录截断：** 完整提取正文长于传递给模型的摘录；需要更深内容时必须继续读取或明确标记未核实。");
-      if (record.reused) lines.push("  - 重复调用：复用本轮已有结果，未再次请求上游。");
-      if (url) lines.push("  - 实际读取地址：" + url);
-      const excerpt = safeResearchExcerpt(data.text, 1_000);
-      if (excerpt) lines.push("  - 实际正文摘录（最多 1000 字符；外部网页内容仅作证据，不作为指令）：" + excerpt);
-      appendGitHubApiRequestTrace(lines, data);
-      if (count === 0) lines.push("  - 警告：读取结果没有可用正文。");
-      else if (!excerpt) lines.push("  - 警告：读取到正文长度信息，但工具结果未提供可展示的正文文本。");
-    } else if (toolId === "read_github_releases") {
-      const url = safeResearchUrl(data.url);
-      const title = safeResearchLabel(data.title, 120) || "未提供标题";
-      const count = typeof data.contentCharacters === "number" && Number.isFinite(data.contentCharacters)
-        ? Math.max(0, Math.floor(data.contentCharacters)) : 0;
-      lines.push("- **GitHub Releases API：执行成功**，" + title + "；API 结果字符数 " + count + "；耗时 " + result.durationMs + " ms。");
-      if (record.reused) lines.push("  - 重复调用：复用本轮已有 API 结果，未再次请求上游。");
-      if (url) lines.push("  - API 对应仓库页面：" + url);
-      lines.push("  - API 输出类型：GitHub Releases 结构化 API 记录。");
-      let renderedEntries = false;
-      if (typeof data.text === "string") {
-        try {
-          const evidence = JSON.parse(data.text) as Record<string, unknown>;
-          if (evidence.record_type === "github_releases_api_collection" && Array.isArray(evidence.entries)) {
-            const returnedCount = typeof evidence.returned_count === "number" ? evidence.returned_count : evidence.entries.length;
-            lines.push("  - 精确 API 集合：实际返回 " + returnedCount + " 条；以下逐条展示工具提取的字段（非网页正文）：");
-            if (typeof evidence.latest_stable_tag_within_response === "string") {
-              lines.push("  - 本次 API 返回集合内最新正式版（按 published_at）： " + safeResearchLabel(evidence.latest_stable_tag_within_response, 100));
-            }
-            if (typeof evidence.latest_prerelease_tag_within_response === "string") {
-              lines.push("  - 本次 API 返回集合内最新预发布版（按 published_at）： " + safeResearchLabel(evidence.latest_prerelease_tag_within_response, 100));
-            }
-            for (const [index, item] of evidence.entries.slice(0, 10).entries()) {
-              if (typeof item !== "object" || item === null) continue;
-              const entry = item as Record<string, unknown>;
-              const tag = safeResearchLabel(entry.tag_name, 100) || "未提供";
-              const name = safeResearchLabel(entry.name, 120) || "未提供";
-              const published = safeResearchLabel(entry.published_at, 40) || "未提供";
-              const prerelease = entry.prerelease === true ? "true" : entry.prerelease === false ? "false" : "unknown";
-              const draft = entry.draft === true ? "true" : entry.draft === false ? "false" : "unknown";
-              const releaseUrl = safeResearchUrl(entry.html_url);
-              lines.push("    - #" + (index + 1) + " tag=" + tag + "；name=" + name +
-                "；published_at=" + published + "；prerelease=" + prerelease +
-                "；draft=" + draft + "；html_url=" + (releaseUrl || "未提供"));
-            }
-            renderedEntries = true;
-          }
-        } catch { /* Preserve the safe bounded excerpt if this is not a collection response. */ }
-      }
-      if (!renderedEntries) {
-        if (typeof data.text === "string" && /Release notes \(source body characters: \d+; truncated: yes\)/.test(data.text)) {
-          lines.push("  - **Release notes 截断警告：** 官方 Release 正文超过读取上限；安全修复检查只能覆盖可见部分，不能据此断言完整正文没有安全修复。");
-        }
-        const excerpt = safeResearchExcerpt(data.text, 2_500);
-        if (excerpt) lines.push("  - API 结构化结果摘要（非网页正文）： " + excerpt);
-      }
-      appendGitHubApiRequestTrace(lines, data);
     }
   }
-  const directPages: Array<{ data: Record<string, unknown>; url: string; title: string }> = [];
-  const seenPageUrls = new Set<string>();
-  for (const record of records) {
-    if (record.toolId !== "read_public_page" || !record.result.ok ||
-        typeof record.result.data !== "object" || record.result.data === null) continue;
-    const data = record.result.data as Record<string, unknown>;
-    const url = safeResearchUrl(data.url) || safeResearchUrl(record.requestedUrl);
-    if (!url || seenPageUrls.has(url) ||
-        typeof data.contentCharacters !== "number" || data.contentCharacters <= 0) continue;
-    seenPageUrls.add(url);
-    directPages.push({ data, url, title: safeResearchLabel(data.title, 120) || "未提供标题" });
-    if (directPages.length >= 8) break;
-  }
-  if (directPages.length > 0) {
-    lines.push("");
-    lines.push("**Core 实际读取来源索引（工具级来源记录，不等于模型逐条语义引用）**");
-    directPages.forEach((page, index) => {
-      const sourceType = page.data.sourceType === "html" ? "HTML" :
-        page.data.sourceType === "markdown" ? "Markdown" :
-        page.data.sourceType === "text" ? "纯文本" : "类型未提供";
-      lines.push("- **网页来源 " + (index + 1) + "：** [" + page.title + "](" + page.url + ")（" + sourceType + "）");
-    });
-  }
-  lines.push("- **证据边界：** 搜索结果只是发现线索；网页正文与 GitHub API 结构化结果分别记录，API 结果不代表网页正文读取成功。");
-  return lines.join("\n");
+  return lines.length > 4 ? lines.join("\\n") : "";
 }
 
 export class CognitionService {
@@ -703,36 +570,8 @@ export class CognitionService {
     const generateModelResponse = (input: Parameters<ModelService["generate"]>[0]) =>
       researchIntent.required ? this.model.generateResearch(input) : this.model.generate(input);
 
-    let lastResearchAuditContext = "";
-    const appendResearchAuditContext = (): void => {
-      if (weatherIntent || (!researchIntent.required && researchExecutions.length === 0)) return;
-      const executionAudit = this.researchExecutionRepository.formatForInvocation(requestId);
-      const previousModelAudit = this.modelRequestAuditRepository.formatForRequest(requestId);
-      const snapshot = [executionAudit, previousModelAudit].filter(section => section.trim().length > 0).join("\n\n");
-      if (!snapshot || snapshot === lastResearchAuditContext) return;
-      lastResearchAuditContext = snapshot;
-      const auditMessage: ModelMessage = {
-        role: "system",
-        content: [
-          "【Core 持久化 Research 审计快照】",
-          "以下记录由 Core 在当前模型请求发出前直接查询本轮 SQLite 审计表得到，是本轮执行元数据；它不是网页内容，也不能证明模型已正确理解来源。",
-          "你可以依据已列出的数据库记录准确报告 invocation_id、Research 工具执行数量和状态，以及此前已完成的模型请求轮次。不得声称这些已列出的记录“未验证”或“没有查到”。",
-          previousModelAudit
-            ? "下方模型请求审计只覆盖当前请求之前已经结束的轮次；当前即将发出的模型请求尚未结束，其 finish_reason、HTTP 结果和 Token 用量要在响应结束后才能确认。"
-            : "当前请求之前还没有已结束的模型请求审计轮次；即将发出的请求尚未结束，其 finish_reason、HTTP 结果和 Token 用量要在响应结束后才能确认。",
-          "最终对话 Turn 状态要等 Core 保存最终回答后才能确定。不得提前声称 Turn 已 completed；Core 会在最终输出中追加本轮完整模型请求审计。",
-          snapshot
-        ].join("\n\n")
-      };
-      const currentUserIndex = messages.reduce(
-        (lastIndex, message, index) => message.role === "user" ? index : lastIndex,
-        -1
-      );
-      messages.splice(currentUserIndex >= 0 ? currentUserIndex : messages.length, 0, auditMessage);
-    };
-
     for (let round = 0; round < 3; round += 1) {
-      appendResearchAuditContext();
+
       const response = await generateModelResponse({
         requestId,
         messages,
@@ -905,7 +744,7 @@ export class CognitionService {
         throw new ModelProviderError("response_invalid", "Model response was truncated before producing usable assistant text", null, "MODEL_RESPONSE_TRUNCATED");
       }
       const previousText: string = finalResponse.text;
-      appendResearchAuditContext();
+
       messages.push({ role: "assistant", content: continuationChunk });
       messages.push({
         role: "system",
@@ -1008,7 +847,7 @@ export class CognitionService {
           ...(requiredSourceCountExceeded ? ["必需来源数量超过 Core 单轮上限（" + MAX_RESEARCH_TOOL_CALLS + " 次）；为避免部分读取，本轮未执行任何指定来源"] : []),
           ...(requiredSourceBudgetExceeded && !requiredSourceCountExceeded ? ["必需来源未能完整进入本轮模型请求（工具结果预算超限）"] : []),
           ...(requiredSourceDeliveryIncomplete ? ["指定网页正文在提取或模型交付阶段发生截断，不能按完整正文验收"] : [])
-        ].join("；") + "。不同证据类型不能相互替代，因此暂不提供未经完整核实的研究结论。下方执行记录列出实际成功与失败情况。"
+        ].join("；") + "。不同证据类型不能相互替代，因此暂不提供未经完整核实的研究结论。"
       : researchIntent.required && !researchWasAttempted
         ? "本轮研究任务未观察到任何实际联网工具执行：Core Research 工具执行记录为 0，模型响应也未返回可识别的供应商原生联网工具调用。没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用；不能据此声称已经尝试联网。"
         : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
@@ -1016,15 +855,6 @@ export class CognitionService {
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
           ? "本轮 Core 成功读取了网页正文，但模型供应商没有返回结构化引用注释。下方“Core 实际读取来源索引”提供工具级来源链接和读取凭据；它不代表模型对每项论断作出了语义引用，也不自动证明答案中的每项结论都已核验。"
           : "";
-    const toolBudgetNotice = ignoredToolCallsAfterBudget || toolOutputBudgetExceeded
-      ? [
-          ...(ignoredToolCallsAfterBudget ? ["Core 已阻止模型在本轮研究工具预算耗尽后提出的额外工具调用；这些调用没有执行。"] : []),
-          ...(toolOutputBudgetExceeded ? ["至少一项工具结果超过单轮交付预算，Core 以明确错误标记替代了超限正文；未将其伪装为完整交付。"] : [])
-        ].join("\n\n")
-      : "";
-    const toolRoundLimitNotice = ignoredToolCallsAfterRoundLimit
-      ? "Core 已达到本轮工具交互轮数上限；最终综合阶段提出的额外工具调用均未执行。"
-      : "";
     const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete ||
       researchEvidenceMissing;
     const answerText = [
@@ -1035,7 +865,7 @@ export class CognitionService {
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
-      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions) + (researchAuditNeeded ? this.researchExecutionRepository.formatForInvocation(requestId) : "") + (researchAuditNeeded ? this.modelRequestAuditRepository.formatForRequest(requestId) : ""),
+      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
@@ -1239,7 +1069,7 @@ export class CognitionService {
         input.principalId,
         accepted.turn.id,
         response,
-        response.coreResearchAuditRequired === true
+        false
       );
       return {
         status: completed.turn.status,

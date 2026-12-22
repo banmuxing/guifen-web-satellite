@@ -12,7 +12,7 @@ const DEFAULT_POLICY: ExternalToolPolicy = {
   defaultTimeoutMs: 8_000,
   maxTimeoutMs: 15_000,
   maxOutputCharacters: 10_000,
-  maxOutputCharactersByTool: { read_public_page: 50_000 }
+  maxOutputCharactersByTool: { read_public_page: 400_000 }
 };
 
 const SAFE_DIAGNOSTIC_CODES = new Set([
