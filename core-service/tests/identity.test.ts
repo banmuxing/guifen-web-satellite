@@ -230,9 +230,12 @@ describe("Identity foundation", () => {
     const second = projectIdentity(initial);
     assert.deepEqual(first, second);
     assert.equal(first.identityVersion, 1);
-    assert.equal(first.projectionVersion, 2);
+    assert.equal(first.projectionVersion, 3);
     assert.match(first.systemContext, /桂芬儿/);
     assert.match(first.systemContext, /身份定位：/);
+    assert.match(first.systemContext, /跨任务人格连续性/);
+    assert.match(first.systemContext, /专业、严谨不等于公文腔/);
+    assert.match(first.systemContext, /工具和任务指令决定你如何获取/);
 
     const withProposedValue = structuredClone(initial);
     withProposedValue.document.values.push({

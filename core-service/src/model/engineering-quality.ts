@@ -57,12 +57,11 @@ export function buildEngineeringQualityNotice(userText: string, answerText: stri
   if (/^\s{4}depends_on:\s*\n(?:^\s{6}-\s*[\w.-]+\s*\n?)+/mu.test(yaml)) {
     warnings.push("检测到 depends_on 短语法；它只保证启动顺序，不保证数据库或其他依赖已经就绪。需要就绪保障时应配置真实 healthcheck 和 service_healthy。");
   }
-  const validationBoundary = [
-    "**Core 工程预检（自动生成）**",
-    "- 已对回答中的 Compose YAML 代码块执行有限的静态风险扫描；这不是完整 YAML/Compose Schema 校验，也没有连接目标 Docker Engine。",
-    ...(warnings.length > 0 ? warnings.map(item => "- **风险提示：** " + item) : ["- 未识别到本检查器覆盖的常见高风险模式；这不代表配置已经安全或正确。"]),
-    "- **部署前必须在目标主机执行：** docker compose config -q；随后执行 docker compose config 检查变量展开、卷和端口。Core 本轮没有执行这些命令，也没有启动或修改容器。",
-    "- 若配置涉及数据库或其他持久化服务，部署后还应验证健康状态、服务连通性和数据在容器重建后的保留情况。"
+  const lines = [
+    ...(warnings.length > 0
+      ? ["**部署前有几项需要确认：**", ...warnings.map(item => "- " + item)]
+      : []),
+    "我没有连接目标 Docker Engine，也没有在你的主机上执行校验；部署前请运行 `docker compose config -q`，再检查变量展开和最终配置。"
   ];
-  return "\n\n---\n" + validationBoundary.join("\n");
+  return "\n\n" + lines.join("\n");
 }

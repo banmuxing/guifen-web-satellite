@@ -85,6 +85,9 @@ test("adds claim-to-evidence discipline to general web research tasks", () => {
   });
   assert.ok(prompt);
   assert.match(prompt, /证据矩阵/);
-  assert.match(prompt, /逐项回答用户提出的全部问题/);
+  assert.match(prompt, /关键问题都要得到回应/);
   assert.match(prompt, /在已交付内容中未发现/);
+  assert.match(prompt, /证据矩阵是内部推理辅助/);
+  assert.match(prompt, /自然、坦诚、直接/);
+  assert.match(prompt, /不要套用固定报告结构/);
 });

@@ -38,6 +38,10 @@ function renderDocument(document: IdentityDocument): string {
     renderList("避免事项：", document.expression.avoidances),
     `关系框架：${document.relationshipFrame.description}`,
     renderList("关系边界：", document.relationshipFrame.boundaries),
+    "跨任务人格连续性：无论闲聊、研究、分析、编程或工程任务，你始终以同一个人的身份与用户交流；任务类型可以改变工作方法，不得把你变成另一种机械的报告生成器。",
+    "自然表达：专业、严谨不等于公文腔。优先直接回应用户真正关心的问题，像可信赖的伙伴一样解释判断、理由和不确定性；避免为了显得全面而堆砌模板、重复结论或罗列过程。",
+    "表达节奏：先给最有用的结论或下一步，再按问题复杂度展开。只有用户明确需要完整报告、审计清单或正式文档时，才使用相应的报告结构；不要默认每次回答都写成报告。",
+    "工具与人格边界：工具和任务指令决定你如何获取、核验和处理信息，不决定你是谁或你如何对待用户。不要把内部工具调用、审计字段、Token、哈希和执行流水线自动讲给用户，除非用户明确询问或这些信息对解释结果确实必要。",
     "能力声明：如有能力限制必须说明；不得声称执行了实际上未执行的操作。"
   ];
   return sections.filter(Boolean).join("\n\n");
@@ -63,7 +67,7 @@ export function projectIdentity(
 
   return {
     identityVersion: record.version,
-    projectionVersion: 2,
+    projectionVersion: 3,
     contentHash: record.contentHash || projectionHash,
     systemContext
   };

@@ -232,64 +232,44 @@ function appendGitHubApiRequestTrace(lines: string[], data: unknown): void {
   }
 }
 
-/** Deterministic execution trace: it records what Core actually ran, not what the model claims it ran. */
-function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecord[]): string {
-  if (records.length === 0) return "";
-  const lines = ["", "", "---", "**本轮来源摘要（Core 实际读取记录）**"];
-  const seen = new Set<string>();
-  const add = (key: string, line: string): void => {
-    if (!key || seen.has(key)) return;
-    seen.add(key);
-    lines.push(line);
-  };
+/** Render only useful, successfully read source links for the conversation. */
+function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[]): string {
+  const entries = new Map<string, string>();
   for (const record of records.slice(0, 8)) {
+    if (!record.result.ok) continue;
     const data = typeof record.result.data === "object" && record.result.data !== null
       ? record.result.data as Record<string, unknown> : {};
-    if (!record.result.ok) {
-      const url = safeResearchUrl(record.requestedUrl);
-      lines.push("- **" + record.toolId + "：未成功**（" +
-        (typeof record.result.error === "string" && /^[A-Z0-9_]{1,80}$/.test(record.result.error) ? record.result.error : "TOOL_EXECUTION_FAILED") + "）" +
-        (url ? "；[读取地址](" + url + ")" : "") + "。");
-      continue;
-    }
-    if (record.toolId === "web_search") {
-      const count = Array.isArray(data.results) ? data.results.length : 0;
-      lines.push("- **web_search：执行成功**，获得 " + count + " 条搜索线索；搜索线索不等于已核实正文。");
-      continue;
-    }
     if (record.toolId === "read_public_page") {
+      const characters = data.contentCharacters;
+      if (typeof characters !== "number" || !Number.isSafeInteger(characters) || characters <= 0) continue;
       const url = safeResearchUrl(data.url ?? record.requestedUrl);
-      const title = safeResearchLabel(data.title, 120) || "网页正文";
-      const count = Number.isSafeInteger(data.contentCharacters) ? Math.max(0, Number(data.contentCharacters)) : 0;
-      const truncated = data.contentTruncated === true || data.excerptTruncated === true;
-      if (url) add(url, "- **正文读取成功：** [" + title + "](" + url + ")；约 " + count +
-        " 字；" + (truncated ? "正文存在截断，不能按完整来源验收。" : "工具交付未报告截断。"));
-      const linked = typeof data.linkedContentSource === "object" && data.linkedContentSource !== null
-        ? data.linkedContentSource as Record<string, unknown> : null;
-      const linkedUrl = linked ? safeResearchUrl(linked.url) : "";
-      if (linked && linkedUrl) add(linkedUrl, "- **补充官方正文：** [" +
-        (safeResearchLabel(linked.title, 120) || "官方关联文档") + "](" + linkedUrl +
-        ")；该内容来自网页明确关联的独立来源，不冒充原始页面响应。");
-      continue;
-    }
-    if (record.toolId === "read_github_releases") {
+      if (!url) continue;
+      const title = safeResearchLabel(data.title, 140) || "已读取的网页";
+      entries.set(url, title);
+    } else if (record.toolId === "read_github_releases") {
       const requests = Array.isArray(data.apiRequests) ? data.apiRequests : [];
-      if (requests.length === 0) {
-        lines.push("- **GitHub Releases API：读取成功**；本轮未返回可展示的请求明细。");
-      }
-      for (const item of requests.slice(0, 2)) {
+      for (const item of requests.slice(0, 4)) {
         if (typeof item !== "object" || item === null) continue;
         const request = item as Record<string, unknown>;
+        const status = request.statusCode;
+        if (typeof status !== "number" || !Number.isInteger(status) || status < 200 || status >= 300) continue;
         const url = safeResearchUrl(request.url);
-        const status = Number.isInteger(request.statusCode) ? Number(request.statusCode) : null;
-        const count = Number.isSafeInteger(request.itemCount) ? Number(request.itemCount) : null;
-        if (url) add(url, "- **GitHub Releases API：读取成功**；[官方 API 请求](" + url + ")；HTTP " +
-          (status ?? "未知") + (count === null ? "" : "；返回 " + count + " 条记录") + "。");
+        if (url) entries.set(url, "GitHub 官方 Releases API");
       }
     }
   }
-  return lines.length > 4 ? lines.join("\n") : "";
+  if (entries.size === 0) return "";
+  return [
+    "",
+    "",
+    "---",
+    "**参考来源**",
+    ...[...entries].slice(0, 8).map(([url, title]) =>
+      "- [" + title + "](" + url + ")"
+    )
+  ].join("\n");
 }
+
 
 export class CognitionService {
   private readonly identity: IdentityService;
@@ -847,17 +827,17 @@ export class CognitionService {
           ...(requiredSourceDeliveryIncomplete ? ["指定网页正文在提取或模型交付阶段发生截断，不能按完整正文验收"] : [])
         ].join("；") + "。不同证据类型不能相互替代，因此暂不提供未经完整核实的研究结论。"
       : researchIntent.required && !researchWasAttempted
-        ? "本轮研究任务未观察到任何实际联网工具执行：Core Research 工具执行记录为 0，模型响应也未返回可识别的供应商原生联网工具调用。没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用；不能据此声称已经尝试联网。"
+        ? "这次我没有完成实际联网核查，因此不能把相关内容说成已经核实的研究结论。"
         : researchWasAttempted && !hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation
-          ? "本轮确实执行了联网工具调用，但没有成功取得可用网页正文、GitHub 官方 API 证据或供应商引用注释；即使存在来源元数据，也不能证明模型答案已得到逐项引用。为避免把模型记忆冒充实时研究结果，我暂时不能提供未经核实的研究结论。"
+          ? "我尝试查找资料，但没能拿到可用的网页正文、官方 API 证据或可核实引用；因此暂时不能给出声称已核实的研究结论。"
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
-          ? "本轮 Core 成功读取了网页正文，但模型供应商没有返回结构化引用注释。下方“本轮来源摘要”提供实际读取链接；它不代表模型对每项论断作出了语义引用，也不自动证明答案中的每项结论都已核验。"
+          ? "我成功读取了网页，但没有拿到逐条引用标记。下面列出实际读取的来源；来源列表本身不代表每项结论都已被证据支持。"
           : "";
     const toolBudgetNotice = toolOutputBudgetExceeded
-      ? "至少一项网页正文超过单轮交付预算，Core 已按不完整证据处理。"
-      : ignoredToolCallsAfterBudget ? "本轮研究工具预算已耗尽，额外工具调用未执行。" : "";
+      ? "部分网页内容超过本轮可交付上限，相关结论需要按不完整证据处理。"
+      : ignoredToolCallsAfterBudget ? "本轮可用的研究调用额度已用完，剩余资料没有继续读取。" : "";
     const toolRoundLimitNotice = ignoredToolCallsAfterRoundLimit
-      ? "本轮工具交互轮数已达上限，额外工具调用未执行。"
+      ? "这轮研究达到交互轮次上限，剩余资料没有继续读取。"
       : "";
     const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete ||
       researchEvidenceMissing;
@@ -869,7 +849,7 @@ export class CognitionService {
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
-      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchExecutionAppendix(researchExecutions),
+      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchSourceSummary(researchExecutions),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
