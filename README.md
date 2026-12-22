@@ -916,3 +916,6 @@ Core 阶段2已合并至 `core/main`：PR [#229](https://github.com/banmuxing/gu
 完整记录：[Identity 阶段2工程记录](https://github.com/banmuxing/guifen-web-satellite/blob/core/main/docs/stage2-identity-hardening-2026-12-22.md)。
 
 **验收边界：** PR CI 已通过；合并后的 Core CI 和 SHA 镜像发布以对应 GitHub Actions 实际结果为准。镜像发布不代表 Unraid 已部署。
+
+
+阶段2验收补充：PR CI 和合并后 Core Service CI 均通过（[PR CI](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50976861586)、[合并后 CI](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50977043900)）；Core 镜像发布成功（[发布记录](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50977043936)）。镜像 `ghcr.io/banmuxing/guifen-core:sha-30d7efca380821847ad60bf1b7e10aee1fcf0e64`，Digest `sha256:e7dce473984bb4296d4c4b9f63bcd5cb8992456cd05976af21a23f06390c7c35`。未执行 Unraid 生产部署或生产 Identity 状态变更。
