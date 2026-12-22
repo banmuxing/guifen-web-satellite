@@ -458,3 +458,19 @@ CognitionService 负责将 active Identity、Dialogue turn、受授权 Memory �
 **记忆治理：** 模型输出不会自动成为已确认长期记忆。明确记住、确认、纠正、撤回和删除继续通过 MemoryService 的授权路径完成。sensitive 当前拒绝保存，secret 永不保存。
 
 **边界：** 历史上下文使用消息数/字符数限制，不是精确 tokenizer 预算；尚无持久化摘要流水线、跨进程分布式调度及端到端可恢复流式交付。生产迁移、设备权限和真实故障演练必须独立验收。
+
+
+---
+
+## 阶段7：Continuity 连续性与恢复（2026-12-22）
+
+阶段7复审记录：[Continuity 阶段7完整验收](../docs/stage7-continuity-acceptance-2026-12-22.md)。
+
+- Core SQLite 是会话历史、消息身份、requestId、执行状态和交付处置的唯一权威存储。
+- Core 重启时遗留 pending invocation 转为 indeterminate；状态查询只读，不会自动重放；相同 requestId 幂等且不能跨内容/会话复用。
+- Core pending 恢复采用固定快照与不可变 rowid FIFO 分页；不完整或超容量恢复 fail-closed。
+- Satellite 使用设备作用域浏览器 Outbox，网络提交前同步持久化；刷新后原 requestId 进入核对流程，不盲目重新提交。
+- Satellite 支持有界退避重连、历史恢复、跨会话 requestId 关联、显式 abandon delivery；Nestor legacy transport 保持隔离。
+- 自动化覆盖真实 SIGKILL 隔离测试、pending→indeterminate、幂等、FIFO、分页、Outbox 容量和损坏数据 fail-closed。
+
+**边界：** Core 当前 capability 明确为 eventResume=false，不提供端到端可恢复 SSE；Core 仍为单实例 SQLite 部署，多实例分布式调度未实现。多终端真实并发、生产异常崩溃/断网与真实设备连续性仍需独立验收。此阶段没有生产迁移、权限变更或容器部署。
