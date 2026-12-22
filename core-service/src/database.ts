@@ -20,6 +20,7 @@ import { dialogueDeliveryDispositionMigrationV19 } from "./dialogue/dialogue-del
 import { modelRequestAuditMigrationV20 } from "./model/model-request-audit.migrations.js";
 import { modelRequestSourceHashAuditMigrationV21 } from "./model/model-request-source-hash-audit.migrations.js";
 import { modelToolCallAuditMigrationV22 } from "./model/model-tool-call-audit.migrations.js";
+import { memorySearchAuditMigrationV23 } from "./cognition/memory-search-audit.migrations.js";
 
 export const coreMigrations: CoreMigration[] = [
   identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4,
@@ -29,7 +30,7 @@ export const coreMigrations: CoreMigration[] = [
   modelCredentialMigrationV14, modelRuntimeSelectionMigrationV15, modelBudgetMigrationV16,
   modelMultiProviderMigrationV17, researchToolExecutionMigrationV18,
   dialogueDeliveryDispositionMigrationV19, modelRequestAuditMigrationV20,
-  modelRequestSourceHashAuditMigrationV21, modelToolCallAuditMigrationV22
+  modelRequestSourceHashAuditMigrationV21, modelToolCallAuditMigrationV22, memorySearchAuditMigrationV23
 ];
 
 export type CoreDatabase = InstanceType<typeof Database>;
