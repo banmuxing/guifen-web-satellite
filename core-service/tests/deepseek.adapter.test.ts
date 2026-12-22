@@ -231,6 +231,24 @@ test("sends function tools and normalizes DeepSeek tool-call responses", async (
 });
 
 
+test("parses a stale DSML tool call only when Core explicitly marks the tool budget exhausted", async () => {
+  const dsml = '<｜DSML｜ calls><｜DSML｜ invoke name="read_public_page"><｜DSML｜ parameter name="url" string="true">https://example.com</｜DSML｜ parameter></｜DSML｜ invoke></｜DSML｜ calls>';
+  const client = adapter(async () => response({
+    choices: [{ message: { content: dsml }, finish_reason: "stop" }]
+  }));
+
+  await assert.rejects(client.generate(request), (error: unknown) =>
+    error instanceof ModelProviderError && error.diagnosticCode === "MODEL_DSML_TOOL_NOT_EXPOSED"
+  );
+
+  const result = await client.generate({ ...request, allowUnexposedToolCalls: true });
+  assert.deepEqual(result.toolCalls, [{
+    id: "dsml_req-deepseek-1_0",
+    name: "read_public_page",
+    arguments: "{\"url\":\"https://example.com\"}"
+  }]);
+});
+
 test("enables DeepSeek native web search and normalizes safe source citations", async () => {
   let body: Record<string, unknown> | undefined;
   const client = adapter(async (_input, init) => {

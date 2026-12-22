@@ -69,6 +69,14 @@ test("rejects unexposed tools, duplicate parameters, malformed JSON and trailing
   ));
 });
 
+test("parses an unexposed DSML call only when the exhausted-budget policy is explicit", () => {
+  const content = '<｜DSML｜ calls><｜DSML｜ invoke name="read_public_page"><｜DSML｜ parameter name="url" string="true">https://example.com</｜DSML｜ parameter></｜DSML｜ invoke></｜DSML｜ calls>';
+  assert.throws(() => normalizeDeepSeekDsmlToolCalls(content, new Set(), "strict"));
+  const calls = normalizeDeepSeekDsmlToolCalls(content, new Set(), "exhausted", true);
+  assert.equal(calls?.[0]?.name, "read_public_page");
+  assert.deepEqual(JSON.parse(calls?.[0]?.arguments ?? "{}"), { url: "https://example.com" });
+});
+
 test("parses DSML after a natural-language lead-in", () => {
   const content = [
     "我先把这轮的检索直接做完，再给结论。",

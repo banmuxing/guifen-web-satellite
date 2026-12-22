@@ -804,6 +804,7 @@ describe("CognitionService", () => {
     const state = setup(async request => {
       modelCalls += 1;
       assert.equal(request.tools, undefined, "no tool definitions may be exposed after the eight-call budget is spent");
+      assert.equal(request.allowUnexposedToolCalls, true, "stale DSML may be parsed only so Cognition can discard it without execution");
       return {
         ...response(request),
         text: "",

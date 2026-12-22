@@ -71,7 +71,8 @@ function parseSingleAttribute(attributes: string, name: string): string {
 export function normalizeDeepSeekDsmlToolCalls(
   content: string,
   allowedToolNames: ReadonlySet<string>,
-  requestId: string
+  requestId: string,
+  allowUnexposedTools = false
 ): readonly ModelToolCall[] | null {
   const markerIndexes = [
     content.indexOf("<｜DSML｜"),
@@ -101,7 +102,7 @@ export function normalizeDeepSeekDsmlToolCalls(
 
     const invoke = readDsmlOpen(remaining, "invoke");
     const toolName = parseSingleAttribute(invoke.attributes, "name");
-    if (!/^[a-z][a-z0-9_]{1,63}$/.test(toolName) || !allowedToolNames.has(toolName)) {
+    if (!/^[a-z][a-z0-9_]{1,63}$/.test(toolName) || (!allowedToolNames.has(toolName) && !allowUnexposedTools)) {
       throw new Error("MODEL_DSML_TOOL_NOT_EXPOSED");
     }
     offset += invoke.length;
