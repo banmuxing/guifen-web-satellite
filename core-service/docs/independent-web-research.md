@@ -25,7 +25,7 @@ CORE_SEARXNG_BASE_URL=http://searxng:8080/
 - 公网页面读取：DNS 解析结果中只要有一个地址不是允许的公网单播地址，整次请求即拒绝。
 - SearXNG 是管理员固定配置的内部服务端点；模型只能提供搜索词，不能控制其主机、端口或路径；请求禁止自动重定向。
 - HTTPS socket 使用已验证 IP 建立连接，同时保留原始主机名用于 TLS SNI 和证书验证，避免校验后再次解析造成 DNS rebinding。
-- 重定向不自动跟随；每个 Location 都会作为新 URL 重新执行完整验证。
+- 底层 HTTP 客户端不自动跟随重定向；Core 阅读器最多手动跟随 3 次，每个 Location 都作为新 URL 重新执行完整公网 URL 与 DNS 校验。
 - 公网页面读取不允许 HTTP、非标准端口、URL 用户名/密码、localhost、私有/保留 IP 或内部域名；仅管理员固定配置的 SearXNG 服务端点适用前述内部网络例外。
 - 不读取请求中的认证信息或 Cookie，不保存页面原文到 SQLite。
 - 当前没有数据库迁移，没有 Master Key、生产凭据、Compose、Caddy 或 Nginx 变更。
@@ -174,3 +174,14 @@ Core 现在把用户明确提供的 `https://api.github.com/repos/{owner}/{repo}
 - `contentTruncated` 与 `excerptTruncated`：提取阶段与摘录交付阶段各自的截断状态。
 
 这几个字段分别描述不同阶段，不可互相替代。
+
+
+## 2026-12-22：网页重定向来源链审计
+
+`read_public_page` 现在分别返回并持久化三类地址信息：
+
+- `requestedUrl`：调用方最初要求读取的 URL。
+- `redirects`：最多 3 次 HTTP 重定向的有序记录，每一项包含状态码、跳转前 URL 和跳转后 URL。
+- `url`：最终成功响应的 URL；`sourceEvidence` 中的正文摘要与哈希归属于实际读取的最终来源，而不是自动归属于最初请求域名。
+
+`research_tool_executions.target_url` 仍记录最初目标；`result_summary_json.requestedUrl` 与 `redirects` 解释请求如何到达最终响应；`result_summary_json.publicPage.url` 和 `sourceEvidence[].url` 标明实际正文来源。审计 URL 会移除普通网页查询参数，避免持久化潜在凭据。重定向不代表缓存复用，也不代表网页内容来自原始请求域名。模型回答引用来源时必须使用最终实际读取的 URL，并如实说明重定向关系。
