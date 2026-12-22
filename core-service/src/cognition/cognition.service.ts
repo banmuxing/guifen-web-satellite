@@ -1070,7 +1070,7 @@ export class CognitionService {
       identityContentHash: activeIdentity.contentHash,
       projectionVersion: projected.projectionVersion,
       projectionHash: projectionHash(projected.systemContext)
-    }, memoryContext);
+    }, context.memoryIncluded ? memoryContext : buildMemoryContext([]));
 
     if (!claim.claimed) {
       return {
