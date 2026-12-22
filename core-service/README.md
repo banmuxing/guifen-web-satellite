@@ -404,4 +404,4 @@ node dist/src/admin.js migration apply
 
 当前 Core 服务启动时仍保留既有自动迁移兼容行为；以上命令用于升级前显式预检和执行，不改变现有容器启动约定。生产升级仍应先完成独立备份与回滚准备，不能把 CI 或镜像发布视为生产迁移验收。
 
-Memory 删除账本现在会将已提交账本前缀重建出的 tombstone 与 SQLite 逐条核对；发现缺失、额外或字段不一致时 fail-closed。Research 审计、Outbox 容量与网络边界的阶段1完整记录见 [阶段1可靠性加固验收](../../docs/stage1-reliability-hardening-2026-12-22.md)。
+Memory 删除账本现在会将已提交账本前缀重建出的 tombstone 与 SQLite 逐条核对；发现缺失、额外或字段不一致时 fail-closed。Research 审计、Outbox 容量与网络边界的阶段1完整记录见 [阶段1可靠性加固验收](../docs/stage1-reliability-hardening-2026-12-22.md)。
