@@ -245,7 +245,7 @@ test("parses a stale DSML tool call only when Core explicitly marks the tool bud
   assert.deepEqual(result.toolCalls, [{
     id: "dsml_req-deepseek-1_0",
     name: "read_public_page",
-    arguments: "{\\"url\\":\\"https://example.com\\"}"
+    arguments: "{\"url\":\"https://example.com\"}"
   }]);
 });
 
