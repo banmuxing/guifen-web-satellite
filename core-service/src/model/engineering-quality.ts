@@ -63,5 +63,5 @@ export function buildEngineeringQualityNotice(userText: string, answerText: stri
       : []),
     "我没有连接目标 Docker Engine，也没有在你的主机上执行校验；部署前请运行 `docker compose config -q`，再检查变量展开和最终配置。"
   ];
-  return "\\n\\n" + lines.join("\\n");
+  return "\n\n" + lines.join("\n");
 }
