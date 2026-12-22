@@ -352,7 +352,8 @@ export class DeepSeekAdapter implements ModelProvider {
         const dsmlToolCalls = normalizeDeepSeekDsmlToolCalls(
           content,
           new Set((request.tools ?? []).map(tool => tool.function.name)),
-          request.requestId
+          request.requestId,
+          request.allowUnexposedToolCalls === true
         );
         if (jsonToolCalls.length > 0 && dsmlToolCalls !== null) {
           throw new Error("MODEL_TOOL_CALL_FORMAT_AMBIGUOUS");
