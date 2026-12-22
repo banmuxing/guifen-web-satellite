@@ -412,3 +412,6 @@ Memory 删除账本现在会将已提交账本前缀重建出的 tombstone 与 S
 详见 [阶段2完整记录](../docs/stage2-identity-hardening-2026-12-22.md)。
 
 Identity 版本读取现在逐次核验 schema 与 SHA-256；运行时投影包含身份定位字段并标记 projection v2；稳定价值观 key 不允许重复；跨模型供应商测试确保同一 Core Identity 投影保持一致。V3 冻结基线保持不变；生产激活/回退仍是独立治理操作，本阶段不执行。
+
+
+阶段2 PR [#229](https://github.com/banmuxing/guifen-web-satellite/pull/229) 已合并，提交 `30d7efca380821847ad60bf1b7e10aee1fcf0e64`。PR CI 与合并后 Core CI（run [50976861586](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50976861586)、[50977043900](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50977043900)）均通过；镜像发布 run [50977043936](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50977043936) 成功。镜像：`ghcr.io/banmuxing/guifen-core:sha-30d7efca380821847ad60bf1b7e10aee1fcf0e64`；Digest：`sha256:e7dce473984bb4296d4c4b9f63bcd5cb8992456cd05976af21a23f06390c7c35`。此镜像尚不能据此视为已部署到 Unraid。
