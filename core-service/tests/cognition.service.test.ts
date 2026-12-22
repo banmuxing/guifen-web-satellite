@@ -627,6 +627,8 @@ describe("CognitionService", () => {
     assert.match(safetyPolicy, /产品发布日期、事件发生日期、媒体报道日期和网页更新时间/);
     assert.match(safetyPolicy, /证据不足时明确标注“未核实”/);
     assert.match(safetyPolicy, /没有可用来源时，坦诚说明无法核实/);
+    assert.match(safetyPolicy, /当前待生成回复不属于历史/);
+    assert.match(safetyPolicy, /未采信来源和明确排除的来源不得出现在参考来源列表中/);
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /参考来源/);
     assert.match(result.assistantMessage?.content ?? "", /https:\/\/example\.com\/latest/);
