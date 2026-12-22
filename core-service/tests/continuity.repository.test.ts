@@ -97,7 +97,7 @@ describe("Core continuity persistence", () => {
     assert.notEqual(rebuilt.id, first.id);
     assert.notEqual(rebuilt.sourceSha256, first.sourceSha256);
     const states = state.database.prepare(
-      "SELECT status FROM dialogue_summary_snapshots WHERE principal_id = ? AND conversation_id = ? ORDER BY created_at"
+      "SELECT status FROM dialogue_summary_snapshots WHERE principal_id = ? AND conversation_id = ? ORDER BY rowid"
     ).all("principal-a", state.conversation.id) as Array<{ status: string }>;
     assert.deepEqual(states.map(row => row.status), ["stale", "active"]);
   });
@@ -149,7 +149,7 @@ describe("Core continuity persistence", () => {
     assert.ok(changed);
     assert.notEqual(changed.id, first.id);
     const rows = state.database.prepare(
-      "SELECT status FROM project_state_snapshots WHERE principal_id = ? AND conversation_id = ? ORDER BY created_at"
+      "SELECT status FROM project_state_snapshots WHERE principal_id = ? AND conversation_id = ? ORDER BY rowid"
     ).all("principal-a", state.conversation.id) as Array<{ status: string }>;
     assert.deepEqual(rows.map(row => row.status), ["stale", "active"]);
 
