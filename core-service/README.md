@@ -474,3 +474,11 @@ CognitionService 负责将 active Identity、Dialogue turn、受授权 Memory �
 - 自动化覆盖真实 SIGKILL 隔离测试、pending→indeterminate、幂等、FIFO、分页、Outbox 容量和损坏数据 fail-closed。
 
 **边界：** Core 当前 capability 明确为 eventResume=false，不提供端到端可恢复 SSE；Core 仍为单实例 SQLite 部署，多实例分布式调度未实现。多终端真实并发、生产异常崩溃/断网与真实设备连续性仍需独立验收。此阶段没有生产迁移、权限变更或容器部署。
+
+## 2026-12-22 Memory 检索与 Dialogue 标题/终端连续性改造
+
+- 明确的长期记忆/跨对话记忆查询优先走 Core 本地 Memory，不进入联网 Research；明确禁止联网时，Research 策略必须关闭搜索。
+- 长提示采用最多 8 个、每个最多 200 code point 的重叠窗口检索，单轮最多合并 5 条记忆结果；用户原始消息保持完整，不因检索窗口而截断。
+- 新增 `memory_search_executions` 审计：`executed / skipped / failed`、查询 SHA-256、字符数、结果数、记忆引用和错误码；不保存原始查询正文。schema v23 通过显式迁移流程升级。
+- 第一条用户消息提交时由 Core 在事务内生成最多 32 code point 的标题；手动重命名通过 Principal 认证的 `PATCH /core/v1/conversations/:conversationId/title` 持久化，并锁定自动标题。
+- 本轮改造尚需 CI 与合并验收；生产数据库未迁移，生产容器未更新。
