@@ -446,3 +446,14 @@ Core 已具备 Provider-neutral ModelService、DeepSeek 原生适配器、OpenAI
 Core 已具备持久化会话/消息、Principal 隔离、requestId 幂等、同会话串行、受限上下文窗口、明确失败/未知状态、断线后结果查询、重启恢复和独立交付状态。阶段4设计清单已同步封存。
 
 历史摘要、跨进程分布式调度、event resume、生产故障注入和完整数据治理仍为后续事项；本阶段没有修改生产数据库或部署生产容器。
+
+
+---
+
+## 阶段5：Memory 三层长期记忆系统（2026-12-22）
+
+阶段5完整复审记录：[Memory 阶段5完整验收](docs/stage5-memory-acceptance-2026-12-22.md)。
+
+Core 已具备 Dialogue 经历来源层、SQLite 长期语义记忆层和 Cognition 有界工作上下文层。记忆生命周期覆盖提案、明确记住、确认、纠正、撤回、确定性检索、Cognition 只读注入、物理删除与删除抑制账本；账本与 SQLite tombstone 逐条核验，异常时 fail-closed。
+
+**范围边界：** 阶段5基础软件能力及自动化测试已完成复审；生产迁移版本、设备 Memory scopes 和真实设备端到端 CRUD/恢复仍需单独核验。本阶段未执行生产数据库迁移、未扩大设备权限、未写入或删除生产记忆。sensitive 当前拒绝保存，secret 永不保存；自动冲突裁决和自动确认不开放。
