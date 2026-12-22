@@ -146,6 +146,10 @@ describe("Cognition Memory integration", () => {
     assert.equal(result.turn.errorCode, "COGNITION_MEMORY_RETRIEVAL_FAILED");
     assert.equal(result.invocation, null);
     assert.equal(state.getCalls(), 0);
+    const audit = state.database.prepare("SELECT status, error_code FROM memory_search_executions WHERE turn_id = ?")
+      .get(result.turn.id) as { status: string; error_code: string };
+    assert.equal(audit.status, "failed");
+    assert.equal(audit.error_code, "COGNITION_MEMORY_RETRIEVAL_FAILED");
   });
 
   it("searches bounded windows for over-limit queries without truncating the user's message", async () => {
