@@ -169,8 +169,10 @@ describe("CoreBackendAdapter", () => {
       ...conversation,
       id: "conversation-created-on-demand",
     };
+    const conversationChanges = [];
     const adapter = new CoreBackendAdapter({
       baseUrl: "https://guifen.example.test",
+      onConversationChange: id => conversationChanges.push(id),
       client: makeClient({
         listConversations: async () => ({ conversations: [] }),
         createConversation: async () => {
@@ -196,6 +198,8 @@ describe("CoreBackendAdapter", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(creates, 1);
     assert.equal(sends, 1);
+    assert.deepEqual(conversationChanges, [createdConversation.id],
+      "the terminal must persist a lazily created first conversation immediately");
     assert.deepEqual(state.events.map(event => event.type), [
       "assistant.output.delta", "request.completed",
     ]);
@@ -710,8 +714,10 @@ describe("CoreBackendAdapter", () => {
     }];
     let created = 0;
     let listCalls = 0;
+    const conversationChanges = [];
     const adapter = new CoreBackendAdapter({
       baseUrl: "https://guifen.example.test",
+      onConversationChange: id => conversationChanges.push(id),
       client: makeClient({
         listConversations: async () => {
           listCalls += 1;
@@ -743,6 +749,7 @@ describe("CoreBackendAdapter", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
     }]);
     assert.equal(adapter.getCurrentConversationId(), older.id);
+    assert.deepEqual(conversationChanges, [conversation.id, newer.id, older.id]);
     adapter.dispose();
   });
 

@@ -338,7 +338,10 @@ async function refreshConversations(): Promise<void> {
     conversations.value = (await backendSession.listConversations())
       .filter((conversation) => conversation.status === "active");
     const currentId = backendSession.getCurrentConversationId();
-    if (currentId) activeConversationId.value = currentId;
+    if (currentId) {
+      activeConversationId.value = currentId;
+      persistActiveConversation(currentId);
+    }
   } catch (error) {
     conversationError.value = error instanceof Error ? error.message : "读取聊天列表失败";
   } finally {
@@ -476,6 +479,10 @@ function initializeBackendSession(currentDeviceId: string): void {
           sequenceNo: message.sequenceNo,
         }));
         scrollChatToLatest(true);
+      },
+      onConversationChange: (conversationId) => {
+        activeConversationId.value = conversationId;
+        persistActiveConversation(conversationId);
       },
       onMessage: (text, responseConversationId, responseTurnId) => {
         if (responseConversationId && responseConversationId !== activeConversationId.value) {

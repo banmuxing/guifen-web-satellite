@@ -19,6 +19,7 @@ export interface BackendSessionState {
 export interface BackendSessionCallbacks {
   readonly onMessage: (text: string, conversationId?: string, turnId?: string) => void;
   readonly onHistory?: (messages: readonly CorrelatedConversationHistoryMessage[]) => void;
+  readonly onConversationChange?: (conversationId: string) => void;
   readonly onPairingCode: (code: string | null, message: string) => void;
   readonly onPaired: (paired: boolean) => void;
   readonly onConnectionChange: (connected: boolean) => void;
@@ -201,6 +202,7 @@ export class BackendSessionController {
     const adapter = new CoreBackendAdapter({
       baseUrl: this.options.coreOrigin,
       ...(this.options.coreClient ? { client: this.options.coreClient } : {}),
+      onConversationChange: (conversationId) => this.options.callbacks.onConversationChange?.(conversationId),
     });
     this.coreAdapter = adapter;
     this.correlatedDelivery = new CorrelatedConversationCoordinator({

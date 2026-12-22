@@ -67,6 +67,7 @@ describe("BackendSessionController", () => {
     const state = { paired: false, connected: false, sending: false };
     const replies = [];
     const errors = [];
+    const conversationChanges = [];
     const session = new BackendSessionController({
       mode: "core",
       state,
@@ -78,6 +79,7 @@ describe("BackendSessionController", () => {
       scheduler: scheduler(),
       callbacks: {
         onMessage: text => replies.push(text),
+        onConversationChange: id => conversationChanges.push(id),
         onPairingCode: () => {},
         onPaired: paired => { state.paired = paired; },
         onConnectionChange: connected => { state.connected = connected; },
@@ -90,6 +92,7 @@ describe("BackendSessionController", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(state.paired, true);
     assert.equal(state.connected, true);
+    assert.deepEqual(conversationChanges, [conversation.id]);
 
     const accepted = session.enqueueUserText("你好");
     assert.ok(accepted);
