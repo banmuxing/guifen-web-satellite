@@ -628,6 +628,7 @@ describe("CognitionService", () => {
     assert.match(safetyPolicy, /证据不足时明确标注“未核实”/);
     assert.match(safetyPolicy, /没有可用来源时，坦诚说明无法核实/);
     assert.match(safetyPolicy, /当前待生成回复不属于历史/);
+    assert.match(safetyPolicy, /必须从实际提供的历史 assistant 消息中逐字摘录/);
     assert.match(safetyPolicy, /未采信来源和明确排除的来源不得出现在参考来源列表中/);
     assert.equal(result.status, "completed");
     assert.match(result.assistantMessage?.content ?? "", /参考来源/);
