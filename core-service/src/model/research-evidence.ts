@@ -35,7 +35,7 @@ export function buildResearchEvidenceAppendix(
     entries.set(url, citation.title ?? source?.title ?? source?.siteName ?? url);
   }
   if (entries.size === 0) {
-    for (const source of sources.slice(0, 8)) {
+    for (const source of sources.filter(item => item.sourceType === "page").slice(0, 8)) {
       const url = safeCitationUrl(source.url);
       if (!url) continue;
       entries.set(url, source.title ?? source.siteName ?? url);
