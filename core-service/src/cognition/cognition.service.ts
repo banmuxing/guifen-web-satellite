@@ -248,7 +248,7 @@ function buildResearchExecutionAppendix(records: readonly ResearchExecutionRecor
     if (!record.result.ok) {
       const url = safeResearchUrl(record.requestedUrl);
       lines.push("- **" + record.toolId + "：未成功**（" +
-        safeResearchLabel(record.result.error ?? "TOOL_EXECUTION_FAILED", 100) + "）" +
+        (typeof record.result.error === "string" && /^[A-Z0-9_]{1,80}$/.test(record.result.error) ? record.result.error : "TOOL_EXECUTION_FAILED") + "）" +
         (url ? "；[读取地址](" + url + ")" : "") + "。");
       continue;
     }
