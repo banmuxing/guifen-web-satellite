@@ -326,6 +326,7 @@ describe("CognitionService", () => {
     assert.ok(requests[1]!.messages.some(message =>
       message.role === "assistant" && message.content === "你好，我是桂芬儿。"
     ));
+    assert.match(requests[0]!.messages[0]!.content, /按当前会话消息的历史顺序.*最早的 N 条 assistant 消息/);
     state.database.close();
   });
   it("drains multiple orphaned accepted turns in FIFO order before the new turn", async () => {
@@ -1380,7 +1381,22 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         pageReads += 1;
-        return { url: input.url, contentCharacters: 32, text: "Actual public page body." };
+        const finalUrl = "https://github.com/example/project/releases";
+        return {
+          requestedUrl: input.url,
+          url: finalUrl,
+          redirects: [{ statusCode: 302, from: input.url, to: finalUrl }],
+          sourceType: "html",
+          statusCode: 200,
+          contentType: "text/html",
+          responseBytes: 256,
+          title: "Releases · example/project",
+          contentCharacters: 32,
+          sourceEvidence: [{ url: finalUrl, role: "primary-page", extractedCharacters: 32,
+            extractedSha256: "a".repeat(64), deliveredStartCharacter: 0, deliveredEndCharacter: 32,
+            deliveredSha256: "b".repeat(64) }],
+          text: "Actual public page body."
+        };
       }
     });
     const state = setup(async request => {
@@ -1402,6 +1418,14 @@ describe("CognitionService", () => {
       "SELECT tool_id, status, target_url FROM research_tool_executions ORDER BY sequence_no"
     ).all() as Array<{ tool_id: string; status: string; target_url: string }>;
     assert.deepEqual(rows, [{ tool_id: "read_public_page", status: "succeeded", target_url: url }]);
+    const auditRow = state.database.prepare(
+      "SELECT result_summary_json FROM research_tool_executions WHERE invocation_id = ?"
+    ).get((result.invocation?.id ?? "")) as { result_summary_json: string };
+    const auditSummary = JSON.parse(auditRow.result_summary_json) as Record<string, unknown>;
+    assert.equal(auditSummary.requestedUrl, url);
+    assert.deepEqual(auditSummary.redirects, [{ statusCode: 302, from: url, to: "https://github.com/example/project/releases" }]);
+    assert.equal((auditSummary.publicPage as Record<string, unknown>).url, "https://github.com/example/project/releases");
+    assert.equal(((auditSummary.sourceEvidence as Array<Record<string, unknown>>)[0])?.url, "https://github.com/example/project/releases");
     state.database.close();
   });
 
