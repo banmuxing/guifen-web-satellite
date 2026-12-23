@@ -6,7 +6,7 @@ import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { TaskPlanRepository } from "../src/planning/task-plan.repository.js";
-import { TaskPlanningService, isTaskPlanningIntent } from "../src/planning/task-planning.service.js";
+import { TaskPlanningService, isTaskPlanningIntent, isTaskPlanAcceptanceIntent, extractTaskStepReport, extractTaskStepVerification } from "../src/planning/task-planning.service.js";
 import { ModelService } from "../src/model/model.service.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
@@ -59,6 +59,10 @@ describe("TaskPlanningService", () => {
     assert.equal(isTaskPlanningIntent("把这个任务拆解成步骤"), true);
     assert.equal(isTaskPlanningIntent("你好，今天怎么样？"), false);
     assert.equal(isTaskPlanningIntent("解释一下 SQLite WAL"), false);
+    assert.equal(isTaskPlanAcceptanceIntent("我接受这个计划"), true);
+    assert.equal(isTaskPlanAcceptanceIntent("我暂不接受这个计划"), false);
+    assert.equal(extractTaskStepReport("第一步还没完成"), null);
+    assert.equal(extractTaskStepVerification("确认第一步验收不通过"), null);
   });
 
   it("creates a validated, unaccepted plan and records a separate bounded model request", async () => {

@@ -39,6 +39,7 @@ function stepNumber(text: string): number | null {
 }
 
 export function extractTaskStepReport(text: string): number | null {
+  if (/(?:未|没|不|还没|尚未).{0,6}(?:完成|做完|做好|搞定)/u.test(text)) return null;
   if (!/(?:完成|做完|做好|搞定|已经结束)/u.test(text)) return null;
   return stepNumber(text);
 }
