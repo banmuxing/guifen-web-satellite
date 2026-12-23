@@ -1,6 +1,6 @@
 # P5.5 独立评测 Core（Unraid）
 
-状态：隔离部署模板已准备；尚未在 Unraid 执行；不得连接生产 Core。
+状态：隔离部署模板与零费用 Runner/聚合账单结算 CLI 已实现；尚未在 Unraid 执行；不得连接生产 Core。
 
 本目录只定义独立评测 Core 的容器边界，不会自动运行基准题或调用模型。P5.5 PR #275 仍为 Draft；只有代码合并并发布不可变镜像 digest 后，才能填入镜像变量。
 
@@ -18,10 +18,11 @@
 ## 当前阻塞
 
 1. PR #275 尚未合并及发布包含 evidence API 的 Core 镜像。不要用生产镜像 tag 猜测替代。
-2. journaled-runner 目前是受控执行库，不是完整的 Unraid CLI/Compose runner 服务。真实评测前还需要独立 runner 入口，负责受保护设备凭据、逐步骤执行、人工停止与安全退出；不能手工拼 HTTP 循环绕过 journal。
-3. 权威 Provider 逐请求计费证据尚未接通。不能把 token usage 或公开单价换算成实际费用。
+2. Runner CLI 已实现，但尚未在 Unraid 隔离环境实测；必须先验证独立 Core、独立设备身份、私有配置文件权限与镜像 digest。
+3. Provider 侧真实硬性消费上限仍需单独验证；如果 DeepSeek 项目限额不是硬限制，禁止真实调用。
+4. 聚合账单结算要求官方按专用 Key 导出的 usage CSV + 官方盖章账单，并由操作者核验后显式批准。账单未到、Key 非独占、金额超过预留或证据变化时，运行保持未结算。
 
-因此，此 Compose 当前只供审查，不要在 Unraid 执行。
+因此，此 Compose 当前只供审查，不要在 Unraid 执行。Runner 命令只会在未来经单独授权后运行；本次 PR/CI 不会发起真实模型调用。
 
 ## 一、创建空目录与独立密钥
 
@@ -33,7 +34,7 @@ ROOT="/mnt/cache/appdata/guifen-p55-eval"
 PROD="/mnt/cache/appdata/guifen-core"
 if [ -e "$ROOT" ]; then echo "拒绝继续：目标目录已存在"; exit 1; fi
 if [ ! -d "$PROD" ]; then echo "生产 Core 路径不存在，停止核对"; exit 1; fi
-install -d -o 99 -g 100 -m 0700 "$ROOT/data" "$ROOT/secrets"
+install -d -o 99 -g 100 -m 0700 "$ROOT/data" "$ROOT/secrets" "$ROOT/runner" "$ROOT/runner/artifacts" "$ROOT/runner/runs"
 umask 077
 openssl rand -hex 32 > "$ROOT/secrets/core-credential-master-key"
 chown 99:100 "$ROOT/secrets/core-credential-master-key"
@@ -42,8 +43,9 @@ test "$(wc -c < "$ROOT/secrets/core-credential-master-key")" -eq 65
 test "$(stat -c '%a' "$ROOT/secrets/core-credential-master-key")" = 400
 test "$(stat -c '%u:%g' "$ROOT/secrets/core-credential-master-key")" = 99:100
 test -z "$(find "$ROOT/data" -mindepth 1 -maxdepth 1 -print -quit)"
+install -o 99 -g 100 -m 0400 /dev/null "$ROOT/secrets/runner-config.json"
 echo "隔离目录与独立密钥已创建；密钥内容不会显示。"
-stat -c '%A %U:%G %n' "$ROOT" "$ROOT/data" "$ROOT/secrets" "$ROOT/secrets/core-credential-master-key"
+stat -c '%A %U:%G %n' "$ROOT" "$ROOT/data" "$ROOT/secrets" "$ROOT/runner" "$ROOT/runner/artifacts" "$ROOT/runner/runs" "$ROOT/secrets/core-credential-master-key" "$ROOT/secrets/runner-config.json"
 ```
 
 不要把密钥内容发到聊天、截图、GitHub 或日志中。数据库与对应 Master Key 必须纳入同一套受保护备份流程。
@@ -78,9 +80,23 @@ docker port guifen-core-p55-eval
 
 ## 四、设备与 Provider 凭据
 
-隔离 Core 数据库为空，必须创建全新的评测 principal 和设备身份。不能导入生产 principal、Cookie、device token 或对话。未来 runner 需要从隔离实例专用的受保护凭据文件读取设备 token；当前 runner 入口尚未完成，暂时不要手工创建 token 文件或启动评测。
+隔离 Core 数据库为空，必须创建全新的评测 principal 和设备身份。不能导入生产 principal、Cookie、device token 或对话。Runner 只从独立挂载的只读配置文件读取设备 token；该文件必须由 UID 99/GID 100 拥有且权限为 0400，不能放进 Git、Compose 环境变量或命令参数。
 
-Provider Key 必须是独立评测凭据。只有在预算、权威计费证据和 runner 入口全部验收后，才通过隔离 Core 管理界面配置。严禁放入 Compose、shell history、Git 或 README。
+配置文件结构如下，所有值必须替换为隔离实例的真实信息；示例 token 不是可用凭据：
+
+\`\`\`json
+{
+  "baseUrl": "http://127.0.0.1:8788",
+  "allowedHostnames": ["127.0.0.1"],
+  "deviceToken": "REPLACE_WITH_EVALUATION_DEVICE_TOKEN",
+  "allowedOrigin": "http://127.0.0.1:18788",
+  "artifactDirectory": "/evaluation/artifacts"
+}
+\`\`\`
+
+Runner CLI 在 Core 容器内以独立 Node 进程运行，连接 127.0.0.1:8788，不增加对外端口。它为每个 benchmark case 创建独立 conversation，并将每一步的 request ID、状态、prompt hash、预留金额与私有答案路径持久化到 /evaluation/runs。若 Core evidence API 缺失、provider/model 与 run plan 不一致或 evidence 无法验证，Runner 会停止并保留 reservation，不会伪造完成状态。
+
+Provider Key 必须是独立评测凭据。只有在预算、Provider 硬限额和隔离环境验收全部通过后，才通过隔离 Core 管理界面配置。严禁放入 Compose、shell history、Runner 配置文件、Git 或 README。
 
 ## 五、DeepSeek 官方计费证据路径（聚合结算）
 
