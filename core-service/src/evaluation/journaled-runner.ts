@@ -119,11 +119,18 @@ async function runMultiTurnJournaledEvaluation(
           journal.reconcileFailed({ stepId: uncertain.step_id, actualCostMicros, errorCode: error.code });
         } catch {
           return plan.cases.map(candidate => {
-            const failed = journal.caseRecord(candidate.id).steps.find(step => step.step_id === uncertain.step_id);
+            const steps = journal.caseRecord(candidate.id).steps;
+            const unresolved = steps.find(step => step.status === "dispatching" || step.status === "indeterminate");
+            const failed = steps.find(step => step.status === "failed");
             return {
-              caseId: candidate.id, status: "indeterminate" as const,
-              rawAnswerRef: null, requestId: failed?.request_id ?? uncertain.request_id,
-              errorCode: "EVALUATION_COST_SETTLEMENT_UNAVAILABLE"
+              caseId: candidate.id,
+              status: unresolved ? "indeterminate" as const : failed ? "failed" as const :
+                steps.every(step => step.status === "completed") ? "completed" as const : "pending" as const,
+              rawAnswerRef: steps.at(-1)?.raw_answer_ref ?? null,
+              requestId: unresolved?.request_id ?? failed?.request_id ?? steps.at(-1)?.request_id ?? null,
+              errorCode: candidate.id === item.id
+                ? "EVALUATION_COST_SETTLEMENT_UNAVAILABLE"
+                : unresolved?.error_code ?? failed?.error_code ?? null
             };
           });
         }

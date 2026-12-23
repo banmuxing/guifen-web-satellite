@@ -258,6 +258,62 @@ test("executes setup and final turns sequentially in one persisted conversation 
 });
 
 
+test("keeps unrelated cases pending when failed-step cost settlement is unavailable", async t => {
+  const root = fixture(t);
+  const source = await readFile(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const plan = createEvaluationRunPlan({
+    datasetRaw: source,
+    metadata: {
+      coreCommitSha: "a".repeat(40), deploymentState: "isolated-test",
+      provider: "synthetic", modelId: "fake-only", promptPolicyVersion: "test-v1",
+      toolsMocked: true, runId: "failed-step-settlement-run"
+    }
+  });
+  const conversationByCase = new Map<string, string>();
+  const journal = EvaluationStepExecutionJournal.create({
+    path: join(root, "failed-step-settlement.json"), runId: plan.run_id, currency: "USD",
+    budgetLimitMicros: 200_000_000, perStepReservationMicros: 1_000_000,
+    cases: plan.cases.map((item, index) => {
+      const conversationId = "00000000-0000-4000-8000-" + String(index + 1).padStart(12, "0");
+      conversationByCase.set(item.id, conversationId);
+      return { caseId: item.id, conversationId, prompts: [...(item.setup_turns ?? []), item.prompt] };
+    })
+  });
+  const affected = plan.cases[0]!;
+  const prompt = affected.setup_turns?.[0] ?? affected.prompt;
+  const stepId = affected.id + "-step-0";
+  const requestId = createEvaluationRequestId(plan.run_id, stepId, prompt);
+  journal.beginDispatch(stepId, requestId);
+  let statusQueries = 0;
+  const results = await runJournaledEvaluation(plan, {
+    journal,
+    adapterConfigForCase: item => ({
+      baseUrl: "http://guifen-core-eval:8788", allowedHostnames: ["guifen-core-eval"],
+      deviceToken: "a".repeat(43), allowedOrigin: "http://evaluation.test",
+      conversationId: conversationByCase.get(item.id)!,
+      artifactDirectory: join(root, "artifacts", item.id),
+      fetchImpl: async input => {
+        statusQueries += 1;
+        assert.ok(String(input).endsWith("/core/v1/requests/" + requestId));
+        return new Response(JSON.stringify({
+          turn: { id: "failed-turn", requestId, status: "failed" },
+          assistantMessage: null
+        }), { status: 200 });
+      }
+    }),
+    settleActualCostMicros: async input => {
+      assert.equal(input.phase, "failed");
+      throw new Error("authoritative billing evidence unavailable");
+    }
+  });
+  assert.equal(statusQueries, 1);
+  assert.equal(results[0]?.status, "indeterminate");
+  assert.equal(results[0]?.requestId, requestId);
+  assert.equal(results[0]?.errorCode, "EVALUATION_COST_SETTLEMENT_UNAVAILABLE");
+  assert.equal(results[1]?.status, "pending");
+  assert.equal(results[1]?.requestId, null);
+});
+
 test("rejects a journal request ID that does not match its immutable case step before any network call", async t => {
   const root = fixture(t);
   const source = await readFile(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
