@@ -50,7 +50,7 @@ Langfuse 的评测模型将 Dataset、Experiment、Evaluator、Score 与生产 T
 
 - 自动路由默认关闭，保留当前管理员选定模型。
 - 只有管理员通过 LAN 管理 API 显式启用，并提交确认字符串，才会启用自动路由。
-- GET `/admin/api/model/routing` 查看状态与支持范围。
+- Core Admin 模型页提供“任务型模型路由”卡片，可查看开关状态和最近决策；启用/关闭均有显式确认。\n- GET `/admin/api/model/routing` 查看状态与支持范围。
 - PUT `/admin/api/model/routing`，请求体 `{"enabled":true,"confirmation":"ENABLE AUTOMATIC MODEL ROUTING"}` 启用；关闭只需 `{"enabled":false}`。
 - GET `/admin/api/model/routing/decisions` 查看最近 50 次决策。
 
@@ -91,4 +91,4 @@ Migration v28 新增：
 
 ## 7. 验收边界
 
-P5.1 的路由策略与审计实现、CI 通过、镜像发布，是代码交付；不代表自动路由已在生产启用、不代表新 migration 已在生产应用，也不代表真实模型基准已完成。生产部署、自动路由启用和真实模型评测均由用户分别授权。
+P5.1 的路由策略、管理员 UI/API、request-scoped 调度、推理/输出预算、路由审计、CI 通过、镜像发布，是代码交付；不代表自动路由已在生产启用、不代表新 migration 已在生产应用，也不代表真实模型基准已完成。生产部署、自动路由启用和真实模型评测均由用户分别授权。
