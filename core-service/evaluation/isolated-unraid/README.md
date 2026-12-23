@@ -106,6 +106,36 @@ Runner 命令入口（只有在单独获批后才能执行）：
 - `execute` 在每步 dispatch 前持久化预留；completed/failed step 不会填写逐步实际费用，全部步骤终态后才允许整轮账单审核。
 - `billing-capture` 只计算账单文件及记录摘要，不会自动证明官方真实性；`billing-review` 要求操作者显式确认 run ID、复核证据文件未变化，并把整轮实际金额写入 journal。金额高于保留预留时拒绝结算。
 
+
+## Runner 命令参考（仅在未来获批后执行）
+
+在隔离 Core 容器内运行 CLI；以下命令只是模板，不代表已获准调用模型。先创建 run plan：
+
+```bash
+RUN_ID="p55-run-001"
+docker exec guifen-core-p55-eval /nodejs/bin/node /app/dist/src/evaluation/cli.js prepare \
+  --out-dir "/evaluation/runs/$RUN_ID" \
+  --core-commit-sha "<40位Core提交SHA>" \
+  --deployment-state "isolated-unraid" \
+  --provider "deepseek" \
+  --model-id "<隔离Core实际模型ID>" \
+  --prompt-policy-version "<提示词策略版本>" \
+  --tools-mocked "false"
+```
+
+完成独立设备身份后，将隔离设备 token 写入只读配置文件（不要把 token 放入命令参数、shell history 或聊天）。随后执行可恢复 Runner：
+
+```bash
+docker exec guifen-core-p55-eval /nodejs/bin/node /app/dist/src/evaluation/cli.js execute \
+  --dir "/evaluation/runs/$RUN_ID" \
+  --config "/run/evaluation/runner-config.json" \
+  --currency "USD" \
+  --budget-limit-micros "<已审批预算微单位整数>" \
+  --per-step-reservation-micros "<每步骤最大预留微单位整数>"
+```
+
+`execute` 会拒绝恢复时改变 currency/budget/reservation 配置；它不会重发已 dispatch 的请求。所有步骤终态后，从专用 Key 导出官方 CSV 与盖章账单，放入 `/evaluation/billing`。再运行 `billing-capture` 记录原始文件 hash 与操作者提供的金额，最后人工核对并运行 `billing-review --approve-run-id "$RUN_ID"`。capture 不是官方签名验证；review 是显式人工批准，不是自动解析账单。任何金额超过已保留预算、证据文件发生变化或账单无法唯一归属时都不能结算。
+
 ## 五、DeepSeek 官方计费证据路径（聚合结算）
 
 DeepSeek 官方 FAQ 说明：
