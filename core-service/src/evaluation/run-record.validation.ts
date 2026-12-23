@@ -34,7 +34,8 @@ export function validateEvaluationRunRecord(value: unknown): string[] {
       else if (ids.has(item.case_id)) errors.push("case_id_duplicate_" + index);
       else ids.add(item.case_id);
       if (typeof item.category !== "string" || !EVALUATION_CATEGORIES.includes(item.category as typeof EVALUATION_CATEGORIES[number])) errors.push("case_category_invalid_" + index);
-      if (!object(item.scores) || !SCORE_KEYS.every(key => score(item.scores?.[key]))) errors.push("case_scores_invalid_" + index);
+      const caseScores = item.scores;
+      if (!object(caseScores) || !SCORE_KEYS.every(key => score(caseScores[key]))) errors.push("case_scores_invalid_" + index);
       if (!Array.isArray(item.hard_fail_flags) || !item.hard_fail_flags.every(flag => typeof flag === "string")) errors.push("case_hard_fail_flags_invalid_" + index);
       if (item.raw_answer !== undefined || item.prompt !== undefined) errors.push("case_embedded_content_forbidden_" + index);
       for (const key of ["latency_ms", "input_tokens", "output_tokens"] as const) {
@@ -50,8 +51,9 @@ export function validateEvaluationRunRecord(value: unknown): string[] {
   }
   if (value.status === "completed") {
     if (!Array.isArray(value.cases) || value.cases.length !== 100) errors.push("completed_run_requires_100_cases");
-    if (!object(value.category_scores) || !EVALUATION_CATEGORIES.every(category => {
-      const item = value.category_scores?.[category];
+    const categoryScores = value.category_scores;
+    if (!object(categoryScores) || !EVALUATION_CATEGORIES.every(category => {
+      const item = categoryScores[category];
       return object(item) && score(item.score) && Number.isInteger(item.sample_count) && Number(item.sample_count) > 0;
     })) errors.push("completed_run_category_scores_invalid");
     if (!score(value.overall_score)) errors.push("completed_run_overall_score_invalid");
