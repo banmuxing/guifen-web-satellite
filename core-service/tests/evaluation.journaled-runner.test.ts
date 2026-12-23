@@ -71,6 +71,27 @@ test("refuses datasets with setup turns until every turn has its own journal che
   assert.ok(dataset.cases.some((item: { setup_turns?: string[] }) => (item.setup_turns?.length ?? 0) > 0));
 });
 
+test("rejects a conversation reused across dataset cases", async t => {
+  const root = fixture(t);
+  const plan = await planForRun();
+  const journal = EvaluationExecutionJournal.create({
+    path: join(root, "shared-conversation-journal.json"), runId: plan.run_id,
+    caseIds: plan.cases.map(item => item.id), currency: "USD",
+    budgetLimitMicros: 100_000_000, perCaseReservationMicros: 1_000_000
+  });
+  await assert.rejects(() => runJournaledEvaluation(plan, {
+    journal,
+    adapterConfigForCase: item => ({
+      baseUrl: "http://guifen-core-eval:8788", allowedHostnames: ["guifen-core-eval"],
+      deviceToken: "a".repeat(43), allowedOrigin: "http://evaluation.test",
+      conversationId: "00000000-0000-4000-8000-000000000001",
+      artifactDirectory: join(root, item.id), fetchImpl: fetch
+    }),
+    settleActualCostMicros: async () => 0
+  }), /EVALUATION_CASE_CONVERSATION_NOT_UNIQUE/);
+  assert.ok(journal.pendingCaseIds().length === 100);
+});
+
 test("executes each single-turn case in its own conversation and persists every checkpoint", async t => {
   const root = fixture(t);
   const plan = await planForRun();
