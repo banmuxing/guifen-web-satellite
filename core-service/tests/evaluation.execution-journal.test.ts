@@ -124,3 +124,15 @@ test("records a pre-dispatch failure without consuming the reserved budget", t =
   recovered.beginDispatch("case-2", "request-2");
   assert.equal(recovered.uncertainCases()[0]?.request_id, "request-2");
 });
+
+test("releases a reservation only for an explicit confirmed pre-acceptance rejection", t => {
+  const path = fixture(t, "confirmed-rejection");
+  const journal = create(path, 12_000_000, 6_000_000);
+  journal.beginDispatch("case-1", "request-1");
+  journal.failConfirmedNotAccepted("case-1", "CORE_RATE_LIMIT_REJECTED");
+  const recovered = EvaluationExecutionJournal.open(path);
+  assert.equal(recovered.snapshot().cases[0]?.status, "failed");
+  assert.equal(recovered.snapshot().cases[0]?.actual_cost_micros, 0);
+  assert.equal(recovered.snapshot().cases[0]?.reserved_cost_micros, null);
+  assert.deepEqual(recovered.pendingCaseIds(), ["case-2"]);
+});
