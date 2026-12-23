@@ -196,7 +196,10 @@ async function execute(flags: Flags): Promise<void> {
       deviceToken: config.deviceToken,
       allowedOrigin: config.allowedOrigin,
       conversationId: journal.caseRecord(item.id).conversation_id,
-      artifactDirectory: resolve(config.artifactDirectory, plan.run_id, item.id)
+      artifactDirectory: resolve(config.artifactDirectory, plan.run_id, item.id),
+      expectedProvider: plan.provider,
+      expectedModel: plan.model_id,
+      requireEvidence: true
     })
   });
   const snapshot = journal.snapshot();
