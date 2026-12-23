@@ -133,7 +133,7 @@ SQLite + WAL / 外部模型 API
 - **P3 后续增强：** 自动化证据判定、多步骤推理循环和更完整的重规划仍可继续增强；人工验收仍是最终状态门槛。
 - **P2 发布记录：** PR #254 已合并（`67be6151daad14f400ebad089b7ca367ef81a46a`）；Core CI 525/525 通过。镜像 Tag：`ghcr.io/banmuxing/guifen-core:sha-67be6151daad14f400ebad089b7ca367ef81a46a`；Digest：`sha256:9164b4bfe1ed14e1a480b2c3d01bb37762`。
 - **P3 发布记录：** PR #256、#257 已合并（最终提交 `25911db0acd5f2b499c50399630fefeea1c35ca6`）；Core CI 539/539 通过，0 失败；依赖审计 0 vulnerabilities；Docker 构建、健康检查一致性和持久化数据卷启动测试通过。镜像 Tag：`ghcr.io/banmuxing/guifen-core:sha-25911db0acd5f2b499c50399630fefeea1c35ca6`；Digest：`sha256:ae4b8fd275713fb55d6a2b6f64e8b325f509d40cdd73c763a413e12e673f4b6d`。
-- **下一阶段：** P4 Reflection/Dreaming（自动记忆候选提取、审核队列、低频预算控制反思）；P5 Model Routing & Evaluation（任务型模型路由、持续评测与回归门禁）。
+- **P4 Reflection/Dreaming（进行中）：** PR #259 实现首个垂直切片：默认关闭的低频反思、预算与暂停控制、真实用户消息来源校验、候选去重/冲突提示、提案审核边界和追加式运行审计；当前 PR CI 正在修复后复验，尚未合并/发布。详见 [Core P4 Reflection & Dreaming](docs/core-p4-reflection-dreaming.md)。
 - **生产边界：** 镜像发布不等于 Unraid 部署或真实对话验收；生产环境仍由用户控制。
 
 详细设计与验收范围见 [Core P2 跨会话记忆与项目连续性](docs/core-p2-cross-session-continuity.md) 与 [Core P3 推理规划与只读执行](docs/core-p3-reasoning-planner.md)。
