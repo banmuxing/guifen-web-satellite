@@ -293,7 +293,6 @@ export class CoreEvaluationAdapter {
   private async persistAnswer(
     caseId: string, requestId: string, turnId: string, answer: string, startedAt: number
   ): Promise<CoreEvaluationExecution> {
-    const evidence = await this.captureEvidence(caseId, requestId, turnId);
     const requestedDirectory = resolve(this.config.artifactDirectory);
     mkdirSync(requestedDirectory, { recursive: true, mode: 0o700 });
     const directory = realpathSync(requestedDirectory);
@@ -305,6 +304,7 @@ export class CoreEvaluationAdapter {
     }
     // mkdir's mode is ignored when the directory already exists; enforce privacy only after path validation.
     chmodSync(directory, 0o700);
+    const evidence = await this.captureEvidence(caseId, requestId, turnId, directory);
     const filename = "answer-" + caseId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json";
     const target = resolve(directory, filename);
     if (existsSync(target)) {
@@ -361,7 +361,7 @@ export class CoreEvaluationAdapter {
   }
 
   private async captureEvidence(
-    caseId: string, requestId: string, turnId: string
+    caseId: string, requestId: string, turnId: string, directory: string
   ): Promise<{
     traceRef: string | null;
     tokenUsage: CoreEvaluationExecution["tokenUsage"];
@@ -441,8 +441,6 @@ export class CoreEvaluationAdapter {
         billing: root?.billing ?? { status: "unavailable", actualCostMicros: null },
         captured_at: new Date().toISOString()
       };
-      const directory = resolve(this.config.artifactDirectory);
-      mkdirSync(directory, { recursive: true, mode: 0o700 });
       const tracePath = resolve(directory, "trace-" + caseId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json");
       const serialized = JSON.stringify(evidenceArtifact, null, 2) + "\n";
       if (existsSync(tracePath)) {
