@@ -148,11 +148,12 @@ export function validateEvaluationRunRecord(
   if (expectedDataset) {
     if (value.benchmark_version !== expectedDataset.benchmarkVersion) errors.push("benchmark_version_mismatch");
     if (value.benchmark_sha256 !== expectedDataset.benchmarkSha256) errors.push("benchmark_sha256_mismatch");
-    if (!Array.isArray(value.cases) || value.cases.length !== expectedDataset.cases.length) {
+    const actualCases = value.cases;
+    if (!Array.isArray(actualCases) || actualCases.length !== expectedDataset.cases.length) {
       errors.push("benchmark_case_count_mismatch");
     } else {
       expectedDataset.cases.forEach((expected, index) => {
-        const actual = value.cases![index];
+        const actual = actualCases[index];
         if (!object(actual) || actual.case_id !== expected.id || actual.category !== expected.category) {
           errors.push("benchmark_case_identity_mismatch_" + index);
         }

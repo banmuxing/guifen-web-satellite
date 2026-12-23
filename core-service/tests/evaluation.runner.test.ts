@@ -117,8 +117,8 @@ test("builds a complete human-reviewed run record and calculates category, cost,
   assert.equal(record.status, "completed");
   assert.equal(record.cases instanceof Array ? record.cases.length : -1, 100);
   assert.equal(record.hard_fail_count, 1);
-  assert.equal((record.category_scores as Record<string, { score: number; sample_count: number }>).general_knowledge.sample_count, 20);
-  assert.equal((record.category_scores as Record<string, { score: number }>).general_knowledge.score, 3.9875);
+  assert.equal((record.category_scores as Record<string, { score: number; sample_count: number }>).general_knowledge!.sample_count, 20);
+  assert.equal((record.category_scores as Record<string, { score: number }>).general_knowledge!.score, 3.9875);
   assert.equal(record.overall_score, 3.9979166666666663);
   assert.deepEqual(record.cost_summary, { currency: "CNY", min: 0.1, max: 0.2 });
   assert.deepEqual(record.latency_summary, { p50_ms: 10, p95_ms: 10, mean_ms: 10 });
