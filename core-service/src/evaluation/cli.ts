@@ -277,7 +277,7 @@ function reviewBilling(flags: Flags): void {
     reviewed_by: settled.reviewed_by
   }, null, 2) + "\n");
 }
-\nfunction finalize(flags: Flags): void {
+function finalize(flags: Flags): void {
   const directory = ensureOutsideRepository(required(flags, "dir"));
   const plan = readJson(resolve(directory, "run-plan.json")) as EvaluationRunPlan;
   const responses = readJson(resolve(directory, "responses.json")) as EvaluationResponses;
