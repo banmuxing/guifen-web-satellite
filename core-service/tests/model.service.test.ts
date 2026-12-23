@@ -297,3 +297,28 @@ test("attaches request audit hooks and records a parsed provider response", asyn
   assert.ok(captured?.audit);
   assert.equal(completed, true);
 });
+
+test("uses request-scoped routing model without mutating the active model", async () => {
+  const captured: ModelRequest[] = [];
+  const service = new ModelService(fakeProvider(async request => {
+    captured.push(request);
+    return { ...response, requestId: request.requestId, model: request.model };
+  }, async function* () {}), config);
+  service.setRoutingResolver(input => ({
+    policyVersion: "p5.1",
+    mode: "automatic",
+    taskType: input.requestId === "route-high" ? "complex_reasoning" : "conversation",
+    complexity: input.requestId === "route-high" ? "high" : "low",
+    providerId: input.providerId,
+    requestedModelId: input.selectedModelId,
+    selectedModelId: input.requestId === "route-high" ? "deepseek-v4-pro" : "deepseek-flash",
+    reason: "test"
+  }));
+  await Promise.all([
+    service.generate({ requestId: "route-high", messages: [{ role: "user", content: "分析复杂问题" }] }),
+    service.generate({ requestId: "route-low", messages: [{ role: "user", content: "你好" }] })
+  ]);
+  assert.deepEqual(captured.map(request => request.model).sort(), ["deepseek-flash", "deepseek-v4-pro"]);
+  assert.equal(service.selectedModelId, "deepseek-flash");
+  assert.ok(captured.every(request => request.routing?.policyVersion === "p5.1"));
+});

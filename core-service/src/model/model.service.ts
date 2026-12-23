@@ -81,7 +81,7 @@ export class ModelService {
   }
 
   private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens, routing?: ModelRouteDecision) {
-    return validateModelRequest({
+    const validated = validateModelRequest({
       requestId: input.requestId,
       model: routing?.selectedModelId ?? this.activeModelId,
       messages: input.messages,
@@ -94,8 +94,8 @@ export class ModelService {
       ...(input.tools === undefined ? {} : { tools: input.tools }),
       ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }),
       ...(input.allowUnexposedToolCalls === undefined ? {} : { allowUnexposedToolCalls: input.allowUnexposedToolCalls }),
-      ...(routing === undefined ? {} : { routing })
     });
+    return routing === undefined ? validated : { ...validated, routing };
   }
 
   private async generateWithOutputBudget(input: ModelInvocation, maxOutputTokens: number): Promise<ModelResponse> {
