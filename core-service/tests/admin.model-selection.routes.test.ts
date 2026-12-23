@@ -57,10 +57,10 @@ test("model catalog is protected and selection updates the actual runtime servic
     );
     const flash = catalog.json().models.find((model: { modelId: string }) => model.modelId === "deepseek-flash");
     const pro = catalog.json().models.find((model: { modelId: string }) => model.modelId === "deepseek-v4-pro");
-    const openai = catalog.json().models.find((model: { modelId: string }) => model.modelId === "gpt-5.4-mini");
+    const openaiModel = catalog.json().models.find((model: { modelId: string }) => model.modelId === "gpt-5.4-mini");
     assert.ok(flash.capabilities.includes("tool-calling") && flash.capabilities.includes("vision"));
     assert.ok(pro.capabilities.includes("tool-calling") && !pro.capabilities.includes("vision"));
-    assert.ok(!openai.capabilities.includes("tool-calling"));
+    assert.ok(!openaiModel.capabilities.includes("tool-calling"));
 
     const invalid = await state.app.inject({
       method: "PUT", url: "/admin/api/model/selection",
