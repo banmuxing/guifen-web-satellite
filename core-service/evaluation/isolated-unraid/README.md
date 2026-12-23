@@ -82,11 +82,36 @@ docker port guifen-core-p55-eval
 
 Provider Key 必须是独立评测凭据。只有在预算、权威计费证据和 runner 入口全部验收后，才通过隔离 Core 管理界面配置。严禁放入 Compose、shell history、Git 或 README。
 
-## 五、Provider 侧硬性消费上限
+## 五、DeepSeek 官方计费证据路径（聚合结算）
+
+DeepSeek 官方 FAQ 说明：
+
+- Usage 页面可以按时间范围与 API Key 筛选用量，并导出 ZIP；其中 amount CSV 包含按 Key 的用量明细。
+- Usage 页面支持导出带官方印章的用量账单，并选择账单时区。
+- Projects 页面支持按项目管理 API Key，并设置项目级月度消费限额；当前 FAQ 描述的限额周期为月度。
+- 公开的 Get User Balance API 仅返回账户余额信息，不是逐请求扣费流水。
+- 模型 API 响应中的 usage 是官方计费 Token 用量；公开价格表说明计费规则，但不能把本地估算结果冒充平台实际扣费账单。
+
+官方入口：
+- FAQ：https://api-docs.deepseek.com/faq/
+- Pricing：https://api-docs.deepseek.com/quick_start/pricing/
+- Balance API：https://api-docs.deepseek.com/api/get-user-balance
+
+因此，当前可行的候选方案不是逐请求实时结算，而是**专用项目 + 专用 API Key + 单次评测运行 + 官方按 Key 导出的实际用量账单**：
+
+1. 为评测新建独立 DeepSeek Project，并在该项目内新建唯一评测 API Key；不要复用 Default Project、生产 Key 或其他用途 Key。
+2. 设置并验证项目级月度消费限额。该项目在同一计费周期内不得有其他调用；如果平台界面不能确认限额是硬限制，停止评测。
+3. 一个计费周期只运行一轮评测，记录开始/结束时间、时区、项目与 Key 标识；不得把其他测试或人工调用混进同一个 Key。
+4. 运行后从 Usage 页面导出按 Key 的 amount CSV，并导出官方盖章用量账单。保留原始文件、导出时间、账单时区与 SHA-256。
+5. 将专用 Key 在评测时间窗内的实际账单金额作为该 run 的聚合权威费用证据；不能据此伪造每个 case/step 的独立实际费用。
+
+这意味着现有 runner 的逐步骤 settleActualCostMicros 接口与 DeepSeek 的公开计费证据粒度不匹配。后续必须改为：逐步骤先做不可绕过的最大费用预留和 Provider 项目月度硬限额保护；所有步骤完成后暂停后续 run，等待官方按 Key 账单导入并核验，再完成 run-level aggregate settlement。账单未到、无法归属、Key 有其他调用或金额超限时，run 保持未结算/indeterminate，不生成已完成的成本结论。不得用 Token 数乘公开单价替代实际账单。
+
+## 六、Provider 侧硬性消费上限
 
 真实模型评测前，必须使用专门评测 API Key/项目，不与生产凭据共用；设置并验证真实硬性消费上限，而不是通知阈值；保存限额与重置周期证据。达到预算、计费证据缺失、状态不确定、连续失败或人工中止时，立即停止后续步骤。如果 Provider 只支持告警而不支持硬限制，真实评测继续阻塞。
 
-## 六、停止与清理
+## 七、停止与清理
 
 停止容器但保留隔离数据：
 
