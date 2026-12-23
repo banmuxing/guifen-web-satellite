@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync,
   renameSync, writeFileSync
@@ -318,7 +318,7 @@ export class CoreEvaluationAdapter {
         throw new CoreEvaluationAdapterError("CORE_EVALUATION_ARTIFACT_CONFLICT", "indeterminate");
       }
     }
-    const temporary = target + ".tmp-" + createHash("sha256").update(requestId).digest("hex").slice(0, 12);
+    const temporary = target + ".tmp-" + randomUUID();
     const fd = openSync(temporary, "wx", 0o600);
     try {
       writeFileSync(fd, JSON.stringify({
