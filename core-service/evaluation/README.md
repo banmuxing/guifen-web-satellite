@@ -79,6 +79,12 @@ For each run, record:
 - four dimension scores, hard-fail flags, reviewer notes;
 - category totals, overall score, cost/latency/usage where available.
 
+## P5 model-routing regression evaluation
+
+P5 adds a deterministic offline route-policy regression suite. It verifies task classification, complexity bands, explicit opt-in, provider pinning, and capability pinning. These tests use no live provider credentials and incur no model charges.
+
+This is a routing-policy regression gate, not a live-model quality benchmark. The 100-case capability baseline remains `baseline_dataset_only` until a separately authorized, budgeted run is completed and reviewed. CI must never call live model providers.
+
 ## References to prior art
 
 This benchmark adopts evaluation discipline rather than importing a second runtime:
@@ -87,5 +93,8 @@ This benchmark adopts evaluation discipline rather than importing a second runti
 - OpenClaw: agent-loop, context-compaction and tool-policy regression scenarios.
 - AIRI: round/tool-invocation lifecycle and provider continuation scenarios.
 - Nestor: tool contract, search/read separation, and execution trace scenarios.
+- LiteLLM: model-group filtering, explicit routing strategies, classified failure handling, and one authoritative retry loop; Core adapts policy patterns without importing the Python proxy/runtime.
+- Promptfoo: provider comparison, assertions, and CI regression gates; Core keeps its own Node/SQLite evaluation format and does not add Promptfoo as a runtime dependency.
+- Langfuse: dataset/experiment/evaluator/score separation; Core does not ship private dialogue or memory to an external tracing service.
 - Existing Core research-provenance tests: source and execution facts must be auditable.
 

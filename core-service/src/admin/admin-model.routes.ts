@@ -6,6 +6,8 @@ import { createConfiguredModelProvider, type ModelRuntimeConfig } from "../model
 import type { FetchLike } from "../model/deepseek.adapter.js";
 import type { ModelBudgetRepository } from "../model/model-budget.repository.js";
 import type { ModelBudgetGuard } from "../model/model-budget.guard.js";
+import type { ModelRoutingRepository } from "../model/model-routing.repository.js";
+import { MODEL_ROUTING_POLICY_VERSION } from "../model/model-routing.js";
 
 const DELETE_CONFIRMATION = "DELETE PROVIDER KEY";
 
@@ -19,9 +21,10 @@ export function registerAdminModelRoutes(
     modelFetch?: FetchLike;
     budgets: ModelBudgetRepository;
     budgetGuard: ModelBudgetGuard;
+    routing: ModelRoutingRepository;
   }
 ): void {
-  const { credentials, settings, modelService, modelConfig, modelFetch, budgets, budgetGuard } = options;
+  const { credentials, settings, modelService, modelConfig, modelFetch, budgets, budgetGuard, routing } = options;
 
   app.get("/admin/api/model/providers", async () => ({
     masterKeyAvailable: credentials.masterKeyAvailable,
@@ -32,6 +35,42 @@ export function registerAdminModelRoutes(
     models: MODEL_CATALOG,
     selection: settings.getSelection()
   }));
+
+  app.get("/admin/api/model/routing", async () => ({
+    policyVersion: MODEL_ROUTING_POLICY_VERSION,
+    settings: routing.getSettings(),
+    supportedAutomaticRouting: {
+      providerId: "deepseek",
+      modelIds: ["deepseek-flash", "deepseek-v4-pro"],
+      constraints: ["tool_calls_remain_on_selected_model", "native_web_search_remains_on_selected_model", "other_providers_remain_on_selected_model"]
+    }
+  }));
+
+  app.get("/admin/api/model/routing/decisions", async () => ({
+    decisions: routing.listDecisions(50)
+  }));
+
+  app.put<{ Body: { enabled: boolean; confirmation?: string } }>("/admin/api/model/routing", {
+    schema: {
+      body: {
+        type: "object",
+        additionalProperties: false,
+        required: ["enabled"],
+        properties: {
+          enabled: { type: "boolean" },
+          confirmation: { type: "string", maxLength: 64 }
+        }
+      }
+    }
+  }, async (request, reply) => {
+    if (request.body.enabled && request.body.confirmation !== "ENABLE AUTOMATIC MODEL ROUTING") {
+      return reply.code(400).send({ error: "CORE_MODEL_ROUTING_CONFIRMATION_REQUIRED" });
+    }
+    return reply.send({
+      policyVersion: MODEL_ROUTING_POLICY_VERSION,
+      settings: routing.setEnabled(request.body.enabled, "lan-admin")
+    });
+  });
 
   app.get("/admin/api/model/budget", async () => {
     const budgetSettings = budgets.getSettings();
