@@ -271,7 +271,8 @@ test("recovers a dispatched setup step by its original request ID before continu
   });
   const firstCase = plan.cases.find(item => (item.setup_turns?.length ?? 0) > 0)!;
   const firstPrompt = firstCase.setup_turns![0]!;
-  const conversationId = "00000000-0000-4000-8000-000000000001";
+  const firstCaseIndex = plan.cases.findIndex(item => item.id === firstCase.id);
+  const conversationId = "00000000-0000-4000-8000-" + String(firstCaseIndex + 1).padStart(12, "0");
   mkdirSync(join(root, "recovery-artifacts"), { recursive: true });
   const conversationByCase = new Map<string, string>();
   const journal = EvaluationStepExecutionJournal.create({
