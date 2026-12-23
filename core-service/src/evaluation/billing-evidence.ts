@@ -72,10 +72,16 @@ function artifactRecord(input: BillingArtifactInput, repositoryRoot: string): Bi
   };
 }
 
-function recordSha256(record: Omit<ProviderBillingEvidenceRecord, "record_sha256"> | ProviderBillingEvidenceRecord): string {\n  const { record_sha256: _ignored, ...payload } = record as ProviderBillingEvidenceRecord;\n  return createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex");\n}\n\nfunction validateEvidenceRecord(record: ProviderBillingEvidenceRecord): void {
+function recordSha256(record: Omit<ProviderBillingEvidenceRecord, "record_sha256"> | ProviderBillingEvidenceRecord): string {
+  const { record_sha256: _ignored, ...payload } = record as ProviderBillingEvidenceRecord;
+  return createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex");
+}
+
+function validateEvidenceRecord(record: ProviderBillingEvidenceRecord): void {
   if (!record || typeof record !== "object" ||
       record.schema_version !== "1.0.0" ||
-      typeof record.evidence_id !== "string" || !/^[0-9a-f-]{36}$/i.test(record.evidence_id) ||\n      typeof record.record_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(record.record_sha256) ||
+      typeof record.evidence_id !== "string" || !/^[0-9a-f-]{36}$/i.test(record.evidence_id) ||
+      typeof record.record_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(record.record_sha256) ||
       typeof record.run_id !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(record.run_id) ||
       typeof record.provider !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(record.provider) ||
       typeof record.key_fingerprint_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(record.key_fingerprint_sha256) ||
