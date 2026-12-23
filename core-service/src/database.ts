@@ -26,6 +26,7 @@ import { taskPlanningMigrationV25 } from "./planning/task-planning.migrations.js
 import { taskPlanReadOnlyExecutionMigrationV26 } from "./planning/task-plan-execution.migrations.js";
 import { memoryReflectionMigrationV27 } from "./memory/memory-reflection.migrations.js";
 import { modelRoutingMigrationV28, modelRoutingBudgetGateMigrationV29 } from "./model/model-routing.migrations.js";
+import { modelQualityFeedbackMigrationV30 } from "./model/model-quality.migrations.js";
 
 export const coreMigrations: CoreMigration[] = [
   identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4,
@@ -40,7 +41,8 @@ export const coreMigrations: CoreMigration[] = [
   taskPlanReadOnlyExecutionMigrationV26,
   memoryReflectionMigrationV27,
   modelRoutingMigrationV28,
-  modelRoutingBudgetGateMigrationV29
+  modelRoutingBudgetGateMigrationV29,
+  modelQualityFeedbackMigrationV30
 ];
 
 export type CoreDatabase = InstanceType<typeof Database>;
