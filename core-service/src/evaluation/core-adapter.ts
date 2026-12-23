@@ -145,7 +145,7 @@ export class CoreEvaluationAdapter {
     if (!prompt.trim() || prompt.length > 32_000) {
       throw new CoreEvaluationAdapterError("CORE_EVALUATION_PROMPT_INVALID", "definite_failure");
     }
-    const requestId = createEvaluationRequestId(this.config.runId, caseId);
+    const requestId = createEvaluationRequestId(this.config.runId, caseId, prompt);
     const startedAt = Date.now();
     const headers = {
       cookie: "__Secure-guifen_core=" + this.config.deviceToken,
@@ -215,9 +215,9 @@ export class CoreEvaluationAdapter {
   }
 
   /** Reconcile a previously journaled request without issuing another POST. */
-  async reconcileCase(caseIdValue: string): Promise<CoreEvaluationExecution> {
+  async reconcileCase(caseIdValue: string, prompt: string): Promise<CoreEvaluationExecution> {
     const caseId = safeSegment(caseIdValue);
-    const requestId = createEvaluationRequestId(this.config.runId, caseId);
+    const requestId = createEvaluationRequestId(this.config.runId, caseId, prompt);
     return this.reconcileOriginalRequest(caseId, requestId, Date.now());
   }
 
