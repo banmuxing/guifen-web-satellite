@@ -233,7 +233,7 @@ test("polls a 202 submission through the authoritative request status endpoint",
           assistantMessage: null
         }), { status: 202 });
       }
-      if (url.includes("/core/v1/requests/")) {
+      if (url.includes("/core/v1/requests/") && !url.endsWith("/evidence")) {
         statuses += 1;
         return completed(requestId);
       }
