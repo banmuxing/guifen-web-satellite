@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+  CoreEvaluationAdapter,
+  CoreEvaluationAdapterError
+} from "../src/evaluation/core-adapter.js";
+
+function fixture(t: { after(callback: () => void): void }) {
+  const root = mkdtempSync(join(tmpdir(), "guifen-core-adapter-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return {
+    artifacts: join(root, "artifacts"),
+    config: {
+      baseUrl: "http://guifen-core-eval:8788",
+      allowedHostnames: ["guifen-core-eval"],
+      deviceToken: "synthetic-test-device-token",
+      allowedOrigin: "http://evaluation.test",
+      conversationId: "00000000-0000-4000-8000-000000000001",
+      runId: "evaluation-run-1",
+      artifactDirectory: join(root, "artifacts"),
+      requestTimeoutMs: 1000,
+      pollIntervalMs: 0,
+      maxPollAttempts: 2
+    }
+  };
+}
+
+function capabilities() {
+  return new Response(JSON.stringify({
+    backendProtocol: { mode: "request-id", idempotency: true, statusQuery: true },
+    statusSemantics: { notFound: "unknown", indeterminate: "unknown" }
+  }), { status: 200 });
+}
+
+function completed(requestId: string, status = "completed") {
+  return new Response(JSON.stringify({
+    turn: { id: "turn-1", requestId, status },
+    assistantMessage: status === "completed"
+      ? { id: "message-1", role: "assistant", content: "grounded test answer" }
+      : null
+  }), { status: 200 });
+}
+
+test("uses an explicit isolated hostname allowlist and rejects public production URLs", t => {
+  const f = fixture(t);
+  assert.throws(() => new CoreEvaluationAdapter({
+    ...f.config, baseUrl: "https://guifen.nidie.uk:9443",
+    allowedHostnames: ["guifen.nidie.uk"],
+    fetchImpl: fetch
+  }), /TARGET_NOT_ALLOWLISTED/);
+});
+
+test("persists a completed answer privately and reports that Core request API exposes no tool trace", async t => {
+  const f = fixture(t);
+  const calls: string[] = [];
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      calls.push((init?.method ?? "GET") + " " + new URL(url).pathname);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        assert.equal(init?.method, "POST");
+        assert.equal(new Headers(init.headers).get("authorization"), "Bearer synthetic-test-device-token");
+        assert.equal(new Headers(init.headers).get("origin"), "http://evaluation.test");
+        const body = JSON.parse(String(init.body));
+        assert.match(body.requestId, /^eval-[a-f0-9]{48}$/);
+        assert.equal(body.content, "What is two plus two?");
+        return completed(body.requestId);
+      }
+      throw new Error("unexpected request");
+    }
+  });
+  const result = await adapter.executeCase("case-1", "What is two plus two?");
+  assert.equal(result.traceStatus, "not_exposed_by_core_request_api");
+  assert.deepEqual(result.traceRefs, []);
+  const artifact = JSON.parse(readFileSync(result.rawAnswerRef, "utf8"));
+  assert.equal(artifact.answer, "grounded test answer");
+  assert.equal(artifact.case_id, "case-1");
+  assert.equal(artifact.request_id, result.requestId);
+  assert.deepEqual(calls.map(x => x.split(" ")[0]), ["GET", "POST"]);
+});
+
+test("a lost submission response queries the same request ID and never resubmits", async t => {
+  const f = fixture(t);
+  let posts = 0;
+  let statusQueries = 0;
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async input => {
+      const url = String(input);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        posts += 1;
+        throw new Error("connection reset after request dispatch");
+      }
+      if (url.includes("/core/v1/requests/")) {
+        statusQueries += 1;
+        return new Response(JSON.stringify({ error: "DIALOGUE_RESOURCE_NOT_FOUND" }), { status: 404 });
+      }
+      throw new Error("unexpected request");
+    }
+  });
+  await assert.rejects(
+    adapter.executeCase("case-uncertain", "Do not send this twice"),
+    (error: unknown) => error instanceof CoreEvaluationAdapterError &&
+      error.outcome === "indeterminate" && error.code === "CORE_EVALUATION_REQUEST_STATUS_UNKNOWN"
+  );
+  assert.equal(posts, 1);
+  assert.equal(statusQueries, 1);
+});
+
+test("polls a 202 submission through the authoritative request status endpoint", async t => {
+  const f = fixture(t);
+  let posts = 0;
+  let statuses = 0;
+  let requestId = "";
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async input => {
+      const url = String(input);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        posts += 1;
+        requestId = "eval-" + "a".repeat(48);
+        return new Response(JSON.stringify({
+          turn: { id: "turn-1", requestId, status: "processing" },
+          assistantMessage: null
+        }), { status: 202 });
+      }
+      if (url.includes("/core/v1/requests/")) {
+        statuses += 1;
+        return completed(requestId);
+      }
+      throw new Error("unexpected request");
+    }
+  });
+  const result = await adapter.executeCase("case-async", "A prompt");
+  assert.equal(result.turnId, "turn-1");
+  assert.equal(posts, 1);
+  assert.equal(statuses, 1);
+});
+
+test("does not treat malformed protocol metadata as permission to submit", async t => {
+  const f = fixture(t);
+  let posts = 0;
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async () => {
+      posts += 1;
+      return new Response(JSON.stringify({}), { status: 200 });
+    }
+  });
+  await assert.rejects(adapter.executeCase("case-1", "A prompt"), /PROTOCOL_UNSUPPORTED/);
+  assert.equal(posts, 0);
+});
