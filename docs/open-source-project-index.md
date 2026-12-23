@@ -371,7 +371,7 @@ ROS 2、LeRobot、OpenVLA、MoveIt 2、Gazebo、Reachy 2、VRM、Inochi2D、Medi
 - Core 自己做确定性任务分类、能力筛选、预算门控和路由决策；LLM 不决定自身权限或费用边界。
 - 自动路由默认关闭，必须由 LAN 管理员显式启用。
 - 当前只在价格已核验的 DeepSeek Flash/Pro 之间尝试任务复杂度路由。
-- 工具调用、原生联网和未核验供应商能力保持管理员选择；不确定结果不跨 Provider 重发。
+- DeepSeek Flash 与 Pro 的官方模型说明均确认支持 Tool Calls，因此 Core 函数工具可在二者间按任务复杂度路由；原生联网因模型能力绑定仍保持管理员选择，其他未核价供应商不参与自动路由。不确定结果不跨 Provider 重发。
 - 路由审计只记录策略版本、任务类型、复杂度、Provider/Model、选择原因和 attempt，不保存 Prompt 或记忆正文。
 - 真实模型评测必须有明确费用预算和单独授权；CI 只运行 Mock/确定性测试，不产生真实模型费用。
 
