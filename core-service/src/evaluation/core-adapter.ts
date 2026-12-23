@@ -85,8 +85,13 @@ function validateConfig(config: CoreEvaluationAdapterConfig): URL {
       !/^(?:localhost|127\.0\.0\.1|\[::1\]|[a-z0-9.-]+\.test|[a-z0-9.-]+\.internal|guifen-core-eval)$/.test(hostname)) {
     throw new Error("CORE_EVALUATION_TARGET_NOT_ALLOWLISTED");
   }
+  let origin: URL;
+  try { origin = new URL(config.allowedOrigin); }
+  catch { throw new Error("CORE_EVALUATION_AUTH_CONFIGURATION_INVALID"); }
   if (typeof config.deviceToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(config.deviceToken) ||
-      !/^https?:\/\//.test(config.allowedOrigin)) {
+      (origin.protocol !== "http:" && origin.protocol !== "https:") ||
+      origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash ||
+      origin.origin !== config.allowedOrigin) {
     throw new Error("CORE_EVALUATION_AUTH_CONFIGURATION_INVALID");
   }
   safeSegment(config.runId);
@@ -94,7 +99,9 @@ function validateConfig(config: CoreEvaluationAdapterConfig): URL {
   if (!isAbsolute(config.artifactDirectory)) throw new Error("CORE_EVALUATION_ARTIFACT_PATH_INVALID");
   const artifactDirectory = resolve(config.artifactDirectory);
   const parent = realpathSync(dirname(artifactDirectory));
-  const canonical = resolve(parent, artifactDirectory.slice(dirname(artifactDirectory).length + 1));
+  const canonical = existsSync(artifactDirectory)
+    ? realpathSync(artifactDirectory)
+    : resolve(parent, artifactDirectory.slice(dirname(artifactDirectory).length + 1));
   const rel = relative(realpathSync(process.cwd()), canonical);
   if (rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel))) {
     throw new Error("CORE_EVALUATION_ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY");
