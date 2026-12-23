@@ -47,9 +47,14 @@ function validateDocument(value: unknown): EvaluationJournalDocument {
     throw new Error("EVALUATION_JOURNAL_DOCUMENT_INVALID");
   }
   const doc = value as EvaluationJournalDocument;
-  if (doc.schema_version !== "1.0.0" || !doc.run_id ||
+  if (doc.schema_version !== "1.0.0" || typeof doc.run_id !== "string" ||
+      !doc.run_id.trim() || doc.run_id.length > 128 ||
+      !Number.isFinite(Date.parse(doc.created_at)) ||
+      !Number.isFinite(Date.parse(doc.updated_at)) ||
       (doc.currency !== "CNY" && doc.currency !== "USD") ||
-      !Array.isArray(doc.cases)) throw new Error("EVALUATION_JOURNAL_DOCUMENT_INVALID");
+      !Array.isArray(doc.cases) || doc.cases.length === 0) {
+    throw new Error("EVALUATION_JOURNAL_DOCUMENT_INVALID");
+  }
   assertSafeInteger(doc.budget_limit_micros, "EVALUATION_JOURNAL_BUDGET_INVALID");
   assertSafeInteger(doc.per_case_reservation_micros, "EVALUATION_JOURNAL_RESERVATION_INVALID");
   if (doc.per_case_reservation_micros === 0 ||
@@ -59,7 +64,11 @@ function validateDocument(value: unknown): EvaluationJournalDocument {
   const ids = new Set<string>();
   const requestIds = new Set<string>();
   let committedAndReserved = 0;
-  for (const item of doc.cases) {
+  for (const rawItem of doc.cases) {
+    if (typeof rawItem !== "object" || rawItem === null || Array.isArray(rawItem)) {
+      throw new Error("EVALUATION_JOURNAL_CASE_INVALID");
+    }
+    const item = rawItem as EvaluationJournalCase;
     assertCaseId(item.case_id);
     if (ids.has(item.case_id)) throw new Error("EVALUATION_JOURNAL_CASE_DUPLICATE");
     ids.add(item.case_id);
@@ -71,14 +80,31 @@ function validateDocument(value: unknown): EvaluationJournalDocument {
       if (requestIds.has(item.request_id)) throw new Error("EVALUATION_JOURNAL_REQUEST_ID_DUPLICATE");
       requestIds.add(item.request_id);
     }
-    if (item.reserved_cost_micros !== null) assertSafeInteger(item.reserved_cost_micros, "EVALUATION_JOURNAL_RESERVATION_INVALID");
-    if (item.actual_cost_micros !== null) assertSafeInteger(item.actual_cost_micros, "EVALUATION_JOURNAL_COST_INVALID");
+    if (item.reserved_cost_micros !== null) {
+      assertSafeInteger(item.reserved_cost_micros, "EVALUATION_JOURNAL_RESERVATION_INVALID");
+      if (item.reserved_cost_micros > doc.per_case_reservation_micros) {
+        throw new Error("EVALUATION_JOURNAL_RESERVATION_INVALID");
+      }
+    }
+    if (item.actual_cost_micros !== null) {
+      assertSafeInteger(item.actual_cost_micros, "EVALUATION_JOURNAL_COST_INVALID");
+      if (item.actual_cost_micros > doc.per_case_reservation_micros) {
+        throw new Error("EVALUATION_JOURNAL_COST_EXCEEDS_RESERVATION");
+      }
+    }
+    if (item.reserved_cost_micros !== null && item.actual_cost_micros !== null) {
+      throw new Error("EVALUATION_JOURNAL_CASE_COST_STATE_INVALID");
+    }
     committedAndReserved += item.actual_cost_micros ?? item.reserved_cost_micros ?? 0;
+    if (!Number.isSafeInteger(committedAndReserved)) {
+      throw new Error("EVALUATION_JOURNAL_BUDGET_INVALID");
+    }
     if (!Array.isArray(item.trace_refs) || !item.trace_refs.every((ref: unknown) => typeof ref === "string" && ref.length > 0)) {
       throw new Error("EVALUATION_JOURNAL_TRACE_INVALID");
     }
     if ((item.status === "dispatching" || item.status === "indeterminate") &&
-        (item.request_id === null || item.reserved_cost_micros === null)) {
+        (item.request_id === null || item.reserved_cost_micros === null ||
+         item.actual_cost_micros !== null)) {
       throw new Error("EVALUATION_JOURNAL_UNCERTAIN_CASE_INVALID");
     }
     if (item.status === "pending" &&
@@ -92,6 +118,11 @@ function validateDocument(value: unknown): EvaluationJournalDocument {
     }
     if (item.status === "failed" && item.reserved_cost_micros !== null) {
       throw new Error("EVALUATION_JOURNAL_FAILED_CASE_INVALID");
+    }
+    if (item.status === "completed" &&
+        item.actual_cost_micros !== null &&
+        item.actual_cost_micros > doc.per_case_reservation_micros) {
+      throw new Error("EVALUATION_JOURNAL_COST_EXCEEDS_RESERVATION");
     }
   }
   if (committedAndReserved > doc.budget_limit_micros) {
