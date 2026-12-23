@@ -45,6 +45,24 @@ function completed(requestId: string, status = "completed") {
   }), { status: 200 });
 }
 
+function completedEvidence() {
+  return new Response(JSON.stringify({
+    evidenceVersion: 1,
+    turn: { status: "completed", errorCode: null, createdAt: "2026-12-23T00:00:00.000Z", completedAt: "2026-12-23T00:00:01.000Z" },
+    modelInvocation: {
+      status: "completed", provider: "deepseek", model: "deepseek-flash", durationMs: 900,
+      usage: { inputTokens: 21, outputTokens: 13, totalTokens: 34, cacheHitInputTokens: 0, cacheMissInputTokens: 21, reasoningTokens: null }
+    },
+    researchExecutions: [{
+      id: "tool-execution-1", sequenceNo: 0, toolId: "read_public_page", status: "succeeded",
+      startedAt: "2026-12-23T00:00:00.100Z", completedAt: "2026-12-23T00:00:00.500Z",
+      durationMs: 400, errorCode: null, resultSha256: "a".repeat(64), reused: false,
+      targetUrl: "https://example.com/"
+    }],
+    billing: { status: "unavailable", actualCostMicros: null }
+  }), { status: 200 });
+}
+
 test("uses an explicit isolated hostname allowlist and rejects public production URLs", t => {
   const f = fixture(t);
   assert.throws(() => new CoreEvaluationAdapter({
@@ -98,17 +116,21 @@ test("persists a completed answer privately and reports that Core request API ex
         assert.equal(body.content, "What is two plus two?");
         return completed(body.requestId);
       }
+      if (url.endsWith("/evidence")) return completedEvidence();
       throw new Error("unexpected request");
     }
   });
   const result = await adapter.executeCase("case-1", "What is two plus two?");
-  assert.equal(result.traceStatus, "not_exposed_by_core_request_api");
-  assert.deepEqual(result.traceRefs, []);
+  assert.equal(result.traceStatus, "available");
+  assert.equal(result.traceRefs.length, 1);
+  assert.equal(result.tokenUsage?.inputTokens, 21);
+  const trace = JSON.parse(readFileSync(result.traceRefs[0]!, "utf8"));
+  assert.equal(trace.research_executions[0].toolId, "read_public_page");
   const artifact = JSON.parse(readFileSync(result.rawAnswerRef, "utf8"));
   assert.equal(artifact.answer, "grounded test answer");
   assert.equal(artifact.case_id, "case-1");
   assert.equal(artifact.request_id, result.requestId);
-  assert.deepEqual(calls.map(x => x.split(" ")[0]), ["GET", "POST"]);
+  assert.deepEqual(calls.map(x => x.split(" ")[0]), ["GET", "POST", "GET"]);
 });
 
 test("reuses an identical private answer artifact after a crash before journal settlement", async t => {
@@ -125,11 +147,12 @@ test("reuses an identical private answer artifact after a crash before journal s
         const requestId = JSON.parse(String(init?.body)).requestId;
         return completed(requestId);
       }
-      if (url.includes("/core/v1/requests/")) {
+      if (url.includes("/core/v1/requests/") && !url.endsWith("/evidence")) {
         statusReads += 1;
         const requestId = url.slice(url.lastIndexOf("/") + 1);
         return completed(decodeURIComponent(requestId));
       }
+      if (url.endsWith("/evidence")) return completedEvidence();
       throw new Error("unexpected request");
     }
   });
@@ -324,11 +347,12 @@ test("reconciles an uncertain journal entry with status-only GET and no POST", a
     fetchImpl: async (input, init) => {
       if (init?.method === "POST") posts += 1;
       const url = String(input);
-      if (url.includes("/core/v1/requests/")) {
+      if (url.includes("/core/v1/requests/") && !url.endsWith("/evidence")) {
         statusReads += 1;
         const requestId = url.slice(url.lastIndexOf("/") + 1);
         return completed(decodeURIComponent(requestId));
       }
+      if (url.endsWith("/evidence")) return new Response(JSON.stringify({ error: "evidence unavailable" }), { status: 404 });
       throw new Error("recovery must not call any other endpoint");
     }
   });
