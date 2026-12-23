@@ -23,5 +23,7 @@
   "category_scores": null,
   "overall_score": null,
   "hard_fail_count": null,
+  "cost_summary": null,
+  "latency_summary": null,
   "notes": "Template only. Do not fill with invented or estimated results."
 }

@@ -66,7 +66,7 @@ Hard-fail flags (record separately; do not hide them inside an average):
 
 ## Result record template
 
-Start from `run-record.template.json`. Keep one immutable record per run; do not overwrite previous results. Store raw answers and trace artifacts in a restricted evaluation location, not in public CI logs.
+Start from `run-record.template.json` and validate against `run-record.schema.json` using Core’s offline run-record validator. Keep one immutable record per run; do not overwrite previous results. Store raw answers and trace artifacts in a restricted evaluation location, not in public CI logs. CI validates the baseline dataset integrity and template shape; it does not claim any live-model score.
 
 For each run, record:
 - run ID and timestamp;
@@ -83,7 +83,7 @@ For each run, record:
 
 P5 adds a deterministic offline route-policy regression suite. It verifies task classification, complexity bands, explicit opt-in, provider pinning, and capability pinning. These tests use no live provider credentials and incur no model charges.
 
-This is a routing-policy regression gate, not a live-model quality benchmark. The 100-case capability baseline remains `baseline_dataset_only` until a separately authorized, budgeted run is completed and reviewed. CI must never call live model providers.
+This is a routing-policy regression gate, not a live-model quality benchmark. The run-record validator checks 100-case completion, six category score groups, four dimension scores, hard-fail fields, cost/latency/usage types, unique case IDs, and forbids embedding raw prompts or answers in the summary record. The 100-case capability baseline remains `baseline_dataset_only` until a separately authorized, budgeted run is completed and reviewed. CI must never call live model providers.
 
 ## References to prior art
 

@@ -57,23 +57,38 @@ export class ModelRoutingRepository {
     );
   }
 
+  recordBudgetGate(requestId: string, result: "not_enforced" | "allowed" | "blocked", errorCode: string | null = null): void {
+    const row = this.database.prepare(
+      "SELECT id FROM model_route_decisions WHERE request_id = ? ORDER BY attempt_no DESC LIMIT 1"
+    ).get(requestId) as { id: string } | undefined;
+    if (!row) return;
+    this.database.prepare(`
+      INSERT INTO model_route_budget_gates (route_decision_id, result, error_code, checked_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(route_decision_id) DO UPDATE SET
+        result = excluded.result, error_code = excluded.error_code, checked_at = excluded.checked_at
+    `).run(row.id, result, errorCode?.slice(0, 96) ?? null, new Date().toISOString());
+  }
+
   listDecisions(limit = 50) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("CORE_MODEL_ROUTING_LIMIT_INVALID");
     const rows = this.database.prepare(`
       SELECT id, request_id, attempt_no, policy_version, routing_mode, task_type,
-        complexity, provider_id, requested_model_id, selected_model_id, reason, reasoning_mode, max_output_tokens, created_at
-      FROM model_route_decisions ORDER BY created_at DESC, attempt_no DESC LIMIT ?
+        complexity, provider_id, requested_model_id, selected_model_id, reason, reasoning_mode, max_output_tokens, created_at, gate.result AS budget_gate_result, gate.error_code AS budget_gate_error_code
+      FROM model_route_decisions
+      LEFT JOIN model_route_budget_gates gate ON gate.route_decision_id = model_route_decisions.id
+      ORDER BY model_route_decisions.created_at DESC, model_route_decisions.attempt_no DESC LIMIT ?
     `).all(limit) as Array<{
       id: string; request_id: string; attempt_no: number; policy_version: string;
       routing_mode: string; task_type: string; complexity: string; provider_id: string;
-      requested_model_id: string; selected_model_id: string; reason: string; reasoning_mode: "enabled" | null; max_output_tokens: number | null; created_at: string;
+      requested_model_id: string; selected_model_id: string; reason: string; reasoning_mode: "enabled" | null; max_output_tokens: number | null; created_at: string; budget_gate_result: "not_enforced" | "allowed" | "blocked" | null; budget_gate_error_code: string | null;
     }>;
     return rows.map(row => ({
       id: row.id, requestId: row.request_id, attemptNo: row.attempt_no,
       policyVersion: row.policy_version, mode: row.routing_mode, taskType: row.task_type,
       complexity: row.complexity, providerId: row.provider_id,
       requestedModelId: row.requested_model_id, selectedModelId: row.selected_model_id,
-      reason: row.reason, reasoningMode: row.reasoning_mode, maxOutputTokens: row.max_output_tokens, createdAt: row.created_at
+      reason: row.reason, reasoningMode: row.reasoning_mode, maxOutputTokens: row.max_output_tokens, budgetGateResult: row.budget_gate_result, budgetGateErrorCode: row.budget_gate_error_code, createdAt: row.created_at
     }));
   }
 }

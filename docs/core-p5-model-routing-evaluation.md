@@ -70,15 +70,16 @@ P5.1 仅在价格已经核验的 DeepSeek Flash/Pro 之间自动路由；官方�
 
 ## 4. 审计与数据
 
-Migration v28 新增：
+Migration v28/v29 新增：
 - 自动路由设置与设置变更审计；
 - 每个 request 的模型路由决策记录（attempt、task type、complexity、provider、requested/selected model、policy version、reason、reasoning mode、output-token budget）。
+- Migration v29 新增每个路由决策对应的预算门控结果：`not_enforced`、`allowed` 或 `blocked`；拒绝原因只保存标准化诊断码，不保存用户内容。
 
 不记录 Prompt、消息正文、私人记忆、密钥或工具参数。实际 provider request 仍由现有 ModelRequestAuditRepository 记录；路由意图与实际请求审计可以交叉核对。
 
 ## 5. 评测策略
 
-- CI：纯确定性分类/路由测试、设置默认关闭、Provider pinning、tool/native-search pinning、并发 request-scoped 模型选择、审计无正文检查；不使用真实 API Key，不产生费用。
+- CI：纯确定性分类/路由测试、设置默认关闭、Provider pinning、native-search pinning、并发 request-scoped 模型选择、预算门控审计、评测记录 schema 与 100-case 数据集完整性检查；不使用真实 API Key，不产生费用。
 - P0 100-case 基线：仍是 baseline dataset only。没有实际运行 100 题、人工评分前，不得宣称桂芬儿模型质量提升或 P5 全面验收。
 - 真实模型对比：必须单独授权、限定 Provider/模型/题量/Token 与费用预算；保存 Core SHA、数据集 SHA、prompt/policy 版本、每题输出、工具 Trace、四维人工评分、hard-fail、成本和延迟。
 - 报告必须按六类分别呈现分数与样本数，单列 hard-fail；不能只给总分，也不能将 Mock 测试冒充模型能力测试。
