@@ -430,11 +430,11 @@ export function buildEvaluationRunRecord(input: {
   if (!Array.isArray(responses.cases) || !Array.isArray(review.cases)) throw new Error("EVALUATION_CASE_SET_INVALID");
   if (!nonEmpty(review.reviewer)) throw new Error("EVALUATION_REVIEWER_REQUIRED");
   if (review.notes !== undefined && typeof review.notes !== "string") throw new Error("EVALUATION_REVIEW_NOTES_INVALID");
+  assertSameCaseOrder(plan.cases, responses.cases);
+  assertSameCaseOrder(plan.cases, review.cases);
   if (review.cases.some((item, index) => item.category !== plan.cases[index]?.category)) {
     throw new Error("EVALUATION_REVIEW_CATEGORY_MISMATCH");
   }
-  assertSameCaseOrder(plan.cases, responses.cases);
-  assertSameCaseOrder(plan.cases, review.cases);
 
   const reviewById = new Map(review.cases.map(item => [item.case_id, item]));
   const cases = responses.cases.map(response => {
