@@ -215,18 +215,27 @@ function syncResponsesFromJournal(plan: EvaluationRunPlan, journal: EvaluationSt
           answer.request_id !== final.request_id || typeof answer.answer !== "string" || !answer.answer.trim()) {
         throw new Error("EVALUATION_ANSWER_ARTIFACT_IDENTITY_MISMATCH");
       }
-      const tracePath = ensureOutsideRepository(final.trace_refs[0]!);
-      const traceStat = lstatSync(tracePath);
-      if (!traceStat.isFile() || traceStat.isSymbolicLink()) throw new Error("EVALUATION_TRACE_ARTIFACT_INVALID");
-      const trace = readJson(tracePath) as Record<string, unknown>;
-      if (trace.run_id !== plan.run_id || trace.case_id !== item.id ||
-          trace.request_id !== final.request_id) throw new Error("EVALUATION_TRACE_ARTIFACT_IDENTITY_MISMATCH");
-      const usage = trace.token_usage as Record<string, unknown> | null;
+      const traceRefs = steps.flatMap(step => step.trace_refs);
+      const usages = steps.map(step => {
+        if (step.trace_refs.length === 0) throw new Error("EVALUATION_COMPLETED_STEP_TRACE_MISSING");
+        const tracePath = ensureOutsideRepository(step.trace_refs[0]!);
+        const traceStat = lstatSync(tracePath);
+        if (!traceStat.isFile() || traceStat.isSymbolicLink()) throw new Error("EVALUATION_TRACE_ARTIFACT_INVALID");
+        const trace = readJson(tracePath) as Record<string, unknown>;
+        if (trace.run_id !== plan.run_id || trace.case_id !== item.id ||
+            trace.request_id !== step.request_id) throw new Error("EVALUATION_TRACE_ARTIFACT_IDENTITY_MISMATCH");
+        return trace.token_usage as Record<string, unknown> | null;
+      });
+      const sumUsage = (key: "inputTokens" | "outputTokens"): number | null => {
+        if (usages.some(usage => typeof usage?.[key] !== "number" ||
+            !Number.isSafeInteger(usage[key]) || Number(usage[key]) < 0)) return null;
+        return usages.reduce((sum, usage) => sum + Number(usage![key]), 0);
+      };
       return {
         case_id: item.id, status: "completed" as const, raw_answer_ref: answerPath,
-        context_manifest_ref: null, trace_refs: [...final.trace_refs], latency_ms: null,
-        input_tokens: typeof usage?.inputTokens === "number" ? usage.inputTokens : null,
-        output_tokens: typeof usage?.outputTokens === "number" ? usage.outputTokens : null,
+        context_manifest_ref: null, trace_refs: traceRefs, latency_ms: null,
+        input_tokens: sumUsage("inputTokens"),
+        output_tokens: sumUsage("outputTokens"),
         cost: null
       };
     }
