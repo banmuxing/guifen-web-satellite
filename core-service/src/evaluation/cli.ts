@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   buildEvaluationRunRecord,
   compareEvaluationRunRecords,
@@ -69,6 +70,23 @@ function ensureOutsideRepository(pathValue: string): string {
   const insideRepository = rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel));
   if (insideRepository) throw new Error("EVALUATION_ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY");
   return canonical;
+}
+
+function assertPlanMatchesCurrentDataset(plan: unknown, datasetRaw: string): asserts plan is EvaluationRunPlan {
+  const dataset = parseEvaluationDataset(datasetRaw);
+  const expectedHash = createHash("sha256").update(datasetRaw, "utf8").digest("hex");
+  if (typeof plan !== "object" || plan === null || Array.isArray(plan)) {
+    throw new Error("EVALUATION_PLAN_DATASET_MISMATCH");
+  }
+  const value = plan as Partial<EvaluationRunPlan>;
+  if (value.schema_version !== "1.0.0" ||
+      value.benchmark_id !== dataset.benchmark_id ||
+      value.benchmark_version !== dataset.benchmark_version ||
+      value.benchmark_sha256 !== expectedHash ||
+      !Array.isArray(value.cases) ||
+      !isDeepStrictEqual(value.cases, dataset.cases)) {
+    throw new Error("EVALUATION_PLAN_DATASET_MISMATCH");
+  }
 }
 
 function containsCredentialField(value: unknown): boolean {
@@ -252,7 +270,9 @@ function syncResponsesFromJournal(plan: EvaluationRunPlan, journal: EvaluationSt
 
 async function execute(flags: Flags): Promise<void> {
   const directory = ensureOutsideRepository(required(flags, "dir"));
-  const plan = readJson(resolve(directory, "run-plan.json")) as EvaluationRunPlan;
+  const plan = readJson(resolve(directory, "run-plan.json"));
+  const datasetRaw = readFileSync(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  assertPlanMatchesCurrentDataset(plan, datasetRaw);
   const config = readProtectedRunnerConfig(required(flags, "config"));
   const journalPath = resolve(directory, "step-journal.json");
   const currency = required(flags, "currency");
@@ -340,7 +360,9 @@ function captureBilling(flags: Flags): void {
 
 function reviewBilling(flags: Flags): void {
   const directory = ensureOutsideRepository(required(flags, "dir"));
-  const plan = readJson(resolve(directory, "run-plan.json")) as EvaluationRunPlan;
+  const plan = readJson(resolve(directory, "run-plan.json"));
+  const datasetRaw = readFileSync(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  assertPlanMatchesCurrentDataset(plan, datasetRaw);
   const journal = EvaluationStepExecutionJournal.open(resolve(directory, "step-journal.json"));
   const evidencePath = ensureOutsideRepository(required(flags, "evidence"));
   const evidenceStat = lstatSync(evidencePath);
@@ -375,17 +397,11 @@ function reviewBilling(flags: Flags): void {
 }
 function finalize(flags: Flags): void {
   const directory = ensureOutsideRepository(required(flags, "dir"));
-  const plan = readJson(resolve(directory, "run-plan.json")) as EvaluationRunPlan;
+  const plan = readJson(resolve(directory, "run-plan.json"));
   const responses = readJson(resolve(directory, "responses.json")) as EvaluationResponses;
   const review = readJson(resolve(directory, "review.json")) as EvaluationReview;
   const datasetRaw = readFileSync(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
-  const dataset = parseEvaluationDataset(datasetRaw);
-  const datasetHash = createHash("sha256").update(datasetRaw, "utf8").digest("hex");
-  if (plan.benchmark_sha256 !== datasetHash || plan.benchmark_version !== dataset.benchmark_version ||
-      plan.cases.length !== dataset.cases.length ||
-      plan.cases.some((item, index) => item.id !== dataset.cases[index]?.id || item.category !== dataset.cases[index]?.category)) {
-    throw new Error("EVALUATION_PLAN_DATASET_MISMATCH");
-  }
+  assertPlanMatchesCurrentDataset(plan, datasetRaw);
   let record = buildEvaluationRunRecord({ plan, responses, review, datasetRaw });
   const stepJournalPath = resolve(directory, "step-journal.json");
   if (existsSync(stepJournalPath)) {
