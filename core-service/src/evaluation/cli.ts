@@ -343,6 +343,10 @@ function reviewBilling(flags: Flags): void {
   const plan = readJson(resolve(directory, "run-plan.json")) as EvaluationRunPlan;
   const journal = EvaluationStepExecutionJournal.open(resolve(directory, "step-journal.json"));
   const evidencePath = ensureOutsideRepository(required(flags, "evidence"));
+  const evidenceStat = lstatSync(evidencePath);
+  if (!evidenceStat.isFile() || evidenceStat.isSymbolicLink() || (evidenceStat.mode & 0o077) !== 0) {
+    throw new Error("EVALUATION_BILLING_RECORD_PERMISSIONS_INVALID");
+  }
   const evidence = readJson(evidencePath) as ReturnType<typeof createProviderBillingEvidence>;
   verifyProviderBillingEvidenceArtifacts(evidence);
   const snapshot = journal.snapshot();
