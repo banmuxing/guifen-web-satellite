@@ -134,7 +134,7 @@ SQLite + WAL / 外部模型 API
 - **P2 发布记录：** PR #254 已合并（`67be6151daad14f400ebad089b7ca367ef81a46a`）；Core CI 525/525 通过。镜像 Tag：`ghcr.io/banmuxing/guifen-core:sha-67be6151daad14f400ebad089b7ca367ef81a46a`；Digest：`sha256:9164b4bfe1ed14e1a480b2c3d01bb37762`。
 - **P3 发布记录：** PR #256、#257 已合并（最终提交 `25911db0acd5f2b499c50399630fefeea1c35ca6`）；Core CI 539/539 通过，0 失败；依赖审计 0 vulnerabilities；Docker 构建、健康检查一致性和持久化数据卷启动测试通过。镜像 Tag：`ghcr.io/banmuxing/guifen-core:sha-25911db0acd5f2b499c50399630fefeea1c35ca6`；Digest：`sha256:ae4b8fd275713fb55d6a2b6f64e8b325f509d40cdd73c763a413e12e673f4b6d`。
 - **P4 Reflection/Dreaming：** 首版已合并并发布（PR #259；合并提交 `cdc55221f33dad7e19835a363acf870207abb3c4`）；Core CI 550/550 通过，0 依赖漏洞，Docker 构建和持久化启动测试通过。自动反思默认关闭；候选必须经用户审核，不自动改写 Identity/权限。镜像 tag：`ghcr.io/banmuxing/guifen-core:sha-cdc55221f33dad7e19835a363acf870207abb3c4`；digest：`sha256:0974c61c1c5a45ceb313ce392057c777296b70df70c5d2d248d88071cfcb6241`。详见 [P4 设计与验收](docs/core-p4-reflection-dreaming.md)。
-- **P5 模型路由与持续评测（开发中）：** 新增默认关闭、显式启用的任务型路由首版；当前仅在价格已核验的 DeepSeek Flash/Pro 间按任务复杂度选择。工具调用、原生联网和其他供应商保持管理员选择，不做未经验证的跨供应商切换。每次模型调用记录无正文的路由决策审计；CI 使用确定性路由回归，不调用真实付费模型。详见 [P5 模型路由与持续评测](docs/core-p5-model-routing-evaluation.md)。
+- **P5 模型路由与持续评测（开发中）：** 新增默认关闭、显式启用的任务型路由首版；当前仅在价格已核验的 DeepSeek Flash/Pro 间按任务复杂度选择。DeepSeek Flash/Pro 已核验均支持工具调用，工具任务可按复杂度路由；原生联网和其他供应商保持管理员选择，不做未经验证的跨供应商切换。每次模型调用记录无正文的路由决策审计；CI 使用确定性路由回归，不调用真实付费模型。详见 [P5 模型路由与持续评测](docs/core-p5-model-routing-evaluation.md)。
 - **生产边界：** 镜像发布不等于 Unraid 部署或真实对话验收；生产环境仍由用户控制。
 
 详细设计与验收范围见 [Core P2 跨会话记忆与项目连续性](docs/core-p2-cross-session-continuity.md) 与 [Core P3 推理规划与只读执行](docs/core-p3-reasoning-planner.md)。

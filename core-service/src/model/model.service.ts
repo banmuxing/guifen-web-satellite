@@ -86,7 +86,7 @@ export class ModelService {
       model: routing?.selectedModelId ?? selectedModelId,
       messages: input.messages,
       maxOutputTokens,
-      reasoning: this.config.defaultReasoning,
+      reasoning: routing?.reasoningMode ?? this.config.defaultReasoning,
       stream,
       timeoutMs: this.config.defaultTimeoutMs,
       ...(this.config.defaultTemperature === undefined ? {} : { temperature: this.config.defaultTemperature }),
@@ -107,7 +107,8 @@ export class ModelService {
         selectedModelId, messages: input.messages,
         ...(input.taskType === undefined ? {} : { taskType: input.taskType }),
         ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
-      request = this.createRequest(input, false, maxOutputTokens, routing, selectedModelId);
+      const routedOutputBudget = routing?.maxOutputTokens === undefined ? maxOutputTokens : Math.max(maxOutputTokens, routing.maxOutputTokens);
+      request = this.createRequest(input, false, routedOutputBudget, routing, selectedModelId);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         throw new ModelProviderError("request_rejected", "Model invocation was invalid");
@@ -157,7 +158,8 @@ export class ModelService {
         selectedModelId, messages: input.messages,
         ...(input.taskType === undefined ? {} : { taskType: input.taskType }),
         ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
-      request = this.createRequest(input, true, this.config.defaultMaxOutputTokens, routing, selectedModelId);
+      const routedOutputBudget = routing?.maxOutputTokens === undefined ? this.config.defaultMaxOutputTokens : Math.max(this.config.defaultMaxOutputTokens, routing.maxOutputTokens);
+      request = this.createRequest(input, true, routedOutputBudget, routing, selectedModelId);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         yield {

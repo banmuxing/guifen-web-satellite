@@ -32,6 +32,8 @@ export const modelRoutingMigrationV28: CoreMigration = {
         requested_model_id TEXT NOT NULL,
         selected_model_id TEXT NOT NULL,
         reason TEXT NOT NULL,
+        reasoning_mode TEXT CHECK(reasoning_mode IS NULL OR reasoning_mode IN ('enabled')),
+        max_output_tokens INTEGER CHECK(max_output_tokens IS NULL OR max_output_tokens BETWEEN 1 AND 32768),
         created_at TEXT NOT NULL,
         UNIQUE(request_id, attempt_no)
       );

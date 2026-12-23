@@ -42,7 +42,7 @@ export function registerAdminModelRoutes(
     supportedAutomaticRouting: {
       providerId: "deepseek",
       modelIds: ["deepseek-flash", "deepseek-v4-pro"],
-      constraints: ["tool_calls_remain_on_selected_model", "native_web_search_remains_on_selected_model", "other_providers_remain_on_selected_model"]
+      constraints: ["native_web_search_remains_on_selected_model", "other_providers_remain_on_selected_model"]
     }
   }));
 

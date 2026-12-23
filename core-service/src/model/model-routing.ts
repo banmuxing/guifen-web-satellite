@@ -24,6 +24,8 @@ export interface ModelRouteDecision {
   readonly requestedModelId: string;
   readonly selectedModelId: string;
   readonly reason: string;
+  readonly reasoningMode?: "enabled";
+  readonly maxOutputTokens?: number;
 }
 
 function latestUserText(messages: readonly ModelMessage[]): string {
@@ -83,6 +85,7 @@ export function resolveModelRoute(input: ModelRoutingInput & { readonly enabled:
     selectedModelId,
     reason: classified.complexity === "high"
       ? "high_complexity_task_uses_price_verified_reasoning_model"
-      : "low_or_medium_complexity_task_uses_economical_model"
+      : "low_or_medium_complexity_task_uses_economical_model",
+    ...(classified.complexity === "high" ? { reasoningMode: "enabled" as const, maxOutputTokens: 2_048 } : {})
   };
 }

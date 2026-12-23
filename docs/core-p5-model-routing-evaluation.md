@@ -56,12 +56,13 @@ Langfuse 的评测模型将 Dataset、Experiment、Evaluator、Score 与生产 T
 
 ### 当前候选范围
 
-P5.1 仅在价格已经核验的 DeepSeek Flash/Pro 之间自动路由：
+P5.1 仅在价格已经核验的 DeepSeek Flash/Pro 之间自动路由；官方文档同时确认两者均支持 Tool Calls：
 - low/medium：`deepseek-flash`；
-- high：`deepseek-v4-pro`。
+- high：`deepseek-v4-pro`，自动启用 reasoning，并把普通请求输出预算提升到 2,048 tokens（研究/规划方法本身更高的服务端预算保持不变）。
 
 明确的能力边界：
-- 若请求带工具定义或供应商原生 Web Search，保持管理员选定模型；当前目录能力元数据不足以证明切换后工具协议完全等价。
+- DeepSeek 官方模型文档确认 Flash 与 Pro 均支持 Tool Calls，因此普通 Core 函数工具请求可在二者之间路由。
+- 若请求使用供应商原生 Web Search，保持管理员选定模型，因为 Core 原生搜索能力与当前模型绑定。
 - OpenAI/Gemini 等其他供应商保持管理员选定模型；未核验价格不能参与自动成本优化。
 - 不自动跨供应商 fallback，不自动重发 timeout/indeterminate 请求。
 - 已有 ModelBudgetGuard 仍在 Provider dispatch 前执行；硬预算打开且费用/Token 不完整时 fail-closed。

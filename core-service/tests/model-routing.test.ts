@@ -48,6 +48,8 @@ test("automatic routing is opt-in and chooses price-verified DeepSeek models by 
   });
   assert.equal(complex.selectedModelId, "deepseek-v4-pro");
   assert.equal(complex.complexity, "high");
+  assert.equal(complex.reasoningMode, "enabled");
+  assert.equal(complex.maxOutputTokens, 2_048);
 });
 
 test("does not automatically switch providers or models with unverified tool/search capability", () => {
@@ -81,11 +83,14 @@ test("routing settings default off and route decisions are persisted without pro
     repository.recordDecision("route-audit-1", {
       policyVersion: "p5.1", mode: "automatic", taskType: "complex_reasoning",
       complexity: "high", providerId: "deepseek", requestedModelId: "deepseek-flash",
-      selectedModelId: "deepseek-v4-pro", reason: "high_complexity_task_uses_price_verified_reasoning_model"
+      selectedModelId: "deepseek-v4-pro", reason: "high_complexity_task_uses_price_verified_reasoning_model",
+      reasoningMode: "enabled", maxOutputTokens: 2_048
     });
     const decisions = repository.listDecisions();
     assert.equal(decisions.length, 1);
     assert.equal(decisions[0]?.selectedModelId, "deepseek-v4-pro");
+    assert.equal(decisions[0]?.reasoningMode, "enabled");
+    assert.equal(decisions[0]?.maxOutputTokens, 2_048);
     assert.equal(JSON.stringify(decisions).includes("你好"), false);
     assert.throws(() => repository.listDecisions(101), /LIMIT_INVALID/);
   } finally {
