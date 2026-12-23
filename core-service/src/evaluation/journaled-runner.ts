@@ -128,6 +128,8 @@ export async function runJournaledEvaluation(
       continue;
     }
     const requestId = createEvaluationRequestId(plan.run_id, item.id, item.prompt);
+    // Validate the isolated target and artifact path before reserving budget or recording dispatch intent.
+    const adapter = adapterFor(item);
     try {
       journal.beginDispatch(item.id, requestId);
     } catch (error) {
@@ -141,7 +143,7 @@ export async function runJournaledEvaluation(
       throw error;
     }
     try {
-      const execution = await adapterFor(item).executeCase(item.id, item.prompt);
+      const execution = await adapter.executeCase(item.id, item.prompt);
       if (execution.requestId !== requestId) throw new Error("EVALUATION_REQUEST_ID_MISMATCH");
       const actualCostMicros = await settle(item.id, requestId, "completed");
       journal.completeCase({
