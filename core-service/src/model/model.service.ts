@@ -7,6 +7,7 @@ import type { ModelRuntimeConfig } from "./runtime-config.js";
 // Research answers need room to synthesize multi-source evidence. This server-owned
 // budget is separate from the normal chat default and is never caller-selectable.
 const RESEARCH_MAX_OUTPUT_TOKENS = 8_192;
+const PLANNING_MAX_OUTPUT_TOKENS = 2_048;
 
 export interface ModelInvocation {
   readonly requestId: string;
@@ -123,6 +124,10 @@ export class ModelService {
    * Server-owned output policy for evidence synthesis. Callers cannot pass an
    * arbitrary token count; ordinary chat continues to use the configured default.
    */
+  async generatePlanning(input: ModelInvocation): Promise<ModelResponse> {
+    return this.generateWithOutputBudget(input, PLANNING_MAX_OUTPUT_TOKENS);
+  }
+
   async generateResearch(input: ModelInvocation): Promise<ModelResponse> {
     return this.generateWithOutputBudget(
       input,

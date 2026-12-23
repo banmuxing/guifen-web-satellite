@@ -11,6 +11,7 @@ import { ExternalToolRegistry } from "../src/external-tools/external-tool.regist
 import { ModelProviderError } from "../src/model/model.error.js";
 import { ModelService } from "../src/model/model.service.js";
 import { ModelRequestAuditRepository } from "../src/model/model-request-audit.repository.js";
+import { TaskPlanRepository } from "../src/planning/task-plan.repository.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
 
@@ -74,6 +75,67 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
 }
 
 describe("CognitionService", () => {
+  it("creates an explicit proposed task plan, injects it into the answer, and accounts for planning usage", async () => {
+    const proposed = JSON.stringify({
+      goal: "完成项目升级",
+      steps: [
+        { title: "审查现状", description: "核对当前实现", dependencies: [], verificationCriteria: ["审查记录存在"], requiredCapability: "reasoning", riskLevel: "read_only" },
+        { title: "验证方案", description: "核对关键技术方案", dependencies: [1], verificationCriteria: ["验证证据存在"], requiredCapability: "public_read", riskLevel: "read_only" }
+      ]
+    });
+    let calls = 0;
+    const state = setup(async request => {
+      calls += 1;
+      return calls === 1 ? { ...response(request), text: proposed } : {
+        ...response(request), text: "计划已经保存为待确认状态，没有自动执行任何步骤。"
+      };
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "explicit-plan-request",
+      content: "帮我制定一个项目升级计划"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(calls, 2, "one bounded planning call plus the ordinary answer call");
+    const plans = new TaskPlanRepository(state.database).listPlans("principal-a");
+    assert.equal(plans.length, 1);
+    assert.equal(plans[0]?.status, "proposed");
+    assert.equal(plans[0]?.steps.length, 2);
+    assert.equal(result.invocation?.usage.totalTokens, 54, "planner usage is included with the answer usage");
+    assert.match(result.assistantMessage?.content ?? "", /待确认/);
+
+    const accepted = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "accept-plan-request", content: "我接受这个计划"
+    });
+    assert.equal(accepted.status, "completed");
+    let currentPlan = new TaskPlanRepository(state.database).getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(currentPlan.status, "active");
+    assert.equal(currentPlan.steps[0]?.status, "ready");
+
+    const reported = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "report-step-request", content: "第一步完成了"
+    });
+    assert.equal(reported.status, "completed");
+    currentPlan = new TaskPlanRepository(state.database).getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(currentPlan.steps[0]?.status, "awaiting_verification");
+    assert.equal(currentPlan.steps[0]?.evidenceRefs[0]?.startsWith("dialogue_turn:"), true);
+
+    const verified = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "verify-step-request", content: "确认第一步验收通过"
+    });
+    assert.equal(verified.status, "completed");
+    currentPlan = new TaskPlanRepository(state.database).getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(currentPlan.steps[0]?.status, "completed");
+    assert.equal(currentPlan.steps[1]?.status, "ready");
+    assert.equal(calls, 5);
+    state.database.close();
+  });
+
+
   it("answers explicit page provenance audits from Core execution records without model interpretation", async () => {
     const tools = new ExternalToolRegistry();
     const requestedUrl = "https://docs.example.test/release-notes/";

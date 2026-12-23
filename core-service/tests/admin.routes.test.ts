@@ -8,6 +8,8 @@ import { openDatabase } from "../src/database.js";
 import { DeviceService } from "../src/device/device.service.js";
 import { MemoryDeletionLedger } from "../src/memory/memory.deletion-ledger.js";
 import { MemoryRepository } from "../src/memory/memory.repository.js";
+import { DialogueService } from "../src/dialogue/dialogue.service.js";
+import { TaskPlanRepository } from "../src/planning/task-plan.repository.js";
 
 const directories: string[] = [];
 const origin = "http://127.0.0.1:8788";
@@ -125,7 +127,7 @@ describe("Core LAN administration", () => {
       headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
     });
     assert.equal(overview.statusCode, 200);
-    assert.equal(overview.json().schemaVersion, 24);
+    assert.equal(overview.json().schemaVersion, 25);
     assert.equal(overview.json().health.status, "ready");
 
     const principals = await state.app.inject({
@@ -827,3 +829,50 @@ describe("Core model provider credential administration", () => {
     await state.app.close();
   });
 });
+  it("keeps task plan inspection and state transitions behind LAN admin authentication", async () => {
+    const state = setup();
+    const database = openDatabase(state.databasePath);
+    const dialogue = new DialogueService(database);
+    const conversation = dialogue.createConversation(state.principalId);
+    const turn = dialogue.acceptUserMessage(state.principalId, conversation.id, "admin-plan-source", "制定计划").turn;
+    const plans = new TaskPlanRepository(database);
+    const plan = plans.createProposedPlan({
+      principalId: state.principalId, conversationId: conversation.id, sourceTurnId: turn.id,
+      goal: "管理员计划路由测试",
+      steps: [
+        { stepNo: 1, title: "第一步", description: "读取现状", dependencies: [], verificationCriteria: ["记录存在"], requiredCapability: "reasoning", riskLevel: "read_only" },
+        { stepNo: 2, title: "第二步", description: "核验结果", dependencies: [1], verificationCriteria: ["证据存在"], requiredCapability: "public_read", riskLevel: "read_only" }
+      ],
+      plannerPolicyVersion: 1, providerId: "fake", modelId: "fake-model"
+    });
+    database.close();
+
+    const unauthorized = await state.app.inject({
+      method: "GET", url: "/admin/api/task-plans?principalId=" + state.principalId,
+      headers: localHeaders(), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(unauthorized.statusCode, 401);
+
+    const login = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: localHeaders(), remoteAddress: "127.0.0.1", payload: { password }
+    });
+    assert.equal(login.statusCode, 200);
+    const cookie = (login.headers["set-cookie"] as string).split(";")[0]!;
+    const listed = await state.app.inject({
+      method: "GET", url: "/admin/api/task-plans?principalId=" + state.principalId,
+      headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(listed.statusCode, 200);
+    assert.equal(listed.json().plans[0].id, plan.id);
+
+    const accepted = await state.app.inject({
+      method: "POST", url: "/admin/api/task-plans/" + plan.id + "/accept",
+      headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { principalId: state.principalId, expectedHash: plan.planSha256, confirmation: "ACCEPT PLAN " + plan.id }
+    });
+    assert.equal(accepted.statusCode, 200);
+    assert.equal(accepted.json().plan.status, "active");
+    await state.app.close();
+  });
+
