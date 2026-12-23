@@ -306,8 +306,8 @@ export class EvaluationExecutionJournal {
     traceRefs?: readonly string[];
   }): EvaluationJournalCase {
     const current = this.requireCase(input.caseId);
-    if (current.status !== "indeterminate" || current.reserved_cost_micros === null) {
-      throw new Error("EVALUATION_JOURNAL_CASE_NOT_INDETERMINATE");
+    if (!(current.status === "dispatching" || current.status === "indeterminate") || current.reserved_cost_micros === null) {
+      throw new Error("EVALUATION_JOURNAL_CASE_NOT_UNCERTAIN");
     }
     return this.completeFromReservation(input, current);
   }
@@ -320,8 +320,8 @@ export class EvaluationExecutionJournal {
   }): EvaluationJournalCase {
     assertSafeInteger(input.actualCostMicros, "EVALUATION_JOURNAL_COST_INVALID");
     const current = this.requireCase(input.caseId);
-    if (current.status !== "indeterminate" || current.reserved_cost_micros === null) {
-      throw new Error("EVALUATION_JOURNAL_CASE_NOT_INDETERMINATE");
+    if (!(current.status === "dispatching" || current.status === "indeterminate") || current.reserved_cost_micros === null) {
+      throw new Error("EVALUATION_JOURNAL_CASE_NOT_UNCERTAIN");
     }
     if (input.actualCostMicros > current.reserved_cost_micros) {
       throw new Error("EVALUATION_JOURNAL_COST_EXCEEDS_RESERVATION");
