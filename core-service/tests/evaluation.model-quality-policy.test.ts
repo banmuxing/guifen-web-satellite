@@ -36,7 +36,7 @@ function record(input: {
     return [category, { score: categoryScore, sample_count: categoryCases.length }];
   }));
   const overallScore = EVALUATION_CATEGORIES.reduce((sum, category) =>
-    sum + categoryScores[category as keyof typeof categoryScores].score, 0) / EVALUATION_CATEGORIES.length;
+    sum + (categoryScores[category as keyof typeof categoryScores]?.score ?? 0), 0) / EVALUATION_CATEGORIES.length;
   return {
     schema_version: "1.0.0",
     benchmark_id: "guifen-core-agent-capability-baseline",
