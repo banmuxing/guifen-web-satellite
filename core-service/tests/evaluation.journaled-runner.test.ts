@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { EvaluationExecutionJournal } from "../src/evaluation/execution-journal.js";
 import { runJournaledEvaluation } from "../src/evaluation/journaled-runner.js";
+import { createEvaluationRequestId } from "../src/evaluation/core-adapter.js";
 import { createEvaluationRunPlan } from "../src/evaluation/runner.js";
 
 function fixture(t: { after(callback: () => void): void }) {
@@ -90,6 +91,61 @@ test("rejects a conversation reused across dataset cases", async t => {
     settleActualCostMicros: async () => 0
   }), /EVALUATION_CASE_CONVERSATION_NOT_UNIQUE/);
   assert.ok(journal.pendingCaseIds().length === 100);
+});
+
+test("resumes an uncertain case by querying its original request ID without another POST", async t => {
+  const root = fixture(t);
+  const plan = await planForRun();
+  mkdirSync(join(root, "artifacts"), { recursive: true });
+  const journal = EvaluationExecutionJournal.create({
+    path: join(root, "resume-journal.json"), runId: plan.run_id,
+    caseIds: plan.cases.map(item => item.id), currency: "USD",
+    budgetLimitMicros: 100_000_000, perCaseReservationMicros: 1_000_000
+  });
+  const first = plan.cases[0]!;
+  const originalRequestId = createEvaluationRequestId(plan.run_id, first.id, first.prompt);
+  journal.beginDispatch(first.id, originalRequestId);
+  journal.markIndeterminate(first.id, "SIMULATED_PROCESS_CRASH");
+  let statusQueries = 0;
+  let posts = 0;
+  const results = await runJournaledEvaluation(plan, {
+    journal,
+    adapterConfigForCase: item => {
+      const index = plan.cases.findIndex(candidate => candidate.id === item.id);
+      return {
+        baseUrl: "http://guifen-core-eval:8788", allowedHostnames: ["guifen-core-eval"],
+        deviceToken: "a".repeat(43), allowedOrigin: "http://evaluation.test",
+        conversationId: "00000000-0000-4000-8000-" + String(index + 1).padStart(12, "0"),
+        artifactDirectory: join(root, "artifacts", item.id),
+        fetchImpl: async (input, init) => {
+          const url = String(input);
+          if (url.endsWith("/core/v1/requests/" + originalRequestId)) {
+            statusQueries += 1;
+            return new Response(JSON.stringify({
+              turn: { id: "recovered-turn", requestId: originalRequestId, status: "completed" },
+              assistantMessage: { id: "recovered-message", role: "assistant", content: "recovered synthetic answer" }
+            }), { status: 200 });
+          }
+          if (url.endsWith("/core/v1/capabilities")) return capabilities();
+          if (url.endsWith("/messages")) {
+            posts += 1;
+            const body = JSON.parse(String(init?.body));
+            return new Response(JSON.stringify({
+              turn: { id: "turn-" + posts, requestId: body.requestId, status: "completed" },
+              assistantMessage: { id: "message-" + posts, role: "assistant", content: "synthetic answer" }
+            }), { status: 200 });
+          }
+          throw new Error("unexpected synthetic request");
+        }
+      };
+    },
+    settleActualCostMicros: async () => 1
+  });
+  assert.equal(results[0]?.status, "completed");
+  assert.equal(results[0]?.requestId, originalRequestId);
+  assert.equal(statusQueries, 1);
+  assert.equal(posts, 99);
+  assert.ok(results.every(item => item.status === "completed"));
 });
 
 test("executes each single-turn case in its own conversation and persists every checkpoint", async t => {
