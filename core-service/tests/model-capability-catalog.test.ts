@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MODEL_CATALOG, MODEL_CATALOG_VERSION, selectModelCandidates } from "../src/model/model-capability-catalog.js";
+import { MODEL_CATALOG, MODEL_CATALOG_VERSION, isModelPricingCurrent, selectModelCandidates } from "../src/model/model-capability-catalog.js";
 const beforeExpiry = new Date("2026-12-24T00:00:00.000Z");
 const afterExpiry = new Date("2027-01-01T00:00:00.000Z");
 test("catalog exposes source-backed versioned DeepSeek capability and price evidence", () => {
