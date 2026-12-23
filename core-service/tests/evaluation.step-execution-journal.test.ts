@@ -76,3 +76,39 @@ test("recovers a stale multi-turn journal lock without clearing a live owner's l
   writeFileSync(liveLock + "/owner.json", JSON.stringify({ pid: process.pid, token: "live-owner" }));
   assert.throws(() => EvaluationStepExecutionJournal.open(path).markIndeterminate("case-1-step-0", "test"), /JOURNAL_LOCKED/);
 });
+
+test("settles only the whole run after all steps terminate and operator-reviewed evidence fits held reservations", t => {
+  const root = mkdtempSync(join(tmpdir(), "guifen-step-settlement-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "steps.json");
+  const journal = EvaluationStepExecutionJournal.create({
+    path, runId: "aggregate-billing-run", currency: "USD",
+    budgetLimitMicros: 100, perStepReservationMicros: 10,
+    cases: [{ caseId: "case-1", conversationId: "00000000-0000-4000-8000-000000000001", prompts: ["setup", "final"] }]
+  });
+  journal.beginDispatch("case-1-step-0", "request-setup");
+  journal.completeStep({ stepId: "case-1-step-0", rawAnswerRef: "/private/answer-setup.json" });
+  assert.throws(() => journal.settleRun({
+    actualCostMicros: 5, evidenceSha256: "a".repeat(64),
+    evidenceRef: "/private/billing-evidence.json", reviewedBy: "operator",
+    reviewedAt: "2026-12-24T00:00:00.000Z"
+  }), /RUN_NOT_TERMINAL/);
+  journal.beginDispatch("case-1-step-1", "request-final");
+  journal.completeStep({ stepId: "case-1-step-1", rawAnswerRef: "/private/answer-final.json" });
+  assert.equal(journal.snapshot().billing_status, "unsettled");
+  assert.equal(journal.snapshot().actual_cost_micros, null);
+  assert.throws(() => journal.settleRun({
+    actualCostMicros: 21, evidenceSha256: "a".repeat(64),
+    evidenceRef: "/private/billing-evidence.json", reviewedBy: "operator",
+    reviewedAt: "2026-12-24T00:00:00.000Z"
+  }), /COST_EXCEEDS_RESERVED_RUN_BUDGET/);
+  const settled = journal.settleRun({
+    actualCostMicros: 17, evidenceSha256: "a".repeat(64),
+    evidenceRef: "/private/billing-evidence.json", reviewedBy: "operator",
+    reviewedAt: "2026-12-24T00:00:00.000Z"
+  });
+  assert.equal(settled.billing_status, "settled");
+  assert.equal(settled.actual_cost_micros, 17);
+  assert.ok(settled.cases.every(item => item.steps.every(step => step.reserved_cost_micros === null)));
+  assert.throws(() => journal.beginDispatch("case-1-step-0", "request-replay"), /ALREADY_SETTLED/);
+});
