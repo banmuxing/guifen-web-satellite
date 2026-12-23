@@ -97,7 +97,7 @@ describe("CognitionService", () => {
     const reflection = {
       onTurnCompleted: (principalId: string, conversationId: string) => {
         assert.equal(principalId, "principal-a");
-        assert.equal(conversationId, "conversation-a");
+        assert.equal(conversationId, state.conversation.id);
         scheduled += 1;
       }
     } as unknown as MemoryReflectionService;

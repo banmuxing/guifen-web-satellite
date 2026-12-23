@@ -175,8 +175,9 @@ export class MemoryReflectionRepository {
       SELECT m.id, m.sequence_no, m.content, m.created_at
       FROM dialogue_messages m
       JOIN conversations c ON c.id = m.conversation_id
+      JOIN dialogue_turns t ON t.id = m.turn_id AND t.principal_id = c.principal_id
       WHERE c.principal_id = ? AND m.conversation_id = ? AND m.role = 'user'
-        AND m.status = 'completed' AND m.sequence_no BETWEEN ? AND ?
+        AND t.status = 'completed' AND m.sequence_no BETWEEN ? AND ?
       ORDER BY m.sequence_no ASC
     `).all(principalId, conversationId, startSequence, endSequence) as Array<{
       id: string; sequence_no: number; content: string; created_at: string;
