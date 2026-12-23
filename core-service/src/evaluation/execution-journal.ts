@@ -35,11 +35,11 @@ function assertSafeInteger(value: number, code: string): void {
 }
 
 function assertCaseId(value: string): void {
-  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(value)) throw new Error("EVALUATION_JOURNAL_CASE_ID_INVALID");
+  if (typeof value !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(value)) throw new Error("EVALUATION_JOURNAL_CASE_ID_INVALID");
 }
 
 function assertRequestId(value: string): void {
-  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(value)) throw new Error("EVALUATION_JOURNAL_REQUEST_ID_INVALID");
+  if (typeof value !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(value)) throw new Error("EVALUATION_JOURNAL_REQUEST_ID_INVALID");
 }
 
 function validateDocument(value: unknown): EvaluationJournalDocument {
