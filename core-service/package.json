@@ -13,6 +13,9 @@
     "test": "node --test dist/tests/*.test.js",
     "check": "npm run build && npm test",
     "evaluation:prepare": "node dist/src/evaluation/cli.js prepare",
+    "evaluation:execute": "node dist/src/evaluation/cli.js execute",
+    "evaluation:billing-capture": "node dist/src/evaluation/cli.js billing-capture",
+    "evaluation:billing-review": "node dist/src/evaluation/cli.js billing-review",
     "evaluation:finalize": "node dist/src/evaluation/cli.js finalize",
     "evaluation:compare": "node dist/src/evaluation/cli.js compare"
   },
