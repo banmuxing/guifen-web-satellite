@@ -540,6 +540,11 @@ export function compareEvaluationRunRecords(
   baseline: Record<string, unknown>,
   candidate: Record<string, unknown>
 ): EvaluationComparison {
+  const baselineErrors = validateEvaluationRunRecord(baseline);
+  const candidateErrors = validateEvaluationRunRecord(candidate);
+  if (baselineErrors.length > 0 || candidateErrors.length > 0) {
+    throw new Error("EVALUATION_COMPARISON_RUN_RECORD_INVALID");
+  }
   if (baseline.status !== "completed" || candidate.status !== "completed") {
     throw new Error("EVALUATION_COMPARISON_REQUIRES_COMPLETED_RUNS");
   }

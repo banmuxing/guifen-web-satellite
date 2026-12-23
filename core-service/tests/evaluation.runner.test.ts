@@ -171,6 +171,15 @@ test("compares only completed runs with identical benchmark content", async () =
 
   const differentBenchmark = { ...candidate, benchmark_sha256: "f".repeat(64) };
   assert.throws(() => compareEvaluationRunRecords(baseline, differentBenchmark), /EVALUATION_COMPARISON_BENCHMARK_MISMATCH/);
+
+  const malformed = {
+    ...candidate,
+    category_scores: {
+      ...(candidate.category_scores as Record<string, unknown>),
+      general_knowledge: { score: 9, sample_count: 20 }
+    }
+  };
+  assert.throws(() => compareEvaluationRunRecords(baseline, malformed), /EVALUATION_COMPARISON_RUN_RECORD_INVALID/);
 });
 
 test("rejects altered benchmark content and fractional human rubric scores", async () => {
