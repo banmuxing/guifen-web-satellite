@@ -252,13 +252,14 @@ test("executes setup and final turns sequentially in one persisted conversation 
   assert.equal(results.length, 100);
   assert.ok(results.every(item => item.status === "completed"));
   assert.ok(journal.snapshot().cases.every(item =>
-    item.steps.every(step => step.status === "completed" && step.actual_cost_micros === 1)
+    item.steps.every(step => step.status === "completed" &&
+      step.actual_cost_micros === null && step.reserved_cost_micros === 1_000_000)
   ));
   assert.equal(new Set(journal.snapshot().cases.map(item => item.conversation_id)).size, 100);
 });
 
 
-test("keeps unrelated cases pending when failed-step cost settlement is unavailable", async t => {
+test("retains the reservation for a terminal Core failure until aggregate billing review", async t => {
   const root = fixture(t);
   const source = await readFile(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
   const plan = createEvaluationRunPlan({
@@ -266,7 +267,7 @@ test("keeps unrelated cases pending when failed-step cost settlement is unavaila
     metadata: {
       coreCommitSha: "a".repeat(40), deploymentState: "isolated-test",
       provider: "synthetic", modelId: "fake-only", promptPolicyVersion: "test-v1",
-      toolsMocked: true, runId: "failed-step-settlement-run"
+      toolsMocked: true, runId: "failed-step-run-settlement"
     }
   });
   mkdirSync(join(root, "artifacts"), { recursive: true });
@@ -293,26 +294,31 @@ test("keeps unrelated cases pending when failed-step cost settlement is unavaila
       deviceToken: "a".repeat(43), allowedOrigin: "http://evaluation.test",
       conversationId: conversationByCase.get(item.id)!,
       artifactDirectory: join(root, "artifacts", item.id),
-      fetchImpl: async input => {
-        statusQueries += 1;
-        assert.ok(String(input).endsWith("/core/v1/requests/" + requestId));
-        return new Response(JSON.stringify({
-          turn: { id: "failed-turn", requestId, status: "failed" },
-          assistantMessage: null
-        }), { status: 200 });
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        if (url.endsWith("/core/v1/requests/" + requestId)) {
+          statusQueries += 1;
+          return new Response(JSON.stringify({
+            turn: { id: "failed-turn", requestId, status: "failed" }, assistantMessage: null
+          }), { status: 200 });
+        }
+        if (url.endsWith("/core/v1/capabilities")) return capabilities();
+        if (url.endsWith("/messages")) {
+          const body = JSON.parse(String(init?.body));
+          return new Response(JSON.stringify({
+            turn: { id: "turn-" + item.id, requestId: body.requestId, status: "completed" },
+            assistantMessage: { id: "message-" + item.id, role: "assistant", content: "synthetic answer" }
+          }), { status: 200 });
+        }
+        if (url.endsWith("/evidence")) return new Response("{}", { status: 404 });
+        throw new Error("unexpected synthetic request: " + url);
       }
-    }),
-    settleActualCostMicros: async input => {
-      assert.equal(input.phase, "failed");
-      throw new Error("authoritative billing evidence unavailable");
-    }
+    })
   });
   assert.equal(statusQueries, 1);
-  assert.equal(results[0]?.status, "indeterminate");
-  assert.equal(results[0]?.requestId, requestId);
-  assert.equal(results[0]?.errorCode, "EVALUATION_COST_SETTLEMENT_UNAVAILABLE");
-  assert.equal(results[1]?.status, "pending");
-  assert.equal(results[1]?.requestId, null);
+  assert.equal(results[0]?.status, "failed");
+  assert.equal(journal.caseRecord(affected.id).steps[0]?.reserved_cost_micros, 1_000_000);
+  assert.equal(journal.caseRecord(affected.id).steps[0]?.actual_cost_micros, null);
 });
 
 test("rejects a journal request ID that does not match its immutable case step before any network call", async t => {
