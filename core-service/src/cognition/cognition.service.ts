@@ -1264,7 +1264,7 @@ export class CognitionService {
             });
             messages.splice(Math.max(0, messages.length - 1), 0, {
               role: "system",
-              content: "用户明确要求重新执行第 " + stepNo + " 步；该步骤已重新开放，但尚未执行。\n" + formatTaskPlanContext(reopened)
+              content: "用户明确要求重新执行第 " + stepNo + " 步；Core 已解除该步骤阻塞。若当前消息同时包含明确执行意图，可继续执行已校验的只读步骤。\n" + formatTaskPlanContext(reopened)
             });
           }
         } else {

@@ -151,15 +151,7 @@ describe("CognitionService", () => {
       principalId: "principal-a", conversationId: state.conversation.id,
       requestId: "p3-exec-reopen", content: "重新执行第一步"
     });
-    plan = plans.getCurrentPlan("principal-a", state.conversation.id)!;
-    assert.equal(plan.status, "active");
-    assert.equal(plan.steps[0]?.status, "ready");
-
-    await state.cognition.respond({
-      principalId: "principal-a", conversationId: state.conversation.id,
-      requestId: "p3-exec-run-again", content: "执行下一步"
-    });
-    assert.equal(toolExecutions, 2);
+    assert.equal(toolExecutions, 2, "explicit retry both reopens and executes the read-only step");
     plan = plans.getCurrentPlan("principal-a", state.conversation.id)!;
     assert.equal(plan.steps[0]?.status, "awaiting_verification");
     const execution = state.database.prepare(
