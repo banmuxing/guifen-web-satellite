@@ -85,7 +85,7 @@ function validateConfig(config: CoreEvaluationAdapterConfig): URL {
       !/^(?:localhost|127\.0\.0\.1|\[::1\]|[a-z0-9.-]+\.test|[a-z0-9.-]+\.internal|guifen-core-eval)$/.test(hostname)) {
     throw new Error("CORE_EVALUATION_TARGET_NOT_ALLOWLISTED");
   }
-  if (!config.deviceToken.trim() || config.deviceToken.length > 4096 ||
+  if (typeof config.deviceToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(config.deviceToken) ||
       !/^https?:\/\//.test(config.allowedOrigin)) {
     throw new Error("CORE_EVALUATION_AUTH_CONFIGURATION_INVALID");
   }
