@@ -45,6 +45,7 @@ export function extractTaskStepReport(text: string): number | null {
 }
 
 export function extractTaskStepVerification(text: string): number | null {
+  if (/(?:不通过|未通过|没通过|不合格|未完成|没完成)/u.test(text)) return null;
   if (!/(?:确认|验收|核验).{0,12}(?:通过|完成|合格)|(?:通过|合格).{0,8}(?:第\s*(?:\d{1,2}|[一二三四五六七八九十]+)\s*步)/u.test(text)) return null;
   return stepNumber(text);
 }
