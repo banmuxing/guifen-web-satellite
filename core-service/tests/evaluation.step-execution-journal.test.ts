@@ -11,7 +11,7 @@ test("persists one immutable conversation mapping and independent checkpoints un
   const path = join(root, "steps.json");
   const journal = EvaluationStepExecutionJournal.create({
     path, runId: "multi-turn-run", currency: "USD",
-    budgetLimitMicros: 30, perStepReservationMicros: 10,
+    budgetLimitMicros: 15, perStepReservationMicros: 10,
     cases: [{
       caseId: "memory-case-1",
       conversationId: "00000000-0000-4000-8000-000000000001",
