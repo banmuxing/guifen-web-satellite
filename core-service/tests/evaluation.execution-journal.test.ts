@@ -111,3 +111,16 @@ test("rejects invalid result evidence before replacing the last durable checkpoi
   const after = EvaluationExecutionJournal.open(path).snapshot();
   assert.deepEqual(after, before);
 });
+
+test("records a pre-dispatch failure without consuming the reserved budget", t => {
+  const path = fixture(t, "pre-dispatch-failure");
+  const journal = create(path, 12_000_000, 6_000_000);
+  journal.failBeforeDispatch("case-1", "ISOLATED_CORE_PREFLIGHT_FAILED");
+  const recovered = EvaluationExecutionJournal.open(path);
+  assert.equal(recovered.snapshot().cases[0]?.status, "failed");
+  assert.equal(recovered.snapshot().cases[0]?.request_id, null);
+  assert.equal(recovered.snapshot().cases[0]?.reserved_cost_micros, null);
+  assert.deepEqual(recovered.pendingCaseIds(), ["case-2"]);
+  recovered.beginDispatch("case-2", "request-2");
+  assert.equal(recovered.uncertainCases()[0]?.request_id, "request-2");
+});
