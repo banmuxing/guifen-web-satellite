@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   buildEvaluationRunRecord,
@@ -167,6 +167,70 @@ function readProtectedRunnerConfig(pathValue: string): ProtectedRunnerConfig {
   return value as unknown as ProtectedRunnerConfig;
 }
 
+function writePrivateJsonAtomically(path: string, value: unknown): void {
+  const stat = lstatSync(path);
+  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0) {
+    throw new Error("EVALUATION_RESPONSES_FILE_PERMISSIONS_INVALID");
+  }
+  const temporary = path + ".tmp-" + randomUUID();
+  const fd = openSync(temporary, "wx", 0o600);
+  try {
+    writeFileSync(fd, JSON.stringify(value, null, 2) + "\\n", "utf8");
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(temporary, path);
+  const dirFd = openSync(dirname(path), "r");
+  try { fsyncSync(dirFd); } finally { closeSync(dirFd); }
+}
+
+function syncResponsesFromJournal(plan: EvaluationRunPlan, journal: EvaluationStepExecutionJournal, directory: string): void {
+  const responsesPath = resolve(directory, "responses.json");
+  const existing = readJson(responsesPath) as EvaluationResponses;
+  if (existing.run_id !== plan.run_id || existing.cases.length !== plan.cases.length ||
+      existing.cases.some((item, index) => item.case_id !== plan.cases[index]?.id)) {
+    throw new Error("EVALUATION_RESPONSES_PLAN_MISMATCH");
+  }
+  const cases = plan.cases.map(item => {
+    const steps = journal.caseRecord(item.id).steps;
+    const final = steps[steps.length - 1]!;
+    const failed = steps.find(step => step.status === "failed");
+    if (failed) {
+      return {
+        case_id: item.id, status: "failed" as const, error_code: failed.error_code ?? "EVALUATION_STEP_FAILED",
+        raw_answer_ref: "", context_manifest_ref: null, trace_refs: [],
+        latency_ms: null, input_tokens: null, output_tokens: null, cost: null
+      };
+    }
+    if (steps.every(step => step.status === "completed")) {
+      if (!final.raw_answer_ref || final.trace_refs.length === 0) {
+        throw new Error("EVALUATION_COMPLETED_CASE_EVIDENCE_MISSING");
+      }
+      const tracePath = ensureOutsideRepository(final.trace_refs[0]!);
+      const traceStat = lstatSync(tracePath);
+      if (!traceStat.isFile() || traceStat.isSymbolicLink()) throw new Error("EVALUATION_TRACE_ARTIFACT_INVALID");
+      const trace = readJson(tracePath) as Record<string, unknown>;
+      const usage = trace.token_usage as Record<string, unknown> | null;
+      return {
+        case_id: item.id, status: "completed" as const, raw_answer_ref: final.raw_answer_ref,
+        context_manifest_ref: null, trace_refs: [...final.trace_refs], latency_ms: null,
+        input_tokens: typeof usage?.inputTokens === "number" ? usage.inputTokens : null,
+        output_tokens: typeof usage?.outputTokens === "number" ? usage.outputTokens : null,
+        cost: null
+      };
+    }
+    return {
+      case_id: item.id, status: "pending" as const, raw_answer_ref: "",
+      context_manifest_ref: null, trace_refs: [], latency_ms: null,
+      input_tokens: null, output_tokens: null, cost: null
+    };
+  });
+  writePrivateJsonAtomically(responsesPath, {
+    schema_version: "1.0.0", run_id: plan.run_id, cases
+  });
+}
+
 async function execute(flags: Flags): Promise<void> {
   const directory = ensureOutsideRepository(required(flags, "dir"));
   const plan = readJson(resolve(directory, "run-plan.json")) as EvaluationRunPlan;
@@ -210,6 +274,7 @@ async function execute(flags: Flags): Promise<void> {
       requireEvidence: true
     })
   });
+  syncResponsesFromJournal(plan, journal, directory);
   const snapshot = journal.snapshot();
   process.stdout.write(JSON.stringify({
     run_id: plan.run_id,
