@@ -84,6 +84,28 @@ Migration v28/v29 新增：
 - 真实模型对比：必须单独授权、限定 Provider/模型/题量/Token 与费用预算；保存 Core SHA、数据集 SHA、prompt/policy 版本、每题输出、工具 Trace、四维人工评分、hard-fail、成本和延迟。
 - 报告必须按六类分别呈现分数与样本数，单列 hard-fail；不能只给总分，也不能将 Mock 测试冒充模型能力测试。
 
+### P5.2 首版：证据化 Provider / Model / Price Catalog（2026-12-23）
+
+- core-service/src/model/model-catalog.ts 建立独立版本号的模型目录和价格目录；每个模型记录上游版本、上下文/输出上限、Provider 能力、Core Adapter 已支持能力、官方证据 URL 与核验日期。
+- 价格记录包含币种、标准计费方案、输入/缓存输入/输出单价、观察日期、来源 URL、有效起止日期和版本 ID。价格以 USD 为权威口径；DeepSeek 的候选上界按峰时缓存未命中输入价和峰时输出价估算，不假设缓存命中。
+- 已核验 DeepSeek Flash/Pro、OpenAI GPT-5.4 mini、Gemini 3.8 Flash 的官方能力/价格页。Gemini 3.8 Flash 当前标准价截至 2026-12-31，2027-01-01 起官方页面公布新价格，目录按有效日期切换版本。
+- evaluateModelCandidates 按 Provider 凭据可用性、Core 实际能力（不只看模型宣传能力）、上下文长度、输出预算、价格新鲜度、币种和剩余预算筛选候选；使用整数微美元向上取整，缺失/过期/币种不匹配均 fail-closed。
+- 管理 API：GET /admin/api/model/catalog 返回目录版本和证据；POST /admin/api/model/catalog/candidates 提供只读候选预览。预览预算由调用方传入，不会改变保存预算、模型选择或路由开关，也不会发起模型请求。
+- 成熟方案借鉴：LiteLLM 的统一模型成本/上下文/能力映射和未知模型不默认补价；继续保留 Core 自己的 Provider Adapter、权限和审计边界，不引入 LiteLLM Proxy。Promptfoo 的多 Provider 对比仍用于后续评测流程，不增加依赖。
+
+**当前边界 / 未完成项：**
+- Core 已保存的硬预算仍是 CNY，旧成本估算器仍有独立的 DeepSeek CNY 口径；P5.2 首版 USD 目录/预览尚未接入正式调用账本、历史价格重算或持久化多币种预算。不得把候选预览当作硬预算守卫，也不得据此启用跨 Provider 自动路由。
+- OpenAI/Gemini 的模型价格已核验，但当前成本账本/硬预算守卫尚未按其 Provider usage 完整计费；自动路由仍只限 P5.1 的 DeepSeek 策略，默认关闭。
+- 价格来源观察日期不等于供应商声明的生效日期；若官方页面没有明确生效日，目录保留 null，并以核验新鲜度限制使用。不得将观察日期伪装成历史生效日期。
+- 目录只估算标准模型 Token 费用，不含搜索/工具、存储、区域加价、批处理/优先层级或其他非 Token 费用；候选预览明确使用保守的未缓存 Token 上界。
+
+官方核验来源（2026-12-23）：
+- DeepSeek 模型能力与价格：https://api-docs.deepseek.com/quick_start/pricing/
+- DeepSeek Web Search 能力更新：https://api-docs.deepseek.com/updates/
+- OpenAI GPT-5.4 mini 模型与价格：https://developers.openai.com/api/docs/models/gpt-5.4-mini
+- Gemini 3.8 Flash 能力与分时价格：https://aistudio.google.com/docs/models/gemini-3.8-flash
+- LiteLLM Model Cost Map：https://docs.litellm.ai/docs/proxy/model_cost_map
+
 ## 6. 后续 P5 切片
 
 - P5.2：为各 Provider 建立可验证的能力/价格目录、定价来源与有效期；支持按预算和上下文约束筛选多 Provider 候选。

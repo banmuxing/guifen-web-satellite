@@ -2,6 +2,8 @@ import type { FastifyInstance } from "fastify";
 import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
 import type { ModelService } from "../model/model.service.js";
 import { MODEL_CATALOG, ModelRuntimeSettingsRepository } from "../model/model-runtime-settings.repository.js";
+import { evaluateModelCandidates, MODEL_CATALOG_VERSION, MODEL_PRICE_CATALOG_VERSION } from "../model/model-catalog.js";
+import type { ModelCoreCapability } from "../model/model-catalog.js";
 import { createConfiguredModelProvider, type ModelRuntimeConfig } from "../model/runtime-config.js";
 import type { FetchLike } from "../model/deepseek.adapter.js";
 import type { ModelBudgetRepository } from "../model/model-budget.repository.js";
@@ -32,9 +34,69 @@ export function registerAdminModelRoutes(
   }));
 
   app.get("/admin/api/model/catalog", async () => ({
+    catalogVersion: MODEL_CATALOG_VERSION,
+    priceCatalogVersion: MODEL_PRICE_CATALOG_VERSION,
     models: MODEL_CATALOG,
     selection: settings.getSelection()
   }));
+
+  app.post<{
+    Body: {
+      requiredCapabilities: ModelCoreCapability[];
+      inputTokens: number;
+      maxOutputTokens: number;
+      budgetCurrency: "USD" | "CNY";
+      budgetRemainingMicros: number;
+    };
+  }>("/admin/api/model/catalog/candidates", {
+    schema: {
+      body: {
+        type: "object",
+        additionalProperties: false,
+        required: ["requiredCapabilities", "inputTokens", "maxOutputTokens", "budgetCurrency", "budgetRemainingMicros"],
+        properties: {
+          requiredCapabilities: {
+            type: "array",
+            maxItems: 4,
+            uniqueItems: true,
+            items: { type: "string", enum: ["text", "streaming", "function_calling", "native_web_search"] }
+          },
+          inputTokens: { type: "integer", minimum: 0, maximum: 2_000_000 },
+          maxOutputTokens: { type: "integer", minimum: 1, maximum: 500_000 },
+          budgetCurrency: { type: "string", enum: ["USD", "CNY"] },
+          budgetRemainingMicros: { type: "integer", minimum: 0, maximum: 9_000_000_000_000_000 }
+        }
+      }
+    }
+  }, async request => {
+    const configuredProviderIds = credentials.listProviderStatuses()
+      .filter(status => status.configured && status.credentialAccessible)
+      .map(status => status.providerId);
+    if (modelConfig.deepseekApiKey?.trim() && !configuredProviderIds.includes("deepseek")) {
+      configuredProviderIds.push("deepseek");
+    }
+    return {
+      catalogVersion: MODEL_CATALOG_VERSION,
+      priceCatalogVersion: MODEL_PRICE_CATALOG_VERSION,
+      previewOnly: true,
+      estimateCurrency: "USD",
+      estimateMethod: "upper_bound_standard_token_cost_without_cache_discount",
+      candidates: evaluateModelCandidates({
+        now: new Date(),
+        configuredProviderIds,
+        requiredCapabilities: request.body.requiredCapabilities,
+        inputTokens: request.body.inputTokens,
+        maxOutputTokens: request.body.maxOutputTokens,
+        budgetCurrency: request.body.budgetCurrency,
+        budgetRemainingMicros: request.body.budgetRemainingMicros
+      }),
+      limitations: [
+        "preview_does_not_dispatch_requests_or_change_routing",
+        "budget_is_a_caller_supplied_preview_value_not_the_saved_core_budget",
+        "only_standard_model_token_rates_are_estimated; tool_and_non_token_fees_are_excluded"
+      ]
+    };
+  });
 
   app.get("/admin/api/model/routing", async () => ({
     policyVersion: MODEL_ROUTING_POLICY_VERSION,

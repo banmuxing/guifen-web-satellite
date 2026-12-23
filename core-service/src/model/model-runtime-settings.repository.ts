@@ -1,28 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 
-export const MODEL_CATALOG = [
-  {
-    providerId: "deepseek", providerName: "DeepSeek", modelId: "deepseek-flash",
-    displayName: "DeepSeek V4.1 Flash", contextWindow: 1_000_000, maxOutputTokens: 384_000,
-    capabilities: ["chat", "reasoning", "streaming", "tool-calling", "vision"], status: "available", pricingStatus: "verified"
-  },
-  {
-    providerId: "deepseek", providerName: "DeepSeek", modelId: "deepseek-v4-pro",
-    displayName: "DeepSeek V4 Pro", contextWindow: 1_000_000, maxOutputTokens: 384_000,
-    capabilities: ["chat", "reasoning", "streaming", "tool-calling"], status: "available", pricingStatus: "verified"
-  },
-  {
-    providerId: "openai", providerName: "OpenAI", modelId: "gpt-5.4-mini",
-    displayName: "GPT-5.4 mini", contextWindow: 400_000, maxOutputTokens: 128_000,
-    capabilities: ["chat", "reasoning", "streaming"], status: "available", pricingStatus: "not_configured"
-  },
-  {
-    providerId: "gemini", providerName: "Google Gemini", modelId: "gemini-3.8-flash",
-    displayName: "Gemini 3.8 Flash", contextWindow: 1_000_000, maxOutputTokens: 65_536,
-    capabilities: ["chat", "reasoning", "streaming"], status: "available", pricingStatus: "not_configured"
-  }
-] as const;
+import { MODEL_CATALOG } from "./model-catalog.js";
+export { MODEL_CATALOG } from "./model-catalog.js";
+
 
 export type SupportedProviderId = typeof MODEL_CATALOG[number]["providerId"];
 export type SupportedModelId = typeof MODEL_CATALOG[number]["modelId"];
