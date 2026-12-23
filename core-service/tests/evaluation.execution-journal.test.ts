@@ -55,7 +55,7 @@ test("indeterminate requests retain their reservation until authoritative reconc
   assert.deepEqual(recovered.pendingCaseIds(), ["case-2"]);
   assert.equal(recovered.uncertainCases()[0]?.status, "indeterminate");
   assert.throws(() => recovered.reconcileCompleted({
-    caseId: "case-1", actualCostMicros: 1,
+    caseId: "case-1", actualCostMicros: 6_000_001,
     rawAnswerRef: "private://answer"
   }), /COST_EXCEEDS_RESERVATION/);
 
