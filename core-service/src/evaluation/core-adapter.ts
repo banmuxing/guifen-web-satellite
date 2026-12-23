@@ -64,6 +64,8 @@ function safeSegment(value: string): string {
 }
 
 export function createEvaluationRequestId(runId: string, caseId: string): string {
+  safeSegment(runId);
+  safeSegment(caseId);
   const digest = createHash("sha256").update(runId + "\0" + caseId, "utf8").digest("hex").slice(0, 48);
   return "eval-" + digest;
 }
