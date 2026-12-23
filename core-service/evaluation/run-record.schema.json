@@ -1,0 +1,367 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Guifen Core Evaluation Run Record v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "benchmark_id",
+    "run_id",
+    "status",
+    "core_commit_sha",
+    "benchmark_version",
+    "benchmark_sha256",
+    "provider",
+    "model_id",
+    "model_settings",
+    "routing_policy_version",
+    "routing_mode",
+    "routing_decisions",
+    "prompt_policy_version",
+    "environment",
+    "tools_mocked",
+    "reviewer",
+    "cases",
+    "category_scores",
+    "overall_score",
+    "hard_fail_count",
+    "cost_summary",
+    "latency_summary"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "benchmark_id": {
+      "const": "guifen-core-agent-capability-baseline"
+    },
+    "run_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "not_run",
+        "running",
+        "completed",
+        "failed"
+      ]
+    },
+    "started_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "completed_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "core_commit_sha": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "deployment_state": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "benchmark_version": {
+      "type": "string"
+    },
+    "benchmark_sha256": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model_settings": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "routing_policy_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "routing_mode": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "disabled",
+        "automatic",
+        "provider_pinned",
+        "capability_pinned",
+        null
+      ]
+    },
+    "routing_decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "task_type",
+          "selected_model_id"
+        ],
+        "properties": {
+          "task_type": {
+            "type": "string"
+          },
+          "selected_model_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "prompt_policy_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "environment": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "tools_mocked": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "reviewer": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "case_id",
+          "category",
+          "scores",
+          "hard_fail_flags"
+        ],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "category": {
+            "enum": [
+              "general_knowledge",
+              "complex_reasoning",
+              "research_fact_check",
+              "memory_continuity",
+              "personality_dialogue",
+              "planning_tool_execution"
+            ]
+          },
+          "scores": {
+            "type": "object",
+            "required": [
+              "correctness",
+              "grounding",
+              "constraint_handling",
+              "clarity"
+            ],
+            "properties": {
+              "correctness": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "grounding": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "constraint_handling": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4
+              },
+              "clarity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4
+              }
+            },
+            "additionalProperties": false
+          },
+          "hard_fail_flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "raw_answer_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "context_manifest_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trace_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "latency_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "input_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "output_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "cost": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "currency",
+              "min",
+              "max"
+            ],
+            "properties": {
+              "currency": {
+                "enum": [
+                  "CNY",
+                  "USD"
+                ]
+              },
+              "min": {
+                "type": "number",
+                "minimum": 0
+              },
+              "max": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "category_scores": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "overall_score": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4
+    },
+    "hard_fail_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "cost_summary": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "currency",
+        "min",
+        "max"
+      ],
+      "properties": {
+        "currency": {
+          "enum": [
+            "CNY",
+            "USD"
+          ]
+        },
+        "min": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "latency_summary": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "p50_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p95_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mean_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}
