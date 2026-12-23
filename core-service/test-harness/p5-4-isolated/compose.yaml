@@ -1,0 +1,40 @@
+services:
+  data-init:
+    image: alpine:3.21
+    container_name: guifen-p54-acceptance-data-init
+    command:
+      - sh
+      - -c
+      - chown -R 99:100 /data && chmod 700 /data
+    volumes:
+      - p54_acceptance_data:/data
+    restart: "no"
+
+  acceptance:
+    image: ghcr.io/banmuxing/guifen-core:sha-7d74ce4eec38696a896ae0f37ebaecd7eb358207@sha256:5c583285a9d872aeb4b78a88c97f9f09464be52bdafc84979c871d2a2e7d0564
+    container_name: guifen-core-p54-acceptance
+    # The image entrypoint is already /nodejs/bin/node.
+    command:
+      - /app/verify-p5-4.mjs
+    environment:
+      GUIFEN_P54_ISOLATED_ACCEPTANCE: "1"
+      CORE_DATABASE_PATH: /app/data/core.sqlite
+    user: "99:100"
+    volumes:
+      - p54_acceptance_data:/app/data
+      - ./verify-p5-4.mjs:/app/verify-p5-4.mjs:ro
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+volumes:
+  p54_acceptance_data:
