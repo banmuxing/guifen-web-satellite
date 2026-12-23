@@ -166,7 +166,7 @@ describe("Core migration runner", () => {
     database.close();
   });
 
-  it("upgrades a real v7 database to v26 without changing existing principal data", () => {
+  it("upgrades a real v7 database to v27 without changing existing principal data", () => {
     const directory = mkdtempSync(join(tmpdir(), "guifen-v7-to-v9-test-"));
     directories.push(directory);
     const path = join(directory, "core.sqlite");
@@ -201,8 +201,8 @@ describe("Core migration runner", () => {
       .all() as Array<{ name: string }>;
     const foreignKeyErrors = upgraded.pragma("foreign_key_check") as unknown[];
 
-    assert.equal(migration.version, 26);
-    assert.equal(migration.name, "task_plan_readonly_tool_intents_and_execution_linkage");
+    assert.equal(migration.version, 27);
+    assert.equal(migration.name, "memory_reflection_runs_settings_and_candidate_audit");
     assert.deepEqual(principal, { id: "legacy-principal", created_at: "2026-12-15T00:00:00.000Z" });
     assert.deepEqual(deviceTables.map(row => row.name), ["device_events", "device_pairing_codes", "device_tokens"]);
     assert.deepEqual(foreignKeyErrors, []);

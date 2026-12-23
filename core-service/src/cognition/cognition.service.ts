@@ -27,6 +27,7 @@ import { assembleContext } from "./context-manager.js";
 import { extractExplicitSearchQuery } from "../research/research-query.js";
 import { buildPageProvenanceAuditAnswer, isPageProvenanceAuditRequest } from "./research-provenance.js";
 import { TaskPlanRepository } from "../planning/task-plan.repository.js";
+import type { MemoryReflectionService } from "../memory/memory-reflection.service.js";
 import { TaskPlanningService, formatTaskPlanContext, isTaskPlanningIntent, isTaskPlanAcceptanceIntent, isTaskPlanExecutionIntent, isTaskPlanReopenIntent, extractTaskStepReport, extractTaskStepVerificationDecision, extractTaskStepReopen } from "../planning/task-planning.service.js";
 
 const MAX_HISTORY_MESSAGES = 20;
@@ -365,7 +366,8 @@ export class CognitionService {
     private readonly memory?: MemoryService,
     private readonly tools: ExternalToolRegistry = new ExternalToolRegistry(),
     modelRequestAuditRepository?: ModelRequestAuditRepository,
-    taskPlanRepository?: TaskPlanRepository
+    taskPlanRepository?: TaskPlanRepository,
+    private readonly memoryReflection?: MemoryReflectionService
   ) {
     this.identity = new IdentityService(database);
     this.dialogue = new DialogueService(database);
@@ -1021,7 +1023,12 @@ export class CognitionService {
     this.conversationTails.set(key, tail);
     await previous.catch(() => undefined);
     try {
-      return await this.respondInConversation(input);
+      const result = await this.respondInConversation(input);
+      if (result.status === "completed") {
+        try { this.memoryReflection?.onTurnCompleted(input.principalId, input.conversationId); }
+        catch { /* Reflection is optional background work and must never fail dialogue delivery. */ }
+      }
+      return result;
     } finally {
       release();
       if (this.conversationTails.get(key) === tail) this.conversationTails.delete(key);

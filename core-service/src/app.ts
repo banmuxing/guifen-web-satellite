@@ -14,6 +14,9 @@ import { CognitionService } from "./cognition/cognition.service.js";
 import { MemoryRepository } from "./memory/memory.repository.js";
 import { MemoryService } from "./memory/memory.service.js";
 import { CoreInternalMemoryReadAuthorization } from "./memory/internal-read-authorization.js";
+import { CoreInternalMemoryReflectionAuthorization } from "./memory/internal-reflection-authorization.js";
+import { MemoryReflectionRepository } from "./memory/memory-reflection.repository.js";
+import { MemoryReflectionService } from "./memory/memory-reflection.service.js";
 import { MemoryDeletionLedger } from "./memory/memory.deletion-ledger.js";
 import { DeviceService } from "./device/device.service.js";
 import { registerDeviceRoutes } from "./device/device.routes.js";
@@ -100,12 +103,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     memoryRepository,
     new CoreInternalMemoryReadAuthorization()
   );
+  const reflectionMemoryService = new MemoryService(
+    memoryRepository,
+    new CoreInternalMemoryReflectionAuthorization()
+  );
+  const memoryReflectionService = new MemoryReflectionService(
+    new MemoryReflectionRepository(database), modelService, reflectionMemoryService
+  );
   const externalTools = new ExternalToolRegistry();
   externalTools.register(createWeatherTool());
   const searxngBaseUrl = process.env.CORE_SEARXNG_BASE_URL?.trim();
   const searchProvider = searxngBaseUrl ? new SearXNGSearchProvider(searxngBaseUrl, 2) : undefined;
   for (const researchTool of createResearchTools(searchProvider)) externalTools.register(researchTool);
-  const cognitionService = new CognitionService(database, modelService, memoryService, externalTools, modelRequestAuditRepository, taskPlanRepository);
+  const cognitionService = new CognitionService(database, modelService, memoryService, externalTools, modelRequestAuditRepository, taskPlanRepository, memoryReflectionService);
   const deviceService = new DeviceService(database);
   const dialogueService = new DialogueService(database);
   const identityService = new IdentityService(database);
@@ -123,6 +133,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("modelProvider", modelProviderFacade);
   app.decorate("modelService", modelService);
   app.decorate("memoryService", memoryService);
+  app.decorate("memoryReflectionService", memoryReflectionService);
   app.decorate("memoryRepository", memoryRepository);
   app.decorate("memoryDeletionLedger", deletionLedger);
   app.decorate("deviceService", deviceService);
@@ -136,6 +147,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("taskPlanRepository", taskPlanRepository);
 
   app.addHook("onClose", async () => {
+    await memoryReflectionService.stop();
     modelCredentialRepository?.dispose();
     database.close();
   });
@@ -153,7 +165,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     repository: memoryRepository,
     allowedOrigin
   });
-  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository, modelRuntimeSettings, modelService, modelConfig, modelFetch: options.modelFetch, modelBudgets, modelBudgetGuard, taskPlans: taskPlanRepository });
+  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository, modelRuntimeSettings, modelService, modelConfig, modelFetch: options.modelFetch, modelBudgets, modelBudgetGuard, taskPlans: taskPlanRepository, memoryReflection: memoryReflectionService });
+
+  memoryReflectionService.start();
 
   app.get("/health/live", async () => ({
     status: "alive",

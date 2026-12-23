@@ -7,6 +7,7 @@ import { openDatabase } from "../src/database.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { IdentityService } from "../src/identity/identity.service.js";
 import { CognitionService } from "../src/cognition/cognition.service.js";
+import type { MemoryReflectionService } from "../src/memory/memory-reflection.service.js";
 import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 import { ModelProviderError } from "../src/model/model.error.js";
 import { ModelService } from "../src/model/model.service.js";
@@ -64,7 +65,7 @@ function createReadOnlyTools(onExecute: () => void = () => undefined) {
   return tools;
 }
 
-function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false) {
+function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false, memoryReflection?: MemoryReflectionService) {
   const { databasePath } = openTestDatabase();
   const database = openDatabase(databasePath);
   const identity = new IdentityService(database);
@@ -86,11 +87,30 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
   const model = new ModelService(provider, config);
   const modelRequestAudits = new ModelRequestAuditRepository(database);
   model.setRequestAuditFactory((request, providerId) => modelRequestAudits.begin(request, providerId));
-  const cognition = new CognitionService(database, model, undefined, tools);
+  const cognition = new CognitionService(database, model, undefined, tools, undefined, undefined, memoryReflection);
   return { database, databasePath, dialogue, conversation, cognition, model, getCalls: () => calls };
 }
 
 describe("CognitionService", () => {
+  it("schedules reflection only after a completed dialogue response without affecting delivery", async () => {
+    let scheduled = 0;
+    const reflection = {
+      onTurnCompleted: (principalId: string, conversationId: string) => {
+        assert.equal(principalId, "principal-a");
+        assert.equal(conversationId, state.conversation.id);
+        scheduled += 1;
+      }
+    } as unknown as MemoryReflectionService;
+    const state = setup(async request => response(request), undefined, false, reflection);
+    const result = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "reflection-hook", content: "你好"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(scheduled, 1);
+    state.database.close();
+  });
+
   it("executes only an accepted public-read plan step and persists its research evidence before verification", async () => {
     const proposed = JSON.stringify({
       goal: "核验公开项目资料",
