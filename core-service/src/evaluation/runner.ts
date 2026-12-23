@@ -153,7 +153,7 @@ function assertDataset(dataset: EvaluationDataset): void {
     if (item.setup_turns !== undefined && (!Array.isArray(item.setup_turns) || !item.setup_turns.every(nonEmpty))) {
       throw new Error("EVALUATION_DATASET_SETUP_TURNS_INVALID");
     }
-    if (item.evaluation_mode === "scripted_multi_turn" &&
+    if (item.category === "memory_continuity" && item.evaluation_mode === "scripted_multi_turn" &&
         (!Array.isArray(item.setup_turns) || item.setup_turns.length === 0)) {
       throw new Error("EVALUATION_DATASET_SCRIPTED_SETUP_MISSING");
     }
@@ -553,13 +553,11 @@ export function compareEvaluationRunRecords(
       baseline.benchmark_id !== candidate.benchmark_id) {
     throw new Error("EVALUATION_COMPARISON_BENCHMARK_MISMATCH");
   }
-  const baselineCategoryScores = baseline.category_scores;
-  const candidateCategoryScores = candidate.category_scores;
-  if (!isObject(baselineCategoryScores) || !isObject(candidateCategoryScores)) {
+  if (!isObject(baseline.category_scores) || !isObject(candidate.category_scores)) {
     throw new Error("EVALUATION_COMPARISON_CATEGORY_SCORES_MISSING");
   }
   const categoryDeltas = Object.fromEntries(EVALUATION_CATEGORIES.map(category => {
-    const before = baselineCategoryScores[category], after = candidateCategoryScores[category];
+    const before = baseline.category_scores[category], after = candidate.category_scores[category];
     if (!isObject(before) || !isObject(after) || typeof before.score !== "number" ||
         typeof after.score !== "number" || before.sample_count !== after.sample_count) {
       throw new Error("EVALUATION_COMPARISON_CATEGORY_MISMATCH");
