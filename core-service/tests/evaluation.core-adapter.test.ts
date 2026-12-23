@@ -109,6 +109,37 @@ test("persists a completed answer privately and reports that Core request API ex
   assert.deepEqual(calls.map(x => x.split(" ")[0]), ["GET", "POST"]);
 });
 
+test("reuses an identical private answer artifact after a crash before journal settlement", async t => {
+  const f = fixture(t);
+  let posts = 0;
+  let statusReads = 0;
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        posts += 1;
+        const requestId = JSON.parse(String(init?.body)).requestId;
+        return completed(requestId);
+      }
+      if (url.includes("/core/v1/requests/")) {
+        statusReads += 1;
+        const requestId = url.slice(url.lastIndexOf("/") + 1);
+        return completed(decodeURIComponent(requestId));
+      }
+      throw new Error("unexpected request");
+    }
+  });
+  const first = await adapter.executeCase("case-crash-after-answer", "A prompt");
+  const recovered = await adapter.reconcileCase("case-crash-after-answer", "A prompt");
+  assert.equal(recovered.requestId, first.requestId);
+  assert.equal(recovered.rawAnswerRef, first.rawAnswerRef);
+  assert.equal(readFileSync(recovered.rawAnswerRef, "utf8").includes("grounded test answer"), true);
+  assert.equal(posts, 1);
+  assert.equal(statusReads, 1);
+});
+
 test("tightens an existing artifact directory to owner-only permissions", async t => {
   const f = fixture(t);
   mkdirSync(f.artifacts, { recursive: true, mode: 0o755 });
