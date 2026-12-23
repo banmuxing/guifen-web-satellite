@@ -52,13 +52,22 @@ export async function runJournaledEvaluation(
 
   const results = new Map<string, JournaledCaseResult>();
   const adapters = new Map<string, CoreEvaluationAdapter>();
+  const configs = new Map(plan.cases.map(item => [item.id, options.adapterConfigForCase(item)]));
+  const conversationIds = new Set<string>();
+  for (const item of plan.cases) {
+    const conversationId = configs.get(item.id)?.conversationId;
+    if (!conversationId || conversationId === "shared") {
+      throw new Error("EVALUATION_CASE_CONVERSATION_REQUIRED");
+    }
+    if (conversationIds.has(conversationId)) {
+      throw new Error("EVALUATION_CASE_CONVERSATION_NOT_UNIQUE");
+    }
+    conversationIds.add(conversationId);
+  }
   const adapterFor = (item: EvaluationDatasetCase): CoreEvaluationAdapter => {
     const cached = adapters.get(item.id);
     if (cached) return cached;
-    const config = options.adapterConfigForCase(item);
-    if (!config.conversationId || config.conversationId === "shared") {
-      throw new Error("EVALUATION_CASE_CONVERSATION_REQUIRED");
-    }
+    const config = configs.get(item.id)!;
     const adapter = new CoreEvaluationAdapter({ ...config, runId: plan.run_id });
     adapters.set(item.id, adapter);
     return adapter;
