@@ -52,7 +52,7 @@ describe("durable task planning repository", () => {
     assert.equal(started.steps[0]?.status, "in_progress");
     const observed = state.repository.recordStepObservation({
       principalId: "principal-a", planId: plan.id, stepId: accepted.steps[0]!.id,
-      actorId: "lan-admin", resultSummary: "现状核对完成", evidenceRefs: ["dialogue:" + state.turn.id]
+      actorId: "lan-admin", resultSummary: "现状核对完成", evidenceRefs: ["dialogue_turn:" + state.turn.id]
     });
     assert.equal(observed.steps[0]?.status, "awaiting_verification");
     assert.throws(() => state.repository.verifyStep({
@@ -73,7 +73,7 @@ describe("durable task planning repository", () => {
     assert.equal(next.steps[1]?.status, "in_progress");
     state.repository.recordStepObservation({
       principalId: "principal-a", planId: plan.id, stepId: accepted.steps[1]!.id,
-      actorId: "lan-admin", resultSummary: "方案验证完成", evidenceRefs: ["research:execution-1"]
+      actorId: "lan-admin", resultSummary: "方案验证完成", evidenceRefs: ["dialogue_turn:" + state.turn.id]
     });
     const completed = state.repository.verifyStep({
       principalId: "principal-a", planId: plan.id, stepId: accepted.steps[1]!.id,

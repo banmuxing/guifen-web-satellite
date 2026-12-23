@@ -104,6 +104,34 @@ describe("CognitionService", () => {
     assert.equal(plans[0]?.steps.length, 2);
     assert.equal(result.invocation?.usage.totalTokens, 54, "planner usage is included with the answer usage");
     assert.match(result.assistantMessage?.content ?? "", /待确认/);
+
+    const accepted = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "accept-plan-request", content: "我接受这个计划"
+    });
+    assert.equal(accepted.status, "completed");
+    let currentPlan = new TaskPlanRepository(state.database).getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(currentPlan.status, "active");
+    assert.equal(currentPlan.steps[0]?.status, "ready");
+
+    const reported = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "report-step-request", content: "第一步完成了"
+    });
+    assert.equal(reported.status, "completed");
+    currentPlan = new TaskPlanRepository(state.database).getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(currentPlan.steps[0]?.status, "awaiting_verification");
+    assert.equal(currentPlan.steps[0]?.evidenceRefs[0]?.startsWith("dialogue_turn:"), true);
+
+    const verified = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "verify-step-request", content: "确认第一步验收通过"
+    });
+    assert.equal(verified.status, "completed");
+    currentPlan = new TaskPlanRepository(state.database).getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(currentPlan.steps[0]?.status, "completed");
+    assert.equal(currentPlan.steps[1]?.status, "ready");
+    assert.equal(calls, 5);
     state.database.close();
   });
 

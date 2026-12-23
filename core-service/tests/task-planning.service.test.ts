@@ -77,7 +77,7 @@ describe("TaskPlanningService", () => {
     assert.equal(state.getCaptured()?.requestId, "planner-test-request");
     const replay = await state.planner.propose({
       principalId: "principal-a", conversationId: state.conversation.id,
-      sourceTurnId: state.turn.id, userText: "帮我制定项目升级计划",
+      sourceTurnId: state.turn.id, requestId: "planner-test-request", userText: "帮我制定项目升级计划",
       contextMessages: [{ role: "user", content: "帮我制定项目升级计划" }]
     });
     assert.equal(replay.plan?.id, plan.id);
@@ -96,7 +96,7 @@ describe("TaskPlanningService", () => {
     const state = setup(invalid);
     await assert.rejects(() => state.planner.propose({
       principalId: "principal-a", conversationId: state.conversation.id,
-      sourceTurnId: state.turn.id, userText: "帮我制定项目升级计划",
+      sourceTurnId: state.turn.id, requestId: "planner-test-request", userText: "帮我制定项目升级计划",
       contextMessages: [{ role: "user", content: "帮我制定项目升级计划" }]
     }), /TASK_PLAN_DEPENDENCIES_INVALID/);
     assert.equal(state.repository.listPlans("principal-a").length, 0);
@@ -114,7 +114,7 @@ describe("TaskPlanningService", () => {
     const state = setup(invalid);
     await assert.rejects(() => state.planner.propose({
       principalId: "principal-a", conversationId: state.conversation.id,
-      sourceTurnId: state.turn.id, userText: "帮我制定计划",
+      sourceTurnId: state.turn.id, requestId: "planner-test-request", userText: "帮我制定计划",
       contextMessages: [{ role: "user", content: "帮我制定计划" }]
     }), /TASK_PLAN_ACTION_RISK_MISMATCH/);
     state.database.close();

@@ -306,6 +306,14 @@ export class TaskPlanRepository {
         input.evidenceRefs.some(ref => typeof ref !== "string" || !ref.trim() || ref.length > 500)) {
       throw new Error("TASK_PLAN_OBSERVATION_INVALID");
     }
+    for (const ref of input.evidenceRefs) {
+      if (!ref.startsWith("dialogue_turn:")) throw new Error("TASK_PLAN_EVIDENCE_REF_UNSUPPORTED");
+      const turnId = ref.slice("dialogue_turn:".length);
+      const source = this.database.prepare(
+        "SELECT 1 AS found FROM dialogue_turns WHERE id = ? AND principal_id = ?"
+      ).get(turnId, input.principalId);
+      if (!source) throw new Error("TASK_PLAN_EVIDENCE_NOT_FOUND_OR_OUT_OF_SCOPE");
+    }
     const now = new Date().toISOString();
     const apply = this.database.transaction(() => {
       const plan = this.getPlan(input.principalId, input.planId);

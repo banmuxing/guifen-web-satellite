@@ -89,6 +89,30 @@ export const taskPlanningMigrationV25: CoreMigration = {
       CREATE INDEX task_plan_checkpoints_latest
         ON task_plan_checkpoints(plan_id, revision DESC);
 
+      CREATE TRIGGER task_plan_events_no_update
+      BEFORE UPDATE ON task_plan_events
+      BEGIN
+        SELECT RAISE(ABORT, 'task plan events are append-only');
+      END;
+
+      CREATE TRIGGER task_plan_events_no_delete
+      BEFORE DELETE ON task_plan_events
+      BEGIN
+        SELECT RAISE(ABORT, 'task plan events are append-only');
+      END;
+
+      CREATE TRIGGER task_plan_checkpoints_no_update
+      BEFORE UPDATE ON task_plan_checkpoints
+      BEGIN
+        SELECT RAISE(ABORT, 'task plan checkpoints are append-only');
+      END;
+
+      CREATE TRIGGER task_plan_checkpoints_no_delete
+      BEFORE DELETE ON task_plan_checkpoints
+      BEGIN
+        SELECT RAISE(ABORT, 'task plan checkpoints are append-only');
+      END;
+
       CREATE TRIGGER task_plan_source_scope_guard
       BEFORE INSERT ON task_plans
       WHEN NOT EXISTS (

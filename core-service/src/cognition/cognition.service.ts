@@ -27,7 +27,7 @@ import { assembleContext } from "./context-manager.js";
 import { extractExplicitSearchQuery } from "../research/research-query.js";
 import { buildPageProvenanceAuditAnswer, isPageProvenanceAuditRequest } from "./research-provenance.js";
 import { TaskPlanRepository } from "../planning/task-plan.repository.js";
-import { TaskPlanningService, formatTaskPlanContext, isTaskPlanningIntent } from "../planning/task-planning.service.js";
+import { TaskPlanningService, formatTaskPlanContext, isTaskPlanningIntent, isTaskPlanAcceptanceIntent, extractTaskStepReport, extractTaskStepVerification } from "../planning/task-planning.service.js";
 
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_HISTORY_CHARACTERS = 16_000;
@@ -1215,6 +1215,48 @@ export class CognitionService {
     let planningUsage: ModelUsage | null = null;
     let planningDurationMs = 0;
     try {
+      try {
+        if (isTaskPlanAcceptanceIntent(input.content)) {
+          const acceptedPlan = this.taskPlanning.acceptCurrentPlan(input.principalId, input.conversationId, "dialogue-user");
+          if (acceptedPlan) messages.splice(Math.max(0, messages.length - 1), 0, {
+            role: "system",
+            content: "用户已明确接受当前任务计划。计划现在为 active，但这不授权或自动执行任何写操作。\n" +
+              formatTaskPlanContext(acceptedPlan) +
+              "\n请告知用户计划已接受，只有可执行状态为 ready 的步骤可继续；所有外部写操作仍需独立授权。"
+          });
+        } else {
+          const verifiedStepNo = extractTaskStepVerification(input.content);
+          const reportedStepNo = verifiedStepNo === null ? extractTaskStepReport(input.content) : null;
+          if (verifiedStepNo !== null) {
+            const updated = this.taskPlanning.confirmUserStep({
+              principalId: input.principalId, conversationId: input.conversationId,
+              stepNo: verifiedStepNo, actorId: "dialogue-user"
+            });
+            messages.splice(Math.max(0, messages.length - 1), 0, {
+              role: "system",
+              content: "用户明确确认了第 " + verifiedStepNo + " 步验收通过。该状态已持久化，后续步骤是否 ready 以当前计划状态为准。\n" +
+                formatTaskPlanContext(updated)
+            });
+          } else if (reportedStepNo !== null) {
+            const updated = this.taskPlanning.reportUserStep({
+              principalId: input.principalId, conversationId: input.conversationId,
+              sourceTurnId: accepted.turn.id, stepNo: reportedStepNo,
+              actorId: "dialogue-user", resultSummary: input.content
+            });
+            messages.splice(Math.max(0, messages.length - 1), 0, {
+              role: "system",
+              content: "用户报告第 " + reportedStepNo + " 步已完成。Core 已把当前对话 turn 记录为证据，并将该步骤置为 awaiting_verification；它尚未被判定完成，需用户明确确认验收。\n" +
+                formatTaskPlanContext(updated)
+            });
+          }
+        }
+      } catch (planStateError) {
+        const errorCode = planStateError instanceof Error ? planStateError.message : "TASK_PLAN_STATE_UPDATE_FAILED";
+        messages.splice(Math.max(0, messages.length - 1), 0, {
+          role: "system",
+          content: "本轮任务计划状态没有更新成功（" + errorCode + "）。不得声称计划已接受、步骤已记录或验收已通过；请简短说明当前状态未改变。"
+        });
+      }
       if (isTaskPlanningIntent(input.content)) {
         try {
           const planning = await this.taskPlanning.propose({
