@@ -326,12 +326,20 @@ export class TaskPlanRepository {
       } else if (ref.startsWith("research_execution:")) {
         const executionId = ref.slice("research_execution:".length);
         const source = this.database.prepare(`
-          SELECT 1 AS found FROM research_tool_executions e
+          SELECT e.tool_id, e.input_sha256, s.tool_intent_json
+          FROM research_tool_executions e
           JOIN model_invocations mi ON mi.id = e.invocation_id
+          JOIN task_plan_steps s ON s.id = e.task_plan_step_id AND s.id = ?
           WHERE e.id = ? AND e.task_plan_step_id = ? AND e.status IN ('succeeded', 'failed')
             AND mi.principal_id = ? AND mi.conversation_id = ?
-        `).get(executionId, input.stepId, input.principalId, planScope.conversation_id);
-        if (!source) throw new Error("TASK_PLAN_EVIDENCE_NOT_FOUND_OR_OUT_OF_SCOPE");
+        `).get(input.stepId, executionId, input.stepId, input.principalId, planScope.conversation_id) as
+          { tool_id: string; input_sha256: string; tool_intent_json: string | null } | undefined;
+        if (!source || !source.tool_intent_json) throw new Error("TASK_PLAN_EVIDENCE_NOT_FOUND_OR_OUT_OF_SCOPE");
+        const plannedIntent = JSON.parse(source.tool_intent_json) as { toolId?: unknown; arguments?: unknown };
+        if (plannedIntent.toolId !== source.tool_id ||
+            source.input_sha256 !== sha256(JSON.stringify(plannedIntent.arguments))) {
+          throw new Error("TASK_PLAN_EVIDENCE_TOOL_INTENT_MISMATCH");
+        }
       } else {
         throw new Error("TASK_PLAN_EVIDENCE_REF_UNSUPPORTED");
       }
@@ -445,22 +453,27 @@ export class TaskPlanRepository {
 
   recoverInterruptedExecutions(): number {
     const interrupted = this.database.prepare(`
-      SELECT s.id AS step_id, s.plan_id, s.principal_id
+      SELECT s.id AS step_id, s.plan_id, s.principal_id, s.tool_intent_json
       FROM task_plan_steps s
       JOIN task_plans p ON p.id = s.plan_id AND p.principal_id = s.principal_id
       WHERE s.status = 'in_progress'
       ORDER BY s.updated_at, s.id
-    `).all() as Array<{ step_id: string; plan_id: string; principal_id: string }>;
+    `).all() as Array<{ step_id: string; plan_id: string; principal_id: string; tool_intent_json: string | null }>;
     let recovered = 0;
     for (const item of interrupted) {
       const execution = this.database.prepare(`
-        SELECT id, status FROM research_tool_executions
+        SELECT id, status, tool_id, input_sha256 FROM research_tool_executions
         WHERE task_plan_step_id = ?
         ORDER BY started_at DESC, sequence_no DESC LIMIT 1
-      `).get(item.step_id) as { id: string; status: string } | undefined;
+      `).get(item.step_id) as { id: string; status: string; tool_id: string; input_sha256: string } | undefined;
+      const intent = item.tool_intent_json
+        ? JSON.parse(item.tool_intent_json) as { toolId?: unknown; arguments?: unknown } : null;
+      const executionMatchesIntent = Boolean(execution && intent &&
+        execution.tool_id === intent.toolId &&
+        execution.input_sha256 === sha256(JSON.stringify(intent.arguments)));
       const now = new Date().toISOString();
       const apply = this.database.transaction(() => {
-        if (execution && (execution.status === "succeeded" || execution.status === "failed")) {
+        if (execution && executionMatchesIntent && (execution.status === "succeeded" || execution.status === "failed")) {
           this.database.prepare(`
             UPDATE task_plan_steps SET status = 'awaiting_verification',
               verification_status = 'pending',
