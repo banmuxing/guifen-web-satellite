@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -84,6 +84,27 @@ test("reconciles a definite Core failure without blindly releasing the reservati
 
 test("does not allow an execution journal inside the source repository", t => {
   assert.throws(() => create(resolve(process.cwd(), "evaluation-journal.json")), /MUST_BE_OUTSIDE_REPOSITORY/);
+});
+
+test("rejects failed journal entries that omit settlement after dispatch", t => {
+  const path = fixture(t, "failed-without-settlement");
+  const journal = create(path, 12_000_000, 6_000_000);
+  journal.beginDispatch("case-1", "request-1");
+  const document = JSON.parse(readFileSync(path, "utf8")) as {
+    cases: Array<Record<string, unknown>>
+  };
+  document.cases[0] = {
+    ...document.cases[0],
+    status: "failed",
+    reserved_cost_micros: null,
+    actual_cost_micros: null,
+    error_code: "CORE_REQUEST_FAILED"
+  };
+  writeFileSync(path, JSON.stringify(document), "utf8");
+  assert.throws(
+    () => EvaluationExecutionJournal.open(path),
+    /EVALUATION_JOURNAL_FAILED_CASE_INVALID/
+  );
 });
 
 test("rejects invalid reservation sizes and duplicate case identifiers", t => {
