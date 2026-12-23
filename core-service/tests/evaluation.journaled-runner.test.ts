@@ -269,6 +269,7 @@ test("keeps unrelated cases pending when failed-step cost settlement is unavaila
       toolsMocked: true, runId: "failed-step-settlement-run"
     }
   });
+  mkdirSync(join(root, "artifacts"), { recursive: true });
   const conversationByCase = new Map<string, string>();
   const journal = EvaluationStepExecutionJournal.create({
     path: join(root, "failed-step-settlement.json"), runId: plan.run_id, currency: "USD",
