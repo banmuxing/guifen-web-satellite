@@ -47,7 +47,7 @@ function completed(requestId: string, status = "completed") {
 test("uses an explicit isolated hostname allowlist and rejects public production URLs", t => {
   const f = fixture(t);
   assert.throws(() => new CoreEvaluationAdapter({
-    ...f.config, baseUrl: "https://guifen.nidie.uk:9443",
+    ...f.config, baseUrl: "http://guifen.nidie.uk:9443",
     allowedHostnames: ["guifen.nidie.uk"],
     fetchImpl: fetch
   }), /TARGET_NOT_ALLOWLISTED/);
@@ -120,12 +120,12 @@ test("polls a 202 submission through the authoritative request status endpoint",
   let requestId = "";
   const adapter = new CoreEvaluationAdapter({
     ...f.config,
-    fetchImpl: async input => {
+    fetchImpl: async (input, init) => {
       const url = String(input);
       if (url.endsWith("/core/v1/capabilities")) return capabilities();
       if (url.endsWith("/messages")) {
         posts += 1;
-        requestId = "eval-" + "a".repeat(48);
+        requestId = JSON.parse(String(init?.body)).requestId;
         return new Response(JSON.stringify({
           turn: { id: "turn-1", requestId, status: "processing" },
           assistantMessage: null
@@ -149,8 +149,11 @@ test("does not treat malformed protocol metadata as permission to submit", async
   let posts = 0;
   const adapter = new CoreEvaluationAdapter({
     ...f.config,
-    fetchImpl: async () => {
-      posts += 1;
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/core/v1/capabilities")) {
+        return new Response(JSON.stringify({}), { status: 200 });
+      }
+      if (init?.method === "POST") posts += 1;
       return new Response(JSON.stringify({}), { status: 200 });
     }
   });
