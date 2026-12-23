@@ -363,7 +363,25 @@ function finalize(flags: Flags): void {
       plan.cases.some((item, index) => item.id !== dataset.cases[index]?.id || item.category !== dataset.cases[index]?.category)) {
     throw new Error("EVALUATION_PLAN_DATASET_MISMATCH");
   }
-  const record = buildEvaluationRunRecord({ plan, responses, review, datasetRaw });
+  let record = buildEvaluationRunRecord({ plan, responses, review, datasetRaw });
+  const stepJournalPath = resolve(directory, "step-journal.json");
+  if (existsSync(stepJournalPath)) {
+    const settlement = EvaluationStepExecutionJournal.open(stepJournalPath).snapshot();
+    if (settlement.billing_status !== "settled" || settlement.actual_cost_micros === null) {
+      throw new Error("EVALUATION_BILLING_SETTLEMENT_REQUIRED");
+    }
+    record = {
+      ...record,
+      billing: {
+        currency: settlement.currency,
+        actual_cost_micros: settlement.actual_cost_micros,
+        evidence_sha256: settlement.billing_evidence_sha256,
+        evidence_ref: settlement.billing_evidence_ref,
+        reviewed_by: settlement.reviewed_by,
+        reviewed_at: settlement.reviewed_at
+      }
+    };
+  }
   writeNew(resolve(directory, "run-record.json"), record);
   process.stdout.write(JSON.stringify({
     run_id: record.run_id,
