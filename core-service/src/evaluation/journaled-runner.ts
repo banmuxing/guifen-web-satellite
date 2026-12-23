@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { createEvaluationRequestId, CoreEvaluationAdapter, CoreEvaluationAdapterError, type CoreEvaluationAdapterConfig } from "./core-adapter.js";
 import { EvaluationExecutionJournal } from "./execution-journal.js";
+import { EvaluationStepExecutionJournal, type EvaluationStepRecord } from "./step-execution-journal.js";
 import type { EvaluationDatasetCase, EvaluationRunPlan } from "./runner.js";
 
 export interface JournaledRunnerOptions {
-  readonly journal: EvaluationExecutionJournal;
+  readonly journal: EvaluationExecutionJournal | EvaluationStepExecutionJournal;
   readonly adapterConfigForCase: (item: EvaluationDatasetCase) => Omit<CoreEvaluationAdapterConfig, "runId" | "conversationId"> & {
     readonly conversationId: string;
   };
@@ -12,6 +14,8 @@ export interface JournaledRunnerOptions {
     readonly caseId: string;
     readonly requestId: string;
     readonly phase: "completed" | "failed";
+    readonly stepId?: string;
+    readonly stepIndex?: number;
   }) => Promise<number>;
 }
 
@@ -35,10 +39,172 @@ function isCost(value: unknown): value is number {
  * schema can checkpoint every turn independently; they must never be flattened
  * into one request or share another case's conversation.
  */
+
+function stepPrompts(item: EvaluationDatasetCase): string[] {
+  return [...(item.setup_turns ?? []), item.prompt];
+}
+
+function stepIdFor(caseId: string, index: number): string {
+  return caseId + "-step-" + index;
+}
+
+async function runMultiTurnJournaledEvaluation(
+  plan: EvaluationRunPlan,
+  options: JournaledRunnerOptions,
+  journal: EvaluationStepExecutionJournal
+): Promise<readonly JournaledCaseResult[]> {
+  const snapshot = journal.snapshot();
+  if (snapshot.run_id !== plan.run_id || snapshot.cases.length !== plan.cases.length ||
+      snapshot.cases.some((entry, index) => entry.case_id !== plan.cases[index]?.id)) {
+    throw new Error("EVALUATION_STEP_JOURNAL_PLAN_MISMATCH");
+  }
+  const configs = new Map<string, ReturnType<JournaledRunnerOptions["adapterConfigForCase"]>>();
+  const adapters = new Map<string, CoreEvaluationAdapter>();
+  const conversations = new Set<string>();
+  for (const item of plan.cases) {
+    const config = options.adapterConfigForCase(item);
+    if (!config.conversationId || config.conversationId === "shared" || conversations.has(config.conversationId)) {
+      throw new Error("EVALUATION_CASE_CONVERSATION_NOT_UNIQUE");
+    }
+    conversations.add(config.conversationId);
+    const stored = journal.caseRecord(item.id);
+    if (stored.conversation_id !== config.conversationId) {
+      throw new Error("EVALUATION_STEP_JOURNAL_CONVERSATION_MISMATCH");
+    }
+    const prompts = stepPrompts(item);
+    if (stored.steps.length !== prompts.length || stored.steps.some((step, index) =>
+      step.step_id !== stepIdFor(item.id, index) ||
+      step.prompt_sha256 !== createHash("sha256").update(prompts[index]!, "utf8").digest("hex") ||
+      step.step_index !== index || step.kind !== (index === prompts.length - 1 ? "final" : "setup"))) {
+      throw new Error("EVALUATION_STEP_JOURNAL_PROMPT_MISMATCH");
+    }
+    configs.set(item.id, config);
+  }
+  const adapterFor = (item: EvaluationDatasetCase): CoreEvaluationAdapter => {
+    const existing = adapters.get(item.id);
+    if (existing) return existing;
+    const adapter = new CoreEvaluationAdapter({
+      ...configs.get(item.id)!, runId: plan.run_id
+    });
+    adapters.set(item.id, adapter);
+    return adapter;
+  };
+  const settleStep = async (caseId: string, step: EvaluationStepRecord, phase: "completed" | "failed") => {
+    const amount = await options.settleActualCostMicros({
+      caseId, requestId: step.request_id!, phase, stepId: step.step_id, stepIndex: step.step_index
+    });
+    if (!isCost(amount)) throw new Error("EVALUATION_COST_EVIDENCE_INVALID");
+    return amount;
+  };
+
+  // Resolve every dispatched step before considering any new work. A lost response
+  // is never replayed; only the original request ID is queried.
+  for (const uncertain of journal.uncertainSteps()) {
+    const item = plan.cases.find(candidate => candidate.id === uncertain.case_id)!;
+    const prompt = stepPrompts(item)[uncertain.step_index]!;
+    try {
+      const execution = await adapterFor(item).reconcileCase(uncertain.step_id, prompt);
+      const actualCostMicros = await settleStep(item.id, uncertain, "completed");
+      journal.reconcileCompleted({
+        stepId: uncertain.step_id, actualCostMicros,
+        rawAnswerRef: execution.rawAnswerRef, traceRefs: execution.traceRefs
+      });
+    } catch (error) {
+      if (error instanceof CoreEvaluationAdapterError && error.outcome === "terminal_failure") {
+        try {
+          const actualCostMicros = await settleStep(item.id, uncertain, "failed");
+          journal.reconcileFailed({ stepId: uncertain.step_id, actualCostMicros, errorCode: error.code });
+        } catch {
+          return plan.cases.map(candidate => {
+            const failed = journal.caseRecord(candidate.id).steps.find(step => step.step_id === uncertain.step_id);
+            return {
+              caseId: candidate.id, status: "indeterminate" as const,
+              rawAnswerRef: null, requestId: failed?.request_id ?? uncertain.request_id,
+              errorCode: "EVALUATION_COST_SETTLEMENT_UNAVAILABLE"
+            };
+          });
+        }
+      } else {
+        return plan.cases.map(candidate => {
+          const caseSteps = journal.caseRecord(candidate.id).steps;
+          const pending = caseSteps.find(step => step.status === "dispatching" || step.status === "indeterminate");
+          return {
+            caseId: candidate.id,
+            status: pending ? "indeterminate" as const :
+              caseSteps.some(step => step.status === "failed") ? "failed" as const :
+              caseSteps.every(step => step.status === "completed") ? "completed" as const : "pending" as const,
+            rawAnswerRef: caseSteps.at(-1)?.raw_answer_ref ?? null,
+            requestId: pending?.request_id ?? caseSteps.at(-1)?.request_id ?? null,
+            errorCode: pending?.error_code ?? (error instanceof Error ? error.message : "EVALUATION_RECOVERY_UNKNOWN")
+          };
+        });
+      }
+    }
+  }
+
+  for (const item of plan.cases) {
+    const prompts = stepPrompts(item);
+    for (let index = 0; index < prompts.length; index += 1) {
+      const stepId = stepIdFor(item.id, index);
+      const current = journal.caseRecord(item.id).steps[index]!;
+      if (current.status === "completed") continue;
+      if (current.status !== "pending") break;
+      if (index > 0 && journal.caseRecord(item.id).steps[index - 1]!.status !== "completed") break;
+      const requestId = createEvaluationRequestId(plan.run_id, stepId, prompts[index]!);
+      const adapter = adapterFor(item);
+      try {
+        journal.beginDispatch(stepId, requestId);
+      } catch (error) {
+        if (error instanceof Error && error.message === "EVALUATION_STEP_JOURNAL_BUDGET_EXHAUSTED") break;
+        throw error;
+      }
+      try {
+        const execution = await adapter.executeCase(stepId, prompts[index]!);
+        if (execution.requestId !== requestId) throw new Error("EVALUATION_REQUEST_ID_MISMATCH");
+        const dispatched = journal.caseRecord(item.id).steps[index]!;
+        const actualCostMicros = await settleStep(item.id, dispatched, "completed");
+        journal.completeStep({
+          stepId, actualCostMicros,
+          rawAnswerRef: execution.rawAnswerRef, traceRefs: execution.traceRefs
+        });
+      } catch (error) {
+        if (error instanceof CoreEvaluationAdapterError && error.outcome === "not_accepted") {
+          journal.failConfirmedNotAccepted(stepId, error.code);
+        } else {
+          journal.markIndeterminate(stepId,
+            error instanceof Error && /^[A-Z0-9_]{3,80}$/.test(error.message)
+              ? error.message : "EVALUATION_OUTCOME_UNKNOWN");
+        }
+        break;
+      }
+    }
+    const steps = journal.caseRecord(item.id).steps;
+    if (steps.some(step => step.status === "dispatching" || step.status === "indeterminate" || step.status === "pending")) break;
+  }
+
+  return plan.cases.map(item => {
+    const steps = journal.caseRecord(item.id).steps;
+    const uncertain = steps.find(step => step.status === "dispatching" || step.status === "indeterminate");
+    const failed = steps.find(step => step.status === "failed");
+    const final = steps[steps.length - 1]!;
+    return {
+      caseId: item.id,
+      status: uncertain ? "indeterminate" : failed ? "failed" :
+        steps.every(step => step.status === "completed") ? "completed" : "pending",
+      rawAnswerRef: final.raw_answer_ref,
+      requestId: uncertain?.request_id ?? failed?.request_id ?? final.request_id,
+      errorCode: uncertain?.error_code ?? failed?.error_code ?? null
+    };
+  });
+}
+
 export async function runJournaledEvaluation(
   plan: EvaluationRunPlan,
   options: JournaledRunnerOptions
 ): Promise<readonly JournaledCaseResult[]> {
+  if (options.journal instanceof EvaluationStepExecutionJournal) {
+    return runMultiTurnJournaledEvaluation(plan, options, options.journal);
+  }
   const journal = options.journal;
   const initial = journal.snapshot();
   if (initial.run_id !== plan.run_id ||
