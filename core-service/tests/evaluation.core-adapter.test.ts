@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   CoreEvaluationAdapter,
-  CoreEvaluationAdapterError
+  CoreEvaluationAdapterError,
+  createEvaluationRequestId
 } from "../src/evaluation/core-adapter.js";
 
 function fixture(t: { after(callback: () => void): void }) {
@@ -159,4 +160,12 @@ test("does not treat malformed protocol metadata as permission to submit", async
   });
   await assert.rejects(adapter.executeCase("case-1", "A prompt"), /PROTOCOL_UNSUPPORTED/);
   assert.equal(posts, 0);
+});
+
+test("derives a stable unique request ID for each run and case", () => {
+  const first = createEvaluationRequestId("run-a", "case-1");
+  assert.equal(first, createEvaluationRequestId("run-a", "case-1"));
+  assert.notEqual(first, createEvaluationRequestId("run-a", "case-2"));
+  assert.notEqual(first, createEvaluationRequestId("run-b", "case-1"));
+  assert.match(first, /^eval-[a-f0-9]{48}$/);
 });
