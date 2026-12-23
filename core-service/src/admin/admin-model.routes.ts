@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
 import type { ModelService } from "../model/model.service.js";
 import { MODEL_CATALOG, ModelRuntimeSettingsRepository } from "../model/model-runtime-settings.repository.js";
-import { evaluateModelCandidates, MODEL_CATALOG_VERSION, MODEL_PRICE_CATALOG_VERSION } from "../model/model-catalog.js";
+import { evaluateModelCandidates, MODEL_CATALOG_VERSION, MODEL_PRICE_CATALOG, MODEL_PRICE_CATALOG_VERSION } from "../model/model-catalog.js";
 import type { ModelCoreCapability } from "../model/model-catalog.js";
 import { createConfiguredModelProvider, type ModelRuntimeConfig } from "../model/runtime-config.js";
 import type { FetchLike } from "../model/deepseek.adapter.js";
@@ -37,6 +37,7 @@ export function registerAdminModelRoutes(
     catalogVersion: MODEL_CATALOG_VERSION,
     priceCatalogVersion: MODEL_PRICE_CATALOG_VERSION,
     models: MODEL_CATALOG,
+    prices: MODEL_PRICE_CATALOG,
     selection: settings.getSelection()
   }));
 
