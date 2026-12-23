@@ -1,0 +1,39 @@
+services:
+  guifen-core-p55-eval:
+    container_name: guifen-core-p55-eval
+    image: ${GUIFEN_EVAL_CORE_IMAGE:?Set GUIFEN_EVAL_CORE_IMAGE to the published P5.5 image pinned by sha256 digest}
+    restart: "no"
+    init: true
+    user: "99:100"
+    environment:
+      NODE_ENV: production
+      CORE_HOST: 0.0.0.0
+      CORE_PORT: 8788
+      CORE_DATABASE_PATH: /app/data/core.sqlite
+      CORE_CREDENTIAL_MASTER_KEY_FILE: /run/secrets/core-credential-master-key
+      CORE_ALLOWED_ORIGIN: http://127.0.0.1:18788
+    ports:
+      - "127.0.0.1:18788:8788"
+    volumes:
+      - /mnt/cache/appdata/guifen-p55-eval/data:/app/data
+      - /mnt/cache/appdata/guifen-p55-eval/secrets/core-credential-master-key:/run/secrets/core-credential-master-key:ro
+      - /mnt/cache/appdata/guifen-p55-eval/runner:/evaluation
+      - /mnt/cache/appdata/guifen-p55-eval/billing:/provider-billing:ro
+      - /mnt/cache/appdata/guifen-p55-eval/secrets/runner-config.json:/run/evaluation/runner-config.json:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:8788/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
