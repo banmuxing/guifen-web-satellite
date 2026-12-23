@@ -127,6 +127,7 @@ async function runMultiTurnJournaledEvaluation(
     }
   }
 
+  let budgetExhausted = false;
   for (const item of plan.cases) {
     const prompts = stepPrompts(item);
     for (let index = 0; index < prompts.length; index += 1) {
@@ -140,7 +141,10 @@ async function runMultiTurnJournaledEvaluation(
       try {
         journal.beginDispatch(stepId, requestId);
       } catch (error) {
-        if (error instanceof Error && error.message === "EVALUATION_STEP_JOURNAL_BUDGET_EXHAUSTED") break;
+        if (error instanceof Error && error.message === "EVALUATION_STEP_JOURNAL_BUDGET_EXHAUSTED") {
+          budgetExhausted = true;
+          break;
+        }
         throw error;
       }
       try {
@@ -163,7 +167,29 @@ async function runMultiTurnJournaledEvaluation(
       }
     }
     const steps = journal.caseRecord(item.id).steps;
-    if (steps.some(step => step.status === "dispatching" || step.status === "indeterminate" || step.status === "pending")) break;
+    const failedIndex = steps.findIndex(step => step.status === "failed");
+    if (failedIndex >= 0) {
+      for (let index = failedIndex + 1; index < steps.length; index += 1) {
+        const step = journal.caseRecord(item.id).steps[index]!;
+        if (step.status === "pending") {
+          journal.failBeforeDispatch(step.step_id, "EVALUATION_PREVIOUS_STEP_FAILED");
+        }
+      }
+    }
+    const currentSteps = journal.caseRecord(item.id).steps;
+    if (currentSteps.some(step => step.status === "dispatching" || step.status === "indeterminate")) break;
+    if (currentSteps.some(step => step.status === "pending") && !budgetExhausted) break;
+    if (budgetExhausted) break;
+  }
+
+  if (budgetExhausted) {
+    for (const item of plan.cases) {
+      for (const step of journal.caseRecord(item.id).steps) {
+        if (step.status === "pending") {
+          journal.failBeforeDispatch(step.step_id, "EVALUATION_RUN_BUDGET_EXHAUSTED");
+        }
+      }
+    }
   }
 
   return plan.cases.map(item => {
