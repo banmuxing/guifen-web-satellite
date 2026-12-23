@@ -6,12 +6,20 @@ import { test } from "node:test";
 import { validateEvaluationRunRecord } from "../src/evaluation/run-record.validation.js";
 
 const template = JSON.parse(readFileSync(resolve(process.cwd(), "evaluation/run-record.template.json"), "utf8")) as unknown;
+const recordSchema = JSON.parse(readFileSync(resolve(process.cwd(), "evaluation/run-record.schema.json"), "utf8")) as { required: string[]; properties: Record<string, unknown>; additionalProperties: boolean };
 const dataset = JSON.parse(readFileSync(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8")) as {
   cases: Array<{ id: string }>;
 };
 
 test("validates the untouched evaluation run template", () => {
   assert.deepEqual(validateEvaluationRunRecord(template), []);
+});
+
+test("validates the published JSON Schema structure", () => {
+  assert.ok(recordSchema.required.includes("benchmark_sha256"));
+  assert.ok(recordSchema.required.includes("cost_summary"));
+  assert.ok(recordSchema.properties.cases);
+  assert.equal(recordSchema.additionalProperties, false);
 });
 
 test("pins the 100-case dataset with unique IDs and a reproducible SHA-256", () => {

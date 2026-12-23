@@ -58,6 +58,14 @@ export function validateEvaluationRunRecord(value: unknown): string[] {
     })) errors.push("completed_run_category_scores_invalid");
     if (!score(value.overall_score)) errors.push("completed_run_overall_score_invalid");
     if (!Number.isInteger(value.hard_fail_count) || Number(value.hard_fail_count) < 0) errors.push("completed_run_hard_fail_count_invalid");
+    if (object(categoryScores)) {
+      const samples = EVALUATION_CATEGORIES.reduce((sum, category) => sum + Number(object(categoryScores[category]) ? categoryScores[category].sample_count : 0), 0);
+      if (samples !== 100) errors.push("completed_run_category_sample_count_mismatch");
+    }
+    if (Array.isArray(value.cases)) {
+      const hardFails = value.cases.reduce((sum, item) => sum + (object(item) && Array.isArray(item.hard_fail_flags) ? item.hard_fail_flags.length : 0), 0);
+      if (value.hard_fail_count !== hardFails) errors.push("completed_run_hard_fail_count_mismatch");
+    }
   }
   if (value.status === "not_run" && Array.isArray(value.cases) && value.cases.length > 0) errors.push("not_run_record_must_not_contain_cases");
   return errors;
