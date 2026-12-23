@@ -13,8 +13,8 @@ services:
   acceptance:
     image: ghcr.io/banmuxing/guifen-core:sha-7d74ce4eec38696a896ae0f37ebaecd7eb358207@sha256:5c583285a9d872aeb4b78a88c97f9f09464be52bdafc84979c871d2a2e7d0564
     container_name: guifen-core-p54-acceptance
+    # The image entrypoint is already /nodejs/bin/node.
     command:
-      - /nodejs/bin/node
       - /app/verify-p5-4.mjs
     environment:
       GUIFEN_P54_ISOLATED_ACCEPTANCE: "1"
