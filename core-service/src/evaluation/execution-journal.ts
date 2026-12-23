@@ -264,6 +264,21 @@ export class EvaluationExecutionJournal {
     return structuredClone(next.cases.find(item => item.case_id === input.caseId)!);
   }
 
+  /** Release a reservation only when Core definitively rejected the request before acceptance. */
+  failConfirmedNotAccepted(caseId: string, errorCode: string): EvaluationJournalCase {
+    const current = this.requireCase(caseId);
+    if (current.status !== "dispatching" || current.request_id === null ||
+        current.reserved_cost_micros === null) {
+      throw new Error("EVALUATION_JOURNAL_CASE_NOT_DISPATCHING");
+    }
+    const next = this.replaceCase(caseId, {
+      ...current, status: "failed", reserved_cost_micros: null,
+      actual_cost_micros: 0, error_code: errorCode
+    });
+    this.persist(next);
+    return structuredClone(next.cases.find(item => item.case_id === caseId)!);
+  }
+
   failBeforeDispatch(caseId: string, errorCode: string): EvaluationJournalCase {
     const current = this.requireCase(caseId);
     if (current.status !== "pending") throw new Error("EVALUATION_JOURNAL_CASE_NOT_PENDING");
