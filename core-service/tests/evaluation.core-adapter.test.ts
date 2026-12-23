@@ -69,13 +69,15 @@ test("rejects non-origin allowedOrigin values before network access", t => {
   }
 });
 
-test("rejects an artifact-directory symlink into the source repository before network access", t => {
+test("rejects an artifact-directory symlink into the source repository without changing its permissions", t => {
   const f = fixture(t);
+  const repositoryMode = statSync(process.cwd()).mode & 0o777;
   symlinkSync(process.cwd(), f.config.artifactDirectory);
   assert.throws(() => new CoreEvaluationAdapter({
     ...f.config,
     fetchImpl: async () => { throw new Error("must not connect"); }
   }), /ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY/);
+  assert.equal(statSync(process.cwd()).mode & 0o777, repositoryMode);
 });
 
 test("persists a completed answer privately and reports that Core request API exposes no tool trace", async t => {
