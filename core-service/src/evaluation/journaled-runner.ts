@@ -52,7 +52,8 @@ export async function runJournaledEvaluation(
 
   const results = new Map<string, JournaledCaseResult>();
   const adapters = new Map<string, CoreEvaluationAdapter>();
-  const configs = new Map(plan.cases.map(item => [item.id, options.adapterConfigForCase(item)]));
+  const configs = new Map<string, ReturnType<JournaledRunnerOptions["adapterConfigForCase"]>>();
+  for (const item of plan.cases) configs.set(item.id, options.adapterConfigForCase(item));
   const conversationIds = new Set<string>();
   for (const item of plan.cases) {
     const conversationId = configs.get(item.id)?.conversationId;
