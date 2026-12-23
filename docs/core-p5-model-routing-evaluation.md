@@ -91,6 +91,20 @@ Migration v28/v29 新增：
 - 已核验 DeepSeek Flash/Pro、OpenAI GPT-5.4 mini、Gemini 3.8 Flash 的官方能力/价格页。Gemini 3.8 Flash 当前标准价截至 2026-12-31，2027-01-01 起官方页面公布新价格，目录按有效日期切换版本。
 - evaluateModelCandidates 按 Provider 凭据可用性、Core 实际能力（不只看模型宣传能力）、上下文长度、输出预算、价格新鲜度、币种和剩余预算筛选候选；使用整数微美元向上取整，缺失/过期/币种不匹配均 fail-closed。
 - 管理 API：GET /admin/api/model/catalog 返回目录版本和证据；POST /admin/api/model/catalog/candidates 提供只读候选预览。预览预算由调用方传入，不会改变保存预算、模型选择或路由开关，也不会发起模型请求。
+
+候选预览请求示例（金额以微美元计，1 USD = 1,000,000 micros）：
+
+```json
+{
+  "requiredCapabilities": ["text", "function_calling"],
+  "inputTokens": 32000,
+  "maxOutputTokens": 4096,
+  "budgetCurrency": "USD",
+  "budgetRemainingMicros": 1000000
+}
+```
+
+响应中的 estimatedMaxCostMicros 是按标准模型 Token 价格计算的保守上界；预算币种不是 USD 时，候选全部拒绝，不做隐式汇率换算。
 - 成熟方案借鉴：LiteLLM 的统一模型成本/上下文/能力映射和未知模型不默认补价；继续保留 Core 自己的 Provider Adapter、权限和审计边界，不引入 LiteLLM Proxy。Promptfoo 的多 Provider 对比仍用于后续评测流程，不增加依赖。
 
 **当前边界 / 未完成项：**
