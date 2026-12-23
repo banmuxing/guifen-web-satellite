@@ -38,6 +38,12 @@ export interface EvaluationStepJournalDocument {
   readonly per_step_reservation_micros: number;
   readonly created_at: string;
   readonly updated_at: string;
+  readonly billing_status: "unsettled" | "settled";
+  readonly actual_cost_micros: number | null;
+  readonly billing_evidence_sha256: string | null;
+  readonly billing_evidence_ref: string | null;
+  readonly reviewed_by: string | null;
+  readonly reviewed_at: string | null;
   readonly cases: readonly EvaluationStepCaseRecord[];
 }
 
@@ -63,11 +69,25 @@ function validate(value: unknown): EvaluationStepJournalDocument {
       doc.run_id.length > 128 || !Number.isFinite(Date.parse(doc.created_at)) ||
       !Number.isFinite(Date.parse(doc.updated_at)) ||
       (doc.currency !== "CNY" && doc.currency !== "USD") ||
-      !Array.isArray(doc.cases) || doc.cases.length === 0) {
+      !Array.isArray(doc.cases) || doc.cases.length === 0 ||
+      !["unsettled", "settled"].includes(doc.billing_status)) {
     throw new Error("EVALUATION_STEP_JOURNAL_DOCUMENT_INVALID");
   }
   safeInteger(doc.budget_limit_micros, "EVALUATION_STEP_JOURNAL_BUDGET_INVALID");
   safeInteger(doc.per_step_reservation_micros, "EVALUATION_STEP_JOURNAL_RESERVATION_INVALID");
+  if (doc.billing_status === "unsettled") {
+    if (doc.actual_cost_micros !== null || doc.billing_evidence_sha256 !== null ||
+        doc.billing_evidence_ref !== null || doc.reviewed_by !== null || doc.reviewed_at !== null) {
+      throw new Error("EVALUATION_STEP_JOURNAL_BILLING_STATE_INVALID");
+    }
+  } else if (!Number.isSafeInteger(doc.actual_cost_micros) || doc.actual_cost_micros! < 0 ||
+      doc.actual_cost_micros! > doc.budget_limit_micros ||
+      typeof doc.billing_evidence_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(doc.billing_evidence_sha256) ||
+      typeof doc.billing_evidence_ref !== "string" || !isAbsolute(doc.billing_evidence_ref) ||
+      typeof doc.reviewed_by !== "string" || !doc.reviewed_by.trim() ||
+      typeof doc.reviewed_at !== "string" || !Number.isFinite(Date.parse(doc.reviewed_at))) {
+    throw new Error("EVALUATION_STEP_JOURNAL_BILLING_STATE_INVALID");
+  }
   if (doc.per_step_reservation_micros === 0 ||
       doc.per_step_reservation_micros > doc.budget_limit_micros) {
     throw new Error("EVALUATION_STEP_JOURNAL_RESERVATION_INVALID");
@@ -104,12 +124,8 @@ function validate(value: unknown): EvaluationStepJournalDocument {
         safeInteger(step.reserved_cost_micros, "EVALUATION_STEP_JOURNAL_RESERVATION_INVALID");
         if (step.reserved_cost_micros > doc.per_step_reservation_micros) throw new Error("EVALUATION_STEP_JOURNAL_RESERVATION_INVALID");
       }
-      if (step.actual_cost_micros !== null) {
-        safeInteger(step.actual_cost_micros, "EVALUATION_STEP_JOURNAL_COST_INVALID");
-        if (step.actual_cost_micros > doc.per_step_reservation_micros) throw new Error("EVALUATION_STEP_JOURNAL_COST_EXCEEDS_RESERVATION");
-      }
-      if (step.reserved_cost_micros !== null && step.actual_cost_micros !== null) throw new Error("EVALUATION_STEP_JOURNAL_COST_STATE_INVALID");
-      accounted += step.actual_cost_micros ?? step.reserved_cost_micros ?? 0;
+      if (step.actual_cost_micros !== null) throw new Error("EVALUATION_STEP_JOURNAL_STEP_COST_FORBIDDEN");
+      if (doc.billing_status === "unsettled") accounted += step.reserved_cost_micros ?? 0;
       if (!Number.isSafeInteger(accounted)) throw new Error("EVALUATION_STEP_JOURNAL_BUDGET_INVALID");
       if (!Array.isArray(step.trace_refs) || !step.trace_refs.every((ref: unknown) => typeof ref === "string" && ref.length > 0)) {
         throw new Error("EVALUATION_STEP_JOURNAL_TRACE_INVALID");
@@ -123,18 +139,20 @@ function validate(value: unknown): EvaluationStepJournalDocument {
         throw new Error("EVALUATION_STEP_JOURNAL_PENDING_INVALID");
       }
       if (step.status === "completed" &&
-          (step.request_id === null || step.reserved_cost_micros !== null ||
-           step.actual_cost_micros === null || !step.raw_answer_ref?.trim())) {
+          (step.request_id === null || !step.raw_answer_ref?.trim() ||
+           (doc.billing_status === "unsettled" && step.reserved_cost_micros === null) ||
+           (doc.billing_status === "settled" && step.reserved_cost_micros !== null))) {
         throw new Error("EVALUATION_STEP_JOURNAL_COMPLETED_INVALID");
       }
       if (step.status === "failed" &&
-          (step.reserved_cost_micros !== null ||
-           (step.request_id === null && step.actual_cost_micros !== null) ||
-           (step.request_id !== null && step.actual_cost_micros === null))) {
+          (step.request_id === null && step.reserved_cost_micros !== null ||
+           step.request_id !== null && doc.billing_status === "unsettled" && step.error_code !== "CORE_EVALUATION_SUBMISSION_REJECTED" && step.reserved_cost_micros === null ||
+           doc.billing_status === "settled" && step.reserved_cost_micros !== null)) {
         throw new Error("EVALUATION_STEP_JOURNAL_FAILED_INVALID");
       }
     }
   }
+  if (doc.billing_status === "settled") accounted = doc.actual_cost_micros!;
   if (accounted > doc.budget_limit_micros) throw new Error("EVALUATION_STEP_JOURNAL_BUDGET_EXCEEDED");
   return doc;
 }
@@ -180,7 +198,9 @@ export class EvaluationStepExecutionJournal {
       schema_version: "1.0.0", run_id: input.runId, currency: input.currency,
       budget_limit_micros: input.budgetLimitMicros,
       per_step_reservation_micros: input.perStepReservationMicros,
-      created_at: now, updated_at: now, cases
+      created_at: now, updated_at: now, billing_status: "unsettled",
+      actual_cost_micros: null, billing_evidence_sha256: null, billing_evidence_ref: null,
+      reviewed_by: null, reviewed_at: null, cases
     };
     const journal = new EvaluationStepExecutionJournal(path, doc);
     journal.persist(doc, true);
@@ -224,6 +244,7 @@ export class EvaluationStepExecutionJournal {
   }
 
   beginDispatch(stepId: string, requestId: string): EvaluationStepRecord {
+    if (this.document.billing_status !== "unsettled") throw new Error("EVALUATION_STEP_JOURNAL_ALREADY_SETTLED");
     safeId(requestId, "EVALUATION_STEP_JOURNAL_REQUEST_ID_INVALID");
     const current = this.requireStep(stepId);
     if (current.status !== "pending") throw new Error("EVALUATION_STEP_JOURNAL_STEP_NOT_PENDING");
@@ -237,23 +258,20 @@ export class EvaluationStepExecutionJournal {
       reserved_cost_micros: this.document.per_step_reservation_micros });
   }
 
-  completeStep(input: { stepId: string; actualCostMicros: number; rawAnswerRef: string; traceRefs?: readonly string[] }): EvaluationStepRecord {
+  completeStep(input: { stepId: string; rawAnswerRef: string; traceRefs?: readonly string[] }): EvaluationStepRecord {
     const current = this.requireStep(input.stepId);
     if (current.status !== "dispatching" || current.reserved_cost_micros === null) throw new Error("EVALUATION_STEP_JOURNAL_STEP_NOT_DISPATCHING");
-    return this.settleCompleted(input, current);
+    return this.markCompleted(input, current);
   }
-  reconcileCompleted(input: { stepId: string; actualCostMicros: number; rawAnswerRef: string; traceRefs?: readonly string[] }): EvaluationStepRecord {
+  reconcileCompleted(input: { stepId: string; rawAnswerRef: string; traceRefs?: readonly string[] }): EvaluationStepRecord {
     const current = this.requireStep(input.stepId);
     if (!["dispatching", "indeterminate"].includes(current.status) || current.reserved_cost_micros === null) throw new Error("EVALUATION_STEP_JOURNAL_STEP_NOT_UNCERTAIN");
-    return this.settleCompleted(input, current);
+    return this.markCompleted(input, current);
   }
-  private settleCompleted(input: { stepId: string; actualCostMicros: number; rawAnswerRef: string; traceRefs?: readonly string[] }, current: EvaluationStepRecord): EvaluationStepRecord {
-    safeInteger(input.actualCostMicros, "EVALUATION_STEP_JOURNAL_COST_INVALID");
+  private markCompleted(input: { stepId: string; rawAnswerRef: string; traceRefs?: readonly string[] }, current: EvaluationStepRecord): EvaluationStepRecord {
     if (!input.rawAnswerRef.trim()) throw new Error("EVALUATION_STEP_JOURNAL_RAW_ANSWER_REQUIRED");
-    if (input.actualCostMicros > current.reserved_cost_micros!) throw new Error("EVALUATION_STEP_JOURNAL_COST_EXCEEDS_RESERVATION");
-    return this.updateStep(input.stepId, { ...current, status: "completed", reserved_cost_micros: null,
-      actual_cost_micros: input.actualCostMicros, raw_answer_ref: input.rawAnswerRef,
-      trace_refs: [...(input.traceRefs ?? [])] });
+    return this.updateStep(input.stepId, { ...current, status: "completed",
+      raw_answer_ref: input.rawAnswerRef, trace_refs: [...(input.traceRefs ?? [])] });
   }
   markIndeterminate(stepId: string, errorCode: string): EvaluationStepRecord {
     const current = this.requireStep(stepId);
@@ -266,22 +284,52 @@ export class EvaluationStepExecutionJournal {
       throw new Error("EVALUATION_STEP_JOURNAL_STEP_NOT_DISPATCHING");
     }
     return this.updateStep(stepId, { ...current, status: "failed", reserved_cost_micros: null,
-      actual_cost_micros: 0, error_code: errorCode });
+      actual_cost_micros: null, error_code: errorCode });
   }
   failBeforeDispatch(stepId: string, errorCode: string): EvaluationStepRecord {
     const current = this.requireStep(stepId);
     if (current.status !== "pending") throw new Error("EVALUATION_STEP_JOURNAL_STEP_NOT_PENDING");
     return this.updateStep(stepId, { ...current, status: "failed", error_code: errorCode });
   }
-  reconcileFailed(input: { stepId: string; actualCostMicros: number; errorCode: string }): EvaluationStepRecord {
+  reconcileFailed(input: { stepId: string; errorCode: string }): EvaluationStepRecord {
     const current = this.requireStep(input.stepId);
     if (!["dispatching", "indeterminate"].includes(current.status) || current.reserved_cost_micros === null) {
       throw new Error("EVALUATION_STEP_JOURNAL_STEP_NOT_UNCERTAIN");
     }
+    return this.updateStep(input.stepId, { ...current, status: "failed", error_code: input.errorCode });
+  }
+
+  settleRun(input: {
+    actualCostMicros: number;
+    evidenceSha256: string;
+    evidenceRef: string;
+    reviewedBy: string;
+    reviewedAt: string;
+  }): EvaluationStepJournalDocument {
+    if (this.document.billing_status !== "unsettled") throw new Error("EVALUATION_STEP_JOURNAL_ALREADY_SETTLED");
     safeInteger(input.actualCostMicros, "EVALUATION_STEP_JOURNAL_COST_INVALID");
-    if (input.actualCostMicros > current.reserved_cost_micros) throw new Error("EVALUATION_STEP_JOURNAL_COST_EXCEEDS_RESERVATION");
-    return this.updateStep(input.stepId, { ...current, status: "failed", reserved_cost_micros: null,
-      actual_cost_micros: input.actualCostMicros, error_code: input.errorCode });
+    if (!/^[a-f0-9]{64}$/.test(input.evidenceSha256) || !isAbsolute(input.evidenceRef) ||
+        !input.reviewedBy.trim() || !Number.isFinite(Date.parse(input.reviewedAt))) {
+      throw new Error("EVALUATION_STEP_JOURNAL_BILLING_EVIDENCE_INVALID");
+    }
+    const steps = this.document.cases.flatMap(item => item.steps);
+    if (steps.some(step => step.status === "pending" || step.status === "dispatching" || step.status === "indeterminate")) {
+      throw new Error("EVALUATION_STEP_JOURNAL_RUN_NOT_TERMINAL");
+    }
+    const reserved = steps.reduce((sum, step) => sum + (step.reserved_cost_micros ?? 0), 0);
+    if (input.actualCostMicros > reserved || input.actualCostMicros > this.document.budget_limit_micros) {
+      throw new Error("EVALUATION_STEP_JOURNAL_COST_EXCEEDS_RESERVED_RUN_BUDGET");
+    }
+    const next: EvaluationStepJournalDocument = {
+      ...this.document, updated_at: new Date().toISOString(), billing_status: "settled",
+      actual_cost_micros: input.actualCostMicros, billing_evidence_sha256: input.evidenceSha256,
+      billing_evidence_ref: input.evidenceRef, reviewed_by: input.reviewedBy, reviewed_at: input.reviewedAt,
+      cases: this.document.cases.map(item => ({ ...item, steps: item.steps.map(step => ({
+        ...step, reserved_cost_micros: null
+      })) }))
+    };
+    this.persist(next);
+    return this.snapshot();
   }
 
   private requireStep(stepId: string): EvaluationStepRecord {
@@ -298,8 +346,9 @@ export class EvaluationStepExecutionJournal {
     return structuredClone(this.requireStep(stepId));
   }
   private accountedMicros(): number {
+    if (this.document.billing_status === "settled") return this.document.actual_cost_micros!;
     return this.document.cases.reduce((sum, item) => sum + item.steps.reduce((sub, step) =>
-      sub + (step.actual_cost_micros ?? step.reserved_cost_micros ?? 0), 0), 0);
+      sub + (step.reserved_cost_micros ?? 0), 0), 0);
   }
   private persist(next: EvaluationStepJournalDocument, exclusive = false): void {
     const validated = validate(next), lock = this.path + ".lock";
