@@ -35,7 +35,7 @@ export interface ProviderBillingEvidenceRecord {
   readonly created_at: string;
 }
 
-function validIso(value: string): boolean {
+function validIso(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value)) &&
     new Date(value).toISOString() === value;
 }
@@ -69,6 +69,46 @@ function artifactRecord(input: BillingArtifactInput, repositoryRoot: string): Bi
     sha256: createHash("sha256").update(bytes).digest("hex"),
     byte_length: bytes.byteLength
   };
+}
+
+function validateEvidenceRecord(record: ProviderBillingEvidenceRecord): void {
+  if (!record || typeof record !== "object" ||
+      record.schema_version !== "1.0.0" ||
+      typeof record.evidence_id !== "string" || !/^[0-9a-f-]{36}$/i.test(record.evidence_id) ||
+      typeof record.run_id !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(record.run_id) ||
+      typeof record.provider !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(record.provider) ||
+      typeof record.key_fingerprint_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(record.key_fingerprint_sha256) ||
+      (record.currency !== "CNY" && record.currency !== "USD") ||
+      !Number.isSafeInteger(record.actual_cost_micros) || record.actual_cost_micros < 0 ||
+      record.exclusive_key_for_run !== true ||
+      record.settlement_status !== "pending_operator_review" ||
+      !validIso(record.usage_window_started_at) ||
+      !validIso(record.usage_window_completed_at) ||
+      !validIso(record.exported_at) || !validIso(record.created_at) ||
+      Date.parse(record.usage_window_completed_at) <= Date.parse(record.usage_window_started_at) ||
+      Date.parse(record.exported_at) < Date.parse(record.usage_window_completed_at) ||
+      Date.parse(record.created_at) < Date.parse(record.exported_at) ||
+      !Array.isArray(record.artifacts) || record.artifacts.length !== 2) {
+    throw new Error("EVALUATION_BILLING_EVIDENCE_RECORD_INVALID");
+  }
+  try { validateTimezone(record.billing_timezone); }
+  catch { throw new Error("EVALUATION_BILLING_EVIDENCE_RECORD_INVALID"); }
+  const kinds = new Set<string>();
+  const paths = new Set<string>();
+  for (const artifact of record.artifacts) {
+    if (!artifact || (artifact.kind !== "usage_csv" && artifact.kind !== "official_statement") ||
+        typeof artifact.path !== "string" || !isAbsolute(artifact.path) ||
+        typeof artifact.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(artifact.sha256) ||
+        !Number.isSafeInteger(artifact.byte_length) || artifact.byte_length <= 0 ||
+        kinds.has(artifact.kind) || paths.has(artifact.path)) {
+      throw new Error("EVALUATION_BILLING_EVIDENCE_RECORD_INVALID");
+    }
+    kinds.add(artifact.kind);
+    paths.add(artifact.path);
+  }
+  if (!kinds.has("usage_csv") || !kinds.has("official_statement")) {
+    throw new Error("EVALUATION_BILLING_EVIDENCE_RECORD_INVALID");
+  }
 }
 
 /**
@@ -109,9 +149,7 @@ export function createProviderBillingEvidence(input: {
       Date.parse(input.exportedAt) < Date.parse(input.usageWindowCompletedAt)) {
     throw new Error("EVALUATION_BILLING_TIME_WINDOW_INVALID");
   }
-  if (input.exclusiveKeyForRun !== true) {
-    throw new Error("EVALUATION_BILLING_KEY_NOT_EXCLUSIVE");
-  }
+  if (input.exclusiveKeyForRun !== true) throw new Error("EVALUATION_BILLING_KEY_NOT_EXCLUSIVE");
   if (!Array.isArray(input.artifacts) ||
       !input.artifacts.some(item => item.kind === "usage_csv") ||
       !input.artifacts.some(item => item.kind === "official_statement")) {
@@ -124,8 +162,10 @@ export function createProviderBillingEvidence(input: {
     throw new Error("EVALUATION_BILLING_ARTIFACT_DUPLICATE");
   }
   const now = input.now?.() ?? new Date();
-  if (!Number.isFinite(now.getTime())) throw new Error("EVALUATION_BILLING_CLOCK_INVALID");
-  return {
+  if (!Number.isFinite(now.getTime()) || now.toISOString() < input.exportedAt) {
+    throw new Error("EVALUATION_BILLING_CLOCK_INVALID");
+  }
+  const record: ProviderBillingEvidenceRecord = {
     schema_version: "1.0.0",
     evidence_id: randomUUID(),
     run_id: input.runId,
@@ -142,22 +182,21 @@ export function createProviderBillingEvidence(input: {
     settlement_status: "pending_operator_review",
     created_at: now.toISOString()
   };
+  validateEvidenceRecord(record);
+  return record;
 }
 
-/** Re-hash source files immediately before any settlement decision. */
+/** Revalidate every record field and re-hash source files before a review decision. */
 export function verifyProviderBillingEvidenceArtifacts(
   record: ProviderBillingEvidenceRecord,
   repositoryRoot = process.cwd()
 ): void {
-  if (record.schema_version !== "1.0.0" ||
-      record.settlement_status !== "pending_operator_review" ||
-      !Array.isArray(record.artifacts) || record.artifacts.length !== 2) {
-    throw new Error("EVALUATION_BILLING_EVIDENCE_RECORD_INVALID");
-  }
+  validateEvidenceRecord(record);
   const root = realpathSync(resolve(repositoryRoot));
   for (const artifact of record.artifacts) {
     const current = artifactRecord({ kind: artifact.kind, path: artifact.path }, root);
-    if (current.sha256 !== artifact.sha256 || current.byte_length !== artifact.byte_length) {
+    if (current.path !== artifact.path || current.sha256 !== artifact.sha256 ||
+        current.byte_length !== artifact.byte_length) {
       throw new Error("EVALUATION_BILLING_ARTIFACT_CHANGED");
     }
   }
