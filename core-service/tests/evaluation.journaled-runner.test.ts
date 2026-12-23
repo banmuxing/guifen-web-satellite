@@ -256,3 +256,71 @@ test("executes setup and final turns sequentially in one persisted conversation 
   ));
   assert.equal(new Set(journal.snapshot().cases.map(item => item.conversation_id)).size, 100);
 });
+
+
+test("recovers a dispatched setup step by its original request ID before continuing the same conversation", async t => {
+  const root = fixture(t);
+  const source = await readFile(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const plan = createEvaluationRunPlan({
+    datasetRaw: source,
+    metadata: {
+      coreCommitSha: "a".repeat(40), deploymentState: "isolated-test",
+      provider: "synthetic", modelId: "fake-only", promptPolicyVersion: "test-v1",
+      toolsMocked: true, runId: "multi-turn-recovery-run"
+    }
+  });
+  const firstCase = plan.cases.find(item => (item.setup_turns?.length ?? 0) > 0)!;
+  const firstPrompt = firstCase.setup_turns![0]!;
+  const conversationId = "00000000-0000-4000-8000-000000000001";
+  const conversationByCase = new Map<string, string>();
+  const journal = EvaluationStepExecutionJournal.create({
+    path: join(root, "recovery-steps.json"), runId: plan.run_id, currency: "USD",
+    budgetLimitMicros: 200_000_000, perStepReservationMicros: 1_000_000,
+    cases: plan.cases.map((item, index) => {
+      const id = "00000000-0000-4000-8000-" + String(index + 1).padStart(12, "0");
+      conversationByCase.set(item.id, id);
+      return { caseId: item.id, conversationId: id, prompts: [...(item.setup_turns ?? []), item.prompt] };
+    })
+  });
+  const recoveredRequestId = createEvaluationRequestId(plan.run_id, firstCase.id + "-step-0", firstPrompt);
+  journal.beginDispatch(firstCase.id + "-step-0", recoveredRequestId);
+  let statusQueries = 0;
+  let posts = 0;
+  const results = await runJournaledEvaluation(plan, {
+    journal,
+    adapterConfigForCase: item => ({
+      baseUrl: "http://guifen-core-eval:8788", allowedHostnames: ["guifen-core-eval"],
+      deviceToken: "a".repeat(43), allowedOrigin: "http://evaluation.test",
+      conversationId: conversationByCase.get(item.id)!,
+      artifactDirectory: join(root, "recovery-artifacts", item.id),
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        if (url.endsWith("/core/v1/capabilities")) return capabilities();
+        if (url.endsWith("/evidence")) return new Response("{}", { status: 404 });
+        if (url.endsWith("/core/v1/requests/" + recoveredRequestId)) {
+          statusQueries += 1;
+          return new Response(JSON.stringify({
+            turn: { id: "recovered-turn", requestId: recoveredRequestId, status: "completed" },
+            assistantMessage: { id: "recovered-message", role: "assistant", content: "recovered setup context" }
+          }), { status: 200 });
+        }
+        if (url.endsWith("/messages")) {
+          posts += 1;
+          const body = JSON.parse(String(init?.body));
+          return new Response(JSON.stringify({
+            turn: { id: "turn-" + posts, requestId: body.requestId, status: "completed" },
+            assistantMessage: { id: "message-" + posts, role: "assistant", content: "continued synthetic context" }
+          }), { status: 200 });
+        }
+        throw new Error("unexpected synthetic request: " + url);
+      }
+    }),
+    settleActualCostMicros: async () => 1
+  });
+  const expectedSteps = plan.cases.reduce((sum, item) => sum + (item.setup_turns?.length ?? 0) + 1, 0);
+  assert.equal(statusQueries, 1);
+  assert.equal(posts, expectedSteps - 1);
+  assert.ok(results.every(item => item.status === "completed"));
+  assert.ok(journal.caseRecord(firstCase.id).steps.every(step => step.status === "completed"));
+  assert.equal(journal.caseRecord(firstCase.id).conversation_id, conversationId);
+});
