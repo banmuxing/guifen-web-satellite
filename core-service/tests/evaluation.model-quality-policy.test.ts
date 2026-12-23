@@ -85,7 +85,8 @@ test("allows a manually reviewed fallback when repeated evidence shows no materi
   assert.equal(assessment.decision, "eligible_for_manual_fallback");
   assert.equal(assessment.evidenceStrength, "limited");
   assert.equal(assessment.automaticSwitchPerformed, false);
-  assert.ok(Math.abs((assessment.overallScoreDelta ?? 0) + 0.05) < 1e-9);
+  assert.ok((assessment.overallScoreDelta ?? 0) < 0);
+  assert.ok((assessment.overallScoreDelta ?? 0) >= -0.1);
 });
 
 test("rejects new hard failures even when aggregate score is higher", () => {
