@@ -152,6 +152,8 @@ async function runMultiTurnJournaledEvaluation(
       } catch (error) {
         if (error instanceof CoreEvaluationAdapterError && error.outcome === "not_accepted") {
           journal.failConfirmedNotAccepted(stepId, error.code);
+        } else if (error instanceof CoreEvaluationAdapterError && error.outcome === "terminal_failure") {
+          journal.reconcileFailed({ stepId, errorCode: error.code });
         } else {
           journal.markIndeterminate(stepId,
             error instanceof Error && /^[A-Z0-9_]{3,80}$/.test(error.message)
