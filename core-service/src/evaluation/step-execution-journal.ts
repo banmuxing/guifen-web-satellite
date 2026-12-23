@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync,
+  closeSync, existsSync, fsyncSync, openSync, readFileSync,
   realpathSync, renameSync, rmSync, writeFileSync
 } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { acquireJournalLock } from "./journal-lock.js";
 
 export type EvaluationStepStatus =
   | "pending" | "dispatching" | "indeterminate" | "completed" | "failed";
@@ -302,7 +303,7 @@ export class EvaluationStepExecutionJournal {
   }
   private persist(next: EvaluationStepJournalDocument, exclusive = false): void {
     const validated = validate(next), lock = this.path + ".lock";
-    try { mkdirSync(lock, { mode: 0o700 }); } catch { throw new Error("EVALUATION_STEP_JOURNAL_LOCKED"); }
+    const releaseLock = acquireJournalLock(lock, "EVALUATION_STEP_JOURNAL_LOCKED");
     const temporary = this.path + ".tmp-" + randomUUID();
     let fd: number | undefined;
     try {
@@ -326,7 +327,7 @@ export class EvaluationStepExecutionJournal {
       if (error instanceof Error && ["EVALUATION_STEP_JOURNAL_ALREADY_EXISTS", "EVALUATION_STEP_JOURNAL_CONCURRENT_MODIFICATION"].includes(error.message)) throw error;
       throw new Error("EVALUATION_STEP_JOURNAL_PERSIST_FAILED");
     } finally {
-      try { rmSync(lock, { recursive: true, force: true }); } catch { /* best effort */ }
+      releaseLock();
     }
   }
 }

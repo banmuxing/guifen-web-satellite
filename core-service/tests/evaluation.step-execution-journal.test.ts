@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -56,4 +56,23 @@ test("does not permit a journal inside the source repository", t => {
     currency: "USD", budgetLimitMicros: 100, perStepReservationMicros: 10,
     cases: [{ caseId: "case-1", conversationId: "00000000-0000-4000-8000-000000000001", prompts: ["final"] }]
   }), /MUST_BE_OUTSIDE_REPOSITORY/);
+});
+
+
+test("recovers a stale multi-turn journal lock without clearing a live owner's lock", t => {
+  const root = mkdtempSync(join(tmpdir(), "guifen-step-stale-lock-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "steps.json");
+  const journal = EvaluationStepExecutionJournal.create({
+    path, runId: "stale-step-lock", currency: "USD",
+    budgetLimitMicros: 100, perStepReservationMicros: 10,
+    cases: [{ caseId: "case-1", conversationId: "00000000-0000-4000-8000-000000000001", prompts: ["final"] }]
+  });
+  mkdirSync(path + ".lock");
+  writeFileSync(path + ".lock/owner.json", JSON.stringify({ pid: 2_147_483_647, token: "dead-owner" }));
+  assert.equal(journal.beginDispatch("case-1-step-0", "request-after-crash").status, "dispatching");
+  const liveLock = path + ".lock";
+  mkdirSync(liveLock);
+  writeFileSync(liveLock + "/owner.json", JSON.stringify({ pid: process.pid, token: "live-owner" }));
+  assert.throws(() => EvaluationStepExecutionJournal.open(path).markIndeterminate("case-1-step-0", "test"), /JOURNAL_LOCKED/);
 });

@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
-  closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync,
+  closeSync, existsSync, fsyncSync, openSync, readFileSync,
   realpathSync, renameSync, rmSync, writeFileSync
 } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { acquireJournalLock } from "./journal-lock.js";
 
 export type EvaluationJournalStatus =
   | "pending" | "dispatching" | "completed" | "failed" | "indeterminate";
@@ -376,8 +377,7 @@ export class EvaluationExecutionJournal {
   private persist(next: EvaluationJournalDocument, exclusive = false): void {
     const validatedNext = validateDocument(next);
     const lock = this.path + ".lock";
-    try { mkdirSync(lock, { mode: 0o700 }); }
-    catch { throw new Error("EVALUATION_JOURNAL_LOCKED"); }
+    const releaseLock = acquireJournalLock(lock, "EVALUATION_JOURNAL_LOCKED");
     const temporary = this.path + ".tmp-" + randomUUID();
     let fd: number | undefined;
     try {
@@ -409,7 +409,7 @@ export class EvaluationExecutionJournal {
       ].includes(error.message)) throw error;
       throw new Error("EVALUATION_JOURNAL_PERSIST_FAILED");
     } finally {
-      try { rmSync(lock, { recursive: true, force: true }); } catch { /* preserve primary outcome */ }
+      releaseLock();
     }
   }
 }
