@@ -163,10 +163,11 @@ test("does not treat malformed protocol metadata as permission to submit", async
 });
 
 test("derives a stable unique request ID for each run and case", () => {
-  const first = createEvaluationRequestId("run-a", "case-1");
-  assert.equal(first, createEvaluationRequestId("run-a", "case-1"));
-  assert.notEqual(first, createEvaluationRequestId("run-a", "case-2"));
-  assert.notEqual(first, createEvaluationRequestId("run-b", "case-1"));
+  const first = createEvaluationRequestId("run-a", "case-1", "same prompt");
+  assert.equal(first, createEvaluationRequestId("run-a", "case-1", "same prompt"));
+  assert.notEqual(first, createEvaluationRequestId("run-a", "case-1", "changed prompt"));
+  assert.notEqual(first, createEvaluationRequestId("run-a", "case-2", "same prompt"));
+  assert.notEqual(first, createEvaluationRequestId("run-b", "case-1", "same prompt"));
   assert.match(first, /^eval-[a-f0-9]{48}$/);
 });
 
@@ -253,8 +254,8 @@ test("reconciles an uncertain journal entry with status-only GET and no POST", a
       throw new Error("recovery must not call any other endpoint");
     }
   });
-  const result = await adapter.reconcileCase("case-recovery");
-  assert.equal(result.requestId, createEvaluationRequestId("evaluation-run-1", "case-recovery"));
+  const result = await adapter.reconcileCase("case-recovery", "A prompt");
+  assert.equal(result.requestId, createEvaluationRequestId("evaluation-run-1", "case-recovery", "A prompt"));
   assert.equal(posts, 0);
   assert.equal(statusReads, 1);
 });
