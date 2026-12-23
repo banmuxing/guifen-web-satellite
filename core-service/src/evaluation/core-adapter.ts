@@ -13,6 +13,9 @@ export interface CoreEvaluationAdapterConfig {
   readonly conversationId: string;
   readonly runId: string;
   readonly artifactDirectory: string;
+  readonly expectedProvider?: string;
+  readonly expectedModel?: string;
+  readonly requireEvidence?: boolean;
   readonly requestTimeoutMs?: number;
   readonly pollIntervalMs?: number;
   readonly maxPollAttempts?: number;
@@ -305,6 +308,9 @@ export class CoreEvaluationAdapter {
     // mkdir's mode is ignored when the directory already exists; enforce privacy only after path validation.
     chmodSync(directory, 0o700);
     const evidence = await this.captureEvidence(caseId, requestId, turnId, directory);
+    if (this.config.requireEvidence && !evidence.traceRef) {
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_EVIDENCE_UNAVAILABLE", "indeterminate");
+    }
     const filename = "answer-" + caseId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json";
     const target = resolve(directory, filename);
     if (existsSync(target)) {
@@ -385,7 +391,9 @@ export class CoreEvaluationAdapter {
       const usage = parseObject(invocation?.usage);
       const rawExecutions = root?.researchExecutions;
       if (root?.evidenceVersion !== 1 || turn?.status !== "completed" ||
-          invocation?.status !== "completed" || !usage || !Array.isArray(rawExecutions)) {
+          invocation?.status !== "completed" || !usage || !Array.isArray(rawExecutions) ||
+          (this.config.expectedProvider !== undefined && invocation.provider !== this.config.expectedProvider) ||
+          (this.config.expectedModel !== undefined && invocation.model !== this.config.expectedModel)) {
         return { traceRef: null, tokenUsage: null };
       }
       const count = (value: unknown): number | null =>
