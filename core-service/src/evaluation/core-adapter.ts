@@ -57,7 +57,7 @@ interface RequestStatusBody {
 }
 
 function safeSegment(value: string): string {
-  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(value)) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(value)) {
     throw new Error("CORE_EVALUATION_IDENTIFIER_INVALID");
   }
   return value;
