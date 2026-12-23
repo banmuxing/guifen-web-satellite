@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { createProviderBillingEvidence } from "../src/evaluation/billing-evidence.js";
+import { createProviderBillingEvidence, verifyProviderBillingEvidenceArtifacts } from "../src/evaluation/billing-evidence.js";
 
 function fixture(t: { after(callback: () => void): void }) {
   const root = mkdtempSync(join(tmpdir(), "guifen-billing-evidence-"));
@@ -47,6 +47,7 @@ test("captures immutable artifact hashes and keeps settlement pending operator r
   assert.equal(record.artifacts[0]?.sha256, usageHash);
   assert.equal(record.artifacts[0]?.byte_length, readFileSync(f.usage).byteLength);
   assert.equal(record.settlement_status, "pending_operator_review");
+  verifyProviderBillingEvidenceArtifacts(record, resolve(f.root, "repo"));
 });
 
 test("rejects a non-exclusive provider key and incomplete billing artifacts", t => {
@@ -74,6 +75,16 @@ test("rejects symlinks and artifacts stored inside the source repository", t => 
   assert.throws(() => createProviderBillingEvidence({
     ...input(f.root, inside, f.statement)
   }), /EVALUATION_BILLING_ARTIFACT_INSIDE_REPOSITORY/);
+});
+
+test("detects billing source files changed after evidence capture", t => {
+  const f = fixture(t);
+  const repo = resolve(f.root, "repo");
+  mkdirSync(repo);
+  const record = createProviderBillingEvidence(input(f.root, f.usage, f.statement));
+  writeFileSync(f.usage, "changed after capture");
+  assert.throws(() => verifyProviderBillingEvidenceArtifacts(record, repo),
+    /EVALUATION_BILLING_ARTIFACT_CHANGED/);
 });
 
 test("rejects invalid time windows, timezone, and non-integer amounts", t => {
