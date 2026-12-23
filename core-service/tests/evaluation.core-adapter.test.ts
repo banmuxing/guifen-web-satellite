@@ -235,3 +235,26 @@ test("a polling timeout remains indeterminate and does not trigger another POST"
   assert.equal(posts, 1);
   assert.equal(statuses, 2);
 });
+
+test("reconciles an uncertain journal entry with status-only GET and no POST", async t => {
+  const f = fixture(t);
+  let posts = 0;
+  let statusReads = 0;
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async (input, init) => {
+      if (init?.method === "POST") posts += 1;
+      const url = String(input);
+      if (url.includes("/core/v1/requests/")) {
+        statusReads += 1;
+        const requestId = url.slice(url.lastIndexOf("/") + 1);
+        return completed(decodeURIComponent(requestId));
+      }
+      throw new Error("recovery must not call any other endpoint");
+    }
+  });
+  const result = await adapter.reconcileCase("case-recovery");
+  assert.equal(result.requestId, createEvaluationRequestId("evaluation-run-1", "case-recovery"));
+  assert.equal(posts, 0);
+  assert.equal(statusReads, 1);
+});
