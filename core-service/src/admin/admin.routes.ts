@@ -12,6 +12,8 @@ import { registerAdminModelRoutes } from "./admin-model.routes.js";
 import { registerAdminModelUsageRoutes } from "./admin-model-usage.routes.js";
 import { registerAdminModelInvocationRoutes } from "./admin-model-invocations.routes.js";
 import { registerAdminTaskPlanRoutes } from "./admin-task-plans.routes.js";
+import { registerAdminMemoryReflectionRoutes } from "./admin-memory-reflection.routes.js";
+import type { MemoryReflectionService } from "../memory/memory-reflection.service.js";
 import type { TaskPlanRepository } from "../planning/task-plan.repository.js";
 import type { ModelCredentialRepository } from "../model/model-credential.repository.js";
 import type { ModelRuntimeSettingsRepository } from "../model/model-runtime-settings.repository.js";
@@ -157,9 +159,9 @@ function publicDevice(device: ReturnType<DeviceService["listDevices"]>[number]) 
 
 export function registerAdminRoutes(
   app: FastifyInstance,
-  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger; identity: IdentityService; memories: MemoryRepository; modelCredentials: ModelCredentialRepository; modelRuntimeSettings: ModelRuntimeSettingsRepository; modelService: ModelService; modelConfig: ModelRuntimeConfig; modelFetch?: FetchLike; modelBudgets: ModelBudgetRepository; modelBudgetGuard: ModelBudgetGuard; taskPlans: TaskPlanRepository }
+  options: { database: CoreDatabase; devices: DeviceService; deletionLedger: MemoryDeletionLedger; identity: IdentityService; memories: MemoryRepository; modelCredentials: ModelCredentialRepository; modelRuntimeSettings: ModelRuntimeSettingsRepository; modelService: ModelService; modelConfig: ModelRuntimeConfig; modelFetch?: FetchLike; modelBudgets: ModelBudgetRepository; modelBudgetGuard: ModelBudgetGuard; taskPlans: TaskPlanRepository; memoryReflection?: MemoryReflectionService }
 ): void {
-  const { database, devices, deletionLedger, identity, memories, modelCredentials, modelRuntimeSettings, modelService, modelConfig, modelFetch, modelBudgets, modelBudgetGuard, taskPlans } = options;
+  const { database, devices, deletionLedger, identity, memories, modelCredentials, modelRuntimeSettings, modelService, modelConfig, modelFetch, modelBudgets, modelBudgetGuard, taskPlans, memoryReflection } = options;
 
   app.addHook("preHandler", async (request, reply) => {
     if (!request.url.startsWith("/admin/api/")) return;
@@ -327,4 +329,5 @@ export function registerAdminRoutes(
   registerAdminModelInvocationRoutes(app, { database });
   registerAdminModelUsageRoutes(app, { database });
   registerAdminTaskPlanRoutes(app, taskPlans);
+  if (memoryReflection) registerAdminMemoryReflectionRoutes(app, memoryReflection);
 }

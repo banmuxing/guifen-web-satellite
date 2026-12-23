@@ -365,7 +365,8 @@ export class CognitionService {
     private readonly memory?: MemoryService,
     private readonly tools: ExternalToolRegistry = new ExternalToolRegistry(),
     modelRequestAuditRepository?: ModelRequestAuditRepository,
-    taskPlanRepository?: TaskPlanRepository
+    taskPlanRepository?: TaskPlanRepository,
+    private readonly memoryReflection?: MemoryReflectionService
   ) {
     this.identity = new IdentityService(database);
     this.dialogue = new DialogueService(database);
@@ -1021,7 +1022,12 @@ export class CognitionService {
     this.conversationTails.set(key, tail);
     await previous.catch(() => undefined);
     try {
-      return await this.respondInConversation(input);
+      const result = await this.respondInConversation(input);
+      if (result.status === "completed") {
+        try { this.memoryReflection?.onTurnCompleted(input.principalId, input.conversationId); }
+        catch { /* Reflection is optional background work and must never fail dialogue delivery. */ }
+      }
+      return result;
     } finally {
       release();
       if (this.conversationTails.get(key) === tail) this.conversationTails.delete(key);
