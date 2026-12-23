@@ -193,7 +193,7 @@ export class CoreEvaluationAdapter {
       // Never resubmit. Query the original request ID and accept only authoritative evidence.
     }
 
-    if (submitResponse && submitResponse.status >= 400 && submitResponse.status < 500) {
+    if (submitResponse && [400, 401, 403, 413, 422, 429].includes(submitResponse.status)) {
       throw new CoreEvaluationAdapterError("CORE_EVALUATION_SUBMISSION_REJECTED", "definite_failure");
     }
     if (submitResponse && submitResponse.status >= 200 && submitResponse.status < 300) {
