@@ -169,3 +169,69 @@ test("derives a stable unique request ID for each run and case", () => {
   assert.notEqual(first, createEvaluationRequestId("run-b", "case-1"));
   assert.match(first, /^eval-[a-f0-9]{48}$/);
 });
+
+test("treats an idempotency conflict as uncertain and never resubmits", async t => {
+  const f = fixture(t);
+  let posts = 0;
+  let statuses = 0;
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async input => {
+      const url = String(input);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        posts += 1;
+        return new Response(JSON.stringify({ error: "DIALOGUE_IDEMPOTENCY_CONFLICT" }), { status: 409 });
+      }
+      if (url.includes("/core/v1/requests/")) {
+        statuses += 1;
+        return new Response(JSON.stringify({ error: "DIALOGUE_RESOURCE_NOT_FOUND" }), { status: 404 });
+      }
+      throw new Error("unexpected request");
+    }
+  });
+  await assert.rejects(
+    adapter.executeCase("case-conflict", "A prompt"),
+    (error: unknown) => error instanceof CoreEvaluationAdapterError &&
+      error.outcome === "indeterminate"
+  );
+  assert.equal(posts, 1);
+  assert.equal(statuses, 1);
+});
+
+test("a polling timeout remains indeterminate and does not trigger another POST", async t => {
+  const f = fixture(t);
+  let posts = 0;
+  let statuses = 0;
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        posts += 1;
+        const requestId = JSON.parse(String(init?.body)).requestId;
+        return new Response(JSON.stringify({
+          turn: { id: "turn-pending", requestId, status: "processing" },
+          assistantMessage: null
+        }), { status: 202 });
+      }
+      if (url.includes("/core/v1/requests/")) {
+        statuses += 1;
+        const requestId = url.slice(url.lastIndexOf("/") + 1);
+        return new Response(JSON.stringify({
+          turn: { id: "turn-pending", requestId, status: "processing" },
+          assistantMessage: null
+        }), { status: 200 });
+      }
+      throw new Error("unexpected request");
+    }
+  });
+  await assert.rejects(
+    adapter.executeCase("case-timeout", "A prompt"),
+    (error: unknown) => error instanceof CoreEvaluationAdapterError &&
+      error.outcome === "indeterminate" && error.code === "CORE_EVALUATION_POLL_LIMIT_REACHED"
+  );
+  assert.equal(posts, 1);
+  assert.equal(statuses, 2);
+});
