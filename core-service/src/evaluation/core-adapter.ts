@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  closeSync, existsSync, fsyncSync, mkdirSync, openSync, realpathSync,
+  chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, realpathSync,
   renameSync, writeFileSync
 } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
@@ -288,6 +288,8 @@ export class CoreEvaluationAdapter {
     const requestedDirectory = resolve(this.config.artifactDirectory);
     mkdirSync(requestedDirectory, { recursive: true, mode: 0o700 });
     const directory = realpathSync(requestedDirectory);
+    // mkdir's mode is ignored when the directory already exists; enforce privacy every time.
+    chmodSync(directory, 0o700);
     const repository = realpathSync(process.cwd());
     const relativeDirectory = relative(repository, directory);
     if (relativeDirectory === "" ||
