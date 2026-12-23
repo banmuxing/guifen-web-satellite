@@ -18,6 +18,7 @@ services:
       - /mnt/cache/appdata/guifen-p55-eval/data:/app/data
       - /mnt/cache/appdata/guifen-p55-eval/secrets/core-credential-master-key:/run/secrets/core-credential-master-key:ro
       - /mnt/cache/appdata/guifen-p55-eval/runner:/evaluation
+      - /mnt/cache/appdata/guifen-p55-eval/billing:/evaluation/billing:ro
       - /mnt/cache/appdata/guifen-p55-eval/secrets/runner-config.json:/run/evaluation/runner-config.json:ro
     read_only: true
     tmpfs:
