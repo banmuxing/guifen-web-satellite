@@ -146,7 +146,7 @@ export class CoreEvaluationAdapter {
     const requestId = requestIdFor(this.config.runId, caseId);
     const startedAt = Date.now();
     const headers = {
-      authorization: "Bearer " + this.config.deviceToken,
+      cookie: "__Secure-guifen_core=" + this.config.deviceToken,
       accept: "application/json"
     };
     const messageUrl = new URL(
@@ -224,7 +224,7 @@ export class CoreEvaluationAdapter {
         response = await this.fetchWithTimeout(statusUrl, {
           method: "GET",
           headers: {
-            authorization: "Bearer " + this.config.deviceToken,
+            cookie: "__Secure-guifen_core=" + this.config.deviceToken,
             accept: "application/json"
           }
         });
