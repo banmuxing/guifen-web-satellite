@@ -16,7 +16,7 @@ function fixture(t: { after(callback: () => void): void }) {
     config: {
       baseUrl: "http://guifen-core-eval:8788",
       allowedHostnames: ["guifen-core-eval"],
-      deviceToken: "synthetic-test-device-token",
+      deviceToken: "a".repeat(43),
       allowedOrigin: "http://evaluation.test",
       conversationId: "00000000-0000-4000-8000-000000000001",
       runId: "evaluation-run-1",
@@ -64,7 +64,7 @@ test("persists a completed answer privately and reports that Core request API ex
       if (url.endsWith("/core/v1/capabilities")) return capabilities();
       if (url.endsWith("/messages")) {
         assert.equal(init?.method, "POST");
-        assert.equal(new Headers(init.headers).get("authorization"), "Bearer synthetic-test-device-token");
+        assert.equal(new Headers(init.headers).get("cookie"), "__Secure-guifen_core=" + "a".repeat(43));
         assert.equal(new Headers(init.headers).get("origin"), "http://evaluation.test");
         const body = JSON.parse(String(init.body));
         assert.match(body.requestId, /^eval-[a-f0-9]{48}$/);
