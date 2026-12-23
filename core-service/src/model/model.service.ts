@@ -80,10 +80,10 @@ export class ModelService {
     this.activeModelId = modelId;
   }
 
-  private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens, routing?: ModelRouteDecision) {
+  private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens, routing?: ModelRouteDecision, selectedModelId = this.activeModelId) {
     const validated = validateModelRequest({
       requestId: input.requestId,
-      model: routing?.selectedModelId ?? this.activeModelId,
+      model: routing?.selectedModelId ?? selectedModelId,
       messages: input.messages,
       maxOutputTokens,
       reasoning: this.config.defaultReasoning,
@@ -99,21 +99,21 @@ export class ModelService {
   }
 
   private async generateWithOutputBudget(input: ModelInvocation, maxOutputTokens: number): Promise<ModelResponse> {
+    const provider = this.provider;
+    const selectedModelId = this.activeModelId;
     let request;
     try {
-      const provider = this.provider;
       const routing = this.routingResolver?.({ requestId: input.requestId, providerId: provider.providerId,
-        selectedModelId: this.activeModelId, messages: input.messages,
+        selectedModelId, messages: input.messages,
         ...(input.taskType === undefined ? {} : { taskType: input.taskType }),
         ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
-      request = this.createRequest(input, false, maxOutputTokens, routing);
+      request = this.createRequest(input, false, maxOutputTokens, routing, selectedModelId);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         throw new ModelProviderError("request_rejected", "Model invocation was invalid");
       }
       throw error;
     }
-    const provider = this.provider;
     if (this.preflightGuard) await this.preflightGuard(request.model, request.requestId);
     const auditedRequest = this.withAudit(request, provider);
     try {
@@ -149,14 +149,15 @@ export class ModelService {
   }
 
   async *stream(input: ModelInvocation): AsyncIterable<ModelStreamEvent> {
+    const provider = this.provider;
+    const selectedModelId = this.activeModelId;
     let request;
     try {
-      const provider = this.provider;
       const routing = this.routingResolver?.({ requestId: input.requestId, providerId: provider.providerId,
-        selectedModelId: this.activeModelId, messages: input.messages,
+        selectedModelId, messages: input.messages,
         ...(input.taskType === undefined ? {} : { taskType: input.taskType }),
         ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
-      request = this.createRequest(input, true, this.config.defaultMaxOutputTokens, routing);
+      request = this.createRequest(input, true, this.config.defaultMaxOutputTokens, routing, selectedModelId);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         yield {
@@ -175,7 +176,6 @@ export class ModelService {
       };
       return;
     }
-    const provider = this.provider;
     if (this.preflightGuard) {
       try {
         await this.preflightGuard(request.model, request.requestId);
