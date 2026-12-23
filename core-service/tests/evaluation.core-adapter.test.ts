@@ -259,3 +259,42 @@ test("reconciles an uncertain journal entry with status-only GET and no POST", a
   assert.equal(posts, 0);
   assert.equal(statusReads, 1);
 });
+
+test("rejects malformed device tokens before any network request", t => {
+  const f = fixture(t);
+  assert.throws(() => new CoreEvaluationAdapter({
+    ...f.config, deviceToken: "not-a-real-device-token",
+    fetchImpl: async () => { throw new Error("must not connect"); }
+  }), /AUTH_CONFIGURATION_INVALID/);
+});
+
+test("keeps terminal Core failures distinct from confirmed pre-acceptance rejection", async t => {
+  const f = fixture(t);
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        const requestId = JSON.parse(String(init?.body)).requestId;
+        return new Response(JSON.stringify({
+          turn: { id: "turn-failed", requestId, status: "processing" },
+          assistantMessage: null
+        }), { status: 202 });
+      }
+      if (url.includes("/core/v1/requests/")) {
+        const requestId = url.slice(url.lastIndexOf("/") + 1);
+        return new Response(JSON.stringify({
+          turn: { id: "turn-failed", requestId, status: "failed" },
+          assistantMessage: null
+        }), { status: 200 });
+      }
+      throw new Error("unexpected request");
+    }
+  });
+  await assert.rejects(
+    adapter.executeCase("case-terminal-failure", "A prompt"),
+    (error: unknown) => error instanceof CoreEvaluationAdapterError &&
+      error.outcome === "terminal_failure"
+  );
+});
