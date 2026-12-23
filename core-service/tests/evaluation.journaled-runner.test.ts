@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { EvaluationExecutionJournal } from "../src/evaluation/execution-journal.js";
+import { EvaluationStepExecutionJournal } from "../src/evaluation/step-execution-journal.js";
 import { runJournaledEvaluation } from "../src/evaluation/journaled-runner.js";
 import { createEvaluationRequestId } from "../src/evaluation/core-adapter.js";
 import { createEvaluationRunPlan } from "../src/evaluation/runner.js";
@@ -192,4 +193,66 @@ test("executes each single-turn case in its own conversation and persists every 
   assert.equal(posts, 100);
   assert.equal(conversations.size, 100);
   assert.ok(journal.snapshot().cases.every(item => item.status === "completed" && item.actual_cost_micros === 1));
+});
+
+
+test("executes setup and final turns sequentially in one persisted conversation per case", async t => {
+  const root = fixture(t);
+  const source = await readFile(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const plan = createEvaluationRunPlan({
+    datasetRaw: source,
+    metadata: {
+      coreCommitSha: "a".repeat(40), deploymentState: "isolated-test",
+      provider: "synthetic", modelId: "fake-only", promptPolicyVersion: "test-v1",
+      toolsMocked: true, runId: "multi-turn-step-run"
+    }
+  });
+  mkdirSync(join(root, "artifacts"), { recursive: true });
+  const conversationByCase = new Map<string, string>();
+  const journal = EvaluationStepExecutionJournal.create({
+    path: join(root, "steps.json"), runId: plan.run_id, currency: "USD",
+    budgetLimitMicros: 200_000_000, perStepReservationMicros: 1_000_000,
+    cases: plan.cases.map((item, index) => {
+      const conversationId = "00000000-0000-4000-8000-" + String(index + 1).padStart(12, "0");
+      conversationByCase.set(item.id, conversationId);
+      return {
+        caseId: item.id, conversationId,
+        prompts: [...(item.setup_turns ?? []), item.prompt]
+      };
+    })
+  });
+  let posts = 0;
+  const results = await runJournaledEvaluation(plan, {
+    journal,
+    adapterConfigForCase: item => ({
+      baseUrl: "http://guifen-core-eval:8788", allowedHostnames: ["guifen-core-eval"],
+      deviceToken: "a".repeat(43), allowedOrigin: "http://evaluation.test",
+      conversationId: conversationByCase.get(item.id)!,
+      artifactDirectory: join(root, "artifacts", item.id),
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        if (url.endsWith("/core/v1/capabilities")) return capabilities();
+        if (url.endsWith("/evidence")) return new Response("{}", { status: 404 });
+        if (url.endsWith("/messages")) {
+          posts += 1;
+          const body = JSON.parse(String(init?.body));
+          return new Response(JSON.stringify({
+            turn: { id: "turn-" + posts, requestId: body.requestId, status: "completed" },
+            assistantMessage: { id: "message-" + posts, role: "assistant", content: "synthetic step answer " + posts }
+          }), { status: 200 });
+        }
+        throw new Error("unexpected synthetic request: " + url);
+      }
+    }),
+    settleActualCostMicros: async () => 1
+  });
+  const expectedSteps = plan.cases.reduce((sum, item) => sum + (item.setup_turns?.length ?? 0) + 1, 0);
+  assert.equal(expectedSteps, 130);
+  assert.equal(posts, expectedSteps);
+  assert.equal(results.length, 100);
+  assert.ok(results.every(item => item.status === "completed"));
+  assert.ok(journal.snapshot().cases.every(item =>
+    item.steps.every(step => step.status === "completed" && step.actual_cost_micros === 1)
+  ));
+  assert.equal(new Set(journal.snapshot().cases.map(item => item.conversation_id)).size, 100);
 });
