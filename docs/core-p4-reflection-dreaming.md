@@ -1,6 +1,6 @@
 # Core P4 — Reflection & Dreaming
 
-> 状态：开发中。PR #259 尚未合并；当前实现与验证结果以 GitHub PR/CI 为准。代码合并、镜像发布、生产部署和真实记忆验收必须分别记录。
+> 状态：首版已合并并发布（2026-12-23）。PR #259 已合并，Core CI 550/550 通过，依赖审计 0 vulnerabilities，Docker 构建及持久化数据卷启动 smoke test 通过。镜像 Tag：`ghcr.io/banmuxing/guifen-core:sha-cdc55221f33dad7e19835a363acf870207abb3c4`；Digest：`sha256:0974c61c1c5a45ceb313ce392057c777296b70df70c5d2d248d88071cfcb6241`。生产部署和真实数据验收仍由用户控制，migration v27 尚不能据此认定已应用。
 
 ## 1. 目标
 
