@@ -175,7 +175,7 @@ function writePrivateJsonAtomically(path: string, value: unknown): void {
   const temporary = path + ".tmp-" + randomUUID();
   const fd = openSync(temporary, "wx", 0o600);
   try {
-    writeFileSync(fd, JSON.stringify(value, null, 2) + "\\n", "utf8");
+    writeFileSync(fd, JSON.stringify(value, null, 2) + "\n", "utf8");
     fsyncSync(fd);
   } finally {
     closeSync(fd);
