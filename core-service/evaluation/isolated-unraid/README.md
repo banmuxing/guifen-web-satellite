@@ -134,7 +134,7 @@ docker exec guifen-core-p55-eval /nodejs/bin/node /app/dist/src/evaluation/cli.j
   --per-step-reservation-micros "<每步骤最大预留微单位整数>"
 ```
 
-`execute` 会拒绝恢复时改变 currency/budget/reservation 配置；它不会重发已 dispatch 的请求。所有步骤终态后，从专用 Key 导出官方 CSV 与盖章账单，放入 `/evaluation/billing`。再运行 `billing-capture` 记录原始文件 hash 与操作者提供的金额，最后人工核对并运行 `billing-review --approve-run-id "$RUN_ID"`。capture 不是官方签名验证；review 是显式人工批准，不是自动解析账单。任何金额超过已保留预算、证据文件发生变化或账单无法唯一归属时都不能结算。
+`execute` 会拒绝恢复时改变 currency/budget/reservation 配置；它不会重发已 dispatch 的请求。所有步骤终态后，从专用 Key 导出官方 CSV 与盖章账单，放入 `/evaluation/billing`。再运行 `billing-capture` 记录原始文件 hash 与操作者提供的金额，最后人工核对并运行 `billing-review --approve-run-id "$RUN_ID"`。capture 不是官方签名验证；review 是显式人工批准，不是自动解析账单。任何金额超过已保留预算、证据文件发生变化或账单无法唯一归属时都不能结算。 `execute` 同时会把最终答案/trace引用与 token 用量同步到 `responses.json`。账单通过 review 后，人工填写 `review.json` 的评分，再运行 `finalize --dir "/evaluation/runs/$RUN_ID"`；如果存在 step journal 但整轮账单尚未 settled，finalize 会拒绝生成 run record。
 
 ## 五、DeepSeek 官方计费证据路径（聚合结算）
 
