@@ -85,8 +85,6 @@ P5 adds a deterministic offline route-policy regression suite. It verifies task 
 
 This is a routing-policy regression gate, not a live-model quality benchmark. The run-record validator checks 100-case completion, six category score groups, four dimension scores, hard-fail fields, cost/latency/usage types, unique case IDs, and forbids embedding raw prompts or answers in the summary record. The 100-case capability baseline remains `baseline_dataset_only` until a separately authorized, budgeted run is completed and reviewed. CI must never call live model providers.
 
-
-
 ### P5.2 model catalog candidate-preview tests
 
 P5.2 adds deterministic offline tests for the versioned provider/model/price catalog and candidate filtering. These tests verify configured-provider filtering, Core-adapter capability boundaries, context/output limits, price freshness, currency matching, remaining-budget bounds, and effective-date price changes. They do not call providers or measure model quality. The admin candidate-preview endpoint is read-only and uses a caller-supplied budget scenario; it is not the saved hard-budget guard and cannot enable cross-provider routing.

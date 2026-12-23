@@ -34,6 +34,9 @@ test("catalog has a versioned model entry and evidence sources for every support
     assert.ok(model.coreCapabilities.includes("text"));
   }
   assert.ok(MODEL_PRICE_CATALOG.every(price => price.source.startsWith("https://")));
+  const openai = MODEL_CATALOG.find(model => model.modelId === "gpt-5.4-mini");
+  assert.ok(openai?.providerCapabilities.includes("image_input"));
+  assert.ok(!openai?.coreCapabilities.includes("image_input"));
 });
 
 test("candidate filtering requires configured credentials, Core capabilities, context and output limits", () => {
@@ -55,6 +58,7 @@ test("candidate filtering requires configured credentials, Core capabilities, co
 test("candidate filtering fails closed on unknown currency, stale prices and insufficient remaining budget", () => {
   const wrongCurrency = evaluateModelCandidates(constraints({ budgetCurrency: "CNY" }));
   assert.ok(wrongCurrency.every(item => item.reasons.includes("budget_currency_mismatch")));
+  assert.ok(wrongCurrency.every(item => !item.reasons.includes("remaining_budget_exceeded")));
 
   const insufficientBudget = evaluateModelCandidates(constraints({ budgetRemainingMicros: 1 }));
   assert.ok(insufficientBudget.every(item => item.reasons.includes("remaining_budget_exceeded")));

@@ -39,7 +39,7 @@ export const MODEL_CATALOG: readonly ModelCatalogEntry[] = [
     upstreamVersion: "DeepSeek-V4.1-Flash-1214",
     contextWindow: 1_000_000,
     maxOutputTokens: 384_000,
-    capabilities: ["chat", "reasoning", "streaming", "tool-calling", "vision"],
+    capabilities: ["chat", "reasoning", "streaming", "tool-calling", "native-web-search"],
     providerCapabilities: ["text", "reasoning", "streaming", "function_calling", "vision", "native_web_search"],
     coreCapabilities: ["text", "reasoning", "streaming", "function_calling", "native_web_search"],
     status: "available",
@@ -76,7 +76,7 @@ export const MODEL_CATALOG: readonly ModelCatalogEntry[] = [
     upstreamVersion: "gpt-5.4-mini-2026-03-17",
     contextWindow: 400_000,
     maxOutputTokens: 128_000,
-    capabilities: ["chat", "reasoning", "streaming", "tool-calling", "vision"],
+    capabilities: ["chat", "streaming", "tool-calling"],
     providerCapabilities: ["text", "reasoning", "streaming", "function_calling", "image_input", "native_web_search"],
     coreCapabilities: ["text", "streaming", "function_calling"],
     status: "available",
@@ -93,7 +93,7 @@ export const MODEL_CATALOG: readonly ModelCatalogEntry[] = [
     upstreamVersion: "gemini-3.8-flash",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
-    capabilities: ["chat", "reasoning", "streaming", "tool-calling", "vision"],
+    capabilities: ["chat", "streaming", "tool-calling"],
     providerCapabilities: ["text", "reasoning", "streaming", "function_calling", "image_input", "audio_input", "video_input", "native_web_search"],
     coreCapabilities: ["text", "streaming", "function_calling"],
     status: "available",
@@ -288,7 +288,7 @@ export function evaluateModelCandidates(input: ModelCandidateConstraints): Model
     const estimatedMaxCostMicros = price && validInput && validOutput
       ? estimateMaximumCostMicros(price, input.inputTokens, input.maxOutputTokens)
       : null;
-    if (estimatedMaxCostMicros !== null && validBudget &&
+    if (estimatedMaxCostMicros !== null && validBudget && input.budgetCurrency === "USD" &&
         estimatedMaxCostMicros > input.budgetRemainingMicros) {
       reasons.push("remaining_budget_exceeded");
     }
