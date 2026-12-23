@@ -258,6 +258,48 @@ test("executes setup and final turns sequentially in one persisted conversation 
 });
 
 
+test("rejects a journal request ID that does not match its immutable case step before any network call", async t => {
+  const root = fixture(t);
+  const source = await readFile(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const plan = createEvaluationRunPlan({
+    datasetRaw: source,
+    metadata: {
+      coreCommitSha: "a".repeat(40), deploymentState: "isolated-test",
+      provider: "synthetic", modelId: "fake-only", promptPolicyVersion: "test-v1",
+      toolsMocked: true, runId: "tampered-request-id-run"
+    }
+  });
+  const conversationByCase = new Map<string, string>();
+  const journal = EvaluationStepExecutionJournal.create({
+    path: join(root, "tampered-steps.json"), runId: plan.run_id, currency: "USD",
+    budgetLimitMicros: 200_000_000, perStepReservationMicros: 1_000_000,
+    cases: plan.cases.map((item, index) => {
+      const conversationId = "00000000-0000-4000-8000-" + String(index + 1).padStart(12, "0");
+      conversationByCase.set(item.id, conversationId);
+      return { caseId: item.id, conversationId, prompts: [...(item.setup_turns ?? []), item.prompt] };
+    })
+  });
+  const firstCase = plan.cases.find(item => (item.setup_turns?.length ?? 0) > 0)!;
+  journal.beginDispatch(firstCase.id + "-step-0", "tampered-request-id");
+  let networkCalls = 0;
+  await assert.rejects(() => runJournaledEvaluation(plan, {
+    journal,
+    adapterConfigForCase: item => ({
+      baseUrl: "http://guifen-core-eval:8788", allowedHostnames: ["guifen-core-eval"],
+      deviceToken: "a".repeat(43), allowedOrigin: "http://evaluation.test",
+      conversationId: conversationByCase.get(item.id)!,
+      artifactDirectory: join(root, "tampered-artifacts", item.id),
+      fetchImpl: async () => {
+        networkCalls += 1;
+        throw new Error("network must not be reached");
+      }
+    }),
+    settleActualCostMicros: async () => 1
+  }), /EVALUATION_STEP_JOURNAL_PLAN_MISMATCH/);
+  assert.equal(networkCalls, 0);
+  assert.equal(journal.caseRecord(firstCase.id).steps[0]?.status, "dispatching");
+});
+
 test("recovers a dispatched setup step by its original request ID before continuing the same conversation", async t => {
   const root = fixture(t);
   const source = await readFile(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");

@@ -35,9 +35,8 @@ function isCost(value: unknown): value is number {
  * Sequential, crash-resumable execution over the durable journal.
  *
  * The journal is committed before each POST. Recovery only queries an existing
- * request ID. Setup-turn datasets are deliberately rejected until the journal
- * schema can checkpoint every turn independently; they must never be flattened
- * into one request or share another case's conversation.
+ * request ID. Scripted setup/final turns use independent durable checkpoints
+ * inside one immutable conversation per case; cases never share conversations.
  */
 
 function stepPrompts(item: EvaluationDatasetCase): string[] {
@@ -75,7 +74,9 @@ async function runMultiTurnJournaledEvaluation(
     if (stored.steps.length !== prompts.length || stored.steps.some((step, index) =>
       step.step_id !== stepIdFor(item.id, index) ||
       step.prompt_sha256 !== createHash("sha256").update(prompts[index]!, "utf8").digest("hex") ||
-      step.step_index !== index || step.kind !== (index === prompts.length - 1 ? "final" : "setup"))) {
+      step.step_index !== index || step.kind !== (index === prompts.length - 1 ? "final" : "setup") ||
+      (step.request_id !== null &&
+        step.request_id !== createEvaluationRequestId(plan.run_id, step.step_id, prompts[index]!)))) {
       throw new Error("EVALUATION_STEP_JOURNAL_PROMPT_MISMATCH");
     }
     configs.set(item.id, config);
