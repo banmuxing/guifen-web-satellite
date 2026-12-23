@@ -482,7 +482,7 @@ tbody tr:hover td{background:#ffffff0a!important}
     <p class="muted">默认关闭。启用后，Core 会在已核价的 DeepSeek Flash / Pro 之间按任务类型和复杂度选择模型；高复杂度任务启用 reasoning。DeepSeek 工具调用可路由，原生联网和其他供应商保持当前选择。预算守卫仍在请求发送前执行。</p>
     <div class="actions"><button id="toggleModelRouting" type="button" disabled>读取中</button><button id="reloadModelRouting" type="button">刷新路由状态</button></div>
     <p id="modelRoutingMessage" class="muted" aria-live="polite">正在读取自动路由状态……</p>
-    <div class="table-wrap"><table><thead><tr><th>任务</th><th>复杂度</th><th>模型选择</th><th>模式 / 原因</th><th>预算门控</th><th>时间</th></tr></thead><tbody id="modelRoutingDecisions"><tr><td colspan="5" class="muted">读取中……</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>任务</th><th>复杂度</th><th>模型选择</th><th>模式 / 原因</th><th>预算门控</th><th>时间</th></tr></thead><tbody id="modelRoutingDecisions"><tr><td colspan="6" class="muted">读取中……</td></tr></tbody></table></div>
   </div>
   <div class="model-chart-grid">
     <div class="panel chart-panel model-selection">
