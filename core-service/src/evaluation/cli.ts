@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   buildEvaluationRunRecord,
@@ -10,6 +10,9 @@ import {
   parseEvaluationDataset
 } from "./runner.js";
 import type { EvaluationReview, EvaluationResponses, EvaluationRunPlan } from "./runner.js";
+import { createProviderBillingEvidence, verifyProviderBillingEvidenceArtifacts } from "./billing-evidence.js";
+import { EvaluationStepExecutionJournal } from "./step-execution-journal.js";
+import { runJournaledEvaluation } from "./journaled-runner.js";
 
 type Flags = Map<string, string>;
 
@@ -126,11 +129,152 @@ function prepare(flags: Flags): void {
     benchmark_sha256: plan.benchmark_sha256,
     case_count: plan.cases.length,
     output_directory: outputDir,
-    next_step: "Execute each planned case in an isolated Core test environment, populate responses.json with private artifact references, then complete review.json."
+    next_step: "Provision the isolated Core, create a protected runner config outside the repository, then use the evaluation:execute command."
   }, null, 2) + "\n");
 }
 
-function finalize(flags: Flags): void {
+ 
+interface ProtectedRunnerConfig {
+  readonly baseUrl: string;
+  readonly allowedHostnames: readonly string[];
+  readonly deviceToken: string;
+  readonly allowedOrigin: string;
+  readonly artifactDirectory: string;
+}
+
+function readProtectedRunnerConfig(pathValue: string): ProtectedRunnerConfig {
+  if (!isAbsolute(pathValue)) throw new Error("EVALUATION_RUNNER_CONFIG_PATH_INVALID");
+  const stat = lstatSync(pathValue);
+  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0) {
+    throw new Error("EVALUATION_RUNNER_CONFIG_PERMISSIONS_INVALID");
+  }
+  const path = ensureOutsideRepository(pathValue);
+  const raw = readJson(path);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new Error("EVALUATION_RUNNER_CONFIG_INVALID");
+  }
+  const value = raw as Record<string, unknown>;
+  if (typeof value.baseUrl !== "string" || typeof value.allowedOrigin !== "string" ||
+      typeof value.deviceToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(value.deviceToken) ||
+      !Array.isArray(value.allowedHostnames) || value.allowedHostnames.length === 0 ||
+      !value.allowedHostnames.every(item => typeof item === "string") ||
+      typeof value.artifactDirectory !== "string" || !isAbsolute(value.artifactDirectory)) {
+    throw new Error("EVALUATION_RUNNER_CONFIG_INVALID");
+  }
+  ensureOutsideRepository(value.artifactDirectory);
+  return value as unknown as ProtectedRunnerConfig;
+}
+
+async function execute(flags: Flags): Promise<void> {
+  const directory = ensureOutsideRepository(required(flags, "dir"));
+  const plan = readJson(resolve(directory, "run-plan.json")) as EvaluationRunPlan;
+  const config = readProtectedRunnerConfig(required(flags, "config"));
+  const journalPath = resolve(directory, "step-journal.json");
+  const currency = required(flags, "currency");
+  if (currency !== "CNY" && currency !== "USD") throw new Error("EVALUATION_CURRENCY_INVALID");
+  const budgetLimitMicros = Number(required(flags, "budget-limit-micros"));
+  const perStepReservationMicros = Number(required(flags, "per-step-reservation-micros"));
+  if (!Number.isSafeInteger(budgetLimitMicros) || budgetLimitMicros <= 0 ||
+      !Number.isSafeInteger(perStepReservationMicros) || perStepReservationMicros <= 0) {
+    throw new Error("EVALUATION_BUDGET_INVALID");
+  }
+  const journal = existsSync(journalPath)
+    ? EvaluationStepExecutionJournal.open(journalPath)
+    : EvaluationStepExecutionJournal.create({
+      path: journalPath, runId: plan.run_id, currency,
+      budgetLimitMicros, perStepReservationMicros,
+      cases: plan.cases.map(item => ({
+        caseId: item.id, conversationId: randomUUID(),
+        prompts: [...(item.setup_turns ?? []), item.prompt]
+      }))
+    });
+  const results = await runJournaledEvaluation(plan, {
+    journal,
+    adapterConfigForCase: item => ({
+      baseUrl: config.baseUrl,
+      allowedHostnames: config.allowedHostnames,
+      deviceToken: config.deviceToken,
+      allowedOrigin: config.allowedOrigin,
+      conversationId: journal.caseRecord(item.id).conversation_id,
+      artifactDirectory: resolve(config.artifactDirectory, plan.run_id, item.id)
+    })
+  });
+  const snapshot = journal.snapshot();
+  process.stdout.write(JSON.stringify({
+    run_id: plan.run_id,
+    cases: results.length,
+    completed: results.filter(item => item.status === "completed").length,
+    failed: results.filter(item => item.status === "failed").length,
+    indeterminate: results.filter(item => item.status === "indeterminate").length,
+    pending: results.filter(item => item.status === "pending").length,
+    billing_status: snapshot.billing_status,
+    reserved_cost_micros: snapshot.cases.flatMap(item => item.steps)
+      .reduce((sum, step) => sum + (step.reserved_cost_micros ?? 0), 0),
+    next_step: "Export official provider usage evidence for this exclusive run, capture it, then review and approve aggregate settlement."
+  }, null, 2) + "\n");
+}
+
+function captureBilling(flags: Flags): void {
+  const output = ensureOutsideRepository(required(flags, "out"));
+  if (existsSync(output)) throw new Error("EVALUATION_BILLING_OUTPUT_ALREADY_EXISTS");
+  const exclusive = required(flags, "exclusive-key-for-run");
+  if (exclusive !== "true") throw new Error("EVALUATION_BILLING_KEY_NOT_EXCLUSIVE");
+  const record = createProviderBillingEvidence({
+    runId: required(flags, "run-id"),
+    provider: required(flags, "provider"),
+    keyFingerprintSha256: required(flags, "key-fingerprint-sha256"),
+    currency: required(flags, "currency") as "CNY" | "USD",
+    actualCostMicros: Number(required(flags, "actual-cost-micros")),
+    billingTimezone: required(flags, "billing-timezone"),
+    usageWindowStartedAt: required(flags, "usage-window-started-at"),
+    usageWindowCompletedAt: required(flags, "usage-window-completed-at"),
+    exportedAt: required(flags, "exported-at"),
+    exclusiveKeyForRun: true,
+    artifacts: [
+      { kind: "usage_csv", path: required(flags, "usage-csv") },
+      { kind: "official_statement", path: required(flags, "official-statement") }
+    ]
+  });
+  writeNew(output, record);
+  process.stdout.write(JSON.stringify({
+    run_id: record.run_id, evidence_id: record.evidence_id,
+    record_sha256: record.record_sha256, settlement_status: record.settlement_status,
+    output
+  }, null, 2) + "\n");
+}
+
+function reviewBilling(flags: Flags): void {
+  const directory = ensureOutsideRepository(required(flags, "dir"));
+  const plan = readJson(resolve(directory, "run-plan.json")) as EvaluationRunPlan;
+  const journal = EvaluationStepExecutionJournal.open(resolve(directory, "step-journal.json"));
+  const evidencePath = ensureOutsideRepository(required(flags, "evidence"));
+  const evidence = readJson(evidencePath) as ReturnType<typeof createProviderBillingEvidence>;
+  verifyProviderBillingEvidenceArtifacts(evidence);
+  const snapshot = journal.snapshot();
+  if (evidence.run_id !== plan.run_id || evidence.run_id !== snapshot.run_id ||
+      evidence.provider !== plan.provider || evidence.currency !== snapshot.currency ||
+      evidence.settlement_status !== "pending_operator_review" ||
+      Date.parse(evidence.usage_window_started_at) > Date.parse(plan.started_at) ||
+      Date.parse(evidence.usage_window_completed_at) < Date.parse(snapshot.updated_at)) {
+    throw new Error("EVALUATION_BILLING_EVIDENCE_RUN_MISMATCH");
+  }
+  const approvedRunId = required(flags, "approve-run-id");
+  if (approvedRunId !== plan.run_id) throw new Error("EVALUATION_BILLING_APPROVAL_CONFIRMATION_MISMATCH");
+  const settled = journal.settleRun({
+    actualCostMicros: evidence.actual_cost_micros,
+    evidenceSha256: evidence.record_sha256,
+    evidenceRef: evidencePath,
+    reviewedBy: required(flags, "reviewer"),
+    reviewedAt: new Date().toISOString()
+  });
+  process.stdout.write(JSON.stringify({
+    run_id: settled.run_id, billing_status: settled.billing_status,
+    actual_cost_micros: settled.actual_cost_micros,
+    evidence_sha256: settled.billing_evidence_sha256,
+    reviewed_by: settled.reviewed_by
+  }, null, 2) + "\n");
+}
+\nfunction finalize(flags: Flags): void {
   const directory = ensureOutsideRepository(required(flags, "dir"));
   const plan = readJson(resolve(directory, "run-plan.json")) as EvaluationRunPlan;
   const responses = readJson(resolve(directory, "responses.json")) as EvaluationResponses;
@@ -170,6 +314,9 @@ async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   const flags = parseFlags(args);
   if (command === "prepare") return prepare(flags);
+  if (command === "execute") return execute(flags);
+  if (command === "billing-capture") return captureBilling(flags);
+  if (command === "billing-review") return reviewBilling(flags);
   if (command === "finalize") return finalize(flags);
   if (command === "compare") return compare(flags);
   throw new Error("EVALUATION_COMMAND_INVALID");
