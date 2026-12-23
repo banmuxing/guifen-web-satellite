@@ -63,10 +63,13 @@ function safeSegment(value: string): string {
   return value;
 }
 
-export function createEvaluationRequestId(runId: string, caseId: string): string {
+export function createEvaluationRequestId(runId: string, caseId: string, prompt: string): string {
   safeSegment(runId);
   safeSegment(caseId);
-  const digest = createHash("sha256").update(runId + "\0" + caseId, "utf8").digest("hex").slice(0, 48);
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 32_000) {
+    throw new Error("CORE_EVALUATION_PROMPT_INVALID");
+  }
+  const digest = createHash("sha256").update(runId + "\0" + caseId + "\0" + prompt, "utf8").digest("hex").slice(0, 48);
   return "eval-" + digest;
 }
 
