@@ -42,4 +42,5 @@ it("exposes task-aware model routing controls and decision audit in the Core adm
   assert.match(CORE_ADMIN_HTML, /toggleModelRouting/);
   assert.match(CORE_ADMIN_HTML, /ENABLE AUTOMATIC MODEL ROUTING/);
   assert.match(CORE_ADMIN_HTML, /modelRoutingDecisions/);
+  assert.match(CORE_ADMIN_HTML, /modelRoutingDecisions[^]*colspan="6"/);
 });
