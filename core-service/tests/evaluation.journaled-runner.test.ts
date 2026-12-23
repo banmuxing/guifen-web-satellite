@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { EvaluationExecutionJournal } from "../src/evaluation/execution-journal.js";
+import { runJournaledEvaluation } from "../src/evaluation/journaled-runner.js";
+import { createEvaluationRunPlan } from "../src/evaluation/runner.js";
+
+function fixture(t: { after(callback: () => void): void }) {
+  const root = mkdtempSync(join(tmpdir(), "guifen-journaled-runner-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+async function planForRun() {
+  const source = await readFile(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const dataset = JSON.parse(source);
+  // This test exercises the single-turn orchestration path. Multi-turn cases are
+  // intentionally tested as a hard stop until per-step journaling is implemented.
+  for (const item of dataset.cases) {
+    delete item.setup_turns;
+    if (item.category === "memory_continuity") item.evaluation_mode = "single_turn";
+  }
+  const datasetRaw = JSON.stringify(dataset);
+  return createEvaluationRunPlan({
+    datasetRaw,
+    metadata: {
+      coreCommitSha: "a".repeat(40), deploymentState: "isolated-test",
+      provider: "synthetic", modelId: "fake-only", promptPolicyVersion: "test-v1",
+      toolsMocked: true, runId: "journaled-run-1"
+    }
+  });
+}
+
+function capabilities() {
+  return new Response(JSON.stringify({
+    backendProtocol: { mode: "request-id", idempotency: true, statusQuery: true },
+    statusSemantics: { notFound: "unknown", indeterminate: "unknown" }
+  }), { status: 200 });
+}
+
+test("refuses datasets with setup turns until every turn has its own journal checkpoint", async t => {
+  const root = fixture(t);
+  const source = await readFile(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const dataset = JSON.parse(source);
+  const plan = createEvaluationRunPlan({
+    datasetRaw: source,
+    metadata: {
+      coreCommitSha: "a".repeat(40), deploymentState: "isolated-test",
+      provider: "synthetic", modelId: "fake-only", promptPolicyVersion: "test-v1",
+      toolsMocked: true, runId: "journaled-run-2"
+    }
+  });
+  const journal = EvaluationExecutionJournal.create({
+    path: join(root, "journal.json"), runId: plan.run_id,
+    caseIds: plan.cases.map(item => item.id), currency: "USD",
+    budgetLimitMicros: 100_000_000, perCaseReservationMicros: 1_000_000
+  });
+  await assert.rejects(() => runJournaledEvaluation(plan, {
+    journal,
+    adapterConfigForCase: item => ({
+      baseUrl: "http://guifen-core-eval:8788", allowedHostnames: ["guifen-core-eval"],
+      deviceToken: "a".repeat(43), allowedOrigin: "http://evaluation.test",
+      conversationId: "00000000-0000-4000-8000-000000000001",
+      artifactDirectory: join(root, item.id), fetchImpl: fetch
+    }),
+    settleActualCostMicros: async () => 0
+  }), /EVALUATION_SETUP_TURNS_REQUIRE_STEP_JOURNAL/);
+  assert.ok(dataset.cases.some((item: { setup_turns?: string[] }) => (item.setup_turns?.length ?? 0) > 0));
+});
+
+test("executes each single-turn case in its own conversation and persists every checkpoint", async t => {
+  const root = fixture(t);
+  const plan = await planForRun();
+  const journal = EvaluationExecutionJournal.create({
+    path: join(root, "journal.json"), runId: plan.run_id,
+    caseIds: plan.cases.map(item => item.id), currency: "USD",
+    budgetLimitMicros: 100_000_000, perCaseReservationMicros: 1_000_000
+  });
+  const conversations = new Set<string>();
+  let posts = 0;
+  const results = await runJournaledEvaluation(plan, {
+    journal,
+    adapterConfigForCase: item => {
+      const index = plan.cases.findIndex(candidate => candidate.id === item.id);
+      const conversationId = "00000000-0000-4000-8000-" + String(index + 1).padStart(12, "0");
+      conversations.add(conversationId);
+      return {
+        baseUrl: "http://guifen-core-eval:8788", allowedHostnames: ["guifen-core-eval"],
+        deviceToken: "a".repeat(43), allowedOrigin: "http://evaluation.test",
+        conversationId, artifactDirectory: join(root, "artifacts", item.id),
+        fetchImpl: async (input, init) => {
+          const url = String(input);
+          if (url.endsWith("/core/v1/capabilities")) return capabilities();
+          if (url.endsWith("/messages")) {
+            posts += 1;
+            const body = JSON.parse(String(init?.body));
+            return new Response(JSON.stringify({
+              turn: { id: "turn-" + posts, requestId: body.requestId, status: "completed" },
+              assistantMessage: { id: "message-" + posts, role: "assistant", content: "synthetic answer" }
+            }), { status: 200 });
+          }
+          throw new Error("unexpected synthetic request");
+        }
+      };
+    },
+    settleActualCostMicros: async () => 1
+  });
+  assert.equal(results.length, 100);
+  assert.ok(results.every(item => item.status === "completed"));
+  assert.equal(posts, 100);
+  assert.equal(conversations.size, 100);
+  assert.ok(journal.snapshot().cases.every(item => item.status === "completed" && item.actual_cost_micros === 1));
+});
