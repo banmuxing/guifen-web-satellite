@@ -58,7 +58,7 @@ Langfuse 的评测模型将 Dataset、Experiment、Evaluator、Score 与生产 T
 
 P5.1 仅在价格已经核验的 DeepSeek Flash/Pro 之间自动路由；官方文档同时确认两者均支持 Tool Calls：
 - low/medium：`deepseek-flash`；
-- high：`deepseek-v4-pro`，自动启用 reasoning，并把普通请求输出预算提升到 2,048 tokens（研究/规划方法本身更高的服务端预算保持不变）。
+- high：`deepseek-v4-pro`，自动启用 reasoning，并把普通请求输出预算提升到 2,048 tokens（研究/规划方法本身更高的服务端预算保持不变）。价格在 2026-12-23 按 DeepSeek 官方定价页复核；高峰/非高峰与缓存命中/未命中采用上下界估算，未核验的供应商价格不进入路由。
 
 明确的能力边界：
 - DeepSeek 官方模型文档确认 Flash 与 Pro 均支持 Tool Calls，因此普通 Core 函数工具请求可在二者之间路由。
@@ -72,7 +72,7 @@ P5.1 仅在价格已经核验的 DeepSeek Flash/Pro 之间自动路由；官方�
 
 Migration v28 新增：
 - 自动路由设置与设置变更审计；
-- 每个 request 的模型路由决策记录（attempt、task type、complexity、provider、requested/selected model、policy version、reason）。
+- 每个 request 的模型路由决策记录（attempt、task type、complexity、provider、requested/selected model、policy version、reason、reasoning mode、output-token budget）。
 
 不记录 Prompt、消息正文、私人记忆、密钥或工具参数。实际 provider request 仍由现有 ModelRequestAuditRepository 记录；路由意图与实际请求审计可以交叉核对。
 
