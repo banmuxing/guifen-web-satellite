@@ -31,7 +31,7 @@ export interface CoreEvaluationExecution {
 export class CoreEvaluationAdapterError extends Error {
   constructor(
     readonly code: string,
-    readonly outcome: "definite_failure" | "indeterminate"
+    readonly outcome: "not_accepted" | "terminal_failure" | "indeterminate"
   ) {
     super(code);
     this.name = "CoreEvaluationAdapterError";
@@ -145,8 +145,8 @@ export class CoreEvaluationAdapter {
 
   async executeCase(caseIdValue: string, prompt: string): Promise<CoreEvaluationExecution> {
     const caseId = safeSegment(caseIdValue);
-    if (!prompt.trim() || prompt.length > 32_000) {
-      throw new CoreEvaluationAdapterError("CORE_EVALUATION_PROMPT_INVALID", "definite_failure");
+    if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 32_000) {
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_PROMPT_INVALID", "not_accepted");
     }
     const requestId = createEvaluationRequestId(this.config.runId, caseId, prompt);
     const startedAt = Date.now();
@@ -166,20 +166,20 @@ export class CoreEvaluationAdapter {
         { method: "GET", headers, redirect: "error" }
       );
     } catch {
-      throw new CoreEvaluationAdapterError("CORE_EVALUATION_CAPABILITIES_UNREACHABLE", "definite_failure");
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_CAPABILITIES_UNREACHABLE", "not_accepted");
     }
     if (!capabilitiesResponse.ok) {
-      throw new CoreEvaluationAdapterError("CORE_EVALUATION_CAPABILITIES_UNAVAILABLE", "definite_failure");
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_CAPABILITIES_UNAVAILABLE", "not_accepted");
     }
     let capabilities: unknown;
     try { capabilities = await capabilitiesResponse.json(); }
-    catch { throw new CoreEvaluationAdapterError("CORE_EVALUATION_CAPABILITIES_INVALID", "definite_failure"); }
+    catch { throw new CoreEvaluationAdapterError("CORE_EVALUATION_CAPABILITIES_INVALID", "not_accepted"); }
     const backend = parseObject(parseObject(capabilities)?.backendProtocol);
     const semantics = parseObject(parseObject(capabilities)?.statusSemantics);
     if (backend?.mode !== "request-id" || backend.idempotency !== true ||
         backend.statusQuery !== true || semantics?.notFound !== "unknown" ||
         semantics.indeterminate !== "unknown") {
-      throw new CoreEvaluationAdapterError("CORE_EVALUATION_PROTOCOL_UNSUPPORTED", "definite_failure");
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_PROTOCOL_UNSUPPORTED", "not_accepted");
     }
 
     let submitResponse: Response | null = null;
@@ -199,7 +199,7 @@ export class CoreEvaluationAdapter {
     }
 
     if (submitResponse && [400, 401, 403, 413, 422, 429].includes(submitResponse.status)) {
-      throw new CoreEvaluationAdapterError("CORE_EVALUATION_SUBMISSION_REJECTED", "definite_failure");
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_SUBMISSION_REJECTED", "not_accepted");
     }
     if (submitResponse && submitResponse.status >= 200 && submitResponse.status < 300) {
       let body: unknown;
@@ -238,7 +238,8 @@ export class CoreEvaluationAdapter {
           headers: {
             cookie: "__Secure-guifen_core=" + this.config.deviceToken,
             accept: "application/json"
-          }
+          },
+          redirect: "error"
         });
       } catch {
         throw new CoreEvaluationAdapterError("CORE_EVALUATION_REQUEST_STATUS_UNREACHABLE", "indeterminate");
@@ -262,7 +263,7 @@ export class CoreEvaluationAdapter {
         return this.persistAnswer(caseId, requestId, turn.id, message.content, startedAt);
       }
       if (turn.status === "failed") {
-        throw new CoreEvaluationAdapterError("CORE_EVALUATION_CORE_TURN_FAILED", "definite_failure");
+        throw new CoreEvaluationAdapterError("CORE_EVALUATION_CORE_TURN_FAILED", "terminal_failure");
       }
       if (turn.status === "indeterminate") {
         throw new CoreEvaluationAdapterError("CORE_EVALUATION_CORE_TURN_INDETERMINATE", "indeterminate");
@@ -284,7 +285,7 @@ export class CoreEvaluationAdapter {
     const relativeDirectory = relative(repository, directory);
     if (relativeDirectory === "" ||
         (relativeDirectory !== ".." && !relativeDirectory.startsWith(".." + sep) && !isAbsolute(relativeDirectory))) {
-      throw new CoreEvaluationAdapterError("CORE_EVALUATION_ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY", "definite_failure");
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY", "not_accepted");
     }
     const filename = "answer-" + caseId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json";
     const target = resolve(directory, filename);
