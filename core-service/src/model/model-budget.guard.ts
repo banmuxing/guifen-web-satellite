@@ -53,7 +53,7 @@ export class ModelBudgetGuard {
       LIMIT 100001
     `).all(start, excludeRequestId ?? null, excludeRequestId ?? null) as ModelCostInput[];
     const truncated = rows.length > 100000;
-    return { estimate: estimateModelCosts(rows.slice(0, 100000)), truncated };
+    return { estimate: estimateModelCosts(rows.slice(0, 100000), this.now()), truncated };
   }
 
   getUsage(settings: ModelBudgetSettings = this.budgets.getSettings(), excludeRequestId?: string): ModelBudgetUsage {
