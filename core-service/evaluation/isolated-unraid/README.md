@@ -159,7 +159,7 @@ DeepSeek 官方 FAQ 说明：
 4. 运行后从 Usage 页面导出按 Key 的 amount CSV，并导出官方盖章用量账单。保留原始文件、导出时间、账单时区与 SHA-256。
 5. 将专用 Key 在评测时间窗内的实际账单金额作为该 run 的聚合权威费用证据；不能据此伪造每个 case/step 的独立实际费用。
 
-这意味着现有 runner 的逐步骤 settleActualCostMicros 接口与 DeepSeek 的公开计费证据粒度不匹配。后续必须改为：逐步骤先做不可绕过的最大费用预留和 Provider 项目月度硬限额保护；所有步骤完成后暂停后续 run，等待官方按 Key 账单导入并核验，再完成 run-level aggregate settlement。账单未到、无法归属、Key 有其他调用或金额超限时，run 保持未结算/indeterminate，不生成已完成的成本结论。不得用 Token 数乘公开单价替代实际账单。
+Runner 已改为整轮聚合结算：逐步骤只保留最大费用预留，不写逐步骤实际费用；所有步骤进入 completed/failed 终态后，操作者再导入官方按 Key 账单、核对专用 Key 与时间窗，并显式批准整轮实际金额。金额超过预留总额或预算、账单文件被修改、run 未完整终态时拒绝结算。不得用 Token 数乘公开单价替代实际账单。
 
 ## 六、Provider 侧硬性消费上限
 
