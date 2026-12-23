@@ -116,3 +116,48 @@ test("model catalog is protected and selection updates the actual runtime servic
     await state.app.close();
   }
 });
+
+test("automatic model routing is protected, explicit and disabled by default", async () => {
+  const state = setup();
+  try {
+    const session = await state.app.inject({
+      method: "POST", url: "/admin/api/setup",
+      headers: headers(), remoteAddress: "127.0.0.1", payload: { password }
+    });
+    assert.equal(session.statusCode, 200);
+    const cookie = (session.headers["set-cookie"] as string).split(";")[0]!;
+
+    const initial = await state.app.inject({
+      method: "GET", url: "/admin/api/model/routing",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1"
+    });
+    assert.equal(initial.statusCode, 200);
+    assert.equal(initial.json().settings.enabled, false);
+
+    const missingConfirmation = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/routing",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { enabled: true }
+    });
+    assert.equal(missingConfirmation.statusCode, 400);
+    assert.equal(missingConfirmation.json().error, "CORE_MODEL_ROUTING_CONFIRMATION_REQUIRED");
+
+    const enabled = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/routing",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { enabled: true, confirmation: "ENABLE AUTOMATIC MODEL ROUTING" }
+    });
+    assert.equal(enabled.statusCode, 200);
+    assert.equal(enabled.json().settings.enabled, true);
+
+    const disabled = await state.app.inject({
+      method: "PUT", url: "/admin/api/model/routing",
+      headers: headers({ cookie }), remoteAddress: "127.0.0.1",
+      payload: { enabled: false }
+    });
+    assert.equal(disabled.statusCode, 200);
+    assert.equal(disabled.json().settings.enabled, false);
+  } finally {
+    await state.app.close();
+  }
+});
