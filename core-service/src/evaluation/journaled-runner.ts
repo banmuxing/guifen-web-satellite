@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createEvaluationRequestId, CoreEvaluationAdapter, CoreEvaluationAdapterError, type CoreEvaluationAdapterConfig } from "./core-adapter.js";
 import { EvaluationExecutionJournal } from "./execution-journal.js";
-import { EvaluationStepExecutionJournal, type EvaluationStepRecord } from "./step-execution-journal.js";
+import { EvaluationStepExecutionJournal } from "./step-execution-journal.js";
 import type { EvaluationDatasetCase, EvaluationRunPlan } from "./runner.js";
 
 export interface JournaledRunnerOptions {
@@ -10,7 +10,7 @@ export interface JournaledRunnerOptions {
     readonly conversationId: string;
   };
   /** Must return independently verified provider cost in the journal currency. */
-  readonly settleActualCostMicros: (input: {
+  readonly settleActualCostMicros?: (input: {
     readonly caseId: string;
     readonly requestId: string;
     readonly phase: "completed" | "failed";
@@ -92,13 +92,8 @@ async function runMultiTurnJournaledEvaluation(
     adapters.set(item.id, adapter);
     return adapter;
   };
-  const settleStep = async (caseId: string, step: EvaluationStepRecord, phase: "completed" | "failed") => {
-    const amount = await options.settleActualCostMicros({
-      caseId, requestId: step.request_id!, phase, stepId: step.step_id, stepIndex: step.step_index
-    });
-    if (!isCost(amount)) throw new Error("EVALUATION_COST_EVIDENCE_INVALID");
-    return amount;
-  };
+  // Provider billing is aggregated at run level. Step reservations remain held
+  // until a separately reviewed official provider statement settles the run.
 
   // Resolve every dispatched step before considering any new work. A lost response
   // is never replayed; only the original request ID is queried.
@@ -107,33 +102,13 @@ async function runMultiTurnJournaledEvaluation(
     const prompt = stepPrompts(item)[uncertain.step_index]!;
     try {
       const execution = await adapterFor(item).reconcileCase(uncertain.step_id, prompt);
-      const actualCostMicros = await settleStep(item.id, uncertain, "completed");
       journal.reconcileCompleted({
-        stepId: uncertain.step_id, actualCostMicros,
+        stepId: uncertain.step_id,
         rawAnswerRef: execution.rawAnswerRef, traceRefs: execution.traceRefs
       });
     } catch (error) {
       if (error instanceof CoreEvaluationAdapterError && error.outcome === "terminal_failure") {
-        try {
-          const actualCostMicros = await settleStep(item.id, uncertain, "failed");
-          journal.reconcileFailed({ stepId: uncertain.step_id, actualCostMicros, errorCode: error.code });
-        } catch {
-          return plan.cases.map(candidate => {
-            const steps = journal.caseRecord(candidate.id).steps;
-            const unresolved = steps.find(step => step.status === "dispatching" || step.status === "indeterminate");
-            const failed = steps.find(step => step.status === "failed");
-            return {
-              caseId: candidate.id,
-              status: unresolved ? "indeterminate" as const : failed ? "failed" as const :
-                steps.every(step => step.status === "completed") ? "completed" as const : "pending" as const,
-              rawAnswerRef: steps.at(-1)?.raw_answer_ref ?? null,
-              requestId: unresolved?.request_id ?? failed?.request_id ?? steps.at(-1)?.request_id ?? null,
-              errorCode: candidate.id === item.id
-                ? "EVALUATION_COST_SETTLEMENT_UNAVAILABLE"
-                : unresolved?.error_code ?? failed?.error_code ?? null
-            };
-          });
-        }
+        journal.reconcileFailed({ stepId: uncertain.step_id, errorCode: error.code });
       } else {
         return plan.cases.map(candidate => {
           const caseSteps = journal.caseRecord(candidate.id).steps;
@@ -171,11 +146,8 @@ async function runMultiTurnJournaledEvaluation(
       try {
         const execution = await adapter.executeCase(stepId, prompts[index]!);
         if (execution.requestId !== requestId) throw new Error("EVALUATION_REQUEST_ID_MISMATCH");
-        const dispatched = journal.caseRecord(item.id).steps[index]!;
-        const actualCostMicros = await settleStep(item.id, dispatched, "completed");
         journal.completeStep({
-          stepId, actualCostMicros,
-          rawAnswerRef: execution.rawAnswerRef, traceRefs: execution.traceRefs
+          stepId, rawAnswerRef: execution.rawAnswerRef, traceRefs: execution.traceRefs
         });
       } catch (error) {
         if (error instanceof CoreEvaluationAdapterError && error.outcome === "not_accepted") {
@@ -216,6 +188,7 @@ export async function runJournaledEvaluation(
     return runMultiTurnJournaledEvaluation(plan, options, options.journal);
   }
   const journal = options.journal;
+  if (!options.settleActualCostMicros) throw new Error("EVALUATION_PER_CASE_COST_SETTLEMENT_REQUIRED");
   const initial = journal.snapshot();
   if (initial.run_id !== plan.run_id ||
       initial.cases.length !== plan.cases.length ||
