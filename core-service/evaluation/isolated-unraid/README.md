@@ -34,7 +34,7 @@ ROOT="/mnt/cache/appdata/guifen-p55-eval"
 PROD="/mnt/cache/appdata/guifen-core"
 if [ -e "$ROOT" ]; then echo "拒绝继续：目标目录已存在"; exit 1; fi
 if [ ! -d "$PROD" ]; then echo "生产 Core 路径不存在，停止核对"; exit 1; fi
-install -d -o 99 -g 100 -m 0700 "$ROOT/data" "$ROOT/secrets" "$ROOT/runner" "$ROOT/runner/artifacts" "$ROOT/runner/runs"
+install -d -o 99 -g 100 -m 0700 "$ROOT/data" "$ROOT/secrets" "$ROOT/runner" "$ROOT/runner/artifacts" "$ROOT/runner/runs" "$ROOT/billing"
 umask 077
 openssl rand -hex 32 > "$ROOT/secrets/core-credential-master-key"
 chown 99:100 "$ROOT/secrets/core-credential-master-key"
@@ -45,7 +45,7 @@ test "$(stat -c '%u:%g' "$ROOT/secrets/core-credential-master-key")" = 99:100
 test -z "$(find "$ROOT/data" -mindepth 1 -maxdepth 1 -print -quit)"
 install -o 99 -g 100 -m 0400 /dev/null "$ROOT/secrets/runner-config.json"
 echo "隔离目录与独立密钥已创建；密钥内容不会显示。"
-stat -c '%A %U:%G %n' "$ROOT" "$ROOT/data" "$ROOT/secrets" "$ROOT/runner" "$ROOT/runner/artifacts" "$ROOT/runner/runs" "$ROOT/secrets/core-credential-master-key" "$ROOT/secrets/runner-config.json"
+stat -c '%A %U:%G %n' "$ROOT" "$ROOT/data" "$ROOT/secrets" "$ROOT/runner" "$ROOT/runner/artifacts" "$ROOT/runner/runs" "$ROOT/billing" "$ROOT/secrets/core-credential-master-key" "$ROOT/secrets/runner-config.json"
 ```
 
 不要把密钥内容发到聊天、截图、GitHub 或日志中。数据库与对应 Master Key 必须纳入同一套受保护备份流程。
@@ -97,6 +97,14 @@ docker port guifen-core-p55-eval
 Runner CLI 在 Core 容器内以独立 Node 进程运行，连接 127.0.0.1:8788，不增加对外端口。它为每个 benchmark case 创建独立 conversation，并将每一步的 request ID、状态、prompt hash、预留金额与私有答案路径持久化到 /evaluation/runs。若 Core evidence API 缺失、provider/model 与 run plan 不一致或 evidence 无法验证，Runner 会停止并保留 reservation，不会伪造完成状态。
 
 Provider Key 必须是独立评测凭据。只有在预算、Provider 硬限额和隔离环境验收全部通过后，才通过隔离 Core 管理界面配置。严禁放入 Compose、shell history、Runner 配置文件、Git 或 README。
+
+Runner 命令入口（只有在单独获批后才能执行）：
+
+- 在隔离 Core 容器内运行 `/nodejs/bin/node /app/dist/src/evaluation/cli.js prepare|execute|billing-capture|billing-review`。
+- Runner 配置文件在宿主机 `/mnt/cache/appdata/guifen-p55-eval/secrets/runner-config.json`，容器内为只读 `/run/evaluation/runner-config.json`；只保存隔离设备 token，不保存 Provider Key。
+- 运行目录与答案 artifacts 位于 `/evaluation/runs`、`/evaluation/artifacts`；官方账单源文件放在宿主机 `/mnt/cache/appdata/guifen-p55-eval/billing`，容器内只读映射为 `/evaluation/billing`。
+- `execute` 在每步 dispatch 前持久化预留；completed/failed step 不会填写逐步实际费用，全部步骤终态后才允许整轮账单审核。
+- `billing-capture` 只计算账单文件及记录摘要，不会自动证明官方真实性；`billing-review` 要求操作者显式确认 run ID、复核证据文件未变化，并把整轮实际金额写入 journal。金额高于保留预留时拒绝结算。
 
 ## 五、DeepSeek 官方计费证据路径（聚合结算）
 
