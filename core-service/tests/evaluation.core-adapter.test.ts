@@ -133,6 +133,30 @@ test("persists a completed answer privately and reports that Core request API ex
   assert.deepEqual(calls.map(x => x.split(" ")[0]), ["GET", "POST", "GET"]);
 });
 
+test("live runner mode fails closed when Core trace evidence is unavailable", async t => {
+  const f = fixture(t);
+  let posts = 0;
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    requireEvidence: true,
+    expectedProvider: "deepseek",
+    expectedModel: "deepseek-flash",
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        posts += 1;
+        const requestId = JSON.parse(String(init?.body)).requestId;
+        return completed(requestId);
+      }
+      if (url.endsWith("/evidence")) return new Response("{}", { status: 404 });
+      throw new Error("unexpected request");
+    }
+  });
+  await assert.rejects(adapter.executeCase("case-no-evidence", "A prompt"), /CORE_EVALUATION_EVIDENCE_UNAVAILABLE/);
+  assert.equal(posts, 1);
+});
+
 test("reuses an identical private answer artifact after a crash before journal settlement", async t => {
   const f = fixture(t);
   let posts = 0;
