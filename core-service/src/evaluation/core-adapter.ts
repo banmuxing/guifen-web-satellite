@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, realpathSync,
+  chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync,
   renameSync, writeFileSync
 } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
@@ -298,7 +298,26 @@ export class CoreEvaluationAdapter {
     }
     const filename = "answer-" + caseId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json";
     const target = resolve(directory, filename);
-    if (existsSync(target)) throw new CoreEvaluationAdapterError("CORE_EVALUATION_ARTIFACT_ALREADY_EXISTS", "indeterminate");
+    if (existsSync(target)) {
+      try {
+        const stat = lstatSync(target);
+        if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("artifact is not a regular file");
+        const existing = JSON.parse(readFileSync(target, "utf8")) as Record<string, unknown>;
+        if (existing.schema_version !== "1.0.0" || existing.run_id !== this.config.runId ||
+            existing.case_id !== caseId || existing.request_id !== requestId ||
+            existing.turn_id !== turnId || existing.answer !== answer) {
+          throw new Error("artifact does not match the original request");
+        }
+        chmodSync(target, 0o600);
+        return {
+          requestId, turnId, rawAnswerRef: target, traceRefs: [],
+          traceStatus: "not_exposed_by_core_request_api",
+          latencyMs: Math.max(0, Date.now() - startedAt)
+        };
+      } catch {
+        throw new CoreEvaluationAdapterError("CORE_EVALUATION_ARTIFACT_CONFLICT", "indeterminate");
+      }
+    }
     const temporary = target + ".tmp-" + createHash("sha256").update(requestId).digest("hex").slice(0, 12);
     const fd = openSync(temporary, "wx", 0o600);
     try {
