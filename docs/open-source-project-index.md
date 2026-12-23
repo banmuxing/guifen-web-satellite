@@ -195,7 +195,7 @@
 | llama.cpp | https://github.com/ggml-org/llama.cpp | 本地大模型推理 |
 | Ollama | https://github.com/ollama/ollama | 本地模型运行 |
 | vLLM | https://github.com/vllm-project/vllm | 高吞吐模型推理 |
-| LiteLLM | https://github.com/BerriAI/litellm | 多模型供应商统一接口 |
+| LiteLLM | https://github.com/BerriAI/litellm | 多模型供应商统一接口、任务路由、预算与故障策略 |\n| Promptfoo | https://github.com/promptfoo/promptfoo | 多模型评测、断言、CI 回归与安全测试 |\n| Langfuse | https://github.com/langfuse/langfuse | LLM Trace、数据集实验、评测器和评分工作流 |
 
 ## 10. 协议、工具互操作与基础设施
 
@@ -335,3 +335,52 @@ ROS 2、LeRobot、OpenVLA、MoveIt 2、Gazebo、Reachy 2、VRM、Inochi2D、Medi
 - **重要观察：** Memory Alaya 仍为 WIP；`memory-pgvector` 当前入口尚未体现完整向量记忆实现；插件平台文档标记 Active design，语音插件没有通用资源配额。
 - **研究边界：** 本轮完成源码与架构阅读，未本地构建、未运行全量测试、未进行安全渗透或性能认证。
 - **后续：** 将四项可借鉴设计整理为桂芬儿内部设计提案；后续研究 OpenClaw / Hermes Agent 时，继续沿用同一审查模板。
+
+## 17. P5：模型路由与持续评测专项研究（2026-12-23）
+
+### 17.1 研究对象与仓库状态
+
+| 项目 | 核对基线 | 许可证 | 维护状态 | 结论 |
+|---|---|---|---|---|
+| LiteLLM | `BerriAI/litellm`，默认分支 main；仓库 API 显示未归档，2026-12-23 有更新 | 主仓库 LICENSE 声明非 enterprise 路径为 MIT；enterprise 目录按独立许可证 | 活跃；必须逐目录检查 enterprise 边界 | 借鉴 Router 的候选过滤、模型组、策略选择、失败分类、单一重试控制器和路由事件；不引入 Python Proxy、PostgreSQL/Redis 或完整网关 |
+| Promptfoo | `promptfoo/promptfoo`，默认分支 main；未归档，2026-12-23 有更新 | MIT | 活跃；GitHub 官方仓库说明其开源并持续维护 | 借鉴多 Provider 对比、assertions、CI/CD 输出与 red-team 用例；Core 先保留自有 Node 测试/JSON 数据集，不增加 CLI 依赖 |
+| Langfuse | `langfuse/langfuse`，默认分支 main；未归档，2026-12-23 有更新 | 主仓库 LICENSE 声明 ee 路径之外为 MIT Expat；ee 路径使用独立许可证 | 活跃；必须检查目录许可边界 | 借鉴 Dataset / Experiment / Evaluator / Score 分层和在线/离线评测闭环；不引入外部遥测平台，不把私有对话/记忆发送到第三方 |
+
+> 仓库元数据更新时间与项目代码更新时间只作为维护活跃度线索；没有对所有依赖执行完整安全审计，也没有本地构建或运行三个项目的全量测试。
+
+### 17.2 重点设计结论
+
+**LiteLLM Router**
+- 路由先做候选解析和过滤，再应用 strategy 选择部署；模型组和 deployment 分离。
+- failure kind、HTTP status、Retry-After 决定重试与 fallback；Router 是唯一重试循环，避免 SDK 和上层重复重试。
+- fallback 与同组重试是不同语义；路由事件记录源、目标、顺序和层级。
+- Core 采用其策略边界，不照搬 Python 运行时、Proxy、Redis/数据库服务或虚拟 Key 体系。
+
+**Promptfoo**
+- 测试数据、Provider、Prompt 和 assertions 可以配置化，支持 JSON/HTML/JUnit 报告与 CI。
+- 本地运行默认直接连接模型供应商，必须显式控制 API Key 和费用。
+- Core 当前 100 条能力基线是人工评分协议，不是自动 golden-answer；先用纯 Mock 的确定性路由测试守住策略，再另行授权真实模型评测。
+
+**Langfuse**
+- 数据集、实验条件、评测器、评分和 Trace 是不同对象；离线实验用于部署前比较，线上评分用于发现新失败样例。
+- 主仓库采用 open-core：MIT Expat 范围与 ee 独立许可范围必须分开核验。
+- Core 采用这些概念，不引入额外 PostgreSQL/ClickHouse/Redis 及后台服务，避免形成第二套数据权威或把隐私数据外发。
+
+### 17.3 桂芬儿 P5 适配原则
+
+- Core 自己做确定性任务分类、能力筛选、预算门控和路由决策；LLM 不决定自身权限或费用边界。
+- 自动路由默认关闭，必须由 LAN 管理员显式启用。
+- 当前只在价格已核验的 DeepSeek Flash/Pro 之间尝试任务复杂度路由。
+- 工具调用、原生联网和未核验供应商能力保持管理员选择；不确定结果不跨 Provider 重发。
+- 路由审计只记录策略版本、任务类型、复杂度、Provider/Model、选择原因和 attempt，不保存 Prompt 或记忆正文。
+- 真实模型评测必须有明确费用预算和单独授权；CI 只运行 Mock/确定性测试，不产生真实模型费用。
+
+### 17.4 官方研究入口
+
+- LiteLLM Router concepts: https://docs.litellm.ai/docs/router/learn/concepts
+- LiteLLM reliability: https://docs.litellm.ai/docs/router/learn/reliability
+- LiteLLM strategies: https://docs.litellm.ai/docs/router/learn/strategies
+- Promptfoo repository: https://github.com/promptfoo/promptfoo
+- Promptfoo CI/CD: https://www.promptfoo.dev/docs/integrations/ci-cd/
+- Langfuse evaluation overview: https://langfuse.com/docs/evaluation/overview
+- Langfuse experiments: https://langfuse.com/docs/evaluation/get-started/evaluate-experiments
