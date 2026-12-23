@@ -12,7 +12,7 @@ import { MemoryService } from "../src/memory/memory.service.js";
 import { MemoryReflectionRepository } from "../src/memory/memory-reflection.repository.js";
 import { MemoryReflectionService } from "../src/memory/memory-reflection.service.js";
 import type { ModelService } from "../src/model/model.service.js";
-import type { ModelInvocation } from "../src/model/model.types.js";
+import type { ModelInvocation } from "../src/model/model.service.js";
 
 function createState() {
   const database = openDatabase(":memory:");

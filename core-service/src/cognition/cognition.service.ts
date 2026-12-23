@@ -27,6 +27,7 @@ import { assembleContext } from "./context-manager.js";
 import { extractExplicitSearchQuery } from "../research/research-query.js";
 import { buildPageProvenanceAuditAnswer, isPageProvenanceAuditRequest } from "./research-provenance.js";
 import { TaskPlanRepository } from "../planning/task-plan.repository.js";
+import type { MemoryReflectionService } from "../memory/memory-reflection.service.js";
 import { TaskPlanningService, formatTaskPlanContext, isTaskPlanningIntent, isTaskPlanAcceptanceIntent, isTaskPlanExecutionIntent, isTaskPlanReopenIntent, extractTaskStepReport, extractTaskStepVerificationDecision, extractTaskStepReopen } from "../planning/task-planning.service.js";
 
 const MAX_HISTORY_MESSAGES = 20;
