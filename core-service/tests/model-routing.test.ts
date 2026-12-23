@@ -58,12 +58,12 @@ test("does not automatically switch providers or models with unverified tool/sea
   assert.equal(providerPinned.mode, "provider_pinned");
   assert.equal(providerPinned.selectedModelId, "gpt-5.4-mini");
 
-  const toolsPinned = resolveModelRoute({
+  const toolCallsSupported = resolveModelRoute({
     requestId: "route-tools", providerId: "deepseek", selectedModelId: "deepseek-flash",
     messages: messages("研究这个问题"), tools: [{}], enabled: true
   });
-  assert.equal(toolsPinned.mode, "capability_pinned");
-  assert.equal(toolsPinned.selectedModelId, "deepseek-flash");
+  assert.equal(toolCallsSupported.mode, "automatic");
+  assert.equal(toolCallsSupported.selectedModelId, "deepseek-v4-pro");
 
   const searchPinned = resolveModelRoute({
     requestId: "route-search", providerId: "deepseek", selectedModelId: "deepseek-flash",

@@ -73,8 +73,8 @@ export function resolveModelRoute(input: ModelRoutingInput & { readonly enabled:
   if (input.providerId !== "deepseek") {
     return { ...base, mode: "provider_pinned", selectedModelId: input.selectedModelId, reason: "provider_not_yet_price_verified_for_automatic_routing" };
   }
-  if (input.webSearch === true || (input.tools?.length ?? 0) > 0) {
-    return { ...base, mode: "capability_pinned", selectedModelId: input.selectedModelId, reason: "tool_or_native_search_capability_not_auto_switched" };
+  if (input.webSearch === true) {
+    return { ...base, mode: "capability_pinned", selectedModelId: input.selectedModelId, reason: "native_web_search_capability_is_model_specific" };
   }
   const selectedModelId = classified.complexity === "high" ? "deepseek-v4-pro" : "deepseek-flash";
   return {

@@ -5,12 +5,12 @@ export const MODEL_CATALOG = [
   {
     providerId: "deepseek", providerName: "DeepSeek", modelId: "deepseek-flash",
     displayName: "DeepSeek V4.1 Flash", contextWindow: 1_000_000, maxOutputTokens: 384_000,
-    capabilities: ["chat", "reasoning", "streaming"], status: "available", pricingStatus: "verified"
+    capabilities: ["chat", "reasoning", "streaming", "tool-calling", "vision"], status: "available", pricingStatus: "verified"
   },
   {
     providerId: "deepseek", providerName: "DeepSeek", modelId: "deepseek-v4-pro",
     displayName: "DeepSeek V4 Pro", contextWindow: 1_000_000, maxOutputTokens: 384_000,
-    capabilities: ["chat", "reasoning", "streaming"], status: "available", pricingStatus: "verified"
+    capabilities: ["chat", "reasoning", "streaming", "tool-calling"], status: "available", pricingStatus: "verified"
   },
   {
     providerId: "openai", providerName: "OpenAI", modelId: "gpt-5.4-mini",
