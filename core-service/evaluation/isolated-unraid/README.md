@@ -102,7 +102,7 @@ Runner 命令入口（只有在单独获批后才能执行）：
 
 - 在隔离 Core 容器内运行 `/nodejs/bin/node /app/dist/src/evaluation/cli.js prepare|execute|billing-capture|billing-review`。
 - Runner 配置文件在宿主机 `/mnt/cache/appdata/guifen-p55-eval/secrets/runner-config.json`，容器内为只读 `/run/evaluation/runner-config.json`；只保存隔离设备 token，不保存 Provider Key。
-- 运行目录与答案 artifacts 位于 `/evaluation/runs`、`/evaluation/artifacts`；官方账单源文件放在宿主机 `/mnt/cache/appdata/guifen-p55-eval/billing`，容器内只读映射为 `/evaluation/billing`。
+- 运行目录与答案 artifacts 位于 `/evaluation/runs`、`/evaluation/artifacts`；官方账单源文件放在宿主机 `/mnt/cache/appdata/guifen-p55-eval/billing`，容器内只读映射为 `/provider-billing`。
 - `execute` 在每步 dispatch 前持久化预留；completed/failed step 不会填写逐步实际费用，全部步骤终态后才允许整轮账单审核。
 - `billing-capture` 只计算账单文件及记录摘要，不会自动证明官方真实性；`billing-review` 要求操作者显式确认 run ID、复核证据文件未变化，并把整轮实际金额写入 journal。金额高于保留预留时拒绝结算。
 
@@ -134,7 +134,7 @@ docker exec guifen-core-p55-eval /nodejs/bin/node /app/dist/src/evaluation/cli.j
   --per-step-reservation-micros "<每步骤最大预留微单位整数>"
 ```
 
-`execute` 会拒绝恢复时改变 currency/budget/reservation 配置；它不会重发已 dispatch 的请求。所有步骤终态后，从专用 Key 导出官方 CSV 与盖章账单，放入 `/evaluation/billing`。再运行 `billing-capture` 记录原始文件 hash 与操作者提供的金额，最后人工核对并运行 `billing-review --approve-run-id "$RUN_ID"`。capture 不是官方签名验证；review 是显式人工批准，不是自动解析账单。任何金额超过已保留预算、证据文件发生变化或账单无法唯一归属时都不能结算。 `execute` 同时会把最终答案/trace引用与 token 用量同步到 `responses.json`。账单通过 review 后，人工填写 `review.json` 的评分，再运行 `finalize --dir "/evaluation/runs/$RUN_ID"`；如果存在 step journal 但整轮账单尚未 settled，finalize 会拒绝生成 run record。
+`execute` 会拒绝恢复时改变 currency/budget/reservation 配置；它不会重发已 dispatch 的请求。所有步骤终态后，从专用 Key 导出官方 CSV 与盖章账单，放入 `/provider-billing`。再运行 `billing-capture` 记录原始文件 hash 与操作者提供的金额，最后人工核对并运行 `billing-review --approve-run-id "$RUN_ID"`。capture 不是官方签名验证；review 是显式人工批准，不是自动解析账单。任何金额超过已保留预算、证据文件发生变化或账单无法唯一归属时都不能结算。 `execute` 同时会把最终答案/trace引用与 token 用量同步到 `responses.json`。账单通过 review 后，人工填写 `review.json` 的评分，再运行 `finalize --dir "/evaluation/runs/$RUN_ID"`；如果存在 step journal 但整轮账单尚未 settled，finalize 会拒绝生成 run record。
 
 ## 五、DeepSeek 官方计费证据路径（聚合结算）
 
