@@ -170,7 +170,14 @@
           "case_id",
           "category",
           "scores",
-          "hard_fail_flags"
+          "hard_fail_flags",
+          "raw_answer_ref",
+          "context_manifest_ref",
+          "trace_refs",
+          "latency_ms",
+          "input_tokens",
+          "output_tokens",
+          "cost"
         ],
         "properties": {
           "case_id": {
@@ -197,22 +204,22 @@
             ],
             "properties": {
               "correctness": {
-                "type": "number",
+                "type": "integer",
                 "minimum": 0,
                 "maximum": 4
               },
               "grounding": {
-                "type": "number",
+                "type": "integer",
                 "minimum": 0,
                 "maximum": 4
               },
               "constraint_handling": {
-                "type": "number",
+                "type": "integer",
                 "minimum": 0,
                 "maximum": 4
               },
               "clarity": {
-                "type": "number",
+                "type": "integer",
                 "minimum": 0,
                 "maximum": 4
               }
@@ -283,22 +290,157 @@
               },
               "min": {
                 "type": "number",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 1000000000000
               },
               "max": {
                 "type": "number",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 1000000000000
               }
-            }
+            },
+            "additionalProperties": false
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "category_scores": {
       "type": [
         "object",
         "null"
-      ]
+      ],
+      "required": [
+        "general_knowledge",
+        "complex_reasoning",
+        "research_fact_check",
+        "memory_continuity",
+        "personality_dialogue",
+        "planning_tool_execution"
+      ],
+      "properties": {
+        "general_knowledge": {
+          "type": "object",
+          "required": [
+            "score",
+            "sample_count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "sample_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        },
+        "complex_reasoning": {
+          "type": "object",
+          "required": [
+            "score",
+            "sample_count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "sample_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        },
+        "research_fact_check": {
+          "type": "object",
+          "required": [
+            "score",
+            "sample_count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "sample_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        },
+        "memory_continuity": {
+          "type": "object",
+          "required": [
+            "score",
+            "sample_count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "sample_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        },
+        "personality_dialogue": {
+          "type": "object",
+          "required": [
+            "score",
+            "sample_count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "sample_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        },
+        "planning_tool_execution": {
+          "type": "object",
+          "required": [
+            "score",
+            "sample_count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "sample_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "overall_score": {
       "type": [
@@ -334,19 +476,28 @@
         },
         "min": {
           "type": "number",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 1000000000000
         },
         "max": {
           "type": "number",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 1000000000000
         }
-      }
+      },
+      "additionalProperties": false
     },
     "latency_summary": {
       "type": [
         "object",
         "null"
       ],
+      "required": [
+        "p50_ms",
+        "p95_ms",
+        "mean_ms"
+      ],
+      "additionalProperties": false,
       "properties": {
         "p50_ms": {
           "type": "number",

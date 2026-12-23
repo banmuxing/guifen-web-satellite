@@ -98,3 +98,8 @@ This benchmark adopts evaluation discipline rather than importing a second runti
 - Langfuse: dataset/experiment/evaluator/score separation; Core does not ship private dialogue or memory to an external tracing service.
 - Existing Core research-provenance tests: source and execution facts must be auditable.
 
+
+
+## P5.3 runner workflow
+
+See [P5.3 runner design](../../docs/core-p5-3-evaluation-runner.md). After building Core, use `npm run evaluation:prepare`, `npm run evaluation:finalize`, and `npm run evaluation:compare` from the `core-service` directory. The prepare step does not call a model. The execution callback must target an isolated evaluation Core; never run the 100-case paid benchmark in CI or against production memory. Keep run-plan, response artifacts and human review files outside the repository.
