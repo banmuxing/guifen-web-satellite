@@ -188,6 +188,12 @@ async function execute(flags: Flags): Promise<void> {
         prompts: [...(item.setup_turns ?? []), item.prompt]
       }))
     });
+  const journalSnapshot = journal.snapshot();
+  if (journalSnapshot.currency !== currency ||
+      journalSnapshot.budget_limit_micros !== budgetLimitMicros ||
+      journalSnapshot.per_step_reservation_micros !== perStepReservationMicros) {
+    throw new Error("EVALUATION_RUN_BUDGET_CONFIGURATION_MISMATCH");
+  }
   const results = await runJournaledEvaluation(plan, {
     journal,
     adapterConfigForCase: item => ({
