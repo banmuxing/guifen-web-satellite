@@ -288,14 +288,14 @@ export class CoreEvaluationAdapter {
     const requestedDirectory = resolve(this.config.artifactDirectory);
     mkdirSync(requestedDirectory, { recursive: true, mode: 0o700 });
     const directory = realpathSync(requestedDirectory);
-    // mkdir's mode is ignored when the directory already exists; enforce privacy every time.
-    chmodSync(directory, 0o700);
     const repository = realpathSync(process.cwd());
     const relativeDirectory = relative(repository, directory);
     if (relativeDirectory === "" ||
         (relativeDirectory !== ".." && !relativeDirectory.startsWith(".." + sep) && !isAbsolute(relativeDirectory))) {
       throw new CoreEvaluationAdapterError("CORE_EVALUATION_ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY", "indeterminate");
     }
+    // mkdir's mode is ignored when the directory already exists; enforce privacy only after path validation.
+    chmodSync(directory, 0o700);
     const filename = "answer-" + caseId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json";
     const target = resolve(directory, filename);
     if (existsSync(target)) {
