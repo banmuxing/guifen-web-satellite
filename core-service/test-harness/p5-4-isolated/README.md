@@ -14,11 +14,12 @@
 
 ## 运行
 
-在 Unraid 上进入本目录后执行：
+在 Unraid 上进入本目录后执行。先单独完成数据卷权限初始化，再运行验收服务，避免一次性初始化容器退出时触发 Compose 的 `--abort-on-container-exit`：
 
 ```bash
 docker compose -p guifen-p54-acceptance -f compose.yaml pull
-docker compose -p guifen-p54-acceptance -f compose.yaml up --abort-on-container-exit --exit-code-from acceptance
+docker compose -p guifen-p54-acceptance -f compose.yaml up data-init
+docker compose -p guifen-p54-acceptance -f compose.yaml up --no-deps acceptance
 docker compose -p guifen-p54-acceptance -f compose.yaml ps -a
 docker logs guifen-core-p54-acceptance
 ```
