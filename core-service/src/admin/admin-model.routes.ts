@@ -8,6 +8,7 @@ import type { ModelBudgetRepository } from "../model/model-budget.repository.js"
 import type { ModelBudgetGuard } from "../model/model-budget.guard.js";
 import type { ModelRoutingRepository } from "../model/model-routing.repository.js";
 import { MODEL_ROUTING_POLICY_VERSION } from "../model/model-routing.js";
+import { MODEL_CATALOG_VERSION } from "../model/model-capability-catalog.js";
 
 const DELETE_CONFIRMATION = "DELETE PROVIDER KEY";
 
@@ -32,12 +33,14 @@ export function registerAdminModelRoutes(
   }));
 
   app.get("/admin/api/model/catalog", async () => ({
+    catalogVersion: MODEL_CATALOG_VERSION,
     models: MODEL_CATALOG,
     selection: settings.getSelection()
   }));
 
   app.get("/admin/api/model/routing", async () => ({
     policyVersion: MODEL_ROUTING_POLICY_VERSION,
+    catalogVersion: MODEL_CATALOG_VERSION,
     settings: routing.getSettings(),
     supportedAutomaticRouting: {
       providerId: "deepseek",
