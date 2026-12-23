@@ -214,6 +214,13 @@ export class CoreEvaluationAdapter {
     return this.reconcileOriginalRequest(caseId, requestId, startedAt);
   }
 
+  /** Reconcile a previously journaled request without issuing another POST. */
+  async reconcileCase(caseIdValue: string): Promise<CoreEvaluationExecution> {
+    const caseId = safeSegment(caseIdValue);
+    const requestId = createEvaluationRequestId(this.config.runId, caseId);
+    return this.reconcileOriginalRequest(caseId, requestId, Date.now());
+  }
+
   private async reconcileOriginalRequest(
     caseId: string, requestId: string, startedAt: number
   ): Promise<CoreEvaluationExecution> {
