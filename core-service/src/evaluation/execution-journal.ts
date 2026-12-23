@@ -149,7 +149,7 @@ export class EvaluationExecutionJournal {
     if (!isAbsolute(pathValue)) throw new Error("EVALUATION_JOURNAL_PATH_MUST_BE_ABSOLUTE");
     const path = resolve(pathValue);
     const parent = realpathSync(dirname(path));
-    const canonical = resolve(parent, path.slice(dirname(path).length + 1));
+    const canonical = existsSync(path) ? realpathSync(path) : resolve(parent, path.slice(dirname(path).length + 1));
     const repository = realpathSync(process.cwd());
     const rel = relative(repository, canonical);
     if (rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel))) {
@@ -321,6 +321,14 @@ export class EvaluationExecutionJournal {
       closeSync(fd);
       fd = undefined;
       if (exclusive && existsSync(this.path)) throw new Error("EVALUATION_JOURNAL_ALREADY_EXISTS");
+      if (!exclusive) {
+        let diskDocument: unknown;
+        try { diskDocument = JSON.parse(readFileSync(this.path, "utf8")) as unknown; }
+        catch { throw new Error("EVALUATION_JOURNAL_CONCURRENT_MODIFICATION"); }
+        if (JSON.stringify(validateDocument(diskDocument)) !== JSON.stringify(this.document)) {
+          throw new Error("EVALUATION_JOURNAL_CONCURRENT_MODIFICATION");
+        }
+      }
       renameSync(temporary, this.path);
       const dirFd = openSync(dirname(this.path), "r");
       try { fsyncSync(dirFd); } finally { closeSync(dirFd); }
@@ -328,7 +336,10 @@ export class EvaluationExecutionJournal {
     } catch (error) {
       if (fd !== undefined) closeSync(fd);
       try { rmSync(temporary, { force: true }); } catch { /* best effort cleanup */ }
-      if (error instanceof Error && error.message === "EVALUATION_JOURNAL_ALREADY_EXISTS") throw error;
+      if (error instanceof Error && [
+        "EVALUATION_JOURNAL_ALREADY_EXISTS",
+        "EVALUATION_JOURNAL_CONCURRENT_MODIFICATION"
+      ].includes(error.message)) throw error;
       throw new Error("EVALUATION_JOURNAL_PERSIST_FAILED");
     } finally {
       try { rmSync(lock, { recursive: true, force: true }); } catch { /* preserve primary outcome */ }
