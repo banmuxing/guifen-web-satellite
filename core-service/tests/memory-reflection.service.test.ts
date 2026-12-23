@@ -64,7 +64,10 @@ test("reflection creates only unconfirmed candidates with verified user-message 
     { memoryType: "preference", content: "偏好简洁直接的回答", sourceMessageIds: [first.id], confidence: 0.88, importance: 65, sensitivity: "ordinary", reason: "用户明确表达了稳定沟通偏好。" },
     { memoryType: "personal_fact", content: "用户有某项诊断并接受药物治疗", sourceMessageIds: [third.id], confidence: 0.9, importance: 80, sensitivity: "sensitive", reason: "敏感健康信息。" },
     { memoryType: "project", content: "长期保留项目进度和技术决定", sourceMessageIds: ["not-in-source"], confidence: 0.8, importance: 70, sensitivity: "ordinary", reason: "来源无效。" }
-  ] });
+  ] }, input => {
+    const userMessage = input.messages.find(message => message.role === "user")?.content ?? "";
+    assert.ok(!userMessage.includes("诊断和药物治疗信息"), "sensitive source text must not be sent to the model");
+  });
   const service = new MemoryReflectionService(state.reflectionRepository, model, state.memoryService);
   const run = state.reflectionRepository.enqueueManual({
     principalId: "principal-a", conversationId: state.conversation.id, actorId: "admin"
@@ -73,7 +76,7 @@ test("reflection creates only unconfirmed candidates with verified user-message 
 
   const details = state.reflectionRepository.getRunDetails("principal-a", run.id)!;
   assert.equal(details.run.status, "completed");
-  assert.deepEqual(details.items.map(item => item.outcome), ["proposed", "rejected_sensitive", "rejected_invalid"]);
+  assert.deepEqual(details.items.map(item => item.outcome), ["rejected_sensitive", "proposed", "rejected_invalid", "rejected_invalid"]);
   const memories = state.memoryService.listMemories("principal-a");
   assert.equal(memories.length, 1);
   assert.equal(memories[0]?.status, "proposed");

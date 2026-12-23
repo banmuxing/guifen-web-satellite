@@ -57,6 +57,7 @@ export function registerAdminMemoryReflectionRoutes(app: FastifyInstance, reflec
           "MEMORY_REFLECTION_PRINCIPAL_NOT_FOUND"
         ].includes(error.message)) return reply.code(404).send({ error: error.message });
         if (error instanceof Error && error.message === "MEMORY_REFLECTION_PAUSED") return reply.code(409).send({ error: error.message });
+        if (error instanceof Error && error.message === "MEMORY_REFLECTION_RANGE_INVALID") return reply.code(400).send({ error: error.message });
         throw error;
       }
     }

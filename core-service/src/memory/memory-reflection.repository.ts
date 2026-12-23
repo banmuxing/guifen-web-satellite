@@ -215,6 +215,8 @@ export class MemoryReflectionRepository {
   }): MemoryReflectionRun {
     const settings = this.getSettings(input.principalId);
     if (settings.paused) throw new Error("MEMORY_REFLECTION_PAUSED");
+    if (input.startSequence !== undefined && input.endSequence !== undefined &&
+        input.endSequence < input.startSequence) throw new Error("MEMORY_REFLECTION_RANGE_INVALID");
     const messages = this.getCompletedUserMessages(
       input.principalId, input.conversationId,
       input.startSequence ?? 1, input.endSequence ?? Number.MAX_SAFE_INTEGER

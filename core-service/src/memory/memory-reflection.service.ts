@@ -186,7 +186,7 @@ export class MemoryReflectionService {
 
   private schedule(): void {
     if (this.stopped || this.activeProcessing) return;
-    queueMicrotask(() => { void this.processNext().catch(() => undefined); });
+    setImmediate(() => { void this.processNext().catch(() => undefined); });
   }
 
   async processPending(): Promise<void> {
@@ -227,9 +227,22 @@ export class MemoryReflectionService {
         this.repository.failRun(run.id, run.principalId, "REFLECTION_SOURCE_HASH_MISMATCH");
         return;
       }
-      const selectedMessages = selectSourceMessages(allMessages, settings.maxInputChars);
+      const sensitiveSources = allMessages.filter(message => containsSensitiveContent(message.content));
+      for (const message of sensitiveSources) {
+        const key = createHash("sha256").update("sensitive-source:" + message.id, "utf8").digest("hex");
+        if (!this.repository.hasRunItem(run.id, key)) {
+          this.repository.recordRunItem({
+            runId: run.id, principalId: run.principalId, candidateKeySha256: key,
+            memoryId: null, outcome: "rejected_sensitive", sourceMessageIds: [message.id],
+            reasonCode: "SENSITIVE_SOURCE_FILTERED",
+            explanation: "原始用户消息命中敏感内容过滤，未发送给反思模型。"
+          });
+        }
+      }
+      const safeMessages = allMessages.filter(message => !containsSensitiveContent(message.content));
+      const selectedMessages = selectSourceMessages(safeMessages, settings.maxInputChars);
       if (selectedMessages.length === 0) {
-        this.repository.failRun(run.id, run.principalId, "REFLECTION_INPUT_BUDGET_EXCEEDED");
+        this.repository.completeRun(run.id, run.principalId);
         return;
       }
       const messages = buildPrompt(selectedMessages, settings.maxCandidates);
@@ -365,7 +378,7 @@ export class MemoryReflectionService {
             sourceMessageIds: candidate.sourceMessageIds,
             relatedMemoryIds,
             reasonCode: relatedMemoryIds.length > 0 ? "POTENTIAL_EXISTING_MEMORY_CONFLICT" : "UNCONFIRMED_CANDIDATE",
-            explanation: candidate.reason
+            explanation: containsSensitiveContent(candidate.reason) ? "候选理由可能包含敏感内容，已省略。" : candidate.reason
           });
         } catch (error) {
           const code = error instanceof Error ? error.message : "";
