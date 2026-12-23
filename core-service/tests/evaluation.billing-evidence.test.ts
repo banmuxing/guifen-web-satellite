@@ -101,3 +101,37 @@ test("rejects invalid time windows, timezone, and non-integer amounts", t => {
     usageWindowCompletedAt: "2026-12-22T23:59:59.000Z"
   }), /EVALUATION_BILLING_TIME_WINDOW_INVALID/);
 });
+
+
+test("rejects mutated billing metadata even when the source artifact bytes are unchanged", t => {
+  const fixtureData = fixture(t);
+  const repo = resolve(fixtureData.root, "repo");
+  mkdirSync(repo);
+  const record = createProviderBillingEvidence(input(fixtureData.root, fixtureData.usage, fixtureData.statement));
+  assert.throws(() => verifyProviderBillingEvidenceArtifacts({
+    ...record, actual_cost_micros: 9_999_999
+  }, repo), /EVALUATION_BILLING_EVIDENCE_RECORD_INVALID/);
+  assert.throws(() => verifyProviderBillingEvidenceArtifacts({
+    ...record, key_fingerprint_sha256: "b".repeat(64)
+  }, repo), /EVALUATION_BILLING_EVIDENCE_RECORD_INVALID/);
+  assert.throws(() => verifyProviderBillingEvidenceArtifacts({
+    ...record, billing_timezone: "Not/A_Timezone"
+  }, repo), /EVALUATION_BILLING_EVIDENCE_RECORD_INVALID/);
+  assert.throws(() => verifyProviderBillingEvidenceArtifacts({
+    ...record, exclusive_key_for_run: false
+  } as never, repo), /EVALUATION_BILLING_EVIDENCE_RECORD_INVALID/);
+});
+
+test("rejects duplicate, malformed, or missing artifact records during revalidation", t => {
+  const fixtureData = fixture(t);
+  const repo = resolve(fixtureData.root, "repo");
+  mkdirSync(repo);
+  const record = createProviderBillingEvidence(input(fixtureData.root, fixtureData.usage, fixtureData.statement));
+  const duplicate = [record.artifacts[0]!, record.artifacts[0]!];
+  assert.throws(() => verifyProviderBillingEvidenceArtifacts({
+    ...record, artifacts: duplicate
+  }, repo), /EVALUATION_BILLING_EVIDENCE_RECORD_INVALID/);
+  assert.throws(() => verifyProviderBillingEvidenceArtifacts({
+    ...record, artifacts: [record.artifacts[0]!]
+  }, repo), /EVALUATION_BILLING_EVIDENCE_RECORD_INVALID/);
+});
