@@ -116,6 +116,9 @@ function validateEvidenceRecord(record: ProviderBillingEvidenceRecord): void {
   if (!kinds.has("usage_csv") || !kinds.has("official_statement")) {
     throw new Error("EVALUATION_BILLING_EVIDENCE_RECORD_INVALID");
   }
+  if (record.record_sha256 !== recordSha256(record)) {
+    throw new Error("EVALUATION_BILLING_EVIDENCE_RECORD_INVALID");
+  }
 }
 
 /**
@@ -172,7 +175,7 @@ export function createProviderBillingEvidence(input: {
   if (!Number.isFinite(now.getTime()) || now.toISOString() < input.exportedAt) {
     throw new Error("EVALUATION_BILLING_CLOCK_INVALID");
   }
-  const record: ProviderBillingEvidenceRecord = {
+  const payload: Omit<ProviderBillingEvidenceRecord, "record_sha256"> = {
     schema_version: "1.0.0",
     evidence_id: randomUUID(),
     run_id: input.runId,
@@ -188,6 +191,10 @@ export function createProviderBillingEvidence(input: {
     artifacts,
     settlement_status: "pending_operator_review",
     created_at: now.toISOString()
+  };
+  const record: ProviderBillingEvidenceRecord = {
+    ...payload,
+    record_sha256: recordSha256(payload)
   };
   validateEvidenceRecord(record);
   return record;
