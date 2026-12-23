@@ -84,7 +84,7 @@ docker port guifen-core-p55-eval
 
 配置文件结构如下，所有值必须替换为隔离实例的真实信息；示例 token 不是可用凭据：
 
-\`\`\`json
+```json
 {
   "baseUrl": "http://127.0.0.1:8788",
   "allowedHostnames": ["127.0.0.1"],
@@ -92,7 +92,7 @@ docker port guifen-core-p55-eval
   "allowedOrigin": "http://127.0.0.1:18788",
   "artifactDirectory": "/evaluation/artifacts"
 }
-\`\`\`
+```
 
 Runner CLI 在 Core 容器内以独立 Node 进程运行，连接 127.0.0.1:8788，不增加对外端口。它为每个 benchmark case 创建独立 conversation，并将每一步的 request ID、状态、prompt hash、预留金额与私有答案路径持久化到 /evaluation/runs。若 Core evidence API 缺失、provider/model 与 run plan 不一致或 evidence 无法验证，Runner 会停止并保留 reservation，不会伪造完成状态。
 
