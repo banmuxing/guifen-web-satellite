@@ -477,6 +477,13 @@ tbody tr:hover td{background:#ffffff0a!important}
     </div>
     <p class="notice">硬预算使用估算上限判断。若有未定价模型、缺失 Token 或其他请求仍在执行，为避免超支，系统会暂时拒绝新请求。预算只阻止 Core 发起新的模型请求，无法预知下一次生成的 Token 数，因此单次请求仍可能跨过预算上限；也不能撤销已发送给供应商的请求或保证取消后不计费。</p>
   </div>
+  <div class="panel model-selection">
+    <div class="row"><h2>任务型模型路由</h2><span id="modelRoutingMode" class="pill">读取中</span></div>
+    <p class="muted">默认关闭。启用后，Core 会在已核价的 DeepSeek Flash / Pro 之间按任务类型和复杂度选择模型；高复杂度任务启用 reasoning。DeepSeek 工具调用可路由，原生联网和其他供应商保持当前选择。预算守卫仍在请求发送前执行。</p>
+    <div class="actions"><button id="toggleModelRouting" type="button" disabled>读取中</button><button id="reloadModelRouting" type="button">刷新路由状态</button></div>
+    <p id="modelRoutingMessage" class="muted" aria-live="polite">正在读取自动路由状态……</p>
+    <div class="table-wrap"><table><thead><tr><th>任务</th><th>复杂度</th><th>模型选择</th><th>模式 / 原因</th><th>时间</th></tr></thead><tbody id="modelRoutingDecisions"><tr><td colspan="5" class="muted">读取中……</td></tr></tbody></table></div>
+  </div>
   <div class="model-chart-grid">
     <div class="panel chart-panel model-selection">
       <div class="row"><h2>费用估算</h2><span class="model-hero-tag">● Core 估算 · 非官方账单</span></div>
@@ -554,7 +561,7 @@ $('reloadGrowth').onclick=loadGrowth;
 const originalLoadPrincipals=loadPrincipals;
 loadPrincipals=async function(){await originalLoadPrincipals();for(const id of ['memoryPrincipal','analyticsPrincipal','timelinePrincipal','growthPrincipal']){const el=$(id),old=el.value;el.innerHTML='';if(id==='analyticsPrincipal'||id==='timelinePrincipal'){const all=document.createElement('option');all.value='';all.textContent='全部主体';el.append(all)}for(const p of principals){const o=document.createElement('option');o.value=p.id;o.textContent=p.id;el.append(o)}if([...el.options].some(x=>x.value===old))el.value=old}if(principals.length){await loadMemories();await loadGrowth()}};
 const originalShowPage=showPage;
-showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage();loadModelCatalog();loadModelBudget();loadModelInvocations()}};
+showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity();if(name==='memory')loadMemories();if(name==='analytics')loadAnalytics();if(name==='timeline')loadTimeline();if(name==='growth')loadGrowth();if(name==='model'){loadModelProviders();loadModelUsage();loadModelCatalog();loadModelBudget();loadModelRouting();loadModelInvocations()}};
 
 
 resetUsageDates();
@@ -858,6 +865,47 @@ async function loadModelBudget(){
   try{renderModelBudget(await api('/model/budget'))}
   catch(error){$('modelBudgetMode').textContent='读取失败';$('modelBudgetMessage').textContent=error.message}
 }
+let modelRoutingEnabled=false;
+function renderModelRouting(settings,decisions){
+  modelRoutingEnabled=settings.enabled;
+  $('modelRoutingMode').textContent=settings.enabled?'自动路由已启用':'自动路由已关闭';
+  $('modelRoutingMode').className='pill '+(settings.enabled?'ok':'');
+  $('toggleModelRouting').textContent=settings.enabled?'关闭自动路由':'启用自动路由';
+  $('toggleModelRouting').disabled=false;
+  $('modelRoutingMessage').textContent='策略版本 '+settings.policyVersion+' · 仅 DeepSeek Flash / Pro 自动路由；其他 Provider 和原生联网保持当前模型。';
+  const body=$('modelRoutingDecisions');body.innerHTML='';
+  if(!decisions.length){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=5;cell.className='muted';cell.textContent='尚无模型路由决策记录。';row.append(cell);body.append(row);return}
+  for(const item of decisions.slice(0,10)){
+    const row=document.createElement('tr');
+    for(const value of [item.taskType+' / '+item.complexity,item.complexity,item.providerId+' / '+item.selectedModelId,item.mode+' · '+item.reason,new Date(item.createdAt).toLocaleString()]){
+      const cell=document.createElement('td');cell.textContent=value;row.append(cell)
+    }
+    body.append(row)
+  }
+}
+async function loadModelRouting(){
+  $('toggleModelRouting').disabled=true;
+  try{
+    const [state,audit]=await Promise.all([api('/model/routing'),api('/model/routing/decisions')]);
+    renderModelRouting(state.settings?{...state.settings,policyVersion:state.policyVersion}:state,audit.decisions||[]);
+  }catch(error){
+    $('modelRoutingMode').textContent='读取失败';$('modelRoutingMessage').textContent=error.message;
+    $('toggleModelRouting').disabled=true;
+  }
+}
+$('toggleModelRouting').onclick=async()=>{
+  const enabled=!modelRoutingEnabled;
+  if(enabled){
+    const confirmation=prompt('自动路由只在已核价的 DeepSeek Flash / Pro 间选择。请输入 ENABLE AUTOMATIC MODEL ROUTING 以启用：');
+    if(confirmation!=='ENABLE AUTOMATIC MODEL ROUTING')return;
+  }else if(!confirm('关闭自动模型路由？Core 将恢复使用管理员选择的模型。'))return;
+  const button=$('toggleModelRouting');button.disabled=true;
+  try{
+    await api('/model/routing',{method:'PUT',body:JSON.stringify({enabled,...(enabled?{confirmation:'ENABLE AUTOMATIC MODEL ROUTING'}:{})})});
+    await loadModelRouting();
+  }catch(error){$('modelRoutingMessage').textContent='保存失败：'+error.message;button.disabled=false}
+};
+$('reloadModelRouting').onclick=loadModelRouting;
 $('saveModelBudget').onclick=async()=>{
   const daily=$('dailyModelBudget').value.trim(),monthly=$('monthlyModelBudget').value.trim(),hard=$('hardModelBudget').checked;
   let confirmation;
