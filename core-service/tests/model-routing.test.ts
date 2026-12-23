@@ -86,11 +86,13 @@ test("routing settings default off and route decisions are persisted without pro
       selectedModelId: "deepseek-v4-pro", reason: "high_complexity_task_uses_price_verified_reasoning_model",
       reasoningMode: "enabled", maxOutputTokens: 2_048
     });
+    repository.recordBudgetGate("route-audit-1", "allowed");
     const decisions = repository.listDecisions();
     assert.equal(decisions.length, 1);
     assert.equal(decisions[0]?.selectedModelId, "deepseek-v4-pro");
     assert.equal(decisions[0]?.reasoningMode, "enabled");
     assert.equal(decisions[0]?.maxOutputTokens, 2_048);
+    assert.equal(decisions[0]?.budgetGateResult, "allowed");
     assert.equal(JSON.stringify(decisions).includes("你好"), false);
     assert.throws(() => repository.listDecisions(101), /LIMIT_INVALID/);
   } finally {

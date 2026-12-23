@@ -42,3 +42,19 @@ export const modelRoutingMigrationV28: CoreMigration = {
     `);
   }
 };
+
+export const modelRoutingBudgetGateMigrationV29: CoreMigration = {
+  version: 29,
+  name: "model_route_budget_gate_audit",
+  up(database: CoreDatabase): void {
+    database.exec(`
+      CREATE TABLE model_route_budget_gates (
+        route_decision_id TEXT PRIMARY KEY REFERENCES model_route_decisions(id) ON DELETE CASCADE,
+        result TEXT NOT NULL CHECK(result IN ('not_enforced', 'allowed', 'blocked')),
+        error_code TEXT,
+        checked_at TEXT NOT NULL
+      );
+      CREATE INDEX model_route_budget_gates_checked ON model_route_budget_gates(checked_at DESC);
+    `);
+  }
+};

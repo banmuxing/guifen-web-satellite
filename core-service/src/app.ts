@@ -87,7 +87,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     return decision;
   });
   modelService.setSelectedModelId(modelRuntimeSelection.modelId);
-  modelService.setPreflightGuard((modelId, requestId) => modelBudgetGuard.assertAllowed(modelId, requestId));
+  modelService.setPreflightGuard((modelId, requestId) => {
+    const hardLimitEnabled = modelBudgets.getSettings().hardLimitEnabled;
+    try {
+      modelBudgetGuard.assertAllowed(modelId, requestId);
+      modelRoutingRepository.recordBudgetGate(requestId, hardLimitEnabled ? "allowed" : "not_enforced");
+    } catch (error) {
+      const diagnosticCode = typeof error === "object" && error !== null && "diagnosticCode" in error
+        ? String((error as { diagnosticCode?: unknown }).diagnosticCode ?? "budget_preflight_rejected")
+        : "budget_preflight_rejected";
+      modelRoutingRepository.recordBudgetGate(requestId, "blocked", diagnosticCode);
+      throw error;
+    }
+  });
   const modelProviderFacade: ModelProvider = {
     get providerId() { return modelService.providerId; },
     generate: (request: ModelRequest) => modelService.generate({
