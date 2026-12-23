@@ -8,7 +8,7 @@ import type { ModelBudgetRepository } from "../model/model-budget.repository.js"
 import type { ModelBudgetGuard } from "../model/model-budget.guard.js";
 import type { ModelRoutingRepository } from "../model/model-routing.repository.js";
 import { MODEL_ROUTING_POLICY_VERSION } from "../model/model-routing.js";
-import { MODEL_CATALOG_VERSION } from "../model/model-capability-catalog.js";
+import { MODEL_CATALOG_VERSION, isModelPricingCurrent } from "../model/model-capability-catalog.js";
 
 const DELETE_CONFIRMATION = "DELETE PROVIDER KEY";
 
@@ -34,7 +34,10 @@ export function registerAdminModelRoutes(
 
   app.get("/admin/api/model/catalog", async () => ({
     catalogVersion: MODEL_CATALOG_VERSION,
-    models: MODEL_CATALOG,
+    models: MODEL_CATALOG.map(model => ({
+      ...model,
+      pricingStatus: isModelPricingCurrent(model.providerId, model.modelId) ? model.pricingStatus : "expired"
+    })),
     selection: settings.getSelection()
   }));
 

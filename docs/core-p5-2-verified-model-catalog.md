@@ -30,7 +30,7 @@ Official source: https://api-docs.deepseek.com/zh-cn/quick_start/pricing/
   - Pro: cache hit 0.15/0.30, cache miss 4.5/9, output 13.5/27 (idle/peak).
 - Peak hours are Beijing weekdays 09:00–12:00 and 14:00–18:00, excluding Chinese public holidays. The existing estimator intentionally reports a range for weekday peak windows because it does not yet include an authoritative holiday calendar.
 
-Evidence expires after seven days in this release. Expired evidence removes the model from automatic candidate selection until the registry is reviewed and refreshed. It does not prevent the administrator from explicitly selecting a configured provider/model.
+Evidence expires after seven days in this release. Expired evidence removes the model from automatic candidate selection until the registry is reviewed and refreshed. The cost estimator stops pricing calls with an expired snapshot, and the hard-budget guard blocks before dispatch rather than trusting stale rates. It does not prevent the administrator from explicitly selecting a configured provider/model when hard budget protection is off.
 
 ## Boundaries
 
