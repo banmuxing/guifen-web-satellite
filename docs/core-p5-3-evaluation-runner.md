@@ -75,7 +75,7 @@ npm run evaluation:compare -- \
   --out /mnt/user/appdata/guifen-evaluations/comparison-001-002.json
 ```
 
-The final run record contains references and aggregate metrics, not prompt or answer bodies. The plan contains the benchmark prompts, so it must remain in the restricted evaluation directory. CLI-created files use mode 0600 and directories mode 0700.
+The final run record contains references and aggregate metrics, not prompt or answer bodies. The plan contains the benchmark prompts, so it must remain in the restricted evaluation directory. CLI-created files use mode 0600 and directories mode 0700. The CLI rejects credential-like keys in model settings; never put API keys, tokens, passwords or user-specific data in the run plan.
 
 ## Validation and safety boundaries
 

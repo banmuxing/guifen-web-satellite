@@ -107,6 +107,7 @@ test("builds a complete human-reviewed run record and calculates category, cost,
   const plan = planFor();
   const responses = await responsesFor(plan);
   const record = buildEvaluationRunRecord({
+    datasetRaw,
     plan,
     responses,
     review: reviewFor(plan, 3),
@@ -132,14 +133,14 @@ test("builds a complete human-reviewed run record and calculates category, cost,
 test("refuses to complete a run with failed execution, missing review, or mismatched case order", async () => {
   const plan = planFor();
   const failed = await responsesFor(plan, plan.cases[0]?.id);
-  assert.throws(() => buildEvaluationRunRecord({ plan, responses: failed, review: reviewFor(plan) }), /EVALUATION_CASE_EXECUTION_INCOMPLETE/);
+  assert.throws(() => buildEvaluationRunRecord({ datasetRaw, plan, responses: failed, review: reviewFor(plan) }), /EVALUATION_CASE_EXECUTION_INCOMPLETE/);
 
   const complete = await responsesFor(plan);
   const incompleteReview = { ...reviewFor(plan), cases: reviewFor(plan).cases.slice(1) };
-  assert.throws(() => buildEvaluationRunRecord({ plan, responses: complete, review: incompleteReview }), /EVALUATION_CASE_SET_INCOMPLETE/);
+  assert.throws(() => buildEvaluationRunRecord({ datasetRaw, plan, responses: complete, review: incompleteReview }), /EVALUATION_CASE_SET_INCOMPLETE/);
 
   const wrongOrder = { ...complete, cases: [...complete.cases].reverse() };
-  assert.throws(() => buildEvaluationRunRecord({ plan, responses: wrongOrder, review: reviewFor(plan) }), /EVALUATION_CASE_ORDER_OR_ID_MISMATCH/);
+  assert.throws(() => buildEvaluationRunRecord({ datasetRaw, plan, responses: wrongOrder, review: reviewFor(plan) }), /EVALUATION_CASE_ORDER_OR_ID_MISMATCH/);
 });
 
 test("compares only completed runs with identical benchmark content", async () => {
@@ -154,6 +155,7 @@ test("compares only completed runs with identical benchmark content", async () =
   const candidatePlan = planFor("b".repeat(40), "evaluation-candidate-run");
   const candidateResponses = await responsesFor(candidatePlan);
   const candidate = buildEvaluationRunRecord({
+    datasetRaw,
     plan: candidatePlan,
     responses: candidateResponses,
     review: reviewFor(candidatePlan, 3),
@@ -168,6 +170,28 @@ test("compares only completed runs with identical benchmark content", async () =
 
   const differentBenchmark = { ...candidate, benchmark_sha256: "f".repeat(64) };
   assert.throws(() => compareEvaluationRunRecords(baseline, differentBenchmark), /EVALUATION_COMPARISON_BENCHMARK_MISMATCH/);
+});
+
+test("rejects altered benchmark content and fractional human rubric scores", async () => {
+  const plan = planFor();
+  const responses = await responsesFor(plan);
+  const tamperedPlan = {
+    ...plan,
+    cases: plan.cases.map((item, index) => index === 0 ? { ...item, prompt: item.prompt + " altered" } : item)
+  };
+  assert.throws(() => buildEvaluationRunRecord({
+    datasetRaw, plan: tamperedPlan, responses, review: reviewFor(plan)
+  }), /EVALUATION_PLAN_DATASET_MISMATCH/);
+
+  const fractionalReview = {
+    ...reviewFor(plan),
+    cases: reviewFor(plan).cases.map((item, index) => index === 0
+      ? { ...item, scores: { ...item.scores, correctness: 3.5 } }
+      : item)
+  } as unknown as EvaluationReview;
+  assert.throws(() => buildEvaluationRunRecord({
+    datasetRaw, plan, responses, review: fractionalReview
+  }), /EVALUATION_REVIEW_SCORE_INVALID/);
 });
 
 test("review template leaves scores blank and does not fabricate an evaluation result", () => {

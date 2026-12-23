@@ -127,10 +127,17 @@ function nonEmpty(value: unknown): value is string {
 }
 
 function assertDataset(dataset: EvaluationDataset): void {
+  if (dataset.schema_version !== "1.0.0" || !nonEmpty(dataset.benchmark_version)) {
+    throw new Error("EVALUATION_DATASET_VERSION_INVALID");
+  }
   if (dataset.benchmark_id !== "guifen-core-agent-capability-baseline") {
     throw new Error("EVALUATION_BENCHMARK_ID_INVALID");
   }
   if (dataset.cases.length !== 100) throw new Error("EVALUATION_DATASET_CASE_COUNT_INVALID");
+  if (Object.keys(dataset.category_counts).length !== EVALUATION_CATEGORIES.length ||
+      EVALUATION_CATEGORIES.some(category => !(category in dataset.category_counts))) {
+    throw new Error("EVALUATION_DATASET_CATEGORY_KEYS_INVALID");
+  }
   const ids = new Set<string>();
   const counts = Object.fromEntries(EVALUATION_CATEGORIES.map(category => [category, 0])) as Record<EvaluationCategory, number>;
   for (const item of dataset.cases) {
@@ -186,6 +193,10 @@ export function createEvaluationRunPlan(input: {
   }
   if (typeof metadata.toolsMocked !== "boolean") throw new Error("EVALUATION_TOOLS_MOCKED_REQUIRED");
   if (metadata.runId !== undefined && (!nonEmpty(metadata.runId) || metadata.runId.length > 128)) throw new Error("EVALUATION_RUN_ID_INVALID");
+  if (metadata.routingMode !== undefined && metadata.routingMode !== null &&
+      !["disabled", "automatic", "provider_pinned", "capability_pinned"].includes(metadata.routingMode)) {
+    throw new Error("EVALUATION_ROUTING_MODE_INVALID");
+  }
   const startedAt = metadata.startedAt ?? new Date().toISOString();
   if (!Number.isFinite(Date.parse(startedAt))) throw new Error("EVALUATION_STARTED_AT_INVALID");
   const modelSettings = metadata.modelSettings ?? {};
@@ -402,13 +413,23 @@ export function buildEvaluationRunRecord(input: {
   readonly plan: EvaluationRunPlan;
   readonly responses: EvaluationResponses;
   readonly review: EvaluationReview;
+  readonly datasetRaw: string;
   readonly completedAt?: string;
 }): Record<string, unknown> {
   const { plan, responses, review } = input;
+  const dataset = parseEvaluationDataset(input.datasetRaw);
+  const datasetHash = createHash("sha256").update(input.datasetRaw, "utf8").digest("hex");
+  if (datasetHash !== plan.benchmark_sha256 || dataset.benchmark_version !== plan.benchmark_version ||
+      dataset.benchmark_id !== plan.benchmark_id ||
+      JSON.stringify(dataset.cases) !== JSON.stringify(plan.cases)) {
+    throw new Error("EVALUATION_PLAN_DATASET_MISMATCH");
+  }
   if (responses.run_id !== plan.run_id || review.run_id !== plan.run_id) {
     throw new Error("EVALUATION_RUN_ID_MISMATCH");
   }
+  if (!Array.isArray(responses.cases) || !Array.isArray(review.cases)) throw new Error("EVALUATION_CASE_SET_INVALID");
   if (!nonEmpty(review.reviewer)) throw new Error("EVALUATION_REVIEWER_REQUIRED");
+  if (review.notes !== undefined && typeof review.notes !== "string") throw new Error("EVALUATION_REVIEW_NOTES_INVALID");
   if (review.cases.some((item, index) => item.category !== plan.cases[index]?.category)) {
     throw new Error("EVALUATION_REVIEW_CATEGORY_MISMATCH");
   }
@@ -494,9 +515,9 @@ export function buildEvaluationRunRecord(input: {
     notes: review.notes ?? ""
   };
   const datasetSnapshot: EvaluationDatasetSnapshot = {
-    benchmarkVersion: plan.benchmark_version,
-    benchmarkSha256: plan.benchmark_sha256,
-    cases: plan.cases
+    benchmarkVersion: dataset.benchmark_version,
+    benchmarkSha256: datasetHash,
+    cases: dataset.cases
   };
   const errors = validateEvaluationRunRecord(record, datasetSnapshot);
   if (errors.length > 0) throw new Error("EVALUATION_RUN_RECORD_INVALID:" + errors.join(","));

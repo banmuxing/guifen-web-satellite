@@ -46,9 +46,19 @@ function ensureOutsideRepository(pathValue: string): string {
   const requested = resolve(pathValue);
   let canonical: string;
   try {
-    canonical = existsSync(requested)
-      ? realpathSync(requested)
-      : resolve(realpathSync(dirname(requested)), basename(requested));
+    if (existsSync(requested)) {
+      canonical = realpathSync(requested);
+    } else {
+      const suffix = [basename(requested)];
+      let ancestor = dirname(requested);
+      while (!existsSync(ancestor)) {
+        const parent = dirname(ancestor);
+        if (parent === ancestor) throw new Error("EVALUATION_PATH_PARENT_MUST_EXIST");
+        suffix.unshift(basename(ancestor));
+        ancestor = parent;
+      }
+      canonical = resolve(realpathSync(ancestor), ...suffix);
+    }
   } catch {
     throw new Error("EVALUATION_PATH_PARENT_MUST_EXIST");
   }
@@ -56,6 +66,15 @@ function ensureOutsideRepository(pathValue: string): string {
   const insideRepository = rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel));
   if (insideRepository) throw new Error("EVALUATION_ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY");
   return canonical;
+}
+
+function containsCredentialField(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(containsCredentialField);
+  if (typeof value !== "object" || value === null) return false;
+  return Object.entries(value).some(([key, nested]) =>
+    /api[_-]?key|secret|password|credential|authorization|private[_-]?key/i.test(key) ||
+    containsCredentialField(nested)
+  );
 }
 
 function writeNew(path: string, value: unknown): void {
@@ -77,6 +96,7 @@ function prepare(flags: Flags): void {
   if (typeof modelSettings !== "object" || modelSettings === null || Array.isArray(modelSettings)) {
     throw new Error("EVALUATION_MODEL_SETTINGS_INVALID");
   }
+  if (containsCredentialField(modelSettings)) throw new Error("EVALUATION_MODEL_SETTINGS_MUST_NOT_CONTAIN_CREDENTIALS");
   const toolsMocked = required(flags, "tools-mocked");
   if (toolsMocked !== "true" && toolsMocked !== "false") throw new Error("EVALUATION_TOOLS_MOCKED_INVALID");
   const routingMode = flags.get("routing-mode") ?? null;
@@ -124,7 +144,7 @@ function finalize(flags: Flags): void {
       plan.cases.some((item, index) => item.id !== dataset.cases[index]?.id || item.category !== dataset.cases[index]?.category)) {
     throw new Error("EVALUATION_PLAN_DATASET_MISMATCH");
   }
-  const record = buildEvaluationRunRecord({ plan, responses, review });
+  const record = buildEvaluationRunRecord({ plan, responses, review, datasetRaw });
   writeNew(resolve(directory, "run-record.json"), record);
   process.stdout.write(JSON.stringify({
     run_id: record.run_id,
@@ -157,7 +177,7 @@ async function main(): Promise<void> {
 }
 
 main().catch(error => {
-  const message = error instanceof Error && /^[A-Z0-9_:-]{3,160}$/.test(error.message)
+  const message = error instanceof Error && /^[A-Z0-9_,:-]{3,160}$/.test(error.message)
     ? error.message
     : "EVALUATION_CLI_FAILED";
   process.stderr.write(message + "\n");
