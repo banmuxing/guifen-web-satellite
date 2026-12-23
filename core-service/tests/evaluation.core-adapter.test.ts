@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -107,6 +107,27 @@ test("persists a completed answer privately and reports that Core request API ex
   assert.equal(artifact.case_id, "case-1");
   assert.equal(artifact.request_id, result.requestId);
   assert.deepEqual(calls.map(x => x.split(" ")[0]), ["GET", "POST"]);
+});
+
+test("tightens an existing artifact directory to owner-only permissions", async t => {
+  const f = fixture(t);
+  mkdirSync(f.artifacts, { recursive: true, mode: 0o755 });
+  chmodSync(f.artifacts, 0o755);
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        const requestId = JSON.parse(String(init?.body)).requestId;
+        return completed(requestId);
+      }
+      throw new Error("unexpected request");
+    }
+  });
+  const result = await adapter.executeCase("private-artifact-case", "A prompt");
+  assert.equal(statSync(f.artifacts).mode & 0o777, 0o700);
+  assert.equal(statSync(result.rawAnswerRef).mode & 0o777, 0o600);
 });
 
 test("a lost submission response queries the same request ID and never resubmits", async t => {
