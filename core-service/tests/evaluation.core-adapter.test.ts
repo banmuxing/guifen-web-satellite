@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -52,6 +52,30 @@ test("uses an explicit isolated hostname allowlist and rejects public production
     allowedHostnames: ["guifen.nidie.uk"],
     fetchImpl: fetch
   }), /TARGET_NOT_ALLOWLISTED/);
+});
+
+test("rejects non-origin allowedOrigin values before network access", t => {
+  const f = fixture(t);
+  for (const allowedOrigin of [
+    "http://evaluation.test/path",
+    "http://user:pass@evaluation.test",
+    "http://evaluation.test?redirect=https://example.com",
+    "http://evaluation.test/"
+  ]) {
+    assert.throws(() => new CoreEvaluationAdapter({
+      ...f.config, allowedOrigin,
+      fetchImpl: async () => { throw new Error("must not connect"); }
+    }), /AUTH_CONFIGURATION_INVALID/);
+  }
+});
+
+test("rejects an artifact-directory symlink into the source repository before network access", t => {
+  const f = fixture(t);
+  symlinkSync(process.cwd(), f.config.artifactDirectory);
+  assert.throws(() => new CoreEvaluationAdapter({
+    ...f.config,
+    fetchImpl: async () => { throw new Error("must not connect"); }
+  }), /ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY/);
 });
 
 test("persists a completed answer privately and reports that Core request API exposes no tool trace", async t => {
