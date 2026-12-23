@@ -431,3 +431,77 @@ test("recovers a dispatched setup step by its original request ID before continu
   assert.ok(journal.caseRecord(firstCase.id).steps.every(step => step.status === "completed"));
   assert.equal(journal.caseRecord(firstCase.id).conversation_id, conversationId);
 });
+
+
+
+test("terminalizes later steps after a setup failure and permits aggregate settlement after a budget stop", async t => {
+  const root = fixture(t);
+  const source = await readFile(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const dataset = JSON.parse(source);
+  dataset.cases[0].setup_turns = ["Remember this temporary test fact."];
+  dataset.cases[0].evaluation_mode = "scripted_multi_turn";
+  const plan = createEvaluationRunPlan({
+    datasetRaw: JSON.stringify(dataset),
+    metadata: {
+      coreCommitSha: "a".repeat(40), deploymentState: "isolated-test",
+      provider: "synthetic", modelId: "fake-only", promptPolicyVersion: "test-v1",
+      toolsMocked: true, runId: "terminalize-failed-steps"
+    }
+  });
+  mkdirSync(join(root, "artifacts"), { recursive: true });
+  const conversations = new Map<string, string>();
+  const journal = EvaluationStepExecutionJournal.create({
+    path: join(root, "terminalize-steps.json"), runId: plan.run_id, currency: "USD",
+    budgetLimitMicros: 1, perStepReservationMicros: 1,
+    cases: plan.cases.map((item, index) => {
+      const conversationId = "00000000-0000-4000-8000-" + String(index + 1).padStart(12, "0");
+      conversations.set(item.id, conversationId);
+      return { caseId: item.id, conversationId, prompts: [...(item.setup_turns ?? []), item.prompt] };
+    })
+  });
+  let posts = 0;
+  const results = await runJournaledEvaluation(plan, {
+    journal,
+    adapterConfigForCase: item => ({
+      baseUrl: "http://guifen-core-eval:8788", allowedHostnames: ["guifen-core-eval"],
+      deviceToken: "a".repeat(43), allowedOrigin: "http://evaluation.test",
+      conversationId: conversations.get(item.id)!,
+      artifactDirectory: join(root, "artifacts", item.id),
+      fetchImpl: async (input, init) => {
+        const url = String(input);
+        if (url.endsWith("/core/v1/capabilities")) return capabilities();
+        if (url.endsWith("/messages")) {
+          posts += 1;
+          const requestId = JSON.parse(String(init?.body)).requestId;
+          return new Response(JSON.stringify({
+            turn: { id: "failed-setup-turn", requestId, status: "processing" },
+            assistantMessage: null
+          }), { status: 202 });
+        }
+        if (url.includes("/core/v1/requests/")) {
+          const requestId = url.slice(url.lastIndexOf("/") + 1);
+          return new Response(JSON.stringify({
+            turn: { id: "failed-setup-turn", requestId, status: "failed" },
+            assistantMessage: null
+          }), { status: 200 });
+        }
+        throw new Error("unexpected synthetic request: " + url);
+      }
+    })
+  });
+
+  const failedCase = journal.caseRecord(plan.cases[0]!.id);
+  assert.equal(posts, 1);
+  assert.equal(results[0]?.status, "failed");
+  assert.equal(failedCase.steps[0]?.status, "failed");
+  assert.equal(failedCase.steps[1]?.status, "failed");
+  assert.equal(failedCase.steps[1]?.error_code, "EVALUATION_PREVIOUS_STEP_FAILED");
+  assert.ok(journal.snapshot().cases.every(item => item.steps.every(step => step.status === "failed")));
+  assert.doesNotThrow(() => journal.settleRun({
+    actualCostMicros: 0,
+    evidenceSha256: "a".repeat(64),
+    evidenceRef: join(root, "billing-evidence.json"),
+    reviewedBy: "test-reviewer",
+    reviewedAt: "2026-12-24T00:00:00.000Z"
+  }));
+});
