@@ -232,6 +232,63 @@ export class EvaluationExecutionJournal {
     return structuredClone(next.cases.find(item => item.case_id === caseId)!);
   }
 
+  /** Apply a completed result only after an authoritative Core request lookup. */
+  reconcileCompleted(input: {
+    caseId: string;
+    actualCostMicros: number;
+    rawAnswerRef: string;
+    traceRefs?: readonly string[];
+  }): EvaluationJournalCase {
+    const current = this.requireCase(input.caseId);
+    if (current.status !== "indeterminate" || current.reserved_cost_micros === null) {
+      throw new Error("EVALUATION_JOURNAL_CASE_NOT_INDETERMINATE");
+    }
+    return this.completeFromReservation(input, current);
+  }
+
+  /** Apply a definite terminal failure reported by Core; the reservation is settled, not refunded blindly. */
+  reconcileFailed(input: {
+    caseId: string;
+    actualCostMicros: number;
+    errorCode: string;
+  }): EvaluationJournalCase {
+    assertSafeInteger(input.actualCostMicros, "EVALUATION_JOURNAL_COST_INVALID");
+    const current = this.requireCase(input.caseId);
+    if (current.status !== "indeterminate" || current.reserved_cost_micros === null) {
+      throw new Error("EVALUATION_JOURNAL_CASE_NOT_INDETERMINATE");
+    }
+    if (input.actualCostMicros > current.reserved_cost_micros) {
+      throw new Error("EVALUATION_JOURNAL_COST_EXCEEDS_RESERVATION");
+    }
+    const next = this.replaceCase(input.caseId, {
+      ...current, status: "failed", reserved_cost_micros: null,
+      actual_cost_micros: input.actualCostMicros, error_code: input.errorCode
+    });
+    this.persist(next);
+    return structuredClone(next.cases.find(item => item.case_id === input.caseId)!);
+  }
+
+  private completeFromReservation(input: {
+    caseId: string;
+    actualCostMicros: number;
+    rawAnswerRef: string;
+    traceRefs?: readonly string[];
+  }, current: EvaluationJournalCase): EvaluationJournalCase {
+    assertSafeInteger(input.actualCostMicros, "EVALUATION_JOURNAL_COST_INVALID");
+    if (!input.rawAnswerRef.trim()) throw new Error("EVALUATION_JOURNAL_RAW_ANSWER_REQUIRED");
+    if (input.actualCostMicros > current.reserved_cost_micros!) {
+      throw new Error("EVALUATION_JOURNAL_COST_EXCEEDS_RESERVATION");
+    }
+    const next = this.replaceCase(input.caseId, {
+      ...current, status: "completed", reserved_cost_micros: null,
+      actual_cost_micros: input.actualCostMicros,
+      raw_answer_ref: input.rawAnswerRef,
+      trace_refs: [...(input.traceRefs ?? [])]
+    });
+    this.persist(next);
+    return structuredClone(next.cases.find(item => item.case_id === input.caseId)!);
+  }
+
   private requireCase(caseId: string): EvaluationJournalCase {
     const item = this.document.cases.find(candidate => candidate.case_id === caseId);
     if (!item) throw new Error("EVALUATION_JOURNAL_CASE_NOT_FOUND");
