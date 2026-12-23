@@ -145,7 +145,9 @@ interface ProtectedRunnerConfig {
 function readProtectedRunnerConfig(pathValue: string): ProtectedRunnerConfig {
   if (!isAbsolute(pathValue)) throw new Error("EVALUATION_RUNNER_CONFIG_PATH_INVALID");
   const stat = lstatSync(pathValue);
-  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0) {
+  const currentUid = typeof process.getuid === "function" ? process.getuid() : null;
+  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0 ||
+      (currentUid !== null && stat.uid !== currentUid)) {
     throw new Error("EVALUATION_RUNNER_CONFIG_PERMISSIONS_INVALID");
   }
   const path = ensureOutsideRepository(pathValue);
