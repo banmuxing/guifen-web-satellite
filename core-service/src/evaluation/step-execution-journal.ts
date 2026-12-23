@@ -110,7 +110,7 @@ function validate(value: unknown): EvaluationStepJournalDocument {
       if (step.reserved_cost_micros !== null && step.actual_cost_micros !== null) throw new Error("EVALUATION_STEP_JOURNAL_COST_STATE_INVALID");
       accounted += step.actual_cost_micros ?? step.reserved_cost_micros ?? 0;
       if (!Number.isSafeInteger(accounted)) throw new Error("EVALUATION_STEP_JOURNAL_BUDGET_INVALID");
-      if (!Array.isArray(step.trace_refs) || !step.trace_refs.every(ref => typeof ref === "string" && ref.length > 0)) {
+      if (!Array.isArray(step.trace_refs) || !step.trace_refs.every((ref: unknown) => typeof ref === "string" && ref.length > 0)) {
         throw new Error("EVALUATION_STEP_JOURNAL_TRACE_INVALID");
       }
       if ((step.status === "dispatching" || step.status === "indeterminate") &&
