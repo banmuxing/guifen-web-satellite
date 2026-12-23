@@ -238,6 +238,69 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     await state.app.close();
   });
 
+  it("exposes principal-scoped model usage evidence without inventing billing or leaking foreign requests", async () => {
+    const state = setup();
+    const created = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: {}
+    });
+    const conversationId = created.json().conversation.id;
+    const sent = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: writeHeaders(state.tokenA),
+      payload: { requestId: "evidence-request-001", content: "请完成一条用于审计的测试消息" }
+    });
+    assert.equal(sent.statusCode, 200);
+
+    const unauthenticated = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/requests/evidence-request-001/evidence"
+    });
+    assert.equal(unauthenticated.statusCode, 401);
+
+    const own = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/requests/evidence-request-001/evidence",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(own.statusCode, 200);
+    assert.equal(own.headers["cache-control"], "no-store");
+    assert.equal(own.json().evidenceVersion, 1);
+    assert.equal(own.json().turn.status, "completed");
+    assert.equal(own.json().modelInvocation.status, "completed");
+    assert.equal(own.json().modelInvocation.provider, "deepseek");
+    assert.equal(own.json().modelInvocation.model, "deepseek-flash");
+    assert.equal(own.json().modelInvocation.usage.inputTokens, 20);
+    assert.equal(own.json().modelInvocation.usage.outputTokens, 12);
+    assert.deepEqual(own.json().researchExecutions, []);
+    assert.deepEqual(own.json().billing, {
+      status: "unavailable",
+      actualCostMicros: null,
+      reason: "CORE_DOES_NOT_PERSIST_AUTHENTICATED_PROVIDER_CHARGE"
+    });
+    assert.equal("principalId" in own.json(), false);
+    assert.equal("providerResponseId" in own.json().modelInvocation, false);
+
+    const foreign = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/requests/evidence-request-001/evidence",
+      headers: { cookie: cookie(state.tokenB) }
+    });
+    assert.equal(foreign.statusCode, 404);
+
+    const missing = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/requests/evidence-unknown/evidence",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(missing.statusCode, 404);
+    assert.equal(state.getModelCalls(), 1);
+    await state.app.close();
+  });
+
   it("accepts long CJK text within the declared 16,000-character message limit", async () => {
     const state = setup();
     const created = await state.app.inject({
