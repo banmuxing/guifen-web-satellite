@@ -67,7 +67,7 @@ function validateDocument(value: unknown): EvaluationJournalDocument {
     if (item.request_id !== null) assertRequestId(item.request_id);
     if (item.reserved_cost_micros !== null) assertSafeInteger(item.reserved_cost_micros, "EVALUATION_JOURNAL_RESERVATION_INVALID");
     if (item.actual_cost_micros !== null) assertSafeInteger(item.actual_cost_micros, "EVALUATION_JOURNAL_COST_INVALID");
-    if (!Array.isArray(item.trace_refs) || !item.trace_refs.every(ref => typeof ref === "string" && ref.length > 0)) {
+    if (!Array.isArray(item.trace_refs) || !item.trace_refs.every((ref: unknown) => typeof ref === "string" && ref.length > 0)) {
       throw new Error("EVALUATION_JOURNAL_TRACE_INVALID");
     }
     if ((item.status === "dispatching" || item.status === "indeterminate") &&
