@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -95,6 +95,7 @@ test("rejects a conversation reused across dataset cases", async t => {
 test("executes each single-turn case in its own conversation and persists every checkpoint", async t => {
   const root = fixture(t);
   const plan = await planForRun();
+  mkdirSync(join(root, "artifacts"), { recursive: true });
   const journal = EvaluationExecutionJournal.create({
     path: join(root, "journal.json"), runId: plan.run_id,
     caseIds: plan.cases.map(item => item.id), currency: "USD",
