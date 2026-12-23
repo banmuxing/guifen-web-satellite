@@ -1,6 +1,6 @@
 # Core P5 — Task-aware Model Routing & Continuous Evaluation
 
-> 状态：P5.1 首个垂直切片已进入实现与 CI 验证。合并、镜像发布、生产部署和真实模型评测分别记录；当前不代表 100 条基线已运行。
+> 状态：P5.1 首版已合并并发布（2026-12-23）。PR #262；合并提交 `0210ac3d6f2927822a65b742b39838ad99606930`。Core CI 557/557 通过，0 依赖漏洞，Docker 构建、健康检查一致性和持久化数据卷启动测试通过。镜像 tag：`ghcr.io/banmuxing/guifen-core:sha-0210ac3d6f2927822a65b742b39838ad99606930`；digest：`sha256:ccc24ab078efa0e6b7cc3f2c8134244edd0e43a3306c49a5204c862bc4375d31`。生产部署和 100 条真实模型基线运行/人工评分仍未完成，需分别授权。
 
 ## 1. 目标
 
