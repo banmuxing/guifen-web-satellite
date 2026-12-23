@@ -86,6 +86,27 @@ describe("durable task planning repository", () => {
     state.database.close();
   });
 
+  it("rejects evidence from another conversation even when the principal matches", () => {
+    const state = setup();
+    const plan = state.repository.createProposedPlan({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      sourceTurnId: state.turn.id, goal: "证据范围验证", steps: steps(),
+      plannerPolicyVersion: 1, providerId: "fake", modelId: "fake-model"
+    });
+    const accepted = state.repository.acceptPlan("principal-a", plan.id, plan.planSha256,
+      "ACCEPT PLAN " + plan.id, "lan-admin");
+    state.repository.startStep("principal-a", plan.id, accepted.steps[0]!.id, "lan-admin");
+    const otherConversation = state.dialogue.createConversation("principal-a");
+    const otherTurn = state.dialogue.acceptUserMessage("principal-a", otherConversation.id,
+      "other-conversation-turn", "另一段对话中的内容").turn;
+    assert.throws(() => state.repository.recordStepObservation({
+      principalId: "principal-a", planId: plan.id, stepId: accepted.steps[0]!.id,
+      actorId: "lan-admin", resultSummary: "不应接受跨对话证据",
+      evidenceRefs: ["dialogue_turn:" + otherTurn.id]
+    }), /TASK_PLAN_EVIDENCE_NOT_FOUND_OR_OUT_OF_SCOPE/);
+    state.database.close();
+  });
+
   it("does not allow a plan to be attached to another principal's turn", () => {
     const state = setup();
     assert.throws(() => state.repository.createProposedPlan({
