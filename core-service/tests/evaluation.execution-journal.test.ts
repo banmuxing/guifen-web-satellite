@@ -97,3 +97,17 @@ test("rejects invalid reservation sizes and duplicate case identifiers", t => {
     currency: "CNY", budgetLimitMicros: 10, perCaseReservationMicros: 11
   }), /RESERVATION_INVALID/);
 });
+
+test("rejects invalid result evidence before replacing the last durable checkpoint", t => {
+  const path = fixture(t, "invalid-evidence");
+  const journal = create(path, 12_000_000, 6_000_000);
+  journal.beginDispatch("case-1", "request-1");
+  const before = journal.snapshot();
+  assert.throws(() => journal.completeCase({
+    caseId: "case-1", actualCostMicros: 1,
+    rawAnswerRef: "private://answer",
+    traceRefs: [""]
+  }), /TRACE_INVALID/);
+  const after = EvaluationExecutionJournal.open(path).snapshot();
+  assert.deepEqual(after, before);
+});
