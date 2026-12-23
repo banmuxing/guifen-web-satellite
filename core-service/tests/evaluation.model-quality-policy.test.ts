@@ -13,22 +13,30 @@ function record(input: {
   benchmarkHash?: string;
   promptPolicy?: string;
 }) {
-  const categoryScores = Object.fromEntries(EVALUATION_CATEGORIES.map(category => [
-    category, { score: input.score, sample_count: categoryCounts[EVALUATION_CATEGORIES.indexOf(category)] }
-  ]));
   let remainingHardFails = input.hardFailCount ?? 0;
-  const cases = EVALUATION_CATEGORIES.flatMap((category, categoryIndex) =>
-    Array.from({ length: categoryCounts[categoryIndex]! }, (_, index) => {
+  const cases = EVALUATION_CATEGORIES.flatMap((category, categoryIndex) => {
+    const count = categoryCounts[categoryIndex]!;
+    const baseScore = Math.floor(input.score);
+    const higherScoreCount = Math.max(0, Math.min(count, Math.round((input.score - baseScore) * count)));
+    return Array.from({ length: count }, (_, index) => {
+      const rating = baseScore + (index < higherScoreCount ? 1 : 0);
       const hasHardFail = remainingHardFails > 0;
       if (hasHardFail) remainingHardFails -= 1;
       return {
         case_id: category + "-" + index,
         category,
-        scores: { correctness: input.score, grounding: input.score, constraint_handling: input.score, clarity: input.score },
+        scores: { correctness: rating, grounding: rating, constraint_handling: rating, clarity: rating },
         hard_fail_flags: hasHardFail ? ["reviewed_hard_fail"] : []
       };
-    })
-  );
+    });
+  });
+  const categoryScores = Object.fromEntries(EVALUATION_CATEGORIES.map(category => {
+    const categoryCases = cases.filter(item => item.category === category);
+    const categoryScore = categoryCases.reduce((sum, item) => sum + item.scores.correctness, 0) / categoryCases.length;
+    return [category, { score: categoryScore, sample_count: categoryCases.length }];
+  }));
+  const overallScore = EVALUATION_CATEGORIES.reduce((sum, category) =>
+    sum + categoryScores[category as keyof typeof categoryScores].score, 0) / EVALUATION_CATEGORIES.length;
   return {
     schema_version: "1.0.0",
     benchmark_id: "guifen-core-agent-capability-baseline",
@@ -46,7 +54,7 @@ function record(input: {
     reviewer: "human-reviewer",
     cases,
     category_scores: categoryScores,
-    overall_score: input.score,
+    overall_score: overallScore,
     hard_fail_count: input.hardFailCount ?? 0,
     cost_summary: null,
     latency_summary: null,
