@@ -12,6 +12,7 @@ import { ModelProviderError } from "../src/model/model.error.js";
 import { ModelService } from "../src/model/model.service.js";
 import { ModelRequestAuditRepository } from "../src/model/model-request-audit.repository.js";
 import { TaskPlanRepository } from "../src/planning/task-plan.repository.js";
+import { ResearchExecutionRepository } from "../src/cognition/research-execution.repository.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
 
@@ -48,6 +49,21 @@ function response(request: ModelRequest): ModelResponse {
   };
 }
 
+function createReadOnlyTools(onExecute: () => void = () => undefined) {
+  const tools = new ExternalToolRegistry();
+  tools.register({
+    id: "read_public_page", description: "Read a public page", permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", required: ["url"], properties: { url: { type: "string" } } },
+    inputSchema: (value: unknown): value is { url: string } =>
+      typeof value === "object" && value !== null && "url" in value &&
+      typeof (value as { url?: unknown }).url === "string" &&
+      (value as { url: string }).url.startsWith("https://"),
+    execute: async input => { onExecute(); return { url: input.url, title: "Example", text: "verified page content" }; }
+  });
+  return tools;
+}
+
 function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false) {
   const { databasePath } = openTestDatabase();
   const database = openDatabase(databasePath);
@@ -75,12 +91,159 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
 }
 
 describe("CognitionService", () => {
+  it("executes only an accepted public-read plan step and persists its research evidence before verification", async () => {
+    const proposed = JSON.stringify({
+      goal: "核验公开项目资料",
+      steps: [
+        { title: "读取官方资料", description: "读取指定的公开网页", dependencies: [], verificationCriteria: ["实际读取到页面正文"], requiredCapability: "public_read", riskLevel: "read_only", toolIntent: { toolId: "read_public_page", arguments: { url: "https://example.com" } } },
+        { title: "分析结果", description: "基于已读取资料总结", dependencies: [1], verificationCriteria: ["分析结论有来源依据"], requiredCapability: "reasoning", riskLevel: "read_only" }
+      ]
+    });
+    let calls = 0;
+    let toolExecutions = 0;
+    const tools = createReadOnlyTools(() => { toolExecutions += 1; });
+    const state = setup(async request => {
+      calls += 1;
+      return calls === 1 ? { ...response(request), text: proposed } : response(request);
+    }, tools);
+
+    await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "p3-exec-plan-create", content: "帮我制定公开资料核验计划"
+    });
+    const plans = new TaskPlanRepository(state.database);
+    let plan = plans.listPlans("principal-a")[0]!;
+    assert.equal(plan.status, "proposed");
+
+    await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "p3-exec-before-accept", content: "执行下一步"
+    });
+    assert.equal(toolExecutions, 0, "proposed plans cannot execute tools");
+
+    await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "p3-exec-accept", content: "我接受这个计划"
+    });
+    plan = plans.getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(plan.status, "active");
+    assert.equal(plan.steps[0]?.status, "ready");
+
+    const executed = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "p3-exec-run", content: "执行下一步"
+    });
+    assert.equal(executed.status, "completed");
+    assert.equal(toolExecutions, 1);
+    plan = plans.getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(plan.steps[0]?.status, "awaiting_verification");
+    assert.equal(plan.steps[0]?.evidenceRefs[0]?.startsWith("research_execution:"), true);
+    const failed = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "p3-exec-fail", content: "确认第一步验收未通过"
+    });
+    assert.equal(failed.status, "completed");
+    plan = plans.getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(plan.status, "blocked");
+    assert.equal(plan.steps[0]?.status, "blocked");
+
+    await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "p3-exec-reopen", content: "重新执行第一步"
+    });
+    plan = plans.getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(plan.status, "active");
+    assert.equal(plan.steps[0]?.status, "ready");
+
+    await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "p3-exec-run-again", content: "执行下一步"
+    });
+    assert.equal(toolExecutions, 2);
+    plan = plans.getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(plan.steps[0]?.status, "awaiting_verification");
+    const execution = state.database.prepare(
+      "SELECT status, task_plan_step_id FROM research_tool_executions WHERE task_plan_step_id = ? ORDER BY started_at DESC LIMIT 1"
+    ).get(plan.steps[0]!.id) as { status: string; task_plan_step_id: string };
+    assert.equal(execution.status, "succeeded");
+    assert.equal(execution.task_plan_step_id, plan.steps[0]!.id);
+
+    await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "p3-exec-verify", content: "确认第一步验收通过"
+    });
+    plan = plans.getCurrentPlan("principal-a", state.conversation.id)!;
+    assert.equal(plan.steps[0]?.status, "completed");
+    assert.equal(plan.steps[1]?.status, "ready");
+    state.database.close();
+  });
+
+  it("recovers completed tool evidence for review and blocks indeterminate executions without retry", async () => {
+    const tools = createReadOnlyTools();
+    const state = setup(async request => response(request), tools);
+    const invocation = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "recovery-seed-invocation", content: "你好"
+    });
+    const plans = new TaskPlanRepository(state.database);
+    const executions = new ResearchExecutionRepository(state.database);
+    const firstTurn = state.dialogue.acceptUserMessage(
+      "principal-a", state.conversation.id, "recovery-plan-source-1", "恢复成功执行记录"
+    ).turn;
+    const steps = [
+      { stepNo: 1, title: "读取资料", description: "读取公开资料", dependencies: [], verificationCriteria: ["正文存在"], requiredCapability: "public_read" as const, riskLevel: "read_only" as const, toolIntent: { toolId: "read_public_page", arguments: { url: "https://example.com" } } },
+      { stepNo: 2, title: "分析资料", description: "分析已读取内容", dependencies: [1], verificationCriteria: ["结论可追溯"], requiredCapability: "reasoning" as const, riskLevel: "read_only" as const }
+    ];
+    const firstPlan = plans.createProposedPlan({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      sourceTurnId: firstTurn.id, goal: "恢复成功执行", steps,
+      plannerPolicyVersion: 1, providerId: "fake", modelId: "fake-model"
+    });
+    const accepted = plans.acceptPlan("principal-a", firstPlan.id, firstPlan.planSha256,
+      "ACCEPT PLAN " + firstPlan.id, "principal-a");
+    plans.startStep("principal-a", firstPlan.id, accepted.steps[0]!.id, "principal-a");
+    const successfulExecutionId = executions.begin(
+      invocation.invocation!.id, 0, "read_public_page", { url: "https://example.com" }, accepted.steps[0]!.id
+    );
+    const toolResult = await tools.execute(
+      "read_public_page", { url: "https://example.com" },
+      { requestId: invocation.invocation!.id, signal: new AbortController().signal }, 0
+    );
+    executions.complete(successfulExecutionId, toolResult, false);
+    plans.recoverInterruptedExecutions();
+    let recovered = plans.getPlan("principal-a", firstPlan.id)!;
+    assert.equal(recovered.steps[0]?.status, "awaiting_verification");
+    assert.deepEqual(recovered.steps[0]?.evidenceRefs, ["research_execution:" + successfulExecutionId]);
+
+    const secondTurn = state.dialogue.acceptUserMessage(
+      "principal-a", state.conversation.id, "recovery-plan-source-2", "恢复不确定执行记录"
+    ).turn;
+    const secondPlan = plans.createProposedPlan({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      sourceTurnId: secondTurn.id, goal: "恢复不确定执行", steps,
+      plannerPolicyVersion: 1, providerId: "fake", modelId: "fake-model"
+    });
+    const secondAccepted = plans.acceptPlan("principal-a", secondPlan.id, secondPlan.planSha256,
+      "ACCEPT PLAN " + secondPlan.id, "principal-a");
+    plans.startStep("principal-a", secondPlan.id, secondAccepted.steps[0]!.id, "principal-a");
+    executions.begin(
+      invocation.invocation!.id, 1, "read_public_page", { url: "https://example.com" }, secondAccepted.steps[0]!.id
+    );
+    executions.recoverPending();
+    plans.recoverInterruptedExecutions();
+    recovered = plans.getPlan("principal-a", secondPlan.id)!;
+    assert.equal(recovered.status, "blocked");
+    assert.equal(recovered.steps[0]?.status, "blocked");
+    assert.match(recovered.steps[0]?.resultSummary ?? "", /避免重复执行/);
+    state.database.close();
+  });
+
   it("creates an explicit proposed task plan, injects it into the answer, and accounts for planning usage", async () => {
     const proposed = JSON.stringify({
       goal: "完成项目升级",
       steps: [
         { title: "审查现状", description: "核对当前实现", dependencies: [], verificationCriteria: ["审查记录存在"], requiredCapability: "reasoning", riskLevel: "read_only" },
-        { title: "验证方案", description: "核对关键技术方案", dependencies: [1], verificationCriteria: ["验证证据存在"], requiredCapability: "public_read", riskLevel: "read_only" }
+        { title: "验证方案", description: "核对关键技术方案", dependencies: [1], verificationCriteria: ["验证证据存在"], requiredCapability: "public_read", riskLevel: "read_only", toolIntent: { toolId: "read_public_page", arguments: { url: "https://example.com" } } }
       ]
     });
     let calls = 0;
@@ -89,7 +252,7 @@ describe("CognitionService", () => {
       return calls === 1 ? { ...response(request), text: proposed } : {
         ...response(request), text: "计划已经保存为待确认状态，没有自动执行任何步骤。"
       };
-    });
+    }, createReadOnlyTools());
     const result = await state.cognition.respond({
       principalId: "principal-a",
       conversationId: state.conversation.id,

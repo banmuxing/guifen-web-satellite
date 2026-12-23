@@ -127,7 +127,7 @@ describe("Core LAN administration", () => {
       headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
     });
     assert.equal(overview.statusCode, 200);
-    assert.equal(overview.json().schemaVersion, 25);
+    assert.equal(overview.json().schemaVersion, 26);
     assert.equal(overview.json().health.status, "ready");
 
     const principals = await state.app.inject({
@@ -841,7 +841,7 @@ describe("Core model provider credential administration", () => {
       goal: "管理员计划路由测试",
       steps: [
         { stepNo: 1, title: "第一步", description: "读取现状", dependencies: [], verificationCriteria: ["记录存在"], requiredCapability: "reasoning", riskLevel: "read_only" },
-        { stepNo: 2, title: "第二步", description: "核验结果", dependencies: [1], verificationCriteria: ["证据存在"], requiredCapability: "public_read", riskLevel: "read_only" }
+        { stepNo: 2, title: "第二步", description: "核验结果", dependencies: [1], verificationCriteria: ["证据存在"], requiredCapability: "public_read", riskLevel: "read_only", toolIntent: { toolId: "read_public_page", arguments: { url: "https://example.com" } } }
       ],
       plannerPolicyVersion: 1, providerId: "fake", modelId: "fake-model"
     });
