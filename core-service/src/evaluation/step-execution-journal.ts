@@ -146,7 +146,6 @@ function validate(value: unknown): EvaluationStepJournalDocument {
       }
       if (step.status === "failed" &&
           (step.request_id === null && step.reserved_cost_micros !== null ||
-           step.request_id !== null && doc.billing_status === "unsettled" && step.error_code !== "CORE_EVALUATION_SUBMISSION_REJECTED" && step.reserved_cost_micros === null ||
            doc.billing_status === "settled" && step.reserved_cost_micros !== null)) {
         throw new Error("EVALUATION_STEP_JOURNAL_FAILED_INVALID");
       }
