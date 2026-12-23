@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parseEvaluationDataset, type EvaluationDatasetSnapshot } from "./runner.js";
+import { parseEvaluationDataset } from "./runner.js";
+import type { ExpectedEvaluationDataset } from "./run-record.validation.js";
 
 export interface LoadedEvaluationBaseline {
   readonly raw: string;
-  readonly snapshot: EvaluationDatasetSnapshot;
+  readonly snapshot: ExpectedEvaluationDataset;
 }
 
 export function loadEvaluationBaseline(): LoadedEvaluationBaseline {

@@ -19,6 +19,7 @@ export interface ModelQualityProfileForRouting {
   readonly status: "pending" | "approved" | "rejected" | "revoked";
   readonly reviewedAt: string | null;
   readonly reviewedBy: string | null;
+  readonly importedAt: string;
 }
 export interface ModelRoutingInput {
   readonly requestId: string; readonly providerId: string; readonly selectedModelId: string;
@@ -79,16 +80,17 @@ export function resolveModelRoute(input: ModelRoutingInput & { readonly enabled:
     memory_continuity: 15, personality_dialogue: 15, planning_tool_execution: 15
   };
   const profileFor = (model: ModelCatalogEntry): { profile: ModelQualityProfileForRouting; score: number } | null => {
-    const profile = input.qualityProfiles!.find(item =>
-      item.status === "approved" && item.reviewedAt !== null && item.reviewedBy !== null &&
-      item.providerId === model.providerId && item.modelId === model.modelId &&
-      item.benchmarkVersion === input.qualityBenchmarkVersion &&
-      item.benchmarkSha256 === input.qualityBenchmarkSha256 &&
-      item.promptPolicyVersion === input.qualityPromptPolicyVersion &&
-      item.caseCount === 100 && item.hardFailCount === 0 && item.overallScore >= 3
-    );
+    const latestProfile = input.qualityProfiles!
+      .filter(item => item.providerId === model.providerId && item.modelId === model.modelId &&
+        item.benchmarkVersion === input.qualityBenchmarkVersion &&
+        item.benchmarkSha256 === input.qualityBenchmarkSha256 &&
+        item.promptPolicyVersion === input.qualityPromptPolicyVersion)
+      .sort((left, right) => right.importedAt.localeCompare(left.importedAt))[0];
+    const profile = latestProfile;
     const categoryScore = profile?.categoryScores[category];
-    if (!profile || !categoryScore || categoryScore.sample_count !== expectedSamples[category] || categoryScore.score < 3) return null;
+    if (!profile || profile.status !== "approved" || profile.reviewedAt === null || profile.reviewedBy === null ||
+        profile.caseCount !== 100 || profile.hardFailCount !== 0 || profile.overallScore < 3 ||
+        !categoryScore || categoryScore.sample_count !== expectedSamples[category] || categoryScore.score < 3) return null;
     return { profile, score: categoryScore.score };
   };
   const selectedQuality = profileFor(selected);
