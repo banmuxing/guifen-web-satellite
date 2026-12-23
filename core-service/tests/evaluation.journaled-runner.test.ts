@@ -295,7 +295,7 @@ test("rejects a journal request ID that does not match its immutable case step b
       }
     }),
     settleActualCostMicros: async () => 1
-  }), /EVALUATION_STEP_JOURNAL_PLAN_MISMATCH/);
+  }), /EVALUATION_STEP_JOURNAL_REQUEST_ID_MISMATCH/);
   assert.equal(networkCalls, 0);
   assert.equal(journal.caseRecord(firstCase.id).steps[0]?.status, "dispatching");
 });

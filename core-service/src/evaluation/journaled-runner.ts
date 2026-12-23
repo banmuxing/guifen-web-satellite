@@ -74,10 +74,12 @@ async function runMultiTurnJournaledEvaluation(
     if (stored.steps.length !== prompts.length || stored.steps.some((step, index) =>
       step.step_id !== stepIdFor(item.id, index) ||
       step.prompt_sha256 !== createHash("sha256").update(prompts[index]!, "utf8").digest("hex") ||
-      step.step_index !== index || step.kind !== (index === prompts.length - 1 ? "final" : "setup") ||
-      (step.request_id !== null &&
-        step.request_id !== createEvaluationRequestId(plan.run_id, step.step_id, prompts[index]!)))) {
+      step.step_index !== index || step.kind !== (index === prompts.length - 1 ? "final" : "setup"))) {
       throw new Error("EVALUATION_STEP_JOURNAL_PROMPT_MISMATCH");
+    }
+    if (stored.steps.some((step, index) => step.request_id !== null &&
+      step.request_id !== createEvaluationRequestId(plan.run_id, step.step_id, prompts[index]!))) {
+      throw new Error("EVALUATION_STEP_JOURNAL_REQUEST_ID_MISMATCH");
     }
     configs.set(item.id, config);
   }
