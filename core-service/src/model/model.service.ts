@@ -3,6 +3,7 @@ import type { ModelProvider } from "./model.provider.js";
 import { ModelRequestValidationError, validateModelRequest } from "./model.validation.js";
 import type { ModelMessage, ModelRequest, ModelRequestAuditHooks, ModelResponse, ModelStreamEvent, ModelToolDefinition } from "./model.types.js";
 import type { ModelRuntimeConfig } from "./runtime-config.js";
+import type { ModelRouteDecision, ModelRoutingInput, ModelTaskType } from "./model-routing.js";
 
 // Research answers need room to synthesize multi-source evidence. This server-owned
 // budget is separate from the normal chat default and is never caller-selectable.
@@ -16,10 +17,12 @@ export interface ModelInvocation {
   readonly tools?: readonly ModelToolDefinition[];
   readonly webSearch?: boolean;
   readonly allowUnexposedToolCalls?: boolean;
+  readonly taskType?: ModelTaskType;
 }
 
 export class ModelService {
   private activeModelId: string;
+  private routingResolver: ((input: ModelRoutingInput) => ModelRouteDecision) | null = null;
   private preflightGuard: ((modelId: string, requestId: string) => void | Promise<void>) | null = null;
   private requestAuditFactory: ((request: ModelRequest, providerId: string) => ModelRequestAuditHooks) | null = null;
 
@@ -31,6 +34,10 @@ export class ModelService {
     >
   ) {
     this.activeModelId = config.deepseekModelId;
+  }
+
+  setRoutingResolver(resolver: ((input: ModelRoutingInput) => ModelRouteDecision) | null): void {
+    this.routingResolver = resolver;
   }
 
   setPreflightGuard(guard: ((modelId: string, requestId: string) => void | Promise<void>) | null): void {
@@ -73,34 +80,41 @@ export class ModelService {
     this.activeModelId = modelId;
   }
 
-  private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens) {
-    return validateModelRequest({
+  private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens, routing?: ModelRouteDecision, selectedModelId = this.activeModelId) {
+    const validated = validateModelRequest({
       requestId: input.requestId,
-      model: this.activeModelId,
+      model: routing?.selectedModelId ?? selectedModelId,
       messages: input.messages,
       maxOutputTokens,
-      reasoning: this.config.defaultReasoning,
+      reasoning: routing?.reasoningMode ?? this.config.defaultReasoning,
       stream,
       timeoutMs: this.config.defaultTimeoutMs,
       ...(this.config.defaultTemperature === undefined ? {} : { temperature: this.config.defaultTemperature }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
       ...(input.tools === undefined ? {} : { tools: input.tools }),
       ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }),
-      ...(input.allowUnexposedToolCalls === undefined ? {} : { allowUnexposedToolCalls: input.allowUnexposedToolCalls })
+      ...(input.allowUnexposedToolCalls === undefined ? {} : { allowUnexposedToolCalls: input.allowUnexposedToolCalls }),
     });
+    return routing === undefined ? validated : { ...validated, routing };
   }
 
   private async generateWithOutputBudget(input: ModelInvocation, maxOutputTokens: number): Promise<ModelResponse> {
+    const provider = this.provider;
+    const selectedModelId = this.activeModelId;
     let request;
     try {
-      request = this.createRequest(input, false, maxOutputTokens);
+      const routing = this.routingResolver?.({ requestId: input.requestId, providerId: provider.providerId,
+        selectedModelId, messages: input.messages,
+        ...(input.taskType === undefined ? {} : { taskType: input.taskType }),
+        ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
+      const routedOutputBudget = routing?.maxOutputTokens === undefined ? maxOutputTokens : Math.max(maxOutputTokens, routing.maxOutputTokens);
+      request = this.createRequest(input, false, routedOutputBudget, routing, selectedModelId);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         throw new ModelProviderError("request_rejected", "Model invocation was invalid");
       }
       throw error;
     }
-    const provider = this.provider;
     if (this.preflightGuard) await this.preflightGuard(request.model, request.requestId);
     const auditedRequest = this.withAudit(request, provider);
     try {
@@ -125,20 +139,27 @@ export class ModelService {
    * arbitrary token count; ordinary chat continues to use the configured default.
    */
   async generatePlanning(input: ModelInvocation): Promise<ModelResponse> {
-    return this.generateWithOutputBudget(input, PLANNING_MAX_OUTPUT_TOKENS);
+    return this.generateWithOutputBudget({ ...input, taskType: input.taskType ?? "planning" }, PLANNING_MAX_OUTPUT_TOKENS);
   }
 
   async generateResearch(input: ModelInvocation): Promise<ModelResponse> {
     return this.generateWithOutputBudget(
-      input,
+      { ...input, taskType: input.taskType ?? "research" },
       Math.max(this.config.defaultMaxOutputTokens, RESEARCH_MAX_OUTPUT_TOKENS)
     );
   }
 
   async *stream(input: ModelInvocation): AsyncIterable<ModelStreamEvent> {
+    const provider = this.provider;
+    const selectedModelId = this.activeModelId;
     let request;
     try {
-      request = this.createRequest(input, true);
+      const routing = this.routingResolver?.({ requestId: input.requestId, providerId: provider.providerId,
+        selectedModelId, messages: input.messages,
+        ...(input.taskType === undefined ? {} : { taskType: input.taskType }),
+        ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
+      const routedOutputBudget = routing?.maxOutputTokens === undefined ? this.config.defaultMaxOutputTokens : Math.max(this.config.defaultMaxOutputTokens, routing.maxOutputTokens);
+      request = this.createRequest(input, true, routedOutputBudget, routing, selectedModelId);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         yield {
@@ -157,7 +178,6 @@ export class ModelService {
       };
       return;
     }
-    const provider = this.provider;
     if (this.preflightGuard) {
       try {
         await this.preflightGuard(request.model, request.requestId);

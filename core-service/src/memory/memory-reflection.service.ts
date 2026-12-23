@@ -257,6 +257,7 @@ export class MemoryReflectionService {
       const response = await this.model.generatePlanning({
         requestId: run.id + "-reflection-" + run.attemptCount,
         messages,
+        taskType: "reflection",
         signal: controller.signal
       });
       inputTokens = response.usage.inputTokens ?? estimatedTokens - REFLECTION_OUTPUT_TOKENS;

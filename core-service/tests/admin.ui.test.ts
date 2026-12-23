@@ -36,3 +36,10 @@ describe("Core growth management UI", () => {
   });
 
 });
+
+it("exposes task-aware model routing controls and decision audit in the Core admin UI", () => {
+  assert.match(CORE_ADMIN_HTML, /任务型模型路由/);
+  assert.match(CORE_ADMIN_HTML, /toggleModelRouting/);
+  assert.match(CORE_ADMIN_HTML, /ENABLE AUTOMATIC MODEL ROUTING/);
+  assert.match(CORE_ADMIN_HTML, /modelRoutingDecisions/);
+});

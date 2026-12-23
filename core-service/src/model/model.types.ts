@@ -1,3 +1,5 @@
+import type { ModelRouteDecision } from "./model-routing.js";
+
 export type ModelRole = "system" | "user" | "assistant" | "tool";
 
 export interface ModelToolDefinition {
@@ -90,6 +92,7 @@ export interface ModelRequest {
   readonly allowUnexposedToolCalls?: boolean;
   /** Internal audit callbacks; never serialized into provider payloads. */
   readonly audit?: ModelRequestAuditHooks;
+  readonly routing?: ModelRouteDecision;
 }
 
 export interface ModelResponse {

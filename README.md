@@ -119,7 +119,7 @@ SQLite + WAL / 外部模型 API
 - MCP/外部软件/智能家居执行尚未开放；权限与审计门槛先于执行能力。
 - 声纹身份识别尚未实现；其优先级高于视觉感知和高风险工具执行。
 
-### P0–P4 智能体核心能力升级（2026-12-23 开发进度）
+### P0–P5 智能体核心能力升级（2026-12-23 开发进度）
 
 > 以下是开发分支能力进度，不等同于生产部署或真实设备验收。
 
@@ -133,7 +133,8 @@ SQLite + WAL / 外部模型 API
 - **P3 后续增强：** 自动化证据判定、多步骤推理循环和更完整的重规划仍可继续增强；人工验收仍是最终状态门槛。
 - **P2 发布记录：** PR #254 已合并（`67be6151daad14f400ebad089b7ca367ef81a46a`）；Core CI 525/525 通过。镜像 Tag：`ghcr.io/banmuxing/guifen-core:sha-67be6151daad14f400ebad089b7ca367ef81a46a`；Digest：`sha256:9164b4bfe1ed14e1a480b2c3d01bb37762`。
 - **P3 发布记录：** PR #256、#257 已合并（最终提交 `25911db0acd5f2b499c50399630fefeea1c35ca6`）；Core CI 539/539 通过，0 失败；依赖审计 0 vulnerabilities；Docker 构建、健康检查一致性和持久化数据卷启动测试通过。镜像 Tag：`ghcr.io/banmuxing/guifen-core:sha-25911db0acd5f2b499c50399630fefeea1c35ca6`；Digest：`sha256:ae4b8fd275713fb55d6a2b6f64e8b325f509d40cdd73c763a413e12e673f4b6d`。
-- **P4 Reflection/Dreaming（进行中）：** PR #259 实现首个垂直切片：默认关闭的低频反思、预算与暂停控制、真实用户消息来源校验、候选去重/冲突提示、提案审核边界和追加式运行审计；当前 PR CI 正在修复后复验，尚未合并/发布。详见 [Core P4 Reflection & Dreaming](docs/core-p4-reflection-dreaming.md)。
+- **P4 Reflection/Dreaming：** 首版已合并并发布（PR #259；合并提交 `cdc55221f33dad7e19835a363acf870207abb3c4`）；Core CI 550/550 通过，0 依赖漏洞，Docker 构建和持久化启动测试通过。自动反思默认关闭；候选必须经用户审核，不自动改写 Identity/权限。镜像 tag：`ghcr.io/banmuxing/guifen-core:sha-cdc55221f33dad7e19835a363acf870207abb3c4`；digest：`sha256:0974c61c1c5a45ceb313ce392057c777296b70df70c5d2d248d88071cfcb6241`。详见 [P4 设计与验收](docs/core-p4-reflection-dreaming.md)。
+- **P5 模型路由与持续评测（开发中）：** 新增默认关闭、显式启用的任务型路由首版；当前仅在价格已核验的 DeepSeek Flash/Pro 间按任务复杂度选择。DeepSeek Flash/Pro 已核验均支持工具调用，工具任务可按复杂度路由；原生联网和其他供应商保持管理员选择，不做未经验证的跨供应商切换。Core Admin 模型页提供显式启停与最近决策查看；每次模型调用记录无正文的路由决策审计；高复杂度任务启用 reasoning 并使用 2,048-token 普通输出预算。CI 使用确定性路由回归，不调用真实付费模型。详见 [P5 模型路由与持续评测](docs/core-p5-model-routing-evaluation.md)。
 - **生产边界：** 镜像发布不等于 Unraid 部署或真实对话验收；生产环境仍由用户控制。
 
 详细设计与验收范围见 [Core P2 跨会话记忆与项目连续性](docs/core-p2-cross-session-continuity.md) 与 [Core P3 推理规划与只读执行](docs/core-p3-reasoning-planner.md)。

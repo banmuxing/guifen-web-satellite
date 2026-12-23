@@ -31,6 +31,8 @@ import { ModelRuntimeSettingsRepository } from "./model/model-runtime-settings.r
 import { ModelBudgetRepository } from "./model/model-budget.repository.js";
 import { ModelBudgetGuard } from "./model/model-budget.guard.js";
 import { ModelRequestAuditRepository } from "./model/model-request-audit.repository.js";
+import { ModelRoutingRepository } from "./model/model-routing.repository.js";
+import { resolveModelRoute } from "./model/model-routing.js";
 import { ExternalToolRegistry } from "./external-tools/external-tool.registry.js";
 import { createWeatherTool } from "./external-tools/weather.tool.js";
 import { SearXNGSearchProvider } from "./research/searxng.provider.js";
@@ -76,8 +78,14 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   );
   const modelService = new ModelService(modelProvider, runtimeModelConfig);
   const modelRequestAuditRepository = new ModelRequestAuditRepository(database);
+  const modelRoutingRepository = new ModelRoutingRepository(database);
   const taskPlanRepository = new TaskPlanRepository(database);
   modelService.setRequestAuditFactory((request, providerId) => modelRequestAuditRepository.begin(request, providerId));
+  modelService.setRoutingResolver(input => {
+    const decision = resolveModelRoute({ ...input, enabled: modelRoutingRepository.getSettings().enabled });
+    modelRoutingRepository.recordDecision(input.requestId, decision);
+    return decision;
+  });
   modelService.setSelectedModelId(modelRuntimeSelection.modelId);
   modelService.setPreflightGuard((modelId, requestId) => modelBudgetGuard.assertAllowed(modelId, requestId));
   const modelProviderFacade: ModelProvider = {
@@ -143,6 +151,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("modelCredentialRepository", modelCredentialRepository);
   app.decorate("modelRuntimeSettings", modelRuntimeSettings);
   app.decorate("modelBudgets", modelBudgets);
+  app.decorate("modelRoutingRepository", modelRoutingRepository);
   app.decorate("modelBudgetGuard", modelBudgetGuard);
   app.decorate("taskPlanRepository", taskPlanRepository);
 
@@ -165,7 +174,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     repository: memoryRepository,
     allowedOrigin
   });
-  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository, modelRuntimeSettings, modelService, modelConfig, modelFetch: options.modelFetch, modelBudgets, modelBudgetGuard, taskPlans: taskPlanRepository, memoryReflection: memoryReflectionService });
+  registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository, modelRuntimeSettings, modelService, modelConfig, modelFetch: options.modelFetch, modelBudgets, modelBudgetGuard, modelRouting: modelRoutingRepository, taskPlans: taskPlanRepository, memoryReflection: memoryReflectionService });
 
   memoryReflectionService.start();
 
