@@ -1,6 +1,7 @@
 import type { CoreDatabase } from "../database.js";
 import { ModelProviderError } from "./model.error.js";
 import { estimateModelCosts, type ModelCostInput } from "./model-pricing.js";
+import { isModelPricingCurrent } from "./model-capability-catalog.js";
 import type { ModelBudgetRepository, ModelBudgetSettings } from "./model-budget.repository.js";
 
 function utcDayStart(date: Date): string {
@@ -95,7 +96,7 @@ export class ModelBudgetGuard {
   assertAllowed(modelId: string, requestId: string): void {
     const settings = this.budgets.getSettings();
     if (!settings.hardLimitEnabled) return;
-    if (modelId !== "deepseek-flash" && modelId !== "deepseek-v4-pro") {
+    if (!isModelPricingCurrent("deepseek", modelId, this.now())) {
       throw new ModelProviderError("request_rejected", "Model budget protection cannot price the selected model");
     }
     const usage = this.getUsage(settings, requestId);

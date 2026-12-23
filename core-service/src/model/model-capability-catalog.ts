@@ -47,6 +47,11 @@ function evidenceIsCurrent(evidence: Evidence, now: Date): boolean {
   const verifiedAt = Date.parse(evidence.verifiedAt), validUntil = Date.parse(evidence.validUntil);
   return Number.isFinite(verifiedAt) && Number.isFinite(validUntil) && verifiedAt <= now.getTime() && now.getTime() < validUntil;
 }
+export function isModelPricingCurrent(providerId: string, modelId: string, now: Date = new Date()): boolean {
+  const model = MODEL_CATALOG.find(entry => entry.providerId === providerId && entry.modelId === modelId);
+  return model !== undefined && model.pricingEvidence.ratesMicroPerMillion !== null && evidenceIsCurrent(model.pricingEvidence, now);
+}
+
 /** Deterministic fail-closed filtering: only current, priced, source-backed and capable models survive. */
 export function selectModelCandidates(constraints: ModelCandidateConstraints = {}): readonly ModelCatalogEntry[] {
   const now = constraints.now ?? new Date(), required = constraints.requiredCapabilities ?? [];

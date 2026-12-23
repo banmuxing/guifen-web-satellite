@@ -10,6 +10,8 @@ test("catalog exposes source-backed versioned DeepSeek capability and price evid
   assert.ok(flash.capabilities.includes("tool-calling")); assert.ok(flash.capabilities.includes("vision"));
   assert.equal(flash.capabilityEvidence.status, "verified"); assert.equal(flash.pricingEvidence.currency, "CNY");
   assert.equal(flash.pricingEvidence.ratesMicroPerMillion?.cacheMissIdle, 1_000_000);
+  assert.equal(isModelPricingCurrent("deepseek", "deepseek-flash", beforeExpiry), true);
+  assert.equal(isModelPricingCurrent("deepseek", "deepseek-flash", afterExpiry), false);
 });
 test("candidate selection excludes unverified provider metadata and expired evidence", () => {
   assert.deepEqual(selectModelCandidates({ now: beforeExpiry }).map(model => model.modelId), ["deepseek-flash", "deepseek-v4-pro"]);

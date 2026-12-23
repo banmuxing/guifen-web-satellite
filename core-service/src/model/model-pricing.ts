@@ -1,4 +1,4 @@
-import { DEEPSEEK_PRICE_SOURCE, DEEPSEEK_PRICE_VERIFIED_AT, MODEL_PRICE_RATES_MICRO_CNY_PER_MILLION } from "./model-capability-catalog.js";
+import { DEEPSEEK_PRICE_SOURCE, DEEPSEEK_PRICE_VERIFIED_AT, MODEL_PRICE_RATES_MICRO_CNY_PER_MILLION, isModelPricingCurrent } from "./model-capability-catalog.js";
 export { DEEPSEEK_PRICE_SOURCE, DEEPSEEK_PRICE_VERIFIED_AT };
 interface ModelPrice { readonly cacheHitIdle: number; readonly cacheHitPeak: number; readonly cacheMissIdle: number; readonly cacheMissPeak: number; readonly outputIdle: number; readonly outputPeak: number; }
 const PRICE_MICRO_CNY_PER_MILLION: Readonly<Record<string, ModelPrice>> = MODEL_PRICE_RATES_MICRO_CNY_PER_MILLION;
@@ -15,8 +15,8 @@ function potentiallyPeak(createdAt: string): boolean {
 function microCost(tokens: bigint, price: number): bigint { return tokens * BigInt(price) / 1_000_000n; }
 function microCostUpper(tokens: bigint, price: number): bigint { const numerator = tokens * BigInt(price); return (numerator + 999_999n) / 1_000_000n; }
 function formatMicroCny(value: bigint): string { return (value / 1_000_000n).toString() + "." + (value % 1_000_000n).toString().padStart(6, "0"); }
-function add(acc: CostAccumulator, row: ModelCostInput): void {
-  const price = row.provider === "deepseek" && row.model ? PRICE_MICRO_CNY_PER_MILLION[row.model] : undefined;
+function add(acc: CostAccumulator, row: ModelCostInput, now: Date): void {
+  const price = row.provider === "deepseek" && row.model && isModelPricingCurrent(row.provider, row.model, now) ? PRICE_MICRO_CNY_PER_MILLION[row.model] : undefined;
   if (!price) { acc.unpricedCalls += 1; return; }
   acc.pricedCalls += 1; let min = 0n, max = 0n, incomplete = false;
   const peakPossible = potentiallyPeak(row.created_at); if (peakPossible) acc.peakWindowUncertainCalls += 1;
@@ -34,12 +34,12 @@ function add(acc: CostAccumulator, row: ModelCostInput): void {
   if (incomplete) acc.incompleteCalls += 1; acc.min += min; acc.max += max;
 }
 function serialize(acc: CostAccumulator) { return { minCny: formatMicroCny(acc.min), maxCny: formatMicroCny(acc.max), pricedCalls: acc.pricedCalls, incompleteCalls: acc.incompleteCalls, unpricedCalls: acc.unpricedCalls, unknownTokenCalls: acc.unknownTokenCalls, peakWindowUncertainCalls: acc.peakWindowUncertainCalls }; }
-export function estimateModelCosts(rows: readonly ModelCostInput[]) {
+export function estimateModelCosts(rows: readonly ModelCostInput[], now: Date = new Date()) {
   const total = emptyAccumulator(), byDay = new Map<string, CostAccumulator>(), byProviderModel = new Map<string, CostAccumulator>();
   for (const row of rows) {
-    add(total, row);
-    const day = row.created_at.slice(0, 10), dayAccumulator = byDay.get(day) ?? emptyAccumulator(); add(dayAccumulator, row); byDay.set(day, dayAccumulator);
-    const key = (row.provider ?? "unknown") + "\\u0000" + (row.model ?? "unknown"), modelAccumulator = byProviderModel.get(key) ?? emptyAccumulator(); add(modelAccumulator, row); byProviderModel.set(key, modelAccumulator);
+    add(total, row, now);
+    const day = row.created_at.slice(0, 10), dayAccumulator = byDay.get(day) ?? emptyAccumulator(); add(dayAccumulator, row, now); byDay.set(day, dayAccumulator);
+    const key = (row.provider ?? "unknown") + "\\u0000" + (row.model ?? "unknown"), modelAccumulator = byProviderModel.get(key) ?? emptyAccumulator(); add(modelAccumulator, row, now); byProviderModel.set(key, modelAccumulator);
   }
   return {
     currency: "CNY", total: serialize(total),
