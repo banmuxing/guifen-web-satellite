@@ -143,6 +143,19 @@ export function validateEvaluationRunRecord(
     if (value.latency_summary !== null && value.latency_summary !== undefined && !object(value.latency_summary)) errors.push("completed_run_latency_summary_invalid");
   }
 
+  if (value.billing !== undefined) {
+    const billing = value.billing;
+    if (!object(billing) ||
+        !["CNY", "USD"].includes(String(billing.currency)) ||
+        !Number.isSafeInteger(billing.actual_cost_micros) || Number(billing.actual_cost_micros) < 0 ||
+        typeof billing.evidence_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(billing.evidence_sha256) ||
+        typeof billing.evidence_ref !== "string" || billing.evidence_ref.trim().length === 0 ||
+        typeof billing.reviewed_by !== "string" || billing.reviewed_by.trim().length === 0 ||
+        typeof billing.reviewed_at !== "string" || !Number.isFinite(Date.parse(billing.reviewed_at))) {
+      errors.push("run_billing_evidence_invalid");
+    }
+  }
+
   if (value.status === "not_run" && Array.isArray(value.cases) && value.cases.length > 0) errors.push("not_run_record_must_not_contain_cases");
 
   if (expectedDataset) {
