@@ -63,7 +63,7 @@ function safeSegment(value: string): string {
   return value;
 }
 
-function requestIdFor(runId: string, caseId: string): string {
+export function createEvaluationRequestId(runId: string, caseId: string): string {
   const digest = createHash("sha256").update(runId + "\0" + caseId, "utf8").digest("hex").slice(0, 48);
   return "eval-" + digest;
 }
@@ -143,7 +143,7 @@ export class CoreEvaluationAdapter {
     if (!prompt.trim() || prompt.length > 32_000) {
       throw new CoreEvaluationAdapterError("CORE_EVALUATION_PROMPT_INVALID", "definite_failure");
     }
-    const requestId = requestIdFor(this.config.runId, caseId);
+    const requestId = createEvaluationRequestId(this.config.runId, caseId);
     const startedAt = Date.now();
     const headers = {
       cookie: "__Secure-guifen_core=" + this.config.deviceToken,
