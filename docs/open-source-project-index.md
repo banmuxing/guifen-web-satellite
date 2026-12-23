@@ -344,7 +344,7 @@ ROS 2、LeRobot、OpenVLA、MoveIt 2、Gazebo、Reachy 2、VRM、Inochi2D、Medi
 |---|---|---|---|---|
 | LiteLLM | `BerriAI/litellm`，默认分支 main；仓库 API 显示未归档，2026-12-23 有更新 | 主仓库 LICENSE 声明非 enterprise 路径为 MIT；enterprise 目录按独立许可证 | 活跃；必须逐目录检查 enterprise 边界 | 借鉴 Router 的候选过滤、模型组、策略选择、失败分类、单一重试控制器和路由事件；不引入 Python Proxy、PostgreSQL/Redis 或完整网关 |
 | Promptfoo | `promptfoo/promptfoo`，默认分支 main；未归档，2026-12-23 有更新 | MIT | 活跃；GitHub 官方仓库说明其开源并持续维护 | 借鉴多 Provider 对比、assertions、CI/CD 输出与 red-team 用例；Core 先保留自有 Node 测试/JSON 数据集，不增加 CLI 依赖 |
-| Langfuse | `langfuse/langfuse`，默认分支 main；未归档，2026-12-23 有更新 | 主仓库 LICENSE 声明 ee 路径之外为 MIT Expat；ee 路径使用独立许可证 | 活跃；必须检查目录许可边界 | 借鉴 Dataset / Experiment / Evaluator / Score 分层和在线/离线评测闭环；不引入外部遥测平台，不把私有对话/记忆发送到第三方 |
+| Langfuse | `langfuse/langfuse` 与 `langfuse/langfuse-js`，默认分支 main；未归档，2026-12-23 有更新 | Langfuse 主仓库 GitHub API 根级许可证为 NOASSERTION；仓库 LICENSE 对 ee 外范围声明 MIT Expat，ee 路径独立许可；JS SDK 仓库为 MIT | 活跃；必须检查目录许可边界 | 只借鉴 JS SDK Experiment / RunnerContext 的任务编排、实验身份和评测概念；不引入外部遥测平台，不把私有对话/记忆发送到第三方 |
 
 > 仓库元数据更新时间与项目代码更新时间只作为维护活跃度线索；没有对所有依赖执行完整安全审计，也没有本地构建或运行三个项目的全量测试。
 
@@ -384,3 +384,32 @@ ROS 2、LeRobot、OpenVLA、MoveIt 2、Gazebo、Reachy 2、VRM、Inochi2D、Medi
 - Promptfoo CI/CD: https://www.promptfoo.dev/docs/integrations/ci-cd/
 - Langfuse evaluation overview: https://langfuse.com/docs/evaluation/overview
 - Langfuse experiments: https://langfuse.com/docs/evaluation/get-started/evaluate-experiments
+
+
+### 17.5 P5.3 源码与测试级复核（2026-12-23）
+
+本轮不止阅读项目文档，进一步核对了以下上游实现与测试：
+
+**Promptfoo（MIT）**
+- `src/evaluator/engine.ts`：评测任务编排与 Provider 执行边界。
+- `src/evaluator/resultProcessing.ts`：结果投影/处理边界。
+- `test/evaluator/execution.test.ts`：执行流程回归测试。
+- 采用：数据集、执行器、评分器分离；有界执行；逐题结果与运行级报告分开。
+- 不采用：Promptfoo CLI/Provider 插件运行时、托管服务或额外依赖。
+
+**Langfuse JS SDK（MIT）**
+- `packages/client/src/experiment/ExperimentManager.ts`：Experiment 任务与逐条执行。
+- `packages/client/src/experiment/RunnerContext.ts`：实验上下文与元数据关联。
+- `tests/unit/ExperimentManager.test.ts`：实验标识、并发与执行行为测试。
+- 采用：稳定 run/experiment identity、task callback 与 evaluator 分离、逐项失败隔离、有界并发。
+- 不采用：Langfuse 服务端、外部 Trace 存储、EE 目录代码或第三方遥测。
+
+**映射到 Core P5.3（PR #271，已合并）**
+- 提供 callback-driven evaluation runner，默认并发 1、上限 4；逐题失败隔离，不自动重试，保持 100 题顺序。
+- 运行计划固定 Core commit、数据集版本/SHA-256、Provider/Model/设置、Prompt Policy、路由模式与工具 Mock 状态。
+- 执行回执与人工评分分离；四维 0–4 整数评分；完成前校验全部 case ID/category、类别分数和 hard-fail 计数。
+- 同一数据集 SHA-256 才能比较版本；输出类别/总体分数、hard-fail、可比较成本与延迟差值。
+- 计划和响应工件必须放在仓库外的受限目录；run record 仅保留工件引用和汇总，不嵌入 Prompt/答案正文。
+- CI 只使用 fake executor；当前没有内置的真实 Provider 执行适配器，也没有运行真实 100 题基线。P5.4 自动反馈/回归门禁必须等待真实人工复核数据。
+
+源码审查边界：已阅读上述列出的源码和测试文件，核对 GitHub 仓库许可证元数据；未在本地构建或运行 Promptfoo/Langfuse 全量测试，未进行安全渗透或性能认证，也未复制其代码。
