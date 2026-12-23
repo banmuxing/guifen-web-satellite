@@ -105,7 +105,8 @@ test("resumes an uncertain case by querying its original request ID without anot
   const first = plan.cases[0]!;
   const originalRequestId = createEvaluationRequestId(plan.run_id, first.id, first.prompt);
   journal.beginDispatch(first.id, originalRequestId);
-  journal.markIndeterminate(first.id, "SIMULATED_PROCESS_CRASH");
+  // Simulate a crash immediately after the durable pre-POST dispatch checkpoint.
+  // The journal remains "dispatching" because the process died before recording a response.
   let statusQueries = 0;
   let posts = 0;
   const results = await runJournaledEvaluation(plan, {
