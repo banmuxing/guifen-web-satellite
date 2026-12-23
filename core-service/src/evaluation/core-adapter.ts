@@ -285,7 +285,7 @@ export class CoreEvaluationAdapter {
     const relativeDirectory = relative(repository, directory);
     if (relativeDirectory === "" ||
         (relativeDirectory !== ".." && !relativeDirectory.startsWith(".." + sep) && !isAbsolute(relativeDirectory))) {
-      throw new CoreEvaluationAdapterError("CORE_EVALUATION_ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY", "not_accepted");
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY", "indeterminate");
     }
     const filename = "answer-" + caseId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json";
     const target = resolve(directory, filename);
