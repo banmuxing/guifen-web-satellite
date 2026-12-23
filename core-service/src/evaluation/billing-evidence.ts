@@ -143,3 +143,22 @@ export function createProviderBillingEvidence(input: {
     created_at: now.toISOString()
   };
 }
+
+/** Re-hash source files immediately before any settlement decision. */
+export function verifyProviderBillingEvidenceArtifacts(
+  record: ProviderBillingEvidenceRecord,
+  repositoryRoot = process.cwd()
+): void {
+  if (record.schema_version !== "1.0.0" ||
+      record.settlement_status !== "pending_operator_review" ||
+      !Array.isArray(record.artifacts) || record.artifacts.length !== 2) {
+    throw new Error("EVALUATION_BILLING_EVIDENCE_RECORD_INVALID");
+  }
+  const root = realpathSync(resolve(repositoryRoot));
+  for (const artifact of record.artifacts) {
+    const current = artifactRecord({ kind: artifact.kind, path: artifact.path }, root);
+    if (current.sha256 !== artifact.sha256 || current.byte_length !== artifact.byte_length) {
+      throw new Error("EVALUATION_BILLING_ARTIFACT_CHANGED");
+    }
+  }
+}
