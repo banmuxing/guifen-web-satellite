@@ -158,7 +158,7 @@ export class CoreEvaluationAdapter {
     try {
       capabilitiesResponse = await this.fetchWithTimeout(
         new URL("/core/v1/capabilities", this.baseUrl).toString(),
-        { method: "GET", headers }
+        { method: "GET", headers, redirect: "error" }
       );
     } catch {
       throw new CoreEvaluationAdapterError("CORE_EVALUATION_CAPABILITIES_UNREACHABLE", "definite_failure");
@@ -186,7 +186,8 @@ export class CoreEvaluationAdapter {
           origin: this.config.allowedOrigin,
           "content-type": "application/json"
         },
-        body: JSON.stringify({ requestId, content: prompt })
+        body: JSON.stringify({ requestId, content: prompt }),
+        redirect: "error"
       });
     } catch {
       // Never resubmit. Query the original request ID and accept only authoritative evidence.
@@ -264,8 +265,15 @@ export class CoreEvaluationAdapter {
   private persistAnswer(
     caseId: string, requestId: string, turnId: string, answer: string, startedAt: number
   ): CoreEvaluationExecution {
-    const directory = resolve(this.config.artifactDirectory);
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const requestedDirectory = resolve(this.config.artifactDirectory);
+    mkdirSync(requestedDirectory, { recursive: true, mode: 0o700 });
+    const directory = realpathSync(requestedDirectory);
+    const repository = realpathSync(process.cwd());
+    const relativeDirectory = relative(repository, directory);
+    if (relativeDirectory === "" ||
+        (relativeDirectory !== ".." && !relativeDirectory.startsWith(".." + sep) && !isAbsolute(relativeDirectory))) {
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_ARTIFACTS_MUST_BE_OUTSIDE_REPOSITORY", "definite_failure");
+    }
     const filename = "answer-" + caseId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json";
     const target = resolve(directory, filename);
     if (existsSync(target)) throw new CoreEvaluationAdapterError("CORE_EVALUATION_ARTIFACT_ALREADY_EXISTS", "indeterminate");
