@@ -23,6 +23,7 @@ import { modelToolCallAuditMigrationV22 } from "./model/model-tool-call-audit.mi
 import { memorySearchAuditMigrationV23 } from "./cognition/memory-search-audit.migrations.js";
 import { cognitionContinuityRuntimeMigrationV24 } from "./cognition/cognition-continuity.migrations.js";
 import { taskPlanningMigrationV25 } from "./planning/task-planning.migrations.js";
+import { taskPlanReadOnlyExecutionMigrationV26 } from "./planning/task-plan-execution.migrations.js";
 
 export const coreMigrations: CoreMigration[] = [
   identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4,
@@ -33,7 +34,8 @@ export const coreMigrations: CoreMigration[] = [
   modelMultiProviderMigrationV17, researchToolExecutionMigrationV18,
   dialogueDeliveryDispositionMigrationV19, modelRequestAuditMigrationV20,
   modelRequestSourceHashAuditMigrationV21, modelToolCallAuditMigrationV22, memorySearchAuditMigrationV23,
-  cognitionContinuityRuntimeMigrationV24, taskPlanningMigrationV25
+  cognitionContinuityRuntimeMigrationV24, taskPlanningMigrationV25,
+  taskPlanReadOnlyExecutionMigrationV26
 ];
 
 export type CoreDatabase = InstanceType<typeof Database>;

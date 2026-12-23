@@ -6,7 +6,8 @@ import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { TaskPlanRepository } from "../src/planning/task-plan.repository.js";
-import { TaskPlanningService, isTaskPlanningIntent, isTaskPlanAcceptanceIntent, extractTaskStepReport, extractTaskStepVerification } from "../src/planning/task-planning.service.js";
+import { TaskPlanningService, isTaskPlanningIntent, isTaskPlanAcceptanceIntent, extractTaskStepReport, extractTaskStepVerification, extractTaskStepVerificationDecision } from "../src/planning/task-planning.service.js";
+import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 import { ModelService } from "../src/model/model.service.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
@@ -17,7 +18,7 @@ const validPlan = JSON.stringify({
   goal: "完成项目升级",
   steps: [
     { title: "审查现状", description: "核对现有模块和约束", dependencies: [], verificationCriteria: ["审查清单存在"], requiredCapability: "reasoning", riskLevel: "read_only" },
-    { title: "验证方案", description: "用公开资料验证关键选择", dependencies: [1], verificationCriteria: ["来源可追溯"], requiredCapability: "public_read", riskLevel: "read_only" }
+    { title: "验证方案", description: "用公开资料验证关键选择", dependencies: [1], verificationCriteria: ["来源可追溯"], requiredCapability: "public_read", riskLevel: "read_only", toolIntent: { toolId: "read_public_page", arguments: { url: "https://example.com" } } }
   ]
 });
 function setup(text = validPlan) {
@@ -46,7 +47,18 @@ function setup(text = validPlan) {
   };
   const model = new ModelService(provider, config);
   const repository = new TaskPlanRepository(database);
-  const planner = new TaskPlanningService(model, repository);
+  const tools = new ExternalToolRegistry();
+  tools.register({
+    id: "read_public_page", description: "Read a public page", permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", required: ["url"], properties: { url: { type: "string" } } },
+    inputSchema: (value: unknown): value is { url: string } =>
+      typeof value === "object" && value !== null && "url" in value &&
+      typeof (value as { url?: unknown }).url === "string" &&
+      (value as { url: string }).url.startsWith("https://"),
+    execute: async input => ({ url: input.url, text: "read-only result" })
+  });
+  const planner = new TaskPlanningService(model, repository, tools);
   return { database, conversation, turn, planner, repository, getCalls: () => calls, getCaptured: () => captured };
 }
 afterEach(() => {
@@ -63,6 +75,8 @@ describe("TaskPlanningService", () => {
     assert.equal(isTaskPlanAcceptanceIntent("我暂不接受这个计划"), false);
     assert.equal(extractTaskStepReport("第一步还没完成"), null);
     assert.equal(extractTaskStepVerification("确认第一步验收不通过"), null);
+    assert.deepEqual(extractTaskStepVerificationDecision("确认第一步验收未通过"), { stepNo: 1, outcome: "failed" });
+    assert.deepEqual(extractTaskStepVerificationDecision("确认第一步验收通过"), { stepNo: 1, outcome: "passed" });
   });
 
   it("creates a validated, unaccepted plan and records a separate bounded model request", async () => {
@@ -106,6 +120,25 @@ describe("TaskPlanningService", () => {
     assert.equal(invalidResult.plan, null);
     assert.equal(invalidResult.errorCode, "TASK_PLAN_DEPENDENCIES_INVALID");
     assert.equal(state.repository.listPlans("principal-a").length, 0);
+    state.database.close();
+  });
+
+  it("rejects a model-proposed tool outside the allowlisted public-read registry", async () => {
+    const invalid = JSON.stringify({
+      goal: "invalid",
+      steps: [
+        { title: "delete", description: "delete a file", dependencies: [], verificationCriteria: ["done"], requiredCapability: "public_read", riskLevel: "read_only", toolIntent: { toolId: "delete_file", arguments: { path: "/tmp/test" } } },
+        { title: "check", description: "check result", dependencies: [1], verificationCriteria: ["done"], requiredCapability: "reasoning", riskLevel: "read_only" }
+      ]
+    });
+    const state = setup(invalid);
+    const result = await state.planner.propose({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      sourceTurnId: state.turn.id, requestId: "planner-test-request", userText: "帮我制定计划",
+      contextMessages: [{ role: "user", content: "帮我制定计划" }]
+    });
+    assert.equal(result.plan, null);
+    assert.equal(result.errorCode, "TASK_PLAN_PUBLIC_READ_TOOL_INTENT_INVALID");
     state.database.close();
   });
 

@@ -22,7 +22,7 @@ function setup() {
 function steps() {
   return [
     { stepNo: 1, title: "核对现状", description: "读取现有配置和文档", dependencies: [], verificationCriteria: ["现状清单已形成"], requiredCapability: "reasoning" as const, riskLevel: "read_only" as const },
-    { stepNo: 2, title: "验证方案", description: "根据现状验证实施方案", dependencies: [1], verificationCriteria: ["验证记录可追溯"], requiredCapability: "public_read" as const, riskLevel: "read_only" as const }
+    { stepNo: 2, title: "验证方案", description: "根据现状验证实施方案", dependencies: [1], verificationCriteria: ["验证记录可追溯"], requiredCapability: "public_read" as const, riskLevel: "read_only" as const, toolIntent: { toolId: "read_public_page", arguments: { url: "https://example.com" } } }
   ];
 }
 afterEach(() => {

@@ -13,6 +13,7 @@ export interface ProposedTaskStep {
   readonly verificationCriteria: readonly string[];
   readonly requiredCapability: "reasoning" | "public_read" | "user_action";
   readonly riskLevel: "read_only" | "user_confirmation" | "high_risk";
+  readonly toolIntent?: { readonly toolId: string; readonly arguments: Readonly<Record<string, unknown>> };
 }
 
 export interface TaskPlanStepRecord extends ProposedTaskStep {
@@ -55,7 +56,7 @@ interface StepRow {
   id: string; plan_id: string; principal_id: string; step_no: number;
   title: string; description: string; dependencies_json: string;
   verification_criteria_json: string; required_capability: ProposedTaskStep["requiredCapability"];
-  risk_level: ProposedTaskStep["riskLevel"]; status: TaskStepStatus;
+  risk_level: ProposedTaskStep["riskLevel"]; tool_intent_json: string | null; status: TaskStepStatus;
   verification_status: TaskStepVerification; result_summary: string | null;
   evidence_refs_json: string; created_at: string; updated_at: string;
 }
@@ -70,6 +71,7 @@ function mapStep(row: StepRow): TaskPlanStepRecord {
     dependencies: JSON.parse(row.dependencies_json) as number[],
     verificationCriteria: JSON.parse(row.verification_criteria_json) as string[],
     requiredCapability: row.required_capability, riskLevel: row.risk_level,
+    ...(row.tool_intent_json ? { toolIntent: JSON.parse(row.tool_intent_json) as ProposedTaskStep["toolIntent"] } : {}),
     status: row.status, verificationStatus: row.verification_status,
     resultSummary: row.result_summary,
     evidenceRefs: JSON.parse(row.evidence_refs_json) as string[],
@@ -120,6 +122,7 @@ export class TaskPlanRepository {
         dependencies: JSON.parse(row.dependencies_json),
         verificationCriteria: JSON.parse(row.verification_criteria_json),
         requiredCapability: row.required_capability, riskLevel: row.risk_level,
+        toolIntent: row.tool_intent_json ? JSON.parse(row.tool_intent_json) : null,
         status: row.status, verificationStatus: row.verification_status,
         resultSummary: row.result_summary, evidenceRefs: JSON.parse(row.evidence_refs_json),
         createdAt: row.created_at, updatedAt: row.updated_at
@@ -180,7 +183,10 @@ export class TaskPlanRepository {
           new Set(step.dependencies).size !== step.dependencies.length ||
           !step.verificationCriteria.length || step.verificationCriteria.length > 5 ||
           (step.requiredCapability === "user_action" && step.riskLevel === "read_only") ||
-          (step.requiredCapability === "public_read" && step.riskLevel !== "read_only"))) {
+          (step.requiredCapability === "public_read" && (step.riskLevel !== "read_only" || !step.toolIntent ||
+            !["web_search", "read_public_page", "read_github_releases"].includes(step.toolIntent.toolId) ||
+            typeof step.toolIntent.arguments !== "object" || step.toolIntent.arguments === null)) ||
+          (step.requiredCapability !== "public_read" && step.toolIntent !== undefined))) {
       throw new Error("TASK_PLAN_INPUT_INVALID");
     }
     const existing = this.database.prepare(
@@ -208,12 +214,12 @@ export class TaskPlanRepository {
           INSERT INTO task_plan_steps (
             id, plan_id, principal_id, step_no, title, description,
             dependencies_json, verification_criteria_json, required_capability, risk_level,
-            status, verification_status, evidence_refs_json, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'not_started', '[]', ?, ?)
+            status, verification_status, evidence_refs_json, created_at, updated_at, tool_intent_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'not_started', '[]', ?, ?, ?)
         `).run(randomUUID(), planId, input.principalId, step.stepNo, step.title,
           step.description, JSON.stringify(step.dependencies),
           JSON.stringify(step.verificationCriteria), step.requiredCapability,
-          step.riskLevel, now, now);
+          step.riskLevel, now, now, step.toolIntent ? JSON.stringify(step.toolIntent) : null);
       }
       this.appendEvent({ planId, principalId: input.principalId, eventType: "plan_proposed",
         actorType: "agent", actorId: "guifen-core", payload: { sourceTurnId: input.sourceTurnId },
@@ -299,7 +305,7 @@ export class TaskPlanRepository {
 
   recordStepObservation(input: {
     principalId: string; planId: string; stepId: string; actorId: string;
-    resultSummary: string; evidenceRefs: readonly string[];
+    resultSummary: string; evidenceRefs: readonly string[]; actorType?: "user" | "agent" | "system";
   }): TaskPlanRecord {
     if (input.resultSummary.trim().length < 1 || input.resultSummary.length > 2000 ||
         input.evidenceRefs.length < 1 || input.evidenceRefs.length > 10 ||
@@ -311,12 +317,32 @@ export class TaskPlanRepository {
     ).get(input.planId, input.principalId) as { conversation_id: string } | undefined;
     if (!planScope) throw new Error("TASK_PLAN_NOT_FOUND");
     for (const ref of input.evidenceRefs) {
-      if (!ref.startsWith("dialogue_turn:")) throw new Error("TASK_PLAN_EVIDENCE_REF_UNSUPPORTED");
-      const turnId = ref.slice("dialogue_turn:".length);
-      const source = this.database.prepare(
-        "SELECT 1 AS found FROM dialogue_turns WHERE id = ? AND principal_id = ? AND conversation_id = ?"
-      ).get(turnId, input.principalId, planScope.conversation_id);
-      if (!source) throw new Error("TASK_PLAN_EVIDENCE_NOT_FOUND_OR_OUT_OF_SCOPE");
+      if (ref.startsWith("dialogue_turn:")) {
+        const turnId = ref.slice("dialogue_turn:".length);
+        const source = this.database.prepare(
+          "SELECT 1 AS found FROM dialogue_turns WHERE id = ? AND principal_id = ? AND conversation_id = ?"
+        ).get(turnId, input.principalId, planScope.conversation_id);
+        if (!source) throw new Error("TASK_PLAN_EVIDENCE_NOT_FOUND_OR_OUT_OF_SCOPE");
+      } else if (ref.startsWith("research_execution:")) {
+        const executionId = ref.slice("research_execution:".length);
+        const source = this.database.prepare(`
+          SELECT e.tool_id, e.input_sha256, s.tool_intent_json
+          FROM research_tool_executions e
+          JOIN model_invocations mi ON mi.id = e.invocation_id
+          JOIN task_plan_steps s ON s.id = e.task_plan_step_id AND s.id = ?
+          WHERE e.id = ? AND e.task_plan_step_id = ? AND e.status IN ('succeeded', 'failed')
+            AND mi.principal_id = ? AND mi.conversation_id = ?
+        `).get(input.stepId, executionId, input.stepId, input.principalId, planScope.conversation_id) as
+          { tool_id: string; input_sha256: string; tool_intent_json: string | null } | undefined;
+        if (!source || !source.tool_intent_json) throw new Error("TASK_PLAN_EVIDENCE_NOT_FOUND_OR_OUT_OF_SCOPE");
+        const plannedIntent = JSON.parse(source.tool_intent_json) as { toolId?: unknown; arguments?: unknown };
+        if (plannedIntent.toolId !== source.tool_id ||
+            source.input_sha256 !== sha256(JSON.stringify(plannedIntent.arguments))) {
+          throw new Error("TASK_PLAN_EVIDENCE_TOOL_INTENT_MISMATCH");
+        }
+      } else {
+        throw new Error("TASK_PLAN_EVIDENCE_REF_UNSUPPORTED");
+      }
     }
     const now = new Date().toISOString();
     const apply = this.database.transaction(() => {
@@ -332,7 +358,7 @@ export class TaskPlanRepository {
         WHERE id = ? AND principal_id = ?
       `).run(input.resultSummary.trim(), JSON.stringify(refs), now, input.stepId, input.principalId);
       this.appendEvent({ planId: input.planId, principalId: input.principalId, stepId: input.stepId,
-        eventType: "step_observed", actorType: "user", actorId: input.actorId,
+        eventType: "step_observed", actorType: input.actorType ?? "user", actorId: input.actorId,
         payload: { evidenceRefs: refs, resultSummary: input.resultSummary.trim() }, now });
       this.writeCheckpoint(input.planId, input.principalId, now);
     });
@@ -423,6 +449,71 @@ export class TaskPlanRepository {
     });
     apply.immediate();
     return this.getPlan(principalId, planId)!;
+  }
+
+  recoverInterruptedExecutions(): number {
+    const interrupted = this.database.prepare(`
+      SELECT s.id AS step_id, s.plan_id, s.principal_id, s.tool_intent_json
+      FROM task_plan_steps s
+      JOIN task_plans p ON p.id = s.plan_id AND p.principal_id = s.principal_id
+      WHERE s.status = 'in_progress'
+      ORDER BY s.updated_at, s.id
+    `).all() as Array<{ step_id: string; plan_id: string; principal_id: string; tool_intent_json: string | null }>;
+    let recovered = 0;
+    for (const item of interrupted) {
+      const execution = this.database.prepare(`
+        SELECT id, status, tool_id, input_sha256 FROM research_tool_executions
+        WHERE task_plan_step_id = ?
+        ORDER BY started_at DESC, sequence_no DESC LIMIT 1
+      `).get(item.step_id) as { id: string; status: string; tool_id: string; input_sha256: string } | undefined;
+      const intent = item.tool_intent_json
+        ? JSON.parse(item.tool_intent_json) as { toolId?: unknown; arguments?: unknown } : null;
+      const executionMatchesIntent = Boolean(execution && intent &&
+        execution.tool_id === intent.toolId &&
+        execution.input_sha256 === sha256(JSON.stringify(intent.arguments)));
+      const now = new Date().toISOString();
+      const apply = this.database.transaction(() => {
+        if (execution && executionMatchesIntent && (execution.status === "succeeded" || execution.status === "failed")) {
+          this.database.prepare(`
+            UPDATE task_plan_steps SET status = 'awaiting_verification',
+              verification_status = 'pending',
+              result_summary = ?, evidence_refs_json = ?, updated_at = ?
+            WHERE id = ? AND principal_id = ? AND status = 'in_progress'
+          `).run(
+            "Core 重启后从研究执行审计恢复结果；请检查原始执行记录后再确认。",
+            JSON.stringify(["research_execution:" + execution.id]),
+            now, item.step_id, item.principal_id
+          );
+          this.appendEvent({
+            planId: item.plan_id, principalId: item.principal_id, stepId: item.step_id,
+            eventType: "step_observed", actorType: "system",
+            payload: { recovered: true, executionId: execution.id, executionStatus: execution.status },
+            now
+          });
+        } else {
+          this.database.prepare(`
+            UPDATE task_plan_steps SET status = 'blocked', verification_status = 'failed',
+              result_summary = ?, updated_at = ?
+            WHERE id = ? AND principal_id = ? AND status = 'in_progress'
+          `).run(
+            "Core 重启时工具执行结果无法确认；为避免重复执行，步骤已阻塞，需人工检查。",
+            now, item.step_id, item.principal_id
+          );
+          this.database.prepare("UPDATE task_plans SET status = 'blocked', updated_at = ? WHERE id = ? AND principal_id = ?")
+            .run(now, item.plan_id, item.principal_id);
+          this.appendEvent({
+            planId: item.plan_id, principalId: item.principal_id, stepId: item.step_id,
+            eventType: "step_failed", actorType: "system",
+            payload: { recovered: true, executionId: execution?.id ?? null, executionStatus: execution?.status ?? "missing", automaticRetry: false },
+            now
+          });
+        }
+        this.writeCheckpoint(item.plan_id, item.principal_id, now);
+      });
+      apply.immediate();
+      recovered += 1;
+    }
+    return recovered;
   }
 
   listEvents(principalId: string, planId: string): Array<Record<string, unknown>> {

@@ -170,6 +170,12 @@ export class ExternalToolRegistry {
     this.tools.set(tool.id, tool as ExternalToolDefinition<unknown, unknown>);
   }
 
+  validateReadOnlyInput(toolId: string, input: unknown): boolean {
+    const tool = this.tools.get(toolId);
+    return Boolean(tool && tool.permission === "public_read" &&
+      tool.trust === "untrusted_public_data" && tool.inputSchema(input));
+  }
+
   list(): ReadonlyArray<Pick<ExternalToolDefinition, "id" | "description" | "permission" | "trust" | "parameters">> {
     return [...this.tools.values()].map(({ id, description, permission, trust, parameters }) => ({
       id, description, permission, trust, parameters
