@@ -207,13 +207,23 @@ function syncResponsesFromJournal(plan: EvaluationRunPlan, journal: EvaluationSt
       if (!final.raw_answer_ref || final.trace_refs.length === 0) {
         throw new Error("EVALUATION_COMPLETED_CASE_EVIDENCE_MISSING");
       }
+      const answerPath = ensureOutsideRepository(final.raw_answer_ref);
+      const answerStat = lstatSync(answerPath);
+      if (!answerStat.isFile() || answerStat.isSymbolicLink()) throw new Error("EVALUATION_ANSWER_ARTIFACT_INVALID");
+      const answer = readJson(answerPath) as Record<string, unknown>;
+      if (answer.run_id !== plan.run_id || answer.case_id !== item.id ||
+          answer.request_id !== final.request_id || typeof answer.answer !== "string" || !answer.answer.trim()) {
+        throw new Error("EVALUATION_ANSWER_ARTIFACT_IDENTITY_MISMATCH");
+      }
       const tracePath = ensureOutsideRepository(final.trace_refs[0]!);
       const traceStat = lstatSync(tracePath);
       if (!traceStat.isFile() || traceStat.isSymbolicLink()) throw new Error("EVALUATION_TRACE_ARTIFACT_INVALID");
       const trace = readJson(tracePath) as Record<string, unknown>;
+      if (trace.run_id !== plan.run_id || trace.case_id !== item.id ||
+          trace.request_id !== final.request_id) throw new Error("EVALUATION_TRACE_ARTIFACT_IDENTITY_MISMATCH");
       const usage = trace.token_usage as Record<string, unknown> | null;
       return {
-        case_id: item.id, status: "completed" as const, raw_answer_ref: final.raw_answer_ref,
+        case_id: item.id, status: "completed" as const, raw_answer_ref: answerPath,
         context_manifest_ref: null, trace_refs: [...final.trace_refs], latency_ms: null,
         input_tokens: typeof usage?.inputTokens === "number" ? usage.inputTokens : null,
         output_tokens: typeof usage?.outputTokens === "number" ? usage.outputTokens : null,
