@@ -57,6 +57,8 @@ function validateDocument(value: unknown): EvaluationJournalDocument {
     throw new Error("EVALUATION_JOURNAL_RESERVATION_INVALID");
   }
   const ids = new Set<string>();
+  const requestIds = new Set<string>();
+  let committedAndReserved = 0;
   for (const item of doc.cases) {
     assertCaseId(item.case_id);
     if (ids.has(item.case_id)) throw new Error("EVALUATION_JOURNAL_CASE_DUPLICATE");
@@ -64,9 +66,14 @@ function validateDocument(value: unknown): EvaluationJournalDocument {
     if (!["pending", "dispatching", "completed", "failed", "indeterminate"].includes(item.status)) {
       throw new Error("EVALUATION_JOURNAL_STATUS_INVALID");
     }
-    if (item.request_id !== null) assertRequestId(item.request_id);
+    if (item.request_id !== null) {
+      assertRequestId(item.request_id);
+      if (requestIds.has(item.request_id)) throw new Error("EVALUATION_JOURNAL_REQUEST_ID_DUPLICATE");
+      requestIds.add(item.request_id);
+    }
     if (item.reserved_cost_micros !== null) assertSafeInteger(item.reserved_cost_micros, "EVALUATION_JOURNAL_RESERVATION_INVALID");
     if (item.actual_cost_micros !== null) assertSafeInteger(item.actual_cost_micros, "EVALUATION_JOURNAL_COST_INVALID");
+    committedAndReserved += item.actual_cost_micros ?? item.reserved_cost_micros ?? 0;
     if (!Array.isArray(item.trace_refs) || !item.trace_refs.every((ref: unknown) => typeof ref === "string" && ref.length > 0)) {
       throw new Error("EVALUATION_JOURNAL_TRACE_INVALID");
     }
@@ -74,11 +81,21 @@ function validateDocument(value: unknown): EvaluationJournalDocument {
         (item.request_id === null || item.reserved_cost_micros === null)) {
       throw new Error("EVALUATION_JOURNAL_UNCERTAIN_CASE_INVALID");
     }
+    if (item.status === "pending" &&
+        (item.request_id !== null || item.reserved_cost_micros !== null || item.actual_cost_micros !== null)) {
+      throw new Error("EVALUATION_JOURNAL_PENDING_CASE_INVALID");
+    }
     if (item.status === "completed" &&
         (item.request_id === null || item.actual_cost_micros === null ||
          item.reserved_cost_micros !== null || !item.raw_answer_ref)) {
       throw new Error("EVALUATION_JOURNAL_COMPLETED_CASE_INVALID");
     }
+    if (item.status === "failed" && item.reserved_cost_micros !== null) {
+      throw new Error("EVALUATION_JOURNAL_FAILED_CASE_INVALID");
+    }
+  }
+  if (committedAndReserved > doc.budget_limit_micros) {
+    throw new Error("EVALUATION_JOURNAL_BUDGET_EXCEEDED");
   }
   return doc;
 }
@@ -308,13 +325,14 @@ export class EvaluationExecutionJournal {
   }
 
   private persist(next: EvaluationJournalDocument, exclusive = false): void {
+    const validatedNext = validateDocument(next);
     const lock = this.path + ".lock";
     try { mkdirSync(lock, { mode: 0o700 }); }
     catch { throw new Error("EVALUATION_JOURNAL_LOCKED"); }
     const temporary = this.path + ".tmp-" + randomUUID();
     let fd: number | undefined;
     try {
-      const serialized = JSON.stringify(next, null, 2) + "\n";
+      const serialized = JSON.stringify(validatedNext, null, 2) + "\n";
       fd = openSync(temporary, "wx", 0o600);
       writeFileSync(fd, serialized, "utf8");
       fsyncSync(fd);
@@ -332,7 +350,7 @@ export class EvaluationExecutionJournal {
       renameSync(temporary, this.path);
       const dirFd = openSync(dirname(this.path), "r");
       try { fsyncSync(dirFd); } finally { closeSync(dirFd); }
-      this.document = validateDocument(next);
+      this.document = validatedNext;
     } catch (error) {
       if (fd !== undefined) closeSync(fd);
       try { rmSync(temporary, { force: true }); } catch { /* best effort cleanup */ }
