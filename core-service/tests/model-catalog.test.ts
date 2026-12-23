@@ -36,7 +36,7 @@ test("catalog has a versioned model entry and evidence sources for every support
   assert.ok(MODEL_PRICE_CATALOG.every(price => price.source.startsWith("https://")));
   const openai = MODEL_CATALOG.find(model => model.modelId === "gpt-5.4-mini");
   assert.ok(openai?.providerCapabilities.includes("image_input"));
-  assert.ok(!openai?.coreCapabilities.includes("image_input"));
+  assert.ok(!openai?.coreCapabilities.includes("native_web_search"));
 });
 
 test("candidate filtering requires configured credentials, Core capabilities, context and output limits", () => {

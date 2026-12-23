@@ -58,9 +58,9 @@ export function registerAdminModelRoutes(
         properties: {
           requiredCapabilities: {
             type: "array",
-            maxItems: 4,
+            maxItems: 5,
             uniqueItems: true,
-            items: { type: "string", enum: ["text", "streaming", "function_calling", "native_web_search"] }
+            items: { type: "string", enum: ["text", "reasoning", "streaming", "function_calling", "native_web_search"] }
           },
           inputTokens: { type: "integer", minimum: 0, maximum: 2_000_000 },
           maxOutputTokens: { type: "integer", minimum: 1, maximum: 500_000 },

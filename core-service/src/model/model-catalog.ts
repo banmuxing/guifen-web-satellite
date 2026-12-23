@@ -9,7 +9,7 @@ export const MODEL_CATALOG_VERSION = "2026-12-23.1";
 export const MODEL_PRICE_CATALOG_VERSION = "2026-12-23.1";
 export const MODEL_PRICE_MAX_AGE_DAYS = 30;
 
-export type ModelCoreCapability = "text" | "streaming" | "function_calling" | "native_web_search";
+export type ModelCoreCapability = "text" | "reasoning" | "streaming" | "function_calling" | "native_web_search";
 export type ModelProviderId = "deepseek" | "openai" | "gemini";
 
 export interface ModelCatalogEntry {
