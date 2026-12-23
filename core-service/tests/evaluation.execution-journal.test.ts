@@ -48,8 +48,8 @@ test("reserves the maximum per-case cost before dispatch and trips the budget fu
 test("indeterminate requests retain their reservation until authoritative reconciliation", t => {
   const path = fixture(t);
   const journal = create(path, 12_000_000, 6_000_000);
+  // Simulate process death immediately after beginDispatch() fsyncs the request ID.
   journal.beginDispatch("case-1", "request-1");
-  journal.markIndeterminate("case-1", "NETWORK_OUTCOME_UNKNOWN");
 
   const recovered = EvaluationExecutionJournal.open(path);
   assert.deepEqual(recovered.pendingCaseIds(), ["case-2"]);
@@ -72,8 +72,8 @@ test("indeterminate requests retain their reservation until authoritative reconc
 test("reconciles a definite Core failure without blindly releasing the reservation", t => {
   const path = fixture(t);
   const journal = create(path, 12_000_000, 6_000_000);
+  // A process may die before it can transition dispatching -> indeterminate.
   journal.beginDispatch("case-1", "request-1");
-  journal.markIndeterminate("case-1", "CONNECTION_RESET");
   journal.reconcileFailed({
     caseId: "case-1", actualCostMicros: 500_000,
     errorCode: "CORE_REQUEST_FAILED"
