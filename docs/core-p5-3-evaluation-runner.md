@@ -40,7 +40,7 @@ No Langfuse SDK, server, external tracing, or private conversation export is add
 
 ## Commands
 
-Run from the `core-service` directory after `npm run build`. The output directory must be an absolute path outside the repository; the CLI creates it with owner-only permissions.
+Run from the `core-service` directory after `npm run build`. The output directory must be an absolute path outside the repository and must not already exist; the CLI creates it with owner-only permissions.
 
 Prepare an evaluation package (no model call is made):
 

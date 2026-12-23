@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   buildEvaluationRunRecord,
@@ -83,10 +83,9 @@ function writeNew(path: string, value: unknown): void {
 
 function prepare(flags: Flags): void {
   const outputDir = ensureOutsideRepository(required(flags, "out-dir"));
-  if (existsSync(outputDir) && readdirSync(outputDir).length > 0) {
-    throw new Error("EVALUATION_OUTPUT_DIRECTORY_NOT_EMPTY");
-  }
+  if (existsSync(outputDir)) throw new Error("EVALUATION_OUTPUT_DIRECTORY_ALREADY_EXISTS");
   mkdirSync(outputDir, { recursive: true, mode: 0o700 });
+  chmodSync(outputDir, 0o700);
   const datasetRaw = readFileSync(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
   let modelSettings: unknown = {};
   if (flags.has("model-settings-json")) {
