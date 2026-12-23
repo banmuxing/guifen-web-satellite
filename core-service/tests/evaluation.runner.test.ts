@@ -147,6 +147,7 @@ test("compares only completed runs with identical benchmark content", async () =
   const plan = planFor();
   const responses = await responsesFor(plan);
   const baseline = buildEvaluationRunRecord({
+    datasetRaw,
     plan,
     responses,
     review: reviewFor(plan, 4),
