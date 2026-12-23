@@ -116,7 +116,10 @@ function validateDocument(value: unknown): EvaluationJournalDocument {
          item.reserved_cost_micros !== null || !item.raw_answer_ref)) {
       throw new Error("EVALUATION_JOURNAL_COMPLETED_CASE_INVALID");
     }
-    if (item.status === "failed" && item.reserved_cost_micros !== null) {
+    if (item.status === "failed" &&
+        (item.reserved_cost_micros !== null ||
+         (item.request_id === null && item.actual_cost_micros !== null) ||
+         (item.request_id !== null && item.actual_cost_micros === null))) {
       throw new Error("EVALUATION_JOURNAL_FAILED_CASE_INVALID");
     }
     if (item.status === "completed" &&
