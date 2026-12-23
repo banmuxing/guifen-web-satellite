@@ -24,7 +24,15 @@ export interface CoreEvaluationExecution {
   readonly turnId: string;
   readonly rawAnswerRef: string;
   readonly traceRefs: readonly string[];
-  readonly traceStatus: "not_exposed_by_core_request_api";
+  readonly traceStatus: "available" | "unavailable";
+  readonly tokenUsage: {
+    readonly inputTokens: number | null;
+    readonly outputTokens: number | null;
+    readonly totalTokens: number | null;
+    readonly cacheHitInputTokens: number | null;
+    readonly cacheMissInputTokens: number | null;
+    readonly reasoningTokens: number | null;
+  } | null;
   readonly latencyMs: number;
 }
 
@@ -216,7 +224,7 @@ export class CoreEvaluationAdapter {
       if (turn?.requestId === requestId && turn.status === "completed") {
         const message = parseAssistantMessage(body);
         if (!message) throw new CoreEvaluationAdapterError("CORE_EVALUATION_COMPLETED_WITHOUT_ANSWER", "indeterminate");
-        return this.persistAnswer(caseId, requestId, turn.id, message.content, startedAt);
+        return await this.persistAnswer(caseId, requestId, turn.id, message.content, startedAt);
       }
       // A 202 or malformed 2xx is resolved only by querying the same request ID.
     }
@@ -267,7 +275,7 @@ export class CoreEvaluationAdapter {
       if (turn.status === "completed") {
         const message = parseAssistantMessage(body);
         if (!message) throw new CoreEvaluationAdapterError("CORE_EVALUATION_COMPLETED_WITHOUT_ANSWER", "indeterminate");
-        return this.persistAnswer(caseId, requestId, turn.id, message.content, startedAt);
+        return await this.persistAnswer(caseId, requestId, turn.id, message.content, startedAt);
       }
       if (turn.status === "failed") {
         throw new CoreEvaluationAdapterError("CORE_EVALUATION_CORE_TURN_FAILED", "terminal_failure");
@@ -282,9 +290,10 @@ export class CoreEvaluationAdapter {
     throw new CoreEvaluationAdapterError("CORE_EVALUATION_POLL_LIMIT_REACHED", "indeterminate");
   }
 
-  private persistAnswer(
+  private async persistAnswer(
     caseId: string, requestId: string, turnId: string, answer: string, startedAt: number
-  ): CoreEvaluationExecution {
+  ): Promise<CoreEvaluationExecution> {
+    const evidence = await this.captureEvidence(caseId, requestId, turnId);
     const requestedDirectory = resolve(this.config.artifactDirectory);
     mkdirSync(requestedDirectory, { recursive: true, mode: 0o700 });
     const directory = realpathSync(requestedDirectory);
@@ -310,8 +319,10 @@ export class CoreEvaluationAdapter {
         }
         chmodSync(target, 0o600);
         return {
-          requestId, turnId, rawAnswerRef: target, traceRefs: [],
-          traceStatus: "not_exposed_by_core_request_api",
+          requestId, turnId, rawAnswerRef: target,
+          traceRefs: evidence.traceRef ? [evidence.traceRef] : [],
+          traceStatus: evidence.traceRef ? "available" : "unavailable",
+          tokenUsage: evidence.tokenUsage,
           latencyMs: Math.max(0, Date.now() - startedAt)
         };
       } catch {
@@ -329,7 +340,9 @@ export class CoreEvaluationAdapter {
         turn_id: turnId,
         answer,
         captured_at: new Date().toISOString(),
-        trace_status: "not_exposed_by_core_request_api"
+        trace_status: evidence.traceRef ? "available" : "unavailable",
+        trace_ref: evidence.traceRef,
+        token_usage: evidence.tokenUsage
       }, null, 2) + "\n", "utf8");
       fsyncSync(fd);
     } finally {
@@ -339,10 +352,122 @@ export class CoreEvaluationAdapter {
     const directoryFd = openSync(directory, "r");
     try { fsyncSync(directoryFd); } finally { closeSync(directoryFd); }
     return {
-      requestId, turnId, rawAnswerRef: target, traceRefs: [],
-      traceStatus: "not_exposed_by_core_request_api",
+      requestId, turnId, rawAnswerRef: target,
+      traceRefs: evidence.traceRef ? [evidence.traceRef] : [],
+      traceStatus: evidence.traceRef ? "available" : "unavailable",
+      tokenUsage: evidence.tokenUsage,
       latencyMs: Math.max(0, Date.now() - startedAt)
     };
+  }
+
+  private async captureEvidence(
+    caseId: string, requestId: string, turnId: string
+  ): Promise<{
+    traceRef: string | null;
+    tokenUsage: CoreEvaluationExecution["tokenUsage"];
+  }> {
+    try {
+      const response = await this.fetchWithTimeout(
+        new URL("/core/v1/requests/" + encodeURIComponent(requestId) + "/evidence", this.baseUrl).toString(),
+        {
+          method: "GET",
+          headers: {
+            cookie: "__Secure-guifen_core=" + this.config.deviceToken,
+            accept: "application/json"
+          },
+          redirect: "error"
+        }
+      );
+      if (!response.ok) return { traceRef: null, tokenUsage: null };
+      const root = parseObject(await response.json());
+      const turn = parseObject(root?.turn);
+      const invocation = parseObject(root?.modelInvocation);
+      const usage = parseObject(invocation?.usage);
+      const rawExecutions = root?.researchExecutions;
+      if (root?.evidenceVersion !== 1 || turn?.status !== "completed" ||
+          invocation?.status !== "completed" || !usage || !Array.isArray(rawExecutions)) {
+        return { traceRef: null, tokenUsage: null };
+      }
+      const count = (value: unknown): number | null =>
+        value === null ? null : Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : null;
+      const tokenUsage = {
+        inputTokens: count(usage.inputTokens),
+        outputTokens: count(usage.outputTokens),
+        totalTokens: count(usage.totalTokens),
+        cacheHitInputTokens: count(usage.cacheHitInputTokens),
+        cacheMissInputTokens: count(usage.cacheMissInputTokens),
+        reasoningTokens: count(usage.reasoningTokens)
+      };
+      const executions = rawExecutions.map(value => {
+        const item = parseObject(value);
+        if (!item || typeof item.id !== "string" || !Number.isSafeInteger(item.sequenceNo) ||
+            typeof item.toolId !== "string" ||
+            !["pending", "succeeded", "failed", "indeterminate"].includes(String(item.status)) ||
+            typeof item.startedAt !== "string" ||
+            !(item.completedAt === null || typeof item.completedAt === "string") ||
+            !(item.durationMs === null || (Number.isSafeInteger(item.durationMs) && Number(item.durationMs) >= 0)) ||
+            !(item.errorCode === null || typeof item.errorCode === "string") ||
+            !(item.resultSha256 === null || (typeof item.resultSha256 === "string" && /^[a-f0-9]{64}$/i.test(item.resultSha256))) ||
+            typeof item.reused !== "boolean" ||
+            !(item.targetUrl === null || (typeof item.targetUrl === "string" && item.targetUrl.startsWith("https://")))) {
+          throw new Error("CORE_EVALUATION_EVIDENCE_INVALID");
+        }
+        return {
+          id: item.id,
+          sequenceNo: item.sequenceNo,
+          toolId: item.toolId,
+          status: item.status,
+          startedAt: item.startedAt,
+          completedAt: item.completedAt,
+          durationMs: item.durationMs,
+          errorCode: item.errorCode,
+          resultSha256: item.resultSha256,
+          reused: item.reused,
+          targetUrl: item.targetUrl
+        };
+      });
+      const evidenceArtifact = {
+        schema_version: "1.0.0",
+        run_id: this.config.runId,
+        case_id: caseId,
+        request_id: requestId,
+        turn_id: turnId,
+        provider: typeof invocation.provider === "string" ? invocation.provider : null,
+        model: typeof invocation.model === "string" ? invocation.model : null,
+        status: invocation.status,
+        duration_ms: Number.isSafeInteger(invocation.durationMs) ? invocation.durationMs : null,
+        token_usage: tokenUsage,
+        research_executions: executions,
+        billing: root?.billing ?? { status: "unavailable", actualCostMicros: null },
+        captured_at: new Date().toISOString()
+      };
+      const directory = resolve(this.config.artifactDirectory);
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+      const tracePath = resolve(directory, "trace-" + caseId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json");
+      const serialized = JSON.stringify(evidenceArtifact, null, 2) + "\n";
+      if (existsSync(tracePath)) {
+        const stat = lstatSync(tracePath);
+        if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("CORE_EVALUATION_EVIDENCE_ARTIFACT_INVALID");
+        const existing = JSON.parse(readFileSync(tracePath, "utf8")) as Record<string, unknown>;
+        if (existing.run_id !== this.config.runId || existing.case_id !== caseId ||
+            existing.request_id !== requestId || existing.turn_id !== turnId ||
+            JSON.stringify(existing.token_usage) !== JSON.stringify(tokenUsage)) {
+          throw new Error("CORE_EVALUATION_EVIDENCE_ARTIFACT_CONFLICT");
+        }
+        chmodSync(tracePath, 0o600);
+      } else {
+        const temporary = tracePath + ".tmp-" + randomUUID();
+        const fd = openSync(temporary, "wx", 0o600);
+        try { writeFileSync(fd, serialized, "utf8"); fsyncSync(fd); }
+        finally { closeSync(fd); }
+        renameSync(temporary, tracePath);
+        const directoryFd = openSync(directory, "r");
+        try { fsyncSync(directoryFd); } finally { closeSync(directoryFd); }
+      }
+      return { traceRef: tracePath, tokenUsage };
+    } catch {
+      return { traceRef: null, tokenUsage: null };
+    }
   }
 
   private async fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
