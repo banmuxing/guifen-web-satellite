@@ -231,8 +231,10 @@ export async function runJournaledEvaluation(
     results.set(caseId, result);
     return result;
   };
+  const settleCost = options.settleActualCostMicros;
+  if (!settleCost) throw new Error("EVALUATION_PER_CASE_COST_SETTLEMENT_REQUIRED");
   const settle = async (caseId: string, requestId: string, phase: "completed" | "failed") => {
-    const amount = await options.settleActualCostMicros({ caseId, requestId, phase });
+    const amount = await settleCost({ caseId, requestId, phase });
     if (!isCost(amount)) throw new Error("EVALUATION_COST_EVIDENCE_INVALID");
     return amount;
   };
