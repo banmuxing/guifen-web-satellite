@@ -245,6 +245,20 @@ function safeResearchUrl(value: unknown): string {
     return "";
   }
 }
+function hasUsablePageReadEvidence(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const data = value as Record<string, unknown>;
+  if (typeof data.contentCharacters !== "number" || !Number.isSafeInteger(data.contentCharacters) || data.contentCharacters <= 0 ||
+      !Array.isArray(data.sourceEvidence) || data.sourceEvidence.length === 0) return false;
+  return data.sourceEvidence.every(item => {
+    if (typeof item !== "object" || item === null) return false;
+    const source = item as Record<string, unknown>;
+    return Boolean(safeResearchUrl(source.url)) &&
+      typeof source.extractedCharacters === "number" && Number.isSafeInteger(source.extractedCharacters) &&
+      source.extractedCharacters > 0 &&
+      typeof source.extractedSha256 === "string" && /^[a-f0-9]{64}$/iu.test(source.extractedSha256);
+  });
+}
 
 function safeResearchExcerpt(value: unknown, maxLength = 1_000): string {
   if (typeof value !== "string") return "";
@@ -318,14 +332,17 @@ export function buildResearchExecutionStatusSummary(records: readonly ResearchEx
     "**本轮研究工具执行记录（Core 审计）**"
   ];
   for (const record of records.slice(0, 8)) {
-    const status = record.result.ok ? "成功" : "失败";
-    const reuse = record.reused ? "；缓存复用（本次未重新发起读取）" : "；本轮实际执行";
-    const error = record.result.ok ? "" : "；错误码 " + safeResearchLabel(record.result.error, 120);
     const data = typeof record.result.data === "object" && record.result.data !== null
       ? record.result.data as Record<string, unknown> : {};
+    const evidenceMissing = record.toolId === "read_public_page" && record.result.ok &&
+      !hasUsablePageReadEvidence(record.result.data);
+    const status = !record.result.ok ? "失败" : evidenceMissing ? "调用成功但证据不可用" : "成功";
+    const reuse = record.reused ? "；缓存复用（本次未重新发起读取）" : "；本轮实际执行";
+    const error = record.result.ok ? "" : "；错误码 " + safeResearchLabel(record.result.error, 120);
+    const evidenceNote = evidenceMissing ? "；sourceEvidence 缺失或无效，不能作为可引用正文证据" : "";
     const url = safeResearchUrl(record.requestedUrl ?? data.url);
     lines.push("- " + safeResearchLabel(record.toolId, 80) + "：" + status + reuse +
-      (url ? "；目标 " + url : "") + error + "。");
+      (url ? "；目标 " + url : "") + error + evidenceNote + "。");
   }
   if (records.length > 8) lines.push("- 其余 " + (records.length - 8) + " 条执行记录未在此摘要中展开。");
   lines.push("以上执行状态来自 Core 工具执行记录；模型正文中的描述不能覆盖这些状态。");
@@ -340,8 +357,7 @@ function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[],
     const data = typeof record.result.data === "object" && record.result.data !== null
       ? record.result.data as Record<string, unknown> : {};
     if (record.toolId === "read_public_page") {
-      const characters = data.contentCharacters;
-      if (typeof characters !== "number" || !Number.isSafeInteger(characters) || characters <= 0) continue;
+      if (!hasUsablePageReadEvidence(data)) continue;
       const url = safeResearchUrl(data.url ?? record.requestedUrl);
       if (!url || !answerText.includes(url)) continue;
       const title = safeResearchLabel(data.title, 140) || "已读取的网页";
@@ -978,8 +994,7 @@ export class CognitionService {
     const hasSuccessfulPageRead = researchExecutions.some(record => {
       if (record.toolId !== "read_public_page" || !record.result.ok ||
           typeof record.result.data !== "object" || record.result.data === null) return false;
-      const data = record.result.data as Record<string, unknown>;
-      return typeof data.contentCharacters === "number" && data.contentCharacters > 0;
+      return hasUsablePageReadEvidence(record.result.data);
     });
     const hasSuccessfulGitHubApiRead = researchExecutions.some(record => {
       if (record.toolId !== "read_github_releases" || !record.result.ok ||
@@ -999,10 +1014,8 @@ export class CognitionService {
     );
     const missingRequiredPage = researchIntent.requiredPageUrls.length > 0 && !researchIntent.requiredPageUrls.every(url =>
       researchExecutions.some(record => record.toolId === "read_public_page" && record.result.ok &&
-        typeof record.result.data === "object" && record.result.data !== null &&
         record.requestedUrl === url &&
-        typeof (record.result.data as Record<string, unknown>).contentCharacters === "number" &&
-        Number((record.result.data as Record<string, unknown>).contentCharacters) > 0));
+        hasUsablePageReadEvidence(record.result.data)));
     const missingRequiredApi = researchIntent.requiredGitHubApiUrls.length > 0 && !researchIntent.requiredGitHubApiUrls.every(url =>
       researchExecutions.some(record => record.toolId === "read_github_releases" && record.result.ok &&
         typeof record.result.data === "object" && record.result.data !== null &&
@@ -1012,7 +1025,7 @@ export class CognitionService {
         ((record.result.data as Record<string, unknown>).apiRequests as unknown[]).length > 0));
     const researchEvidenceGateNotice = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete
       ? "本轮研究证据未达到用户要求：" + [
-          ...(missingRequiredPage ? ["指定网页正文未成功读取"] : []),
+          ...(missingRequiredPage ? ["指定网页正文读取失败，或缺少有效 sourceEvidence 来源归属"] : []),
           ...(missingRequiredApi ? ["指定 GitHub Releases API 未成功核实"] : []),
           ...(requiredSourceCountExceeded ? ["必需来源数量超过 Core 单轮上限（" + MAX_RESEARCH_TOOL_CALLS + " 次）；为避免部分读取，本轮未执行任何指定来源"] : []),
           ...(requiredSourceBudgetExceeded && !requiredSourceCountExceeded ? ["必需来源未能完整进入本轮模型请求（工具结果预算超限）"] : []),
