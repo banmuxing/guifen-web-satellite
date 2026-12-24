@@ -133,7 +133,7 @@ function assertDataset(dataset: EvaluationDataset): void {
   if (dataset.benchmark_id !== "guifen-core-agent-capability-baseline") {
     throw new Error("EVALUATION_BENCHMARK_ID_INVALID");
   }
-  if (dataset.cases.length !== 100) throw new Error("EVALUATION_DATASET_CASE_COUNT_INVALID");
+  if (dataset.cases.length < 1) throw new Error("EVALUATION_DATASET_CASE_COUNT_INVALID");
   if (Object.keys(dataset.category_counts).length !== EVALUATION_CATEGORIES.length ||
       EVALUATION_CATEGORIES.some(category => !(category in dataset.category_counts))) {
     throw new Error("EVALUATION_DATASET_CATEGORY_KEYS_INVALID");

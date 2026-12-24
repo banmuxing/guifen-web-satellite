@@ -115,12 +115,35 @@ function writeNew(path: string, value: unknown): void {
   writeFileSync(path, JSON.stringify(value, null, 2) + "\n", { encoding: "utf8", flag: "wx", mode: 0o600 });
 }
 
+function readDatasetSnapshot(directory: string): string {
+  const path = resolve(directory, "benchmark-dataset.json");
+  const stat = lstatSync(path);
+  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0) {
+    throw new Error("EVALUATION_DATASET_SNAPSHOT_INVALID");
+  }
+  return readFileSync(path, "utf8");
+}
+
+function readDatasetSource(flags: Flags): string {
+  const relativePath = flags.get("dataset-file") ?? "evaluation/agent-capability-baseline.v1.json";
+  if (isAbsolute(relativePath)) throw new Error("EVALUATION_DATASET_PATH_INVALID");
+  const root = realpathSync(process.cwd());
+  const path = resolve(root, relativePath);
+  const rel = relative(root, path);
+  if (rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) {
+    throw new Error("EVALUATION_DATASET_PATH_INVALID");
+  }
+  const stat = lstatSync(path);
+  if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("EVALUATION_DATASET_FILE_INVALID");
+  return readFileSync(path, "utf8");
+}
+
 function prepare(flags: Flags): void {
   const outputDir = ensureOutsideRepository(required(flags, "out-dir"));
   if (existsSync(outputDir)) throw new Error("EVALUATION_OUTPUT_DIRECTORY_ALREADY_EXISTS");
   mkdirSync(outputDir, { recursive: true, mode: 0o700 });
   chmodSync(outputDir, 0o700);
-  const datasetRaw = readFileSync(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const datasetRaw = readDatasetSource(flags);
   let modelSettings: unknown = {};
   if (flags.has("model-settings-json")) {
     try { modelSettings = JSON.parse(required(flags, "model-settings-json")) as unknown; }
@@ -155,6 +178,7 @@ function prepare(flags: Flags): void {
       toolsMocked: toolsMocked === "true"
     }
   });
+  writeFileSync(resolve(outputDir, "benchmark-dataset.json"), datasetRaw, { encoding: "utf8", flag: "wx", mode: 0o600 });
   writeNew(resolve(outputDir, "run-plan.json"), plan);
   writeNew(resolve(outputDir, "responses.json"), createEvaluationResponsesTemplate(plan));
   writeNew(resolve(outputDir, "review.json"), createEvaluationReviewTemplate(plan));
@@ -289,7 +313,7 @@ function syncResponsesFromJournal(plan: EvaluationRunPlan, journal: EvaluationSt
 async function execute(flags: Flags): Promise<void> {
   const directory = ensureOutsideRepository(required(flags, "dir"));
   const plan = readJson(resolve(directory, "run-plan.json"));
-  const datasetRaw = readFileSync(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const datasetRaw = readDatasetSnapshot(directory);
   assertPlanMatchesCurrentDataset(plan, datasetRaw);
   const config = readProtectedRunnerConfig(required(flags, "config"));
   const journalPath = resolve(directory, "step-journal.json");
@@ -387,7 +411,7 @@ function captureBilling(flags: Flags): void {
 function reviewBilling(flags: Flags): void {
   const directory = ensureOutsideRepository(required(flags, "dir"));
   const plan = readJson(resolve(directory, "run-plan.json"));
-  const datasetRaw = readFileSync(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const datasetRaw = readDatasetSnapshot(directory);
   assertPlanMatchesCurrentDataset(plan, datasetRaw);
   const journal = EvaluationStepExecutionJournal.open(resolve(directory, "step-journal.json"));
   const evidencePath = ensureOutsideRepository(required(flags, "evidence"));
@@ -426,7 +450,7 @@ function finalize(flags: Flags): void {
   const plan = readJson(resolve(directory, "run-plan.json"));
   const responses = readJson(resolve(directory, "responses.json")) as EvaluationResponses;
   const review = readJson(resolve(directory, "review.json")) as EvaluationReview;
-  const datasetRaw = readFileSync(resolve(process.cwd(), "evaluation/agent-capability-baseline.v1.json"), "utf8");
+  const datasetRaw = readDatasetSnapshot(directory);
   assertPlanMatchesCurrentDataset(plan, datasetRaw);
   let record = buildEvaluationRunRecord({ plan, responses, review, datasetRaw });
   const stepJournalPath = resolve(directory, "step-journal.json");
