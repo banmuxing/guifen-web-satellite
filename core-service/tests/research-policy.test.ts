@@ -76,6 +76,21 @@ test("does not treat 检索 alone as web-search authorization", async () => {
   assert.equal(noWeb.allowSearch, false);
 });
 
+test("treats explicit instructions not to call web tools as a hard search prohibition", async () => {
+  const { classifyResearchIntent } = await import("../src/model/research-policy.js");
+  for (const prompt of [
+    "请求证据验收：请只回复“生产请求证据测试成功”，不要调用联网工具。",
+    "请不要调用任何联网工具，只回复指定文本。",
+    "不需要调用外部联网工具。"
+  ]) {
+    assert.deepEqual(classifyResearchIntent(prompt), {
+      required: false,
+      allowSearch: false,
+      requiredPageUrls: [],
+      requiredGitHubApiUrls: []
+    });
+  }
+});
 test("adds claim-to-evidence discipline to general web research tasks", () => {
   const prompt = buildResearchTaskContext("请联网研究 Docker Compose 生产部署的最佳实践", {
     required: true,
