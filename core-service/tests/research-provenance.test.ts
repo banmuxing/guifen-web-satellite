@@ -120,7 +120,7 @@ it("reports the observed redirect and final HTTP response for a failed read with
     assert.ok(answer);
     assert.match(answer, /第 1 跳：HTTP 302/);
     assert.match(answer, /最终实际响应地址：\*\* https:\/\/httpbin\.org\/get（HTTP 200）/);
-    assert.match(answer, /最终响应 Content-Type：\*\* application\/json; charset=utf-8/);
+    assert.match(answer, /最终响应 Content-Type：application\/json; charset=utf-8/);
     assert.match(answer, /读取失败/);
     assert.match(answer, /没有可确认的成功正文或 sourceEvidence/);
   });
