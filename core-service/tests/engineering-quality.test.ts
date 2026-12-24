@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildEngineeringQualityNotice, buildEngineeringTaskContext } from "../src/model/engineering-quality.js";
+import { buildEngineeringQualityNotice, buildEngineeringTaskContext, buildTechnicalPrecisionTaskContext } from "../src/model/engineering-quality.js";
 
 const fence = String.fromCharCode(96).repeat(3);
 
@@ -84,4 +84,28 @@ test("adds technical precision boundaries for transport, protocol, storage and e
 });
 test("does not add unrelated technical precision rules", () => {
   assert.equal(buildTechnicalPrecisionTaskContext("写一首关于海边的诗。"), null);
+});
+
+test("covers precision boundaries for queue, OAuth, licensing, causality and tool validation", () => {
+  const queue = buildTechnicalPrecisionTaskContext("解释消息队列中的 at-least-once 与 exactly-once 语义。");
+  assert.match(queue ?? "", /系统边界/);
+  assert.match(queue ?? "", /事务范围/);
+  const oauth = buildTechnicalPrecisionTaskContext("解释 OAuth access token 与 refresh token 的不同职责。");
+  assert.match(oauth ?? "", /授权服务器策略/);
+  const license = buildTechnicalPrecisionTaskContext("解释 MIT、Apache-2.0、GPL-3.0 的主要差别。");
+  assert.match(license ?? "", /组合\/链接/);
+  const causality = buildTechnicalPrecisionTaskContext("给出一个区分相关性、因果性和巧合的分析框架。");
+  assert.match(causality ?? "", /先验概率/);
+  const schema = buildTechnicalPrecisionTaskContext("工具参数 Schema 校验失败时，如何重试或停止？");
+  assert.match(schema ?? "", /执行器调用前/);
+});
+test("covers operational limits, retrieval behavior and memory provenance", () => {
+  const health = buildTechnicalPrecisionTaskContext("说明 Docker Compose healthcheck 能证明什么、不能证明什么。");
+  assert.match(health ?? "", /不自动证明反向代理/);
+  const retrieval = buildTechnicalPrecisionTaskContext("说明向量检索与全文检索及 BM25 的差异。");
+  assert.match(retrieval ?? "", /分词、词干、同义词/);
+  const memory = buildTechnicalPrecisionTaskContext("如何形成可修正的用户偏好候选，并排序记忆检索命中？");
+  assert.match(memory ?? "", /不要把模型自己的回答风格/);
+  const repository = buildTechnicalPrecisionTaskContext("用户要求一次完成代码、测试、文档和 PR，如何报告仓库工具能力？");
+  assert.match(repository ?? "", /本轮实际可用工具/);
 });
