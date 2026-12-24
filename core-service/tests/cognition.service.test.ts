@@ -1204,13 +1204,13 @@ describe("CognitionService", () => {
     let searchQuery = "";
     let pageReads = 0;
     tools.register({
-      id: "web_search",
-      description: "Search public sources",
+      id: "read_public_page",
+      description: "Read public page",
       permission: "public_read",
       trust: "untrusted_public_data",
-      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
-      inputSchema: (value): value is { query: string } =>
-        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         searchQuery = input.query;
         return { results: [{ title: "Official Releases", url: "https://github.com/searxng/searxng/releases" }] };
@@ -1988,12 +1988,12 @@ describe("CognitionService", () => {
       principalId: "principal-a",
       conversationId: state.conversation.id,
       requestId: "research-tool-failed-cannot-claim-success",
-      content: "请联网搜索 Docker Compose 最新版本并核实官方来源。"
+      content: "请读取这个网页并核实官方正文：https://example.com/official"
     });
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
-    assert.match(answer, /我尝试查找资料/);
-    assert.match(answer, /web_search：失败/);
+    assert.match(answer, /本轮研究证据未达到用户要求/);
+    assert.match(answer, /read_public_page：失败/);
     assert.match(answer, /Core 工具执行记录/);
     assert.doesNotMatch(answer, /我已成功读取网页/);
     const rows = state.database.prepare(
