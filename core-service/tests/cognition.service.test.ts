@@ -2006,5 +2006,24 @@ describe("CognitionService", () => {
   });
 
 
+  it("asks for the software name without searching when the requested subject is unspecified", async () => {
+    const state = setup(async request => response(request));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "software-version-subject-missing",
+      content: "请核验某软件最新稳定版本：列出官方来源、发布日期、是否预发布，并区分 Tag 与 Release。"
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /你想核验的是哪款软件/);
+    assert.equal(state.getCalls(), 0, "Core must ask for the missing software name before invoking the model");
+    const count = state.database.prepare(
+      "SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?"
+    ).get("software-version-subject-missing") as { count: number };
+    assert.equal(count.count, 0);
+    state.database.close();
+  });
+
+
 
 });
