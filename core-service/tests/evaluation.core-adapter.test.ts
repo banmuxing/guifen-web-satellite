@@ -46,7 +46,7 @@ function completed(requestId: string, status = "completed") {
   }), { status: 200 });
 }
 
-function completedEvidence(researchExecutions = [{
+function completedEvidence(researchExecutions: unknown[] = [{
   id: "tool-execution-1", sequenceNo: 0, toolId: "read_public_page", status: "succeeded",
   startedAt: "2026-12-23T00:00:00.100Z", completedAt: "2026-12-23T00:00:00.500Z",
   durationMs: 400, errorCode: null, resultSha256: "a".repeat(64), reused: false,
