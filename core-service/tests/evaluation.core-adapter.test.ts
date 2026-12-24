@@ -64,6 +64,19 @@ function completedEvidence() {
   }), { status: 200 });
 }
 
+function completedDeterministicEvidence() {
+  return new Response(JSON.stringify({
+    evidenceVersion: 1,
+    turn: { status: "completed", errorCode: null, createdAt: "2026-12-24T12:25:53.770Z", completedAt: "2026-12-24T12:25:53.790Z" },
+    modelInvocation: {
+      status: "completed", provider: "core", model: "deterministic-clarification", durationMs: 1,
+      usage: { inputTokens: null, outputTokens: null, totalTokens: null, cacheHitInputTokens: null, cacheMissInputTokens: null, reasoningTokens: null }
+    },
+    researchExecutions: [],
+    billing: { status: "not_applicable", actualCostMicros: 0, reason: "NO_EXTERNAL_PROVIDER_INVOCATION" }
+  }), { status: 200 });
+}
+
 test("bootstraps the journal-assigned conversation before the first model message", async t => {
   const f = fixture(t);
   const calls: string[] = [];
@@ -232,6 +245,40 @@ test("live runner mode fails closed when Core trace evidence is unavailable", as
   });
   await assert.rejects(adapter.executeCase("case-no-evidence", "A prompt"), /CORE_EVALUATION_EVIDENCE_UNAVAILABLE/);
   assert.equal(posts, 1);
+});
+
+test("captures deterministic Core clarification evidence without claiming a DeepSeek call", async t => {
+  const f = fixture(t);
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    requireEvidence: true,
+    expectedProvider: "deepseek",
+    expectedModel: "deepseek-flash",
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        const requestId = JSON.parse(String(init?.body)).requestId;
+        return completed(requestId);
+      }
+      if (url.endsWith("/evidence")) return completedDeterministicEvidence();
+      throw new Error("unexpected request");
+    }
+  });
+  const result = await adapter.executeCase("case-deterministic-clarification", "A prompt missing its software name");
+  assert.equal(result.traceStatus, "available");
+  assert.equal(result.traceRefs.length, 1);
+  assert.equal(result.tokenUsage?.inputTokens, null);
+  const trace = JSON.parse(readFileSync(result.traceRefs[0]!, "utf8"));
+  assert.equal(trace.execution_kind, "deterministic_core");
+  assert.equal(trace.provider, "core");
+  assert.equal(trace.model, "deterministic-clarification");
+  assert.deepEqual(trace.research_executions, []);
+  assert.deepEqual(trace.billing, {
+    status: "not_applicable",
+    actualCostMicros: 0,
+    reason: "NO_EXTERNAL_PROVIDER_INVOCATION"
+  });
 });
 
 test("reuses an identical private answer artifact after a crash before journal settlement", async t => {
