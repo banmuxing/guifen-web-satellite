@@ -5,6 +5,7 @@ import type {
   ExternalToolResult
 } from "./external-tool.types.js";
 import { MAX_EXTERNAL_TOOL_CALLS_PER_TURN } from "./external-tool.types.js";
+import { validatePublicHttpsUrl } from "./public-url-policy.js";
 
 const DEFAULT_POLICY: ExternalToolPolicy = {
   allowedPermissions: new Set(["public_read"]),
@@ -58,8 +59,7 @@ function safeToolError(error: unknown): string {
 function safeDiagnosticHttpsUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2_048) return null;
   try {
-    const url = new URL(value);
-    if (url.protocol !== "https:" || url.username || url.password) return null;
+    const url = validatePublicHttpsUrl(value);
     url.search = "";
     url.hash = "";
     return url.toString().slice(0, 500);
