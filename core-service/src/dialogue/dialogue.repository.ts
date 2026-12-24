@@ -97,7 +97,7 @@ export class DialogueRepository {
       ).run(requestedId, principalId, title, now, now);
       return this.getConversation(principalId, requestedId);
     });
-    const result = create();
+    const result = create.immediate();
     if (!result) throw new Error("DIALOGUE_CONVERSATION_CREATE_FAILED");
     return result;
   }
