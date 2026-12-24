@@ -15,6 +15,7 @@ export interface CoreEvaluationAdapterConfig {
   readonly artifactDirectory: string;
   readonly expectedProvider?: string;
   readonly expectedModel?: string;
+  readonly expectedCoreCommitSha?: string;
   readonly requireEvidence?: boolean;
   readonly requestTimeoutMs?: number;
   readonly pollIntervalMs?: number;
@@ -107,6 +108,9 @@ function validateConfig(config: CoreEvaluationAdapterConfig): URL {
   }
   safeSegment(config.runId);
   safeSegment(config.conversationId);
+  if (config.expectedCoreCommitSha !== undefined && !/^[a-f0-9]{40}$/i.test(config.expectedCoreCommitSha)) {
+    throw new Error("CORE_EVALUATION_EXPECTED_BUILD_COMMIT_INVALID");
+  }
   if (!isAbsolute(config.artifactDirectory)) throw new Error("CORE_EVALUATION_ARTIFACT_PATH_INVALID");
   const artifactDirectory = resolve(config.artifactDirectory);
   const parent = realpathSync(dirname(artifactDirectory));
@@ -192,8 +196,18 @@ export class CoreEvaluationAdapter {
     let capabilities: unknown;
     try { capabilities = await capabilitiesResponse.json(); }
     catch { throw new CoreEvaluationAdapterError("CORE_EVALUATION_CAPABILITIES_INVALID", "not_accepted"); }
-    const backend = parseObject(parseObject(capabilities)?.backendProtocol);
-    const semantics = parseObject(parseObject(capabilities)?.statusSemantics);
+    const capabilityRoot = parseObject(capabilities);
+    const backend = parseObject(capabilityRoot?.backendProtocol);
+    const semantics = parseObject(capabilityRoot?.statusSemantics);
+    if (this.config.expectedCoreCommitSha !== undefined) {
+      const build = parseObject(capabilityRoot?.build);
+      if (typeof build?.commitSha !== "string" || !/^[a-f0-9]{40}$/i.test(build.commitSha)) {
+        throw new CoreEvaluationAdapterError("CORE_EVALUATION_BUILD_IDENTITY_UNAVAILABLE", "not_accepted");
+      }
+      if (build.commitSha.toLowerCase() !== this.config.expectedCoreCommitSha.toLowerCase()) {
+        throw new CoreEvaluationAdapterError("CORE_EVALUATION_BUILD_COMMIT_MISMATCH", "not_accepted");
+      }
+    }
     if (backend?.mode !== "request-id" || backend.idempotency !== true ||
         backend.statusQuery !== true || semantics?.notFound !== "unknown" ||
         semantics.indeterminate !== "unknown") {

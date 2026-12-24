@@ -184,6 +184,7 @@ export function registerDialogueRoutes(
     dialogue: DialogueService;
     cognition: CognitionService;
     allowedOrigin?: string;
+    buildCommitSha?: string;
   }
 ): void {
   const writeLimiter = new DeviceWriteLimiter();
@@ -194,6 +195,7 @@ export function registerDialogueRoutes(
     if (!device) return;
     return {
       apiVersion: 1,
+      build: { commitSha: options.buildCommitSha ?? "unknown" },
       backendProtocol: {
         mode: "request-id",
         protocolVersion: 1,

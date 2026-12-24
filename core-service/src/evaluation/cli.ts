@@ -310,6 +310,7 @@ async function execute(flags: Flags): Promise<void> {
       artifactDirectory: resolve(config.artifactDirectory, plan.run_id),
       expectedProvider: plan.provider,
       expectedModel: plan.model_id,
+      expectedCoreCommitSha: plan.core_commit_sha,
       requireEvidence: true
     })
   });
