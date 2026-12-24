@@ -69,3 +69,19 @@ test("does not claim full validation when the Compose block has no known warning
   assert.match(notice, /docker compose config -q/);
   assert.doesNotMatch(notice, /Core 工程预检|静态风险扫描/);
 });
+
+test("adds technical precision boundaries for transport, protocol, storage and evidence topics", () => {
+  const transport = buildTechnicalPrecisionTaskContext("比较 TCP 与 UDP，说明各自适合的场景和代价。");
+  assert.match(transport ?? "", /UDP 协议本身不提供拥塞控制/);
+  assert.match(transport ?? "", /不等于远端业务操作已经完成/);
+  const backup = buildTechnicalPrecisionTaskContext("解释 SQLite WAL 模式和数据库备份注意事项。");
+  assert.match(backup ?? "", /Online Backup API/);
+  assert.match(backup ?? "", /一致性快照/);
+  const semantics = buildTechnicalPrecisionTaskContext("解释 API 幂等性和 POST 重试。");
+  assert.match(semantics ?? "", /具体 API 可以通过幂等键/);
+  const oauth = buildTechnicalPrecisionTaskContext("解释 OAuth access token 与 refresh token 的不同职责。");
+  assert.match(oauth ?? "", /scope、resource/);
+});
+test("does not add unrelated technical precision rules", () => {
+  assert.equal(buildTechnicalPrecisionTaskContext("写一首关于海边的诗。"), null);
+});
