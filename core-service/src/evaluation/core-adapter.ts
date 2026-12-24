@@ -506,7 +506,9 @@ export class CoreEvaluationAdapter {
       };
       const executions = rawExecutions.map(value => {
         const item = parseObject(value);
-        if (!item || typeof item.id !== "string" || !Number.isSafeInteger(item.sequenceNo) ||
+        const diagnostics = parseObject(item?.publicDiagnostics);
+        if (!item || (item.publicDiagnostics !== undefined && !diagnostics) ||
+            typeof item.id !== "string" || !Number.isSafeInteger(item.sequenceNo) ||
             typeof item.toolId !== "string" ||
             !["pending", "succeeded", "failed", "indeterminate"].includes(String(item.status)) ||
             typeof item.startedAt !== "string" ||
@@ -515,7 +517,21 @@ export class CoreEvaluationAdapter {
             !(item.errorCode === null || typeof item.errorCode === "string") ||
             !(item.resultSha256 === null || (typeof item.resultSha256 === "string" && /^[a-f0-9]{64}$/i.test(item.resultSha256))) ||
             typeof item.reused !== "boolean" ||
-            !(item.targetUrl === null || (typeof item.targetUrl === "string" && item.targetUrl.startsWith("https://")))) {
+            !(item.targetUrl === null || (typeof item.targetUrl === "string" && item.targetUrl.startsWith("https://"))) ||
+            (diagnostics !== null && (
+              (diagnostics.requestedUrl !== undefined &&
+                (typeof diagnostics.requestedUrl !== "string" || !diagnostics.requestedUrl.startsWith("https://"))) ||
+              (diagnostics.redirects !== undefined &&
+                (!Array.isArray(diagnostics.redirects) || diagnostics.redirects.length > 4 ||
+                  diagnostics.redirects.some(value => {
+                    const redirect = parseObject(value);
+                    return !redirect || !Number.isInteger(redirect.statusCode) ||
+                      ![301, 302, 303, 307, 308].includes(Number(redirect.statusCode)) ||
+                      typeof redirect.from !== "string" || !redirect.from.startsWith("https://") ||
+                      typeof redirect.to !== "string" || !redirect.to.startsWith("https://");
+                  }))) ||
+              (diagnostics.publicPage !== undefined && !parseObject(diagnostics.publicPage))
+            ))) {
           throw new Error("CORE_EVALUATION_EVIDENCE_INVALID");
         }
         return {
@@ -529,7 +545,8 @@ export class CoreEvaluationAdapter {
           errorCode: item.errorCode,
           resultSha256: item.resultSha256,
           reused: item.reused,
-          targetUrl: item.targetUrl
+          targetUrl: item.targetUrl,
+          ...(diagnostics === null ? {} : { publicDiagnostics: diagnostics })
         };
       });
       const evidenceArtifact = {
