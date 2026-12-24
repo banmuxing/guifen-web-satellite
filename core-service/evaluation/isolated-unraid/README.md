@@ -1,8 +1,12 @@
 # P5.5 独立评测 Core（Unraid）
 
-状态：隔离部署模板与零费用 Runner/聚合账单结算 CLI 已实现；尚未在 Unraid 执行；不得连接生产 Core。
+状态：P5.5 代码已合并至 `core/main`，隔离部署模板与零费用 Runner/聚合账单结算 CLI 已发布；**尚未在 Unraid 部署验收，也未执行真实模型评测**。本环境只允许独立隔离部署，严禁连接生产 Core。
 
-本目录只定义独立评测 Core 的容器边界，不会自动运行基准题或调用模型。P5.5 PR #275 仍为 Draft；只有代码合并并发布不可变镜像 digest 后，才能填入镜像变量。
+发布依据：PR [#275](https://github.com/banmuxing/guifen-web-satellite/pull/275) 已合并，合并提交 `a8d83cd3fca93ae0e556c08ef0227cdfdc2ae949`，CI 与 GHCR 发布成功。后续 `core/main` 提交 `6fccbdd5d6e6379f2a81f36b43a50d7a79b122f1` 继续包含 P5.5 能力，并修复了明确禁止联网工具的意图识别；其不可变镜像为：
+
+`ghcr.io/banmuxing/guifen-core:sha-6fccbdd5d6e6379f2a81f36b43a50d7a79b122f1@sha256:6fb70a75ec8bf3eb700fa464e60fe9865d36d228858c38eab3bcb7c4edfbe8ae`
+
+本目录只定义独立评测 Core 的容器边界，不会自动运行基准题或调用模型。镜像已发布不代表隔离环境已部署，更不代表已获准运行真实模型评测。
 
 ## 安全边界
 
@@ -17,12 +21,12 @@
 
 ## 当前阻塞
 
-1. PR #275 尚未合并及发布包含 evidence API 的 Core 镜像。不要用生产镜像 tag 猜测替代。
-2. Runner CLI 已实现，但尚未在 Unraid 隔离环境实测；必须先验证独立 Core、独立设备身份、私有配置文件权限与镜像 digest。
-3. Provider 侧真实硬性消费上限仍需单独验证；如果 DeepSeek 项目限额不是硬限制，禁止真实调用。
-4. 聚合账单结算要求官方按专用 Key 导出的 usage CSV + 官方盖章账单，并由操作者核验后显式批准。账单未到、Key 非独占、金额超过预留或证据变化时，运行保持未结算。
+1. **隔离部署尚未验收。** 必须先验证独立 Core、独立空数据库、独立 Master Key、独立设备身份、私有配置文件权限、镜像 digest、loopback 端口和全部挂载路径。
+2. **Provider 侧真实硬性消费上限尚未验证。** 如果 DeepSeek 项目限额只是告警而非硬限制，禁止真实调用。
+3. **真实费用结算仍需人工证据。** 必须使用专用且独占的评测 Key，取得官方 usage CSV 与官方盖章账单，由操作者核验并显式批准。账单未到、Key 非独占、金额超过预留或证据变化时，运行保持未结算。
+4. **100 条基线尚未真实运行和评分。** CI 的合成测试只证明 Runner 与安全边界，不代表模型能力得分。
 
-因此，此 Compose 当前只供审查，不要在 Unraid 执行。Runner 命令只会在未来经单独授权后运行；本次 PR/CI 不会发起真实模型调用。
+因此，当前可以开始的仅是**零模型调用的隔离 Core 部署与拓扑验收**。不得配置 Provider Key 或运行 Runner `execute`，除非隔离部署、硬预算上限及真实评测预算均经过单独核验和授权。
 
 ## 一、创建空目录与独立密钥
 
@@ -50,12 +54,12 @@ stat -c '%A %U:%G %n' "$ROOT" "$ROOT/data" "$ROOT/secrets" "$ROOT/runner" "$ROOT
 
 不要把密钥内容发到聊天、截图、GitHub 或日志中。数据库与对应 Master Key 必须纳入同一套受保护备份流程。
 
-## 二、发布后固定不可变镜像
+## 二、固定不可变镜像
 
-PR #275 合并、CI 通过且 GHCR 发布完成后，获取完整镜像 digest。不要使用浮动 tag。把占位符替换为真实 tag 与 digest：
+使用已发布并经过 CI 的 `core/main` 镜像，固定完整 tag 与 digest；不要使用 `edge` 或其他浮动 tag：
 
 ```bash
-export GUIFEN_EVAL_CORE_IMAGE='ghcr.io/banmuxing/guifen-core:sha-<发布提交SHA>@sha256:<完整镜像digest>'
+export GUIFEN_EVAL_CORE_IMAGE='ghcr.io/banmuxing/guifen-core:sha-6fccbdd5d6e6379f2a81f36b43a50d7a79b122f1@sha256:6fb70a75ec8bf3eb700fa464e60fe9865d36d228858c38eab3bcb7c4edfbe8ae'
 docker compose -p guifen-p55-eval -f compose.yaml config
 ```
 
