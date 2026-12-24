@@ -19,7 +19,7 @@ function cleanResearchUrl(value: string): string {
 
 export function isUnderspecifiedSoftwareVersionRequest(userText: string): boolean {
   return /(?:某软件|某个软件|某款软件|某一软件)/u.test(userText) &&
-    /(?:最新|最近|当前).{0,12}(?:稳定版|版本)|(?:稳定版|版本).{0,12}(?:最新|最近|当前)|stable\\s+version/iu.test(userText) &&
+    /(?:最新|最近|当前).{0,12}(?:稳定版|版本)|(?:稳定版|版本).{0,12}(?:最新|最近|当前)|stable\s+version/iu.test(userText) &&
     /(?:核验|核实|查证|查询|查找|确认|verify|check)/iu.test(userText);
 }
 
