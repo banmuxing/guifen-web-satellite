@@ -93,6 +93,32 @@ describe("deterministic page provenance answers", () => {
   });
 });
 
+it("reports HTML quality rejection separately from HTTP success", () => {
+  const answer = buildPageProvenanceAuditAnswer(request, [{
+    toolId: "read_public_page",
+    requestedUrl: "https://httpbin.org/redirect-to",
+    result: {
+      ok: false,
+      error: "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT",
+      data: {
+        requestedUrl: "https://httpbin.org/redirect-to",
+        redirects: [{ statusCode: 302, from: "https://httpbin.org/redirect-to", to: "https://example.com/" }],
+        publicPage: {
+          url: "https://example.com/", statusCode: 200, contentType: "text/html",
+          rawContentType: "text/html; charset=utf-8", responseBytes: 1256,
+          qualityStatus: "rejected", extractedCharacters: 95
+        }
+      }
+    }
+  }]);
+  assert.ok(answer);
+  assert.match(answer, /HTTP 200/);
+  assert.match(answer, /读取失败（PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT）/);
+  assert.match(answer, /正文质量检查状态：rejected/);
+  assert.match(answer, /正文提取字符数（质量检查前）：95/);
+  assert.match(answer, /没有可确认的成功正文或 sourceEvidence/);
+});
+
 it("reports the observed redirect and final HTTP response for a failed read without claiming body evidence", () => {
     const answer = buildPageProvenanceAuditAnswer(request, [{
       toolId: "read_public_page",
