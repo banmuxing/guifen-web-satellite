@@ -412,6 +412,31 @@ export function registerDialogueRoutes(
     };
   });
 
+  app.get<{ Params: { requestId: string } }>("/core/v1/requests/:requestId/evidence", {
+    schema: {
+      params: {
+        type: "object",
+        required: ["requestId"],
+        properties: { requestId: { type: "string", pattern: "^[A-Za-z0-9._:-]{1,128}$" } }
+      }
+    }
+  }, async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    const device = requireDevice(request, reply, options.devices, "dialogue:read");
+    if (!device) return;
+    const evidence = options.cognition.getRequestEvidence(device.principalId, request.params.requestId);
+    if (!evidence) return reply.code(404).send({ error: "DIALOGUE_RESOURCE_NOT_FOUND" });
+    return {
+      evidenceVersion: 1,
+      ...evidence,
+      provenance: {
+        modelUsage: "core_model_invocations",
+        researchExecutions: "core_research_tool_executions",
+        billing: "unavailable_without_authoritative_provider_charge"
+      }
+    };
+  });
+
   app.post<{ Params: { requestId: string }; Body: DeliveryDispositionBody }>(
     "/core/v1/requests/:requestId/disposition",
     {
