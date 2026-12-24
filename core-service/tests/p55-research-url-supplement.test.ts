@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createEvaluationRunPlan, parseEvaluationDataset } from "../src/evaluation/runner.js";
 
-const originalRaw = readFileSync(new URL("../evaluation/agent-capability-baseline.v1.json", import.meta.url), "utf8");
-const supplementRaw = readFileSync(new URL("../evaluation/agent-capability-supplement-2026-12-24.v1.json", import.meta.url), "utf8");
+const originalRaw = readFileSync(new URL("../../evaluation/agent-capability-baseline.v1.json", import.meta.url), "utf8");
+const supplementRaw = readFileSync(new URL("../../evaluation/agent-capability-supplement-2026-12-24.v1.json", import.meta.url), "utf8");
 const original = parseEvaluationDataset(originalRaw);
 const supplement = parseEvaluationDataset(supplementRaw);
 
