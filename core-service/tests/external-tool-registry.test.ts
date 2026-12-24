@@ -330,3 +330,31 @@ test("preserves sanitized page redirect diagnostics on failure without exposing 
   });
   assert.equal(JSON.stringify(result).includes("private"), false);
 });
+
+test("does not turn a partially invalid redirect trace into an empty redirect list", async () => {
+  const registry = new ExternalToolRegistry();
+  registry.register({
+    id: "partial_redirect_trace",
+    description: "Return partial redirect diagnostics",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
+    inputSchema: (value): value is null => value === null,
+    execute: async () => {
+      const error = new Error("PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED") as Error & { publicDiagnostics?: unknown };
+      error.publicDiagnostics = {
+        requestedUrl: "https://docs.example.com/start",
+        redirects: [
+          { statusCode: 302, from: "https://docs.example.com/start", to: "https://example.com/final" },
+          { statusCode: 302, from: "http://127.0.0.1/private", to: "https://example.com/blocked" }
+        ],
+        publicPage: { url: "https://example.com/final", statusCode: 200, contentType: "application/json", responseBytes: 2 }
+      };
+      throw error;
+    }
+  });
+  const result = await registry.execute("partial_redirect_trace", null, context, 0);
+  assert.equal(result.ok, false);
+  assert.equal(typeof result.data, "object");
+  assert.equal("redirects" in (result.data as Record<string, unknown>), false);
+});
