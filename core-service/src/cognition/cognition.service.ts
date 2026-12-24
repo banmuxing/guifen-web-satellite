@@ -13,7 +13,7 @@ import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
 import { buildEngineeringQualityNotice, buildEngineeringTaskContext } from "../model/engineering-quality.js";
-import { buildResearchQualityNotice, buildResearchTaskContext, classifyResearchIntent } from "../model/research-policy.js";
+import { buildResearchQualityNotice, buildResearchTaskContext, classifyResearchIntent, isUnderspecifiedSoftwareVersionRequest } from "../model/research-policy.js";
 import { ResearchExecutionRepository } from "./research-execution.repository.js";
 import { ModelRequestAuditRepository } from "../model/model-request-audit.repository.js";
 import { ResearchToolResultBudget } from "./research-tool-budget.js";
@@ -408,6 +408,23 @@ export class CognitionService {
   private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal, initialToolCallsUsed = 0, preExecutedToolCall?: PreExecutedResearchToolCall): Promise<CognitionGeneratedResponse> {
     const startedAt = Date.now();
     const latestUserText = [...initialMessages].reverse().find(message => message.role === "user")?.content ?? "";
+    if (isUnderspecifiedSoftwareVersionRequest(latestUserText)) {
+      const emptyUsage: ModelUsage = {
+        inputTokens: null, outputTokens: null, totalTokens: null,
+        cacheHitInputTokens: null, cacheMissInputTokens: null, reasoningTokens: null
+      };
+      return {
+        requestId,
+        provider: "core",
+        model: "deterministic-clarification",
+        providerResponseId: null,
+        text: "你想核验的是哪款软件？请告诉我软件名称，我再按官方来源核对最新稳定版、发布日期、预发布状态，并区分 Tag 与 Release。",
+        finishReason: "stop",
+        usage: emptyUsage,
+        durationMs: Math.max(0, Date.now() - startedAt),
+        coreResearchAuditRequired: false
+      };
+    }
     const previousWeatherLocation = extractPreviousWeatherLocation(initialMessages);
     const weatherFollowUp = previousWeatherLocation !== null && isWeatherFollowUpText(latestUserText);
     const weatherIntent = isWeatherIntentText(latestUserText) || weatherFollowUp;
