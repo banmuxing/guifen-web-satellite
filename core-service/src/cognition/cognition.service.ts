@@ -308,6 +308,30 @@ function appendGitHubApiRequestTrace(lines: string[], data: unknown): void {
   }
 }
 
+/** Render authoritative tool outcomes independently of model-authored prose. */
+export function buildResearchExecutionStatusSummary(records: readonly ResearchExecutionRecord[]): string {
+  if (records.length === 0) return "";
+  const lines = [
+    "",
+    "",
+    "---",
+    "**本轮研究工具执行记录（Core 审计）**"
+  ];
+  for (const record of records.slice(0, 8)) {
+    const status = record.result.ok ? "成功" : "失败";
+    const reuse = record.reused ? "；缓存复用（本次未重新发起读取）" : "；本轮实际执行";
+    const error = record.result.ok ? "" : "；错误码 " + safeResearchLabel(record.result.error, 120);
+    const data = typeof record.result.data === "object" && record.result.data !== null
+      ? record.result.data as Record<string, unknown> : {};
+    const url = safeResearchUrl(record.requestedUrl ?? data.url);
+    lines.push("- " + safeResearchLabel(record.toolId, 80) + "：" + status + reuse +
+      (url ? "；目标 " + url : "") + error + "。");
+  }
+  if (records.length > 8) lines.push("- 其余 " + (records.length - 8) + " 条执行记录未在此摘要中展开。");
+  lines.push("以上执行状态来自 Core 工具执行记录；模型正文中的描述不能覆盖这些状态。");
+  return lines.join("\\n");
+}
+
 /** Render only useful, successfully read source links for the conversation. */
 function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[], answerText: string): string {
   const entries = new Map<string, string>();
@@ -984,6 +1008,13 @@ export class CognitionService {
         : researchExecutions.length > 0 && hasSuccessfulPageRead && (finalResponse.citations?.length ?? 0) === 0
           ? "我成功读取了网页，但没有拿到逐条引用标记。下面列出实际读取的来源；来源列表本身不代表每项结论都已被证据支持。"
           : "";
+    const failedRequiredExecutions = researchIntent.required
+      ? researchExecutions.filter(record => !record.result.ok)
+      : [];
+    const failedRequiredExecutionNotice = failedRequiredExecutions.length > 0
+      ? "Core 审计记录显示，本轮必需研究工具有 " + failedRequiredExecutions.length +
+        " 次执行失败；失败结果不能作为成功读取的正文或事实依据。该来源的相关结论不予核实。"
+      : "";
     const toolBudgetNotice = toolOutputBudgetExceeded
       ? "部分网页内容超过本轮可交付上限，相关结论需要按不完整证据处理。"
       : ignoredToolCallsAfterBudget ? "本轮可用的研究调用额度已用完，剩余资料没有继续读取。" : "";
@@ -991,16 +1022,19 @@ export class CognitionService {
       ? "这轮研究达到交互轮次上限，剩余资料没有继续读取。"
       : "";
     const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete ||
-      researchEvidenceMissing;
+      researchEvidenceMissing || failedRequiredExecutions.length > 0;
     const answerText = [
-      evidenceGateBlocksAnswer ? researchEvidenceGateNotice : finalResponse.text.trim(),
+      evidenceGateBlocksAnswer ? [researchEvidenceGateNotice, failedRequiredExecutionNotice].filter(Boolean).join("\\n\\n") : finalResponse.text.trim(),
       !evidenceGateBlocksAnswer ? researchEvidenceGateNotice : "",
+      failedRequiredExecutionNotice,
       toolBudgetNotice,
       toolRoundLimitNotice
     ].filter(Boolean).join("\n\n");
     return {
       ...finalResponse,
-      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice + buildResearchSourceSummary(researchExecutions, finalResponse.text),
+      text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice +
+        buildResearchSourceSummary(researchExecutions, finalResponse.text) +
+        buildResearchExecutionStatusSummary(researchExecutions),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
