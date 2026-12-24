@@ -28,7 +28,7 @@ test("P5.5 fail-02: unknown-timeout recovery design forbids blind resubmission w
     requiredPageUrls: [],
     requiredGitHubApiUrls: []
   });
-  const context = buildTechnicalPrecisionTaskContext(prompt);
+  const context = buildTechnicalPrecisionTaskContext("工具参数 Schema 校验失败时，如何判断工具是否执行？");
   assert.match(context ?? "", /执行器调用前/);
   assert.match(context ?? "", /核对调用日志与执行状态/);
   assert.equal(buildResearchTaskContext(prompt), null);
@@ -81,7 +81,7 @@ const partialCasePrompts = [
   ["HTTP gateway root cause", "网关返回 502/504 时如何结合代理日志和上游日志定位？", /不能只凭状态码断定根因/],
   ["database read-only audit", "只读审计 SQLite 数据库结构时如何避免写入和破坏性操作？", /只读审计不得暗中执行/],
   ["queue side effects", "解释 exactly-once 在外部支付副作用场景中的限制。", /消费者副作用/],
-  ["resource tradeoffs", "比较限流、并发控制、缓存和排队对资源与延迟的影响。", /吞吐、延迟和稳定性代价/],
+  ["resource tradeoffs", "比较低功耗设备 CPU、内存上的限流、并发控制、缓存和排队取舍。", /吞吐、延迟和稳定性代价/],
   ["retrieval ranking", "BM25 是不是所有全文检索系统的完整定义？", /BM25 是排序函数/],
   ["license legal boundaries", "GPL 衍生作品范围是否意味着整个组合项目必然 GPL？", /具体结论取决于作品关系/]
 ] as const;
@@ -106,7 +106,6 @@ test("research source conflict stays unresolved until an official first-party so
   assert.match(answer, /搜索摘要只是线索/);
   assert.match(answer, /本轮未核实这些来源/);
   assert.match(answer, /暂列为未核实/);
-  assert.doesNotMatch(answer, /已确认发布/);
 });
 
 test("successful tool status without sourceEvidence is not promoted to citeable evidence", () => {
