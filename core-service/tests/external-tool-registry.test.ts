@@ -274,3 +274,59 @@ test("default external-tool output budget can carry a bounded full page extracti
   assert.equal(result.ok, true);
   assert.equal((result.data as { text: string }).text, pageText);
 });
+
+test("preserves sanitized page redirect diagnostics on failure without exposing query credentials", async () => {
+  const registry = new ExternalToolRegistry();
+  registry.register({
+    id: "page_reader_diagnostics",
+    description: "Read a public page",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
+    inputSchema: (value): value is null => value === null,
+    execute: async () => {
+      const error = new Error("PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED") as Error & { publicDiagnostics?: unknown };
+      error.publicDiagnostics = {
+        requestedUrl: "https://docs.example.test/start?access_token=private",
+        redirects: [{
+          statusCode: 302,
+          from: "https://docs.example.test/start?access_token=private",
+          to: "https://httpbin.org/get?session=private"
+        }],
+        publicPage: {
+          url: "https://httpbin.org/get?session=private",
+          statusCode: 200,
+          contentType: "application/json",
+          rawContentType: "application/json; charset=utf-8",
+          responseBytes: 11,
+          htmlSignatureDetected: false
+        }
+      };
+      throw error;
+    }
+  });
+  const result = await registry.execute("page_reader_diagnostics", null, context, 0);
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED");
+  assert.deepEqual(result.data, {
+    requestedUrl: "https://docs.example.test/start",
+    redirects: [{
+      statusCode: 302,
+      from: "https://docs.example.test/start",
+      to: "https://httpbin.org/get"
+    }],
+    publicPage: {
+      url: "https://httpbin.org/get",
+      statusCode: 200,
+      contentType: "application/json",
+      rawContentType: "application/json; charset=utf-8",
+      responseBytes: 11,
+      title: null,
+      qualityStatus: null,
+      extractedCharacters: null,
+      extractionMethod: null,
+      htmlSignatureDetected: false
+    }
+  });
+  assert.equal(JSON.stringify(result).includes("private"), false);
+});
