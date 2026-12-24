@@ -251,10 +251,15 @@ export class ResearchExecutionRepository {
     resultSha256: string | null;
     reused: boolean;
     targetUrl: string | null;
+    publicDiagnostics?: {
+      requestedUrl?: string;
+      redirects?: Array<{ statusCode: number; from: string; to: string }>;
+      publicPage?: Record<string, unknown>;
+    };
   }> {
     const rows = this.database.prepare(`
       SELECT id, sequence_no, tool_id, status, started_at, completed_at,
-        duration_ms, error_code, result_sha256, reused, target_url
+        duration_ms, error_code, result_sha256, reused, target_url, result_summary_json
       FROM research_tool_executions
       WHERE invocation_id = ?
       ORDER BY sequence_no ASC, started_at ASC
@@ -264,8 +269,29 @@ export class ResearchExecutionRepository {
       started_at: string; completed_at: string | null; duration_ms: number | null;
       error_code: string | null; result_sha256: string | null; reused: number | null;
       target_url: string | null;
+      result_summary_json: string | null;
     }>;
-    return rows.map(row => ({
+    return rows.map(row => {
+      let publicDiagnostics: {
+        requestedUrl?: string;
+        redirects?: Array<{ statusCode: number; from: string; to: string }>;
+        publicPage?: Record<string, unknown>;
+      } | undefined;
+      try {
+        const summary = JSON.parse(row.result_summary_json ?? "{}") as Record<string, unknown>;
+        const diagnostics: NonNullable<typeof publicDiagnostics> = {};
+        if (typeof summary.requestedUrl === "string") diagnostics.requestedUrl = summary.requestedUrl;
+        if (Array.isArray(summary.redirects)) {
+          diagnostics.redirects = summary.redirects as Array<{ statusCode: number; from: string; to: string }>;
+        }
+        if (typeof summary.publicPage === "object" && summary.publicPage !== null && !Array.isArray(summary.publicPage)) {
+          diagnostics.publicPage = summary.publicPage as Record<string, unknown>;
+        }
+        if (Object.keys(diagnostics).length > 0) publicDiagnostics = diagnostics;
+      } catch {
+        // Older or malformed audit summaries remain readable without diagnostics.
+      }
+      return {
       id: row.id,
       sequenceNo: row.sequence_no,
       toolId: row.tool_id,
@@ -276,8 +302,10 @@ export class ResearchExecutionRepository {
       errorCode: row.error_code,
       resultSha256: row.result_sha256,
       reused: row.reused === 1,
-      targetUrl: row.target_url
-    }));
+      targetUrl: row.target_url,
+      ...(publicDiagnostics === undefined ? {} : { publicDiagnostics })
+    };
+    });
   }
 
   /** Database-backed counts for this model invocation; never inferred from the in-memory tool trace. */
