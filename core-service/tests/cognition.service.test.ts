@@ -2001,7 +2001,7 @@ describe("CognitionService", () => {
     assert.match(answer, /Core 工具执行记录/);
     assert.doesNotMatch(answer, /我已成功读取网页/);
     const rows = state.database.prepare(
-      "SELECT status, reused FROM research_tool_executions WHERE invocation_id = ?"
+      "SELECT status, reused FROM research_tool_executions"
     ).all() as Array<{ status: string; reused: number }>;
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.status, "failed");
