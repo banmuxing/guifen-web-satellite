@@ -311,3 +311,27 @@ test("persists failed page redirect provenance while removing URL query credenti
   assert.equal(row.result_summary_json.includes("private"), false);
   database.close();
 });
+
+test("omits malformed redirect arrays instead of persisting them as no-redirect evidence", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ResearchExecutionRepository(database);
+  const id = repository.begin("request-malformed-redirects", 0, "read_public_page", {
+    url: "https://docs.example.com/start"
+  });
+  repository.complete(id, {
+    toolId: "read_public_page",
+    ok: false,
+    error: "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED",
+    trust: "untrusted_public_data",
+    data: {
+      requestedUrl: "https://docs.example.com/start",
+      redirects: [{ statusCode: 302, from: "https://docs.example.com/start", to: "http://127.0.0.1/private" }],
+      publicPage: { url: "https://docs.example.com/start", statusCode: 302, contentType: "text/html", responseBytes: 0 }
+    },
+    durationMs: 1
+  }, false);
+  const row = database.prepare("SELECT result_summary_json FROM research_tool_executions WHERE id = ?").get(id) as { result_summary_json: string };
+  const summary = JSON.parse(row.result_summary_json) as Record<string, unknown>;
+  assert.equal("redirects" in summary, false);
+  database.close();
+});
