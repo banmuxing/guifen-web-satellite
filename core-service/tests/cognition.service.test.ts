@@ -1785,7 +1785,7 @@ describe("CognitionService", () => {
       parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
       inputSchema: (value): value is { url: string } =>
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
-      execute: async input => ({ url: input.url, contentCharacters: 24, text: "Public page body." })
+      execute: async input => ({ url: input.url, contentCharacters: 24, sourceEvidence: [{ url: input.url, extractedCharacters: 24, extractedSha256: "a".repeat(64) }], text: "Public page body." })
     });
     const state = setup(async request => response(request), tools);
     const url = "https://example.com/releases";
