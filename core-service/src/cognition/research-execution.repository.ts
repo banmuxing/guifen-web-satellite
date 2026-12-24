@@ -43,7 +43,7 @@ function summarize(result: ExternalToolResult): string {
     ? result.data as Record<string, unknown>
     : {};
   const requestedUrl = typeof data.requestedUrl === "string" ? safeAuditUrl(data.requestedUrl) : null;
-  const redirects = Array.isArray(data.redirects) ? data.redirects.slice(0, 3).flatMap(item => {
+  const redirects = Array.isArray(data.redirects) ? data.redirects.slice(0, 4).flatMap(item => {
     if (typeof item !== "object" || item === null) return [];
     const redirect = item as Record<string, unknown>;
     const from = typeof redirect.from === "string" ? safeAuditUrl(redirect.from) : null;
@@ -141,21 +141,29 @@ function summarize(result: ExternalToolResult): string {
     const responseBytes = safeCount(page.responseBytes);
     const statusCode = Number.isInteger(page.statusCode) && Number(page.statusCode) >= 100 && Number(page.statusCode) <= 599
       ? Number(page.statusCode) : undefined;
-    if (url && responseBytes !== undefined && statusCode !== undefined) {
+    const contentType = typeof page.contentType === "string" ? page.contentType.slice(0, 100) : null;
+    const rawContentType = typeof page.rawContentType === "string" ? page.rawContentType.slice(0, 200) : null;
+    if (url || statusCode !== undefined || contentType !== null || responseBytes !== undefined) {
       summary.publicPage = {
-        url,
-        statusCode,
-        contentType: typeof page.contentType === "string" ? page.contentType.slice(0, 100) : "",
-        responseBytes,
+        ...(url ? { url } : {}),
+        ...(statusCode === undefined ? {} : { statusCode }),
+        ...(contentType === null ? {} : { contentType }),
+        ...(rawContentType === null ? {} : { rawContentType }),
+        ...(responseBytes === undefined ? {} : { responseBytes }),
         title: typeof page.title === "string" ? page.title.slice(0, 240) : null,
         qualityStatus: typeof page.qualityStatus === "string" ? page.qualityStatus.slice(0, 40) : null,
-        extractedCharacters: typeof page.extractedCharacters === "number" ? Math.max(0, Math.floor(page.extractedCharacters)) : null,
-        extractionMethod: ["main", "article", "content", "document"].includes(String(page.extractionMethod)) ? page.extractionMethod : "document",
-        candidateCharacters: {
-          main: safeCount(candidate.main) ?? 0,
-          article: safeCount(candidate.article) ?? 0,
-          document: safeCount(candidate.document) ?? 0
-        }
+        extractedCharacters: safeCount(page.extractedCharacters) ?? null,
+        extractionMethod: ["main", "article", "content", "document", "linked-content"].includes(String(page.extractionMethod))
+          ? page.extractionMethod : null,
+        ...(page.candidateCharacters === undefined ? {} : {
+          candidateCharacters: {
+            main: safeCount(candidate.main) ?? 0,
+            article: safeCount(candidate.article) ?? 0,
+            document: safeCount(candidate.document) ?? 0
+          }
+        }),
+        ...(typeof page.htmlSignatureDetected === "boolean" ? { htmlSignatureDetected: page.htmlSignatureDetected } : {}),
+        ...(page.blockedRedirect === true ? { blockedRedirect: true } : {})
       };
     }
   }
