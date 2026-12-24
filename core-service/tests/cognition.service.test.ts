@@ -2158,6 +2158,39 @@ describe("CognitionService", () => {
   });
 
 
+  it("reports search-summary versus official-document conflict without inventing sources", async () => {
+    const state = setup(async request => response(request));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-source-conflict-policy",
+      content: "搜索结果摘要称某功能已发布，但官方文档没有提及。如何报告？"
+    });
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /发布状态尚未得到官方一手证据确认/);
+    assert.match(answer, /本轮未核实这些来源/);
+    assert.equal(state.getCalls(), 0);
+    state.database.close();
+  });
+
+  it("classifies partial source outcomes without claiming an unprovided trace", async () => {
+    const state = setup(async request => response(request));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-partial-source-policy",
+      content: "一次研究调用中部分来源失败、部分成功。如何区分已证实、未证实和未知？"
+    });
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /已证实/);
+    assert.match(answer, /未证实/);
+    assert.match(answer, /未知/);
+    assert.match(answer, /没有提供实际 Trace/);
+    assert.equal(state.getCalls(), 0);
+    state.database.close();
+  });
+
+
 
 
 });
