@@ -46,7 +46,12 @@ function completed(requestId: string, status = "completed") {
   }), { status: 200 });
 }
 
-function completedEvidence() {
+function completedEvidence(researchExecutions = [{
+  id: "tool-execution-1", sequenceNo: 0, toolId: "read_public_page", status: "succeeded",
+  startedAt: "2026-12-23T00:00:00.100Z", completedAt: "2026-12-23T00:00:00.500Z",
+  durationMs: 400, errorCode: null, resultSha256: "a".repeat(64), reused: false,
+  targetUrl: "https://example.com/"
+}]) {
   return new Response(JSON.stringify({
     evidenceVersion: 1,
     turn: { status: "completed", errorCode: null, createdAt: "2026-12-23T00:00:00.000Z", completedAt: "2026-12-23T00:00:01.000Z" },
@@ -54,12 +59,7 @@ function completedEvidence() {
       status: "completed", provider: "deepseek", model: "deepseek-flash", durationMs: 900,
       usage: { inputTokens: 21, outputTokens: 13, totalTokens: 34, cacheHitInputTokens: 0, cacheMissInputTokens: 21, reasoningTokens: null }
     },
-    researchExecutions: [{
-      id: "tool-execution-1", sequenceNo: 0, toolId: "read_public_page", status: "succeeded",
-      startedAt: "2026-12-23T00:00:00.100Z", completedAt: "2026-12-23T00:00:00.500Z",
-      durationMs: 400, errorCode: null, resultSha256: "a".repeat(64), reused: false,
-      targetUrl: "https://example.com/"
-    }],
+    researchExecutions,
     billing: { status: "unavailable", actualCostMicros: null }
   }), { status: 200 });
 }
@@ -221,6 +221,46 @@ test("persists a completed answer privately and reports that Core request API ex
   assert.equal(artifact.case_id, "case-1");
   assert.equal(artifact.request_id, result.requestId);
   assert.deepEqual(calls.map(x => x.split(" ")[0]), ["GET", "POST", "GET"]);
+});
+
+test("copies sanitized failed-page diagnostics into the immutable trace artifact", async t => {
+  const f = fixture(t);
+  const diagnostics = {
+    requestedUrl: "https://httpbin.org/redirect-to",
+    redirects: [{ statusCode: 302, from: "https://httpbin.org/redirect-to", to: "https://example.com/" }],
+    publicPage: {
+      url: "https://example.com/", statusCode: 200, contentType: "text/html",
+      rawContentType: "text/html; charset=utf-8", responseBytes: 1256,
+      qualityStatus: "rejected", extractedCharacters: 95, extractionMethod: "document"
+    }
+  };
+  const failedExecution = {
+    id: "tool-execution-failed", sequenceNo: 0, toolId: "read_public_page", status: "failed",
+    startedAt: "2026-12-24T14:33:47.286Z", completedAt: "2026-12-24T14:33:53.271Z",
+    durationMs: 5983, errorCode: "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT",
+    resultSha256: "b".repeat(64), reused: false, targetUrl: "https://httpbin.org/redirect-to",
+    publicDiagnostics: diagnostics
+  };
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    requireEvidence: true,
+    expectedProvider: "deepseek",
+    expectedModel: "deepseek-flash",
+    fetchImpl: async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/core/v1/capabilities")) return capabilities();
+      if (url.endsWith("/messages")) {
+        const requestId = JSON.parse(String(init?.body)).requestId;
+        return completed(requestId);
+      }
+      if (url.endsWith("/evidence")) return completedEvidence([failedExecution]);
+      throw new Error("unexpected request");
+    }
+  });
+  const result = await adapter.executeCase("case-failed-page-diagnostics", "Audit a failed HTML redirect");
+  const trace = JSON.parse(readFileSync(result.traceRefs[0]!, "utf8"));
+  assert.deepEqual(trace.research_executions[0].publicDiagnostics, diagnostics);
+  assert.equal(trace.research_executions[0].errorCode, "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT");
 });
 
 test("live runner mode fails closed when Core trace evidence is unavailable", async t => {
