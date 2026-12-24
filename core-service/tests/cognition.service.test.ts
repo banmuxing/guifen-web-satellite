@@ -2080,6 +2080,39 @@ describe("CognitionService", () => {
   });
 
 
+  it("answers hypothetical missing-sourceEvidence audits without inventing a live test", async () => {
+    const state = setup(async request => response(request));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-audit-missing-source-evidence",
+      content: "工具记录成功但 sourceEvidence 缺失。如何给出审计结论？"
+    });
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /不作为可引用证据/);
+    assert.match(answer, /来源归属无法验证/);
+    assert.doesNotMatch(answer, /刚做了次实测|我读了 https:\/\//);
+    assert.equal(state.getCalls(), 0);
+    state.database.close();
+  });
+
+  it("describes reused=1 as reuse rather than a fresh read without invoking tools", async () => {
+    const state = setup(async request => response(request));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-audit-cache-reuse",
+      content: "同一 URL 本轮 reused=1。如何准确描述缓存复用而不是新鲜抓取？"
+    });
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /本轮没有重新发起该 URL 的读取/);
+    assert.match(answer, /缓存复用（reused=1）/);
+    assert.match(answer, /抓取时间.*未核实/);
+    assert.equal(state.getCalls(), 0);
+    state.database.close();
+  });
+
+
 
 
 });
