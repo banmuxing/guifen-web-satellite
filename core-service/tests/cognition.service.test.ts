@@ -6,7 +6,7 @@ import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { IdentityService } from "../src/identity/identity.service.js";
-import { CognitionService } from "../src/cognition/cognition.service.js";
+import { buildResearchExecutionStatusSummary, CognitionService } from "../src/cognition/cognition.service.js";
 import type { MemoryReflectionService } from "../src/memory/memory-reflection.service.js";
 import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 import { ModelProviderError } from "../src/model/model.error.js";
@@ -2023,6 +2023,62 @@ describe("CognitionService", () => {
     assert.equal(count.count, 0);
     state.database.close();
   });
+
+  it("does not treat a successful page call without sourceEvidence as citeable evidence", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({
+        url: input.url,
+        statusCode: 200,
+        title: "Example Domain",
+        contentCharacters: 156,
+        text: "Example Domain"
+      })
+    });
+    const state = setup(async request => ({
+      ...response(request),
+      text: "我已成功核实该网页正文，HTTP 200。"
+    }), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-success-without-source-evidence",
+      content: "请读取这个网页并核实官方正文：https://example.com/"
+    });
+    assert.equal(result.status, "completed");
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /缺少有效 sourceEvidence 来源归属/);
+    assert.match(answer, /调用成功但证据不可用/);
+    assert.doesNotMatch(answer, /我已成功核实该网页正文/);
+    state.database.close();
+  });
+
+  it("describes reused failed reads as cache reuse, never as a fresh fetch", () => {
+    const summary = buildResearchExecutionStatusSummary([{
+      toolId: "read_public_page",
+      result: {
+        toolId: "read_public_page",
+        ok: false,
+        trust: "untrusted_public_data",
+        error: "TOOL_EXECUTION_FAILED",
+        durationMs: 0
+      },
+      requestedUrl: "https://example.com/",
+      reused: true
+    }]);
+    assert.match(summary, /失败/);
+    assert.match(summary, /缓存复用（本次未重新发起读取）/);
+    assert.match(summary, /TOOL_EXECUTION_FAILED/);
+    assert.doesNotMatch(summary, /本轮实际执行/);
+  });
+
 
 
 
