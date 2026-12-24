@@ -82,7 +82,7 @@ export class DialogueRepository {
     ).run(principalId, new Date().toISOString());
   }
 
-  createConversation(principalId: string, title: string | null = null, requestedId = randomUUID()): ConversationRecord {
+  createConversation(principalId: string, title: string | null = null, requestedId: string = randomUUID()): ConversationRecord {
     const now = new Date().toISOString();
     const create = this.database.transaction(() => {
       const existing = this.database.prepare(
