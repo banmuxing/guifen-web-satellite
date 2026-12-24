@@ -23,6 +23,35 @@ export function isUnderspecifiedSoftwareVersionRequest(userText: string): boolea
     /(?:核验|核实|查证|查询|查找|确认|verify|check)/iu.test(userText);
 }
 
+export function buildResearchAuditPolicyAnswer(userText: string): string | null {
+  const asksHow = /如何|怎么|怎样|准确描述|审计结论|what should|how do i/iu.test(userText);
+  if (!asksHow) return null;
+  if (/(?:sourceEvidence|来源证据)/iu.test(userText) &&
+      /(?:缺失|没有|未返回|missing|absent)/iu.test(userText) &&
+      /(?:工具记录|执行记录|调用记录|tool record|execution record)/iu.test(userText)) {
+    return [
+      "先把“调用状态”和“证据可用性”分开判断：",
+      "- status=succeeded 只能说明执行账本把这次工具调用记为成功，不自动证明正文来源归属完整。",
+      "- 如果 sourceEvidence 缺失或为空，就无法用该字段证明正文来自哪个最终 URL、对应哪段提取内容；这份正文不能作为已核实、可引用的来源证据。",
+      "- 只记录实际返回的其他字段，并把来源归属标为“未核实”；不能因为 HTTP 200、标题或字符数就推断证据完整，也不能猜测字段为何缺失。",
+      "",
+      "建议审计措辞：工具调用记录为成功，但未返回有效 sourceEvidence；正文来源归属无法验证，因此本次结果不作为可引用证据，也不据此确认相关事实。"
+    ].join("\n");
+  }
+  if (/(?:reused\s*=?\s*1)/iu.test(userText) &&
+      /(?:缓存复用|复用|新鲜抓取|重新读取|fresh fetch)/iu.test(userText)) {
+    return [
+      "reused=1 表示本轮复用了已有结果，不能描述成这轮重新发起了抓取。",
+      "- 可以说：本轮使用了缓存/已有结果；本轮没有重新发起该 URL 的读取。",
+      "- 不应说：刚刚抓取、当前页面内容、此刻最新状态。",
+      "- 抓取时间、缓存层级和缓存有效期只有在审计记录明确提供时才能报告；没有字段就写“未核实”。",
+      "",
+      "建议措辞：该结果为本轮缓存复用（reused=1），并非本轮新鲜抓取；结果所对应的实际抓取时间以原始记录为准，若未提供则记为未核实。"
+    ].join("\n");
+  }
+  return null;
+}
+
 export function classifyResearchIntent(userText: string): ResearchIntent {
   if (MEMORY_LOOKUP_PATTERN.test(userText)) return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [] };
   const urls = [...new Set([...userText.matchAll(URL_PATTERN)].map(match => cleanResearchUrl(match[0])))];
