@@ -277,6 +277,10 @@ async function execute(flags: Flags): Promise<void> {
   const journalPath = resolve(directory, "step-journal.json");
   const currency = required(flags, "currency");
   if (currency !== "CNY" && currency !== "USD") throw new Error("EVALUATION_CURRENCY_INVALID");
+  const maxSteps = flags.has("max-steps") ? Number(required(flags, "max-steps")) : undefined;
+  if (maxSteps !== undefined && (!Number.isSafeInteger(maxSteps) || maxSteps < 1 || maxSteps > 130)) {
+    throw new Error("EVALUATION_MAX_STEPS_INVALID");
+  }
   const budgetLimitMicros = Number(required(flags, "budget-limit-micros"));
   const perStepReservationMicros = Number(required(flags, "per-step-reservation-micros"));
   if (!Number.isSafeInteger(budgetLimitMicros) || budgetLimitMicros <= 0 ||
@@ -313,7 +317,8 @@ async function execute(flags: Flags): Promise<void> {
       expectedModel: plan.model_id,
       expectedCoreCommitSha: plan.core_commit_sha,
       requireEvidence: true
-    })
+    }),
+    ...(maxSteps === undefined ? {} : { maxSteps })
   });
   syncResponsesFromJournal(plan, journal, directory);
   const snapshot = journal.snapshot();
@@ -324,6 +329,7 @@ async function execute(flags: Flags): Promise<void> {
     failed: results.filter(item => item.status === "failed").length,
     indeterminate: results.filter(item => item.status === "indeterminate").length,
     pending: results.filter(item => item.status === "pending").length,
+    max_steps_this_invocation: maxSteps ?? null,
     billing_status: snapshot.billing_status,
     reserved_cost_micros: snapshot.cases.flatMap(item => item.steps)
       .reduce((sum, step) => sum + (step.reserved_cost_micros ?? 0), 0),

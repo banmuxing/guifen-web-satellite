@@ -10,6 +10,8 @@ export interface JournaledRunnerOptions {
     readonly conversationId: string;
   };
   /** Must return independently verified provider cost in the journal currency. */
+  /** Maximum number of new step dispatches in this invocation; recovery is always completed first. */
+  readonly maxSteps?: number;
   readonly settleActualCostMicros?: (input: {
     readonly caseId: string;
     readonly requestId: string;
@@ -127,6 +129,12 @@ async function runMultiTurnJournaledEvaluation(
     }
   }
 
+  const maxSteps = options.maxSteps;
+  if (maxSteps !== undefined && (!Number.isSafeInteger(maxSteps) || maxSteps < 1)) {
+    throw new Error("EVALUATION_MAX_STEPS_INVALID");
+  }
+  let dispatchedSteps = 0;
+  let stepLimitReached = false;
   let budgetExhausted = false;
   for (const item of plan.cases) {
     const prompts = stepPrompts(item);
@@ -136,10 +144,15 @@ async function runMultiTurnJournaledEvaluation(
       if (current.status === "completed") continue;
       if (current.status !== "pending") break;
       if (index > 0 && journal.caseRecord(item.id).steps[index - 1]!.status !== "completed") break;
+      if (maxSteps !== undefined && dispatchedSteps >= maxSteps) {
+        stepLimitReached = true;
+        break;
+      }
       const requestId = createEvaluationRequestId(plan.run_id, stepId, prompts[index]!);
       const adapter = adapterFor(item);
       try {
         journal.beginDispatch(stepId, requestId);
+        dispatchedSteps += 1;
       } catch (error) {
         if (error instanceof Error && error.message === "EVALUATION_STEP_JOURNAL_BUDGET_EXHAUSTED") {
           budgetExhausted = true;
@@ -179,7 +192,7 @@ async function runMultiTurnJournaledEvaluation(
     const currentSteps = journal.caseRecord(item.id).steps;
     if (currentSteps.some(step => step.status === "dispatching" || step.status === "indeterminate")) break;
     if (currentSteps.some(step => step.status === "pending") && !budgetExhausted) break;
-    if (budgetExhausted) break;
+    if (budgetExhausted || stepLimitReached) break;
   }
 
   if (budgetExhausted) {
