@@ -334,15 +334,12 @@ export function buildResearchExecutionStatusSummary(records: readonly ResearchEx
     "**本轮研究工具执行记录（Core 审计）**"
   ];
   for (const record of records.slice(0, 8)) {
-    const data = typeof record.result.data === "object" && record.result.data !== null
-      ? record.result.data as Record<string, unknown> : {};
     const evidenceMissing = record.toolId === "read_public_page" && record.result.ok &&
       !hasUsablePageReadEvidence(record.result.data);
     const status = !record.result.ok ? "失败" : evidenceMissing ? "调用成功但证据不可用" : "成功";
     const reuse = record.reused ? "；缓存复用（本次未重新发起读取）" : "；本轮实际执行";
     const error = record.result.ok ? "" : "；错误码 " + (typeof record.result.error === "string" ? record.result.error.replace(/[^A-Za-z0-9_.:-]/gu, "").slice(0, 120) : "UNKNOWN");
     const evidenceNote = evidenceMissing ? "；sourceEvidence 缺失或无效，不能作为可引用正文证据" : "";
-    const url = safeResearchUrl(record.requestedUrl ?? data.url);
     lines.push("- " + (/^[A-Za-z0-9_-]{1,80}$/u.test(record.toolId) ? record.toolId : safeResearchLabel(record.toolId, 80)) + "：" + status + reuse + error + evidenceNote + "。");
   }
   if (records.length > 8) lines.push("- 其余 " + (records.length - 8) + " 条执行记录未在此摘要中展开。");
