@@ -309,6 +309,27 @@ test("persists failed page redirect provenance while removing URL query credenti
     extractionMethod: null
   });
   assert.equal(row.result_summary_json.includes("private"), false);
+  const evidence = repository.listEvaluationEvidence("request-page-redirect-failure");
+  assert.equal(evidence.length, 1);
+  assert.deepEqual(evidence[0]?.publicDiagnostics, {
+    requestedUrl: "https://docs.example.test/start",
+    redirects: [{
+      statusCode: 302,
+      from: "https://docs.example.test/start",
+      to: "https://httpbin.org/get"
+    }],
+    publicPage: {
+      url: "https://httpbin.org/get",
+      statusCode: 200,
+      contentType: "application/json",
+      rawContentType: "application/json; charset=utf-8",
+      responseBytes: 11,
+      title: null,
+      qualityStatus: null,
+      extractedCharacters: null,
+      extractionMethod: null
+    }
+  });
   database.close();
 });
 
