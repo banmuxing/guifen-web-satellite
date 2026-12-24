@@ -71,6 +71,9 @@ export function buildPageProvenanceAuditAnswer(
       typeof publicPage?.rawContentType === "string" ? publicPage.rawContentType : null;
     const contentType = typeof data?.contentType === "string" ? data.contentType :
       typeof publicPage?.contentType === "string" ? publicPage.contentType : null;
+    const qualityStatus = typeof publicPage?.qualityStatus === "string" ? publicPage.qualityStatus : null;
+    const extractedCharacters = Number.isSafeInteger(publicPage?.extractedCharacters) && Number(publicPage?.extractedCharacters) >= 0
+      ? Number(publicPage?.extractedCharacters) : null;
     const redirectsValue = data?.redirects;
     const redirectsKnown = Array.isArray(redirectsValue);
     const redirects = redirectsKnown ? redirectsValue.slice(0, 10) : [];
@@ -125,6 +128,12 @@ export function buildPageProvenanceAuditAnswer(
     if (!execution.result.ok) {
       lines.push("   - 网页读取失败（" + (execution.result.error ?? "未提供错误码") +
         "）；本次没有可确认的成功正文或 sourceEvidence。");
+      if (qualityStatus !== null) {
+        lines.push("   - 正文质量检查状态：" + qualityStatus + "。");
+      }
+      if (extractedCharacters !== null) {
+        lines.push("   - 正文提取字符数（质量检查前）：" + extractedCharacters + "。");
+      }
     } else {
       lines.push("   - 正文：" + (hasBody
         ? (finalUrl ?? "最终响应地址未知") + (contentTruncated === true
