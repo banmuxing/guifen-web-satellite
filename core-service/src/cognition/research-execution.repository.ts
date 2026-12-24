@@ -227,6 +227,48 @@ export class ResearchExecutionRepository {
       id
     );
   }
+  /** Minimal, principal-scoped audit evidence; raw tool inputs and result bodies are never returned. */
+  listEvaluationEvidence(invocationId: string): Array<{
+    id: string;
+    sequenceNo: number;
+    toolId: string;
+    status: "pending" | "succeeded" | "failed" | "indeterminate";
+    startedAt: string;
+    completedAt: string | null;
+    durationMs: number | null;
+    errorCode: string | null;
+    resultSha256: string | null;
+    reused: boolean;
+    targetUrl: string | null;
+  }> {
+    const rows = this.database.prepare(`
+      SELECT id, sequence_no, tool_id, status, started_at, completed_at,
+        duration_ms, error_code, result_sha256, reused, target_url
+      FROM research_tool_executions
+      WHERE invocation_id = ?
+      ORDER BY sequence_no ASC, started_at ASC
+    `).all(invocationId) as Array<{
+      id: string; sequence_no: number; tool_id: string;
+      status: "pending" | "succeeded" | "failed" | "indeterminate";
+      started_at: string; completed_at: string | null; duration_ms: number | null;
+      error_code: string | null; result_sha256: string | null; reused: number | null;
+      target_url: string | null;
+    }>;
+    return rows.map(row => ({
+      id: row.id,
+      sequenceNo: row.sequence_no,
+      toolId: row.tool_id,
+      status: row.status,
+      startedAt: row.started_at,
+      completedAt: row.completed_at,
+      durationMs: row.duration_ms,
+      errorCode: row.error_code,
+      resultSha256: row.result_sha256,
+      reused: row.reused === 1,
+      targetUrl: row.target_url
+    }));
+  }
+
   /** Database-backed counts for this model invocation; never inferred from the in-memory tool trace. */
   formatForInvocation(invocationId: string): string {
     const rows = this.database.prepare(
