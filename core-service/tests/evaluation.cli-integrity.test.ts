@@ -23,6 +23,7 @@ test("execute rejects a modified benchmark prompt before reading credentials or 
     }
   }))) as { cases: Array<{ prompt: string }> };
   plan.cases[0]!.prompt = "A modified prompt that is not in the benchmark dataset.";
+  writeFileSync(join(directory, "benchmark-dataset.json"), datasetRaw, { mode: 0o600 });
   writeFileSync(join(directory, "run-plan.json"), JSON.stringify(plan), { mode: 0o600 });
 
   const cli = resolve(process.cwd(), "dist/src/evaluation/cli.js");
