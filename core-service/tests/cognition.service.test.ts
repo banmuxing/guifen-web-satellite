@@ -2141,6 +2141,23 @@ describe("CognitionService", () => {
   });
 
 
+  it("asks for the URL before an explicitly URL-only read task", async () => {
+    const state = setup(async request => response(request));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "url-only-read-missing-target",
+      content: "只读取用户给定 URL，不进行搜索；报告原始 URL、重定向链和最终状态。"
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /你还没有提供要读取的 URL/);
+    assert.equal(state.getCalls(), 0);
+    const rows = state.database.prepare("SELECT COUNT(*) AS count FROM research_tool_executions").get() as { count: number };
+    assert.equal(rows.count, 0);
+    state.database.close();
+  });
+
+
 
 
 });
