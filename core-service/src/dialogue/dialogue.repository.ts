@@ -82,14 +82,20 @@ export class DialogueRepository {
     ).run(principalId, new Date().toISOString());
   }
 
-  createConversation(principalId: string, title: string | null = null): ConversationRecord {
-    const id = randomUUID();
+  createConversation(principalId: string, title: string | null = null, requestedId = randomUUID()): ConversationRecord {
     const now = new Date().toISOString();
     const create = this.database.transaction(() => {
+      const existing = this.database.prepare(
+        "SELECT * FROM conversations WHERE id = ?"
+      ).get(requestedId) as ConversationRow | undefined;
+      if (existing) {
+        if (existing.principal_id !== principalId) throw new Error("DIALOGUE_CONVERSATION_ID_CONFLICT");
+        return mapConversation(existing);
+      }
       this.database.prepare(
         "INSERT INTO conversations (id, principal_id, title, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)"
-      ).run(id, principalId, title, now, now);
-      return this.getConversation(principalId, id);
+      ).run(requestedId, principalId, title, now, now);
+      return this.getConversation(principalId, requestedId);
     });
     const result = create();
     if (!result) throw new Error("DIALOGUE_CONVERSATION_CREATE_FAILED");
