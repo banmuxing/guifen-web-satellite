@@ -229,7 +229,7 @@ function syncResponsesFromJournal(plan: EvaluationRunPlan, journal: EvaluationSt
       const answerStat = lstatSync(answerPath);
       if (!answerStat.isFile() || answerStat.isSymbolicLink()) throw new Error("EVALUATION_ANSWER_ARTIFACT_INVALID");
       const answer = readJson(answerPath) as Record<string, unknown>;
-      if (answer.run_id !== plan.run_id || answer.case_id !== item.id ||
+      if (answer.run_id !== plan.run_id || answer.case_id !== final.step_id ||
           answer.request_id !== final.request_id || typeof answer.answer !== "string" || !answer.answer.trim()) {
         throw new Error("EVALUATION_ANSWER_ARTIFACT_IDENTITY_MISMATCH");
       }
@@ -240,7 +240,7 @@ function syncResponsesFromJournal(plan: EvaluationRunPlan, journal: EvaluationSt
         const traceStat = lstatSync(tracePath);
         if (!traceStat.isFile() || traceStat.isSymbolicLink()) throw new Error("EVALUATION_TRACE_ARTIFACT_INVALID");
         const trace = readJson(tracePath) as Record<string, unknown>;
-        if (trace.run_id !== plan.run_id || trace.case_id !== item.id ||
+        if (trace.run_id !== plan.run_id || trace.case_id !== step.step_id ||
             trace.request_id !== step.request_id) throw new Error("EVALUATION_TRACE_ARTIFACT_IDENTITY_MISMATCH");
         return trace.token_usage as Record<string, unknown> | null;
       });
