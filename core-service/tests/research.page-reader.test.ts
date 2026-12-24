@@ -448,3 +448,44 @@ test("records the requested URL, each redirect, and the final response URL separ
   assert.deepEqual(page.redirects, [{ statusCode: 302, from: requestedUrl, to: finalUrl }]);
   assert.equal(page.sourceEvidence?.[0]?.url, finalUrl);
 });
+
+test("preserves the redirect chain and final response metadata when a redirected page has a rejected content type", async () => {
+  const requestedUrl = "https://docs.example.test/start";
+  const finalUrl = "https://httpbin.org/get";
+  const redirectResponse: PublicHttpResponse = {
+    statusCode: 302,
+    headers: { location: finalUrl },
+    body: new Uint8Array(),
+    url: requestedUrl
+  };
+  const finalResponse: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "application/json; charset=utf-8" },
+    body: new TextEncoder().encode("{\"ok\":true}"),
+    url: finalUrl
+  };
+  await assert.rejects(
+    () => readPublicPage(requestedUrl, undefined, async url =>
+      url === requestedUrl ? redirectResponse : finalResponse),
+    (error: Error & { publicDiagnostics?: {
+      requestedUrl?: string;
+      redirects?: Array<{ statusCode: number; from: string; to: string }>;
+      publicPage?: Record<string, unknown>;
+    } }) => {
+      assert.equal(error.message, "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED");
+      assert.equal(error.publicDiagnostics?.requestedUrl, requestedUrl);
+      assert.deepEqual(error.publicDiagnostics?.redirects, [{
+        statusCode: 302, from: requestedUrl, to: finalUrl
+      }]);
+      assert.deepEqual(error.publicDiagnostics?.publicPage, {
+        url: finalUrl,
+        statusCode: 200,
+        contentType: "application/json",
+        rawContentType: "application/json; charset=utf-8",
+        responseBytes: 11,
+        htmlSignatureDetected: false
+      });
+      return true;
+    }
+  );
+});
