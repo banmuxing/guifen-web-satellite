@@ -180,11 +180,28 @@ export function parseEvaluationDataset(raw: string): EvaluationDataset {
   return dataset;
 }
 
+export function selectEvaluationDatasetCases(
+  dataset: EvaluationDataset,
+  caseIds?: readonly string[]
+): readonly EvaluationDatasetCase[] {
+  if (caseIds === undefined) return dataset.cases;
+  if (caseIds.length === 0 || caseIds.some(id => typeof id !== "string" || !id.trim()) ||
+      new Set(caseIds).size !== caseIds.length) {
+    throw new Error("EVALUATION_CASE_SELECTION_INVALID");
+  }
+  const requested = new Set(caseIds);
+  const selected = dataset.cases.filter(item => requested.has(item.id));
+  if (selected.length !== caseIds.length) throw new Error("EVALUATION_CASE_SELECTION_UNKNOWN_ID");
+  return selected;
+}
+
 export function createEvaluationRunPlan(input: {
   readonly datasetRaw: string;
   readonly metadata: EvaluationRunPlanMetadata;
+  readonly caseIds?: readonly string[];
 }): EvaluationRunPlan {
   const dataset = parseEvaluationDataset(input.datasetRaw);
+  const selectedCases = selectEvaluationDatasetCases(dataset, input.caseIds);
   const metadata = input.metadata;
   if (!/^[a-f0-9]{40}$/i.test(metadata.coreCommitSha)) throw new Error("EVALUATION_CORE_COMMIT_SHA_INVALID");
   if (!nonEmpty(metadata.deploymentState) || !nonEmpty(metadata.provider) ||
@@ -220,7 +237,7 @@ export function createEvaluationRunPlan(input: {
     prompt_policy_version: metadata.promptPolicyVersion,
     environment,
     tools_mocked: metadata.toolsMocked,
-    cases: dataset.cases
+    cases: selectedCases
   };
 }
 
