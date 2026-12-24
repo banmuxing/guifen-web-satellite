@@ -1014,6 +1014,56 @@ export class CognitionService {
     };
   }
 
+
+  /** Read-only execution evidence scoped to the authenticated principal. */
+  getRequestEvidence(principalId: string, requestId: string): {
+    turn: { status: DialogueTurnRecord["status"]; errorCode: string | null; createdAt: string; completedAt: string | null };
+    modelInvocation: null | {
+      status: ModelInvocationRecord["status"];
+      provider: string | null;
+      model: string | null;
+      usage: ModelInvocationRecord["usage"];
+      durationMs: number | null;
+      errorKind: string | null;
+      errorCode: string | null;
+      createdAt: string;
+      completedAt: string | null;
+    };
+    researchExecutions: ReturnType<ResearchExecutionRepository["listEvaluationEvidence"]>;
+    billing: { status: "unavailable"; actualCostMicros: null; reason: "CORE_DOES_NOT_PERSIST_AUTHENTICATED_PROVIDER_CHARGE" };
+  } | null {
+    const turn = this.dialogue.getTurnByRequestId(principalId, requestId);
+    if (!turn) return null;
+    const invocation = this.repository.getInvocationByTurn(principalId, turn.id);
+    return {
+      turn: {
+        status: turn.status,
+        errorCode: turn.errorCode,
+        createdAt: turn.createdAt,
+        completedAt: turn.completedAt
+      },
+      modelInvocation: invocation ? {
+        status: invocation.status,
+        provider: invocation.provider,
+        model: invocation.model,
+        usage: invocation.usage,
+        durationMs: invocation.durationMs,
+        errorKind: invocation.errorKind,
+        errorCode: invocation.errorCode,
+        createdAt: invocation.createdAt,
+        completedAt: invocation.completedAt
+      } : null,
+      researchExecutions: invocation
+        ? this.researchExecutionRepository.listEvaluationEvidence(invocation.id)
+        : [],
+      billing: {
+        status: "unavailable",
+        actualCostMicros: null,
+        reason: "CORE_DOES_NOT_PERSIST_AUTHENTICATED_PROVIDER_CHARGE"
+      }
+    };
+  }
+
   async respond(input: CognitionInput): Promise<CognitionResult> {
     const key = JSON.stringify([input.principalId, input.conversationId]);
     const previous = this.conversationTails.get(key) ?? Promise.resolve();
