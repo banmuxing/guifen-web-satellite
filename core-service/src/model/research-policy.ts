@@ -17,6 +17,12 @@ function cleanResearchUrl(value: string): string {
   return value.replace(/[),.;，。！？!]+$/u, "");
 }
 
+export function isUnderspecifiedSoftwareVersionRequest(userText: string): boolean {
+  return /(?:某软件|某个软件|某款软件|某一软件)/u.test(userText) &&
+    /(?:最新|最近|当前).{0,12}(?:稳定版|版本)|(?:稳定版|版本).{0,12}(?:最新|最近|当前)|stable\\s+version/iu.test(userText) &&
+    /(?:核验|核实|查证|查询|查找|确认|verify|check)/iu.test(userText);
+}
+
 export function classifyResearchIntent(userText: string): ResearchIntent {
   if (MEMORY_LOOKUP_PATTERN.test(userText)) return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [] };
   const urls = [...new Set([...userText.matchAll(URL_PATTERN)].map(match => cleanResearchUrl(match[0])))];
@@ -35,13 +41,17 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
   // the user simply says "read this URL" and does not spell out the word API.
   const apiRequested = githubApiReleaseUrls.length > 0 ||
     (githubReleaseUrls.length > 0 && API_CHECK_PATTERN.test(userText));
+  const designOnly = urls.length === 0 &&
+    /(?:设计|制定|规划|构建|提出).{0,60}(?:方案|任务|步骤|流程|策略|计划)/iu.test(userText) &&
+    !/(?:搜索|搜一下|联网搜索|网上搜索|查找资料|检索资料|search for|look up sources)/iu.test(userText);
   const explicitResearch = /研究|核实|查证|检索|搜索|查一下|查询|查找|research|verify|investigate|look up/iu.test(userText);
   const recentResearch = /最新|最近|近期|latest|recent|newest/iu.test(userText) && /新闻|版本|公告|更新|价格|政策|发布|release|news|version|updates/iu.test(userText);
   const contextualLookup = /检索/iu.test(userText) && /docker|compose|github|项目|版本|发布|新闻|产品|官网|文档|release|repository|package/iu.test(userText);
-  const allowSearch = !noSearch && (/搜索|搜一下|查一下|查询|查找|联网|网上|上网|研究|调查|调研|了解|research|search|look up/iu.test(userText) || contextualLookup || recentResearch) &&
+  const allowSearch = !designOnly && !noSearch &&
+    (/搜索|搜一下|查一下|查询|查找|联网|网上|上网|研究|调查|调研|了解|research|search|look up/iu.test(userText) || contextualLookup || recentResearch) &&
     !/只读取|只做网页读取|仅读取|only read|read only/iu.test(userText);
   return {
-    required: pageRequested || apiRequested || allowSearch || (noSearch && explicitResearch),
+    required: pageRequested || apiRequested || allowSearch || (!designOnly && noSearch && explicitResearch),
     allowSearch,
     requiredPageUrls: pageRequested ? pageUrls : [],
     requiredGitHubApiUrls: apiRequested ? (githubApiReleaseUrls.length > 0 ? githubApiReleaseUrls : githubReleaseUrls) : []
