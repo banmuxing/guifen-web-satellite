@@ -1009,7 +1009,7 @@ export class CognitionService {
           ? "我成功读取了网页，但没有拿到逐条引用标记。下面列出实际读取的来源；来源列表本身不代表每项结论都已被证据支持。"
           : "";
     const failedRequiredExecutions = researchIntent.required
-      ? researchExecutions.filter(record => !record.result.ok)
+      ? researchExecutions.filter(record => !record.result.ok && record.toolId !== "web_search")
       : [];
     const failedRequiredExecutionNotice = failedRequiredExecutions.length > 0
       ? "Core 审计记录显示，本轮必需研究工具有 " + failedRequiredExecutions.length +
@@ -1024,7 +1024,7 @@ export class CognitionService {
     const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete ||
       researchEvidenceMissing || failedRequiredExecutions.length > 0;
     const answerText = [
-      evidenceGateBlocksAnswer ? [researchEvidenceGateNotice, failedRequiredExecutionNotice].filter(Boolean).join("\\n\\n") : finalResponse.text.trim(),
+      evidenceGateBlocksAnswer ? researchEvidenceGateNotice : finalResponse.text.trim(),
       !evidenceGateBlocksAnswer ? researchEvidenceGateNotice : "",
       failedRequiredExecutionNotice,
       toolBudgetNotice,
