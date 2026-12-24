@@ -68,9 +68,9 @@ function safeDiagnosticHttpsUrl(value: unknown): string | null {
   }
 }
 
-function safePublicRedirects(value: unknown): Array<{ statusCode: number; from: string; to: string }> {
-  if (!Array.isArray(value)) return [];
-  return value.slice(0, 4).flatMap(item => {
+function safePublicRedirects(value: unknown): Array<{ statusCode: number; from: string; to: string }> | null {
+  if (!Array.isArray(value) || value.length > 4) return null;
+  const redirects = value.flatMap(item => {
     if (typeof item !== "object" || item === null) return [];
     const redirect = item as Record<string, unknown>;
     const statusCode = redirect.statusCode;
@@ -80,6 +80,8 @@ function safePublicRedirects(value: unknown): Array<{ statusCode: number; from: 
         ![301, 302, 303, 307, 308].includes(Number(statusCode))) return [];
     return [{ statusCode: Number(statusCode), from, to }];
   });
+  // A partially rejected redirect array is incomplete evidence, not proof of no redirect.
+  return redirects.length === value.length ? redirects : null;
 }
 
 function safeToolFailureData(error: unknown): unknown {
@@ -121,9 +123,8 @@ function safeToolFailureData(error: unknown): unknown {
 
   const requestedUrl = safeDiagnosticHttpsUrl(source.requestedUrl);
   if (requestedUrl) output.requestedUrl = requestedUrl;
-  if (Array.isArray(source.redirects)) {
-    output.redirects = safePublicRedirects(source.redirects);
-  }
+  const redirects = safePublicRedirects(source.redirects);
+  if (redirects !== null) output.redirects = redirects;
 
   if (typeof source.publicPage === "object" && source.publicPage !== null) {
     const value = source.publicPage as Record<string, unknown>;
