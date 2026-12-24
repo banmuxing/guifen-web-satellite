@@ -75,22 +75,10 @@ jobs:
             type=ref,event=tag
             type=sha
 
-      - name: Build and push production Satellite image (Core 8788)
+      - name: Build and push runtime-configurable Satellite image
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            CORE_UPSTREAM=192.168.0.2:8788
-
-      - name: Build and push isolated test Satellite image (P5.5 Core 18788)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: ghcr.io/${{ github.repository }}:satellite-test
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            CORE_UPSTREAM=192.168.0.2:18788
