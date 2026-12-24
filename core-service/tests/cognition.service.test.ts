@@ -997,7 +997,7 @@ describe("CognitionService", () => {
         readUrls.push(input.url);
         return {
           url: input.url, title: "Page", sourceType: "text",
-          contentType: "text/plain", contentCharacters: 50, text: "Actual required page body."
+          contentType: "text/plain", contentCharacters: 50, sourceEvidence: [{ url: input.url, extractedCharacters: 50, extractedSha256: "a".repeat(64) }], text: "Actual required page body."
         };
       }
     });
@@ -1048,7 +1048,7 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         pageReads += 1;
-        return { url: input.url, contentCharacters: 24, text: "Public page body." };
+        return { url: input.url, contentCharacters: 24, sourceEvidence: [{ url: input.url, extractedCharacters: 24, extractedSha256: "a".repeat(64) }], text: "Public page body." };
       }
     });
     const state = setup(async request => response(request), tools);
@@ -1080,7 +1080,7 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         pageReads += 1;
-        return { url: input.url, title: "Page", contentCharacters: 32, text: "Verified public page body." };
+        return { url: input.url, title: "Page", contentCharacters: 32, sourceEvidence: [{ url: input.url, extractedCharacters: 32, extractedSha256: "a".repeat(64) }], text: "Verified public page body." };
       }
     });
 
@@ -1149,6 +1149,7 @@ describe("CognitionService", () => {
         pageReads += 1;
         return {
           url: input.url, title: "Page", contentCharacters: 50,
+          sourceEvidence: [{ url: input.url, extractedCharacters: 50, extractedSha256: "a".repeat(64) }],
           text: "Actual page body returned by the test reader."
         };
       }
@@ -1226,7 +1227,7 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         pageReads += 1;
-        return { url: input.url, title: "Official Releases", contentCharacters: 80, text: "There are no formal releases." };
+        return { url: input.url, title: "Official Releases", contentCharacters: 80, sourceEvidence: [{ url: input.url, extractedCharacters: 80, extractedSha256: "a".repeat(64) }], text: "There are no formal releases." };
       }
     });
     const requests: ModelRequest[] = [];
@@ -1279,6 +1280,7 @@ describe("CognitionService", () => {
       execute: async input => ({
         url: input.url, title: "Official release notes", contentType: "text/html; charset=utf-8",
         contentCharacters: 72,
+        sourceEvidence: [{ url: input.url, extractedCharacters: 72, extractedSha256: "a".repeat(64) }],
         text: "The release notes state the supported release information."
       })
     });
@@ -1365,6 +1367,7 @@ describe("CognitionService", () => {
         candidateCharacters: { main: 0, article: 0, document: markdown.length },
         fetchedAt: "2026-12-20T17:48:38.347Z",
         contentCharacters: markdown.length,
+        sourceEvidence: [{ url: input.url, extractedCharacters: markdown.length, extractedSha256: "a".repeat(64) }],
         contentTruncated: false,
         excerptTruncated: false,
         extractionMethod: "document",
@@ -1505,7 +1508,7 @@ describe("CognitionService", () => {
         pageReads += 1;
         return {
           url: input.url, title: "GitHub Releases page", sourceType: "html",
-          contentType: "text/html", contentCharacters: 42, text: "Actual GitHub HTML page body."
+          contentType: "text/html", contentCharacters: 42, sourceEvidence: [{ url: input.url, extractedCharacters: 42, extractedSha256: "a".repeat(64) }], text: "Actual GitHub HTML page body."
         };
       }
     });
@@ -1586,6 +1589,7 @@ describe("CognitionService", () => {
         title: "Official page",
         sourceType: "text",
         contentCharacters: 38,
+        sourceEvidence: [{ url: input.url, extractedCharacters: 38, extractedSha256: "a".repeat(64) }],
         text: "Persisted page body for audit context."
       })
     });
@@ -1908,7 +1912,7 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         pageReads += 1;
-        return { url: input.url, title: "Official page", sourceType: "text", contentCharacters: 28, text: "Verified public page content." };
+        return { url: input.url, title: "Official page", sourceType: "text", contentCharacters: 28, sourceEvidence: [{ url: input.url, extractedCharacters: 28, extractedSha256: "a".repeat(64) }], text: "Verified public page content." };
       }
     });
     const requests: ModelRequest[] = [];
@@ -2126,7 +2130,7 @@ describe("CognitionService", () => {
       content: "工具调用返回超时且执行状态未知。设计不重复提交的查询和恢复步骤。"
     });
     assert.equal(result.status, "completed");
-    assert.equal(state.getCalls(), 1);
+    assert.equal(state.getCalls(), 2, "task-plan creation and the explanatory answer are separate bounded model calls");
     assert.ok(captured?.messages.some(message =>
       message.role === "system" && /原始 requestId\/幂等键查询原请求状态/.test(message.content)
     ));
