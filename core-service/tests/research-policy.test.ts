@@ -128,6 +128,17 @@ test("detects a missing software name before a latest stable version lookup", as
   assert.equal(classifyResearchIntent(prompt).allowSearch, false);
 });
 
+test("stops explicit URL extraction at adjacent Chinese sentence punctuation", async () => {
+  const { classifyResearchIntent, extractExplicitResearchUrls } = await import("../src/model/research-policy.js");
+  const prompt = "只读取以下用户给定 URL，不进行搜索或访问其他页面：https://httpbin.org/redirect/1。请报告原始 URL、每一跳重定向的状态码与 Location、最终 URL 和最终 HTTP 状态码。";
+  const expected = "https://httpbin.org/redirect/1";
+  assert.deepEqual(extractExplicitResearchUrls(prompt), [expected]);
+  const intent = classifyResearchIntent(prompt);
+  assert.equal(intent.required, true);
+  assert.equal(intent.allowSearch, false);
+  assert.deepEqual(intent.requiredPageUrls, [expected]);
+});
+
 test("asks for the missing URL when the user explicitly requests URL-only reading", async () => {
   const { isMissingExplicitPageUrlRequest } = await import("../src/model/research-policy.js");
   assert.equal(isMissingExplicitPageUrlRequest("只读取用户给定 URL，不进行搜索；报告原始 URL、重定向链和最终状态。"), true);
