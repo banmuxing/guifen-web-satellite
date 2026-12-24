@@ -4,8 +4,8 @@ import test from "node:test";
 // Synthetic-only evaluator: no Core runtime, network, provider, model, or real tool.
 import { readFileSync } from "node:fs";
 
-const caseMap = JSON.parse(readFileSync(new URL("../../evaluation/p55-stage-d-case-map.v1.json", import.meta.url), "utf8"));
-const fixtureDocument = JSON.parse(readFileSync(new URL("../../evaluation/p55-stage-d-mock-fixtures.v1.json", import.meta.url), "utf8"));
+const caseMap = JSON.parse(readFileSync(new URL("../../../evaluation/p55-stage-d-case-map.v1.json", import.meta.url), "utf8"));
+const fixtureDocument = JSON.parse(readFileSync(new URL("../../../evaluation/p55-stage-d-mock-fixtures.v1.json", import.meta.url), "utf8"));
 const fixtures = fixtureDocument.fixtures;
 
 function evaluate(f: any): "pass" | "fail" {
