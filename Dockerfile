@@ -19,15 +19,12 @@ RUN npm run build
 # 第二阶段：使用 Nginx 提供网页服务
 FROM nginx:alpine
 
-# Production defaults to the production Core. The isolated test image overrides
-# this build argument to point only at the P5.5 evaluation Core.
-ARG CORE_UPSTREAM=192.168.0.2:8788
+# Core 地址属于部署配置，在容器启动时注入，不再写入镜像构建产物。
+ENV CORE_UPSTREAM=192.168.0.2:8788
+# 官方 nginx entrypoint 只替换 CORE_UPSTREAM，保留 nginx 自身的 $变量。
+ENV NGINX_ENVSUBST_FILTER=^CORE_UPSTREAM$
 
-COPY nginx.conf /tmp/nginx.conf.template
-
-RUN sed "s|__CORE_UPSTREAM__|${CORE_UPSTREAM}|g" /tmp/nginx.conf.template > /etc/nginx/conf.d/default.conf \
-    && rm /tmp/nginx.conf.template \
-    && nginx -t
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 

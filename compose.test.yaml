@@ -1,7 +1,9 @@
 services:
-  guifen-web-satellite-test:
-    image: ghcr.io/banmuxing/guifen-web-satellite:satellite-test
-    container_name: guifen-web-satellite-test
+  guifen-web-satellite-p55-test:
+    image: ghcr.io/banmuxing/guifen-web-satellite:satellite-edge
+    container_name: guifen-web-satellite-p55-test
+    environment:
+      CORE_UPSTREAM: 192.168.0.2:18788
     ports:
-      - "8078:8080"
+      - "8079:8080"
     restart: unless-stopped
