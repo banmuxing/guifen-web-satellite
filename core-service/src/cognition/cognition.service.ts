@@ -13,7 +13,7 @@ import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
 import { buildEngineeringQualityNotice, buildEngineeringTaskContext } from "../model/engineering-quality.js";
-import { buildResearchQualityNotice, buildResearchTaskContext, classifyResearchIntent, isUnderspecifiedSoftwareVersionRequest } from "../model/research-policy.js";
+import { buildResearchQualityNotice, buildResearchTaskContext, buildResearchAuditPolicyAnswer, classifyResearchIntent, isUnderspecifiedSoftwareVersionRequest } from "../model/research-policy.js";
 import { ResearchExecutionRepository } from "./research-execution.repository.js";
 import { ModelRequestAuditRepository } from "../model/model-request-audit.repository.js";
 import { ResearchToolResultBudget } from "./research-tool-budget.js";
@@ -424,6 +424,24 @@ export class CognitionService {
   private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal, initialToolCallsUsed = 0, preExecutedToolCall?: PreExecutedResearchToolCall): Promise<CognitionGeneratedResponse> {
     const startedAt = Date.now();
     const latestUserText = [...initialMessages].reverse().find(message => message.role === "user")?.content ?? "";
+    const auditPolicyAnswer = buildResearchAuditPolicyAnswer(latestUserText);
+    if (auditPolicyAnswer !== null) {
+      const emptyUsage: ModelUsage = {
+        inputTokens: null, outputTokens: null, totalTokens: null,
+        cacheHitInputTokens: null, cacheMissInputTokens: null, reasoningTokens: null
+      };
+      return {
+        requestId,
+        provider: "core",
+        model: "deterministic-research-audit-guidance",
+        providerResponseId: null,
+        text: auditPolicyAnswer,
+        finishReason: "stop",
+        usage: emptyUsage,
+        durationMs: Math.max(0, Date.now() - startedAt),
+        coreResearchAuditRequired: false
+      };
+    }
     if (isUnderspecifiedSoftwareVersionRequest(latestUserText)) {
       const emptyUsage: ModelUsage = {
         inputTokens: null, outputTokens: null, totalTokens: null,
