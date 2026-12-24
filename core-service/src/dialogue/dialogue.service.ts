@@ -42,10 +42,15 @@ export class DialogueService {
     this.repository.createPrincipal(validatePrincipalId(principalId));
   }
 
-  createConversation(principalId: string, title: string | null = null): ConversationRecord {
+  createConversation(principalId: string, title: string | null = null, conversationId?: string): ConversationRecord {
+    if (conversationId !== undefined &&
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(conversationId)) {
+      throw new Error("DIALOGUE_INVALID_CONVERSATION_ID");
+    }
     return this.repository.createConversation(
       validatePrincipalId(principalId),
-      validateConversationTitle(title)
+      validateConversationTitle(title),
+      conversationId
     );
   }
 
