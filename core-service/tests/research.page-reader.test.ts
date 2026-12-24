@@ -489,3 +489,38 @@ test("preserves the redirect chain and final response metadata when a redirected
     }
   );
 });
+
+test("reads substantive HTML after a redirect and assigns source evidence to the final response URL", async () => {
+  const requestedUrl = "https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F";
+  const finalUrl = "https://example.com/";
+  const html = "<!doctype html><html><head><title>Example Domain</title></head><body><main>" +
+    "<h1>Example Domain</h1>" +
+    "<p>This domain is for use in illustrative examples in documents. You may use this domain in literature without prior coordination or asking for permission.</p>" +
+    "<p>More information is available about this domain and its reserved use for documentation, demonstrations, and examples across public internet services.</p>" +
+    "</main></body></html>";
+  const redirectResponse: PublicHttpResponse = {
+    statusCode: 302,
+    headers: { location: finalUrl },
+    body: new Uint8Array(),
+    url: requestedUrl
+  };
+  const finalResponse: PublicHttpResponse = {
+    statusCode: 200,
+    headers: { "content-type": "text/html; charset=utf-8" },
+    body: new TextEncoder().encode(html),
+    url: finalUrl
+  };
+  const requested: string[] = [];
+  const page = await readPublicPage(requestedUrl, undefined, async url => {
+    requested.push(url);
+    return url === requestedUrl ? redirectResponse : finalResponse;
+  });
+  assert.deepEqual(requested, [requestedUrl, finalUrl]);
+  assert.equal(page.requestedUrl, requestedUrl);
+  assert.deepEqual(page.redirects, [{ statusCode: 302, from: requestedUrl, to: finalUrl }]);
+  assert.equal(page.url, finalUrl);
+  assert.equal(page.statusCode, 200);
+  assert.equal(page.contentType, "text/html");
+  assert.ok(page.text.length > 0);
+  assert.equal(page.sourceEvidence?.[0]?.url, finalUrl);
+});
