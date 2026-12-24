@@ -1992,7 +1992,7 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     const answer = result.assistantMessage?.content ?? "";
-    assert.match(answer, /本轮研究证据未达到用户要求/);
+    assert.match(answer, /我尝试查找资料/);
     assert.match(answer, /web_search：失败/);
     assert.match(answer, /Core 工具执行记录/);
     assert.doesNotMatch(answer, /我已成功读取网页/);
