@@ -2113,6 +2113,30 @@ describe("CognitionService", () => {
   });
 
 
+  it("treats unknown-timeout recovery as a design task and supplies a no-blind-retry rule", async () => {
+    let captured: ModelRequest | undefined;
+    const state = setup(async request => {
+      captured = request;
+      return response(request);
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "unknown-timeout-recovery-design",
+      content: "工具调用返回超时且执行状态未知。设计不重复提交的查询和恢复步骤。"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(state.getCalls(), 1);
+    assert.ok(captured?.messages.some(message =>
+      message.role === "system" && /原始 requestId\/幂等键查询原请求状态/.test(message.content)
+    ));
+    assert.ok(captured?.messages.some(message =>
+      message.role === "system" && /设计研究任务、研究流程/.test(message.content)
+    ));
+    state.database.close();
+  });
+
+
 
 
 });
