@@ -53,7 +53,9 @@ export function buildResearchAuditPolicyAnswer(userText: string): string | null 
 }
 
 export function classifyResearchIntent(userText: string): ResearchIntent {
-  if (MEMORY_LOOKUP_PATTERN.test(userText)) return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [] };
+  if (MEMORY_LOOKUP_PATTERN.test(userText) || isUnderspecifiedSoftwareVersionRequest(userText)) {
+    return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [] };
+  }
   const urls = [...new Set([...userText.matchAll(URL_PATTERN)].map(match => cleanResearchUrl(match[0])))];
   const noSearch = SEARCH_PROHIBITION_PATTERN.test(userText);
   const githubApiReleaseUrls = urls.filter(url =>
