@@ -20,6 +20,7 @@ const MAX_WRITES_PER_DEVICE = 30;
 const MAX_TRACKED_DEVICES = 2048;
 
 interface CreateConversationBody {
+  id?: string;
   title?: string | null;
 }
 interface SendMessageBody {
@@ -125,7 +126,7 @@ function mappedError(error: unknown): { status: number; code: string } {
   if (code === "DIALOGUE_CONVERSATION_NOT_FOUND" || code === "DIALOGUE_TURN_NOT_FOUND" || code === "COGNITION_TURN_NOT_FOUND") {
     return { status: 404, code: "DIALOGUE_RESOURCE_NOT_FOUND" };
   }
-  if (code === "DIALOGUE_DISPOSITION_NOT_ALLOWED") return { status: 409, code };
+  if (code === "DIALOGUE_DISPOSITION_NOT_ALLOWED" || code === "DIALOGUE_CONVERSATION_ID_CONFLICT") return { status: 409, code };
   if (code === "DIALOGUE_INVALID_DISPOSITION_REASON" || code === "DIALOGUE_INVALID_DISPOSITION_ACTOR") return { status: 422, code };
   if (code === "DIALOGUE_CONVERSATION_ARCHIVED" ||
       code === "DIALOGUE_IDEMPOTENCY_CONFLICT" ||
@@ -240,6 +241,7 @@ export function registerDialogueRoutes(
         type: "object",
         additionalProperties: false,
         properties: {
+          id: { type: "string", format: "uuid" },
           title: { anyOf: [{ type: "string", maxLength: 200 }, { type: "null" }] }
         }
       }
@@ -253,7 +255,7 @@ export function registerDialogueRoutes(
       return reply.header("retry-after", "60").code(429).send({ error: "DEVICE_WRITE_RATE_LIMITED" });
     }
     try {
-      const conversation = options.dialogue.createConversation(device.principalId, request.body?.title ?? null);
+      const conversation = options.dialogue.createConversation(device.principalId, request.body?.title ?? null, request.body?.id);
       return reply.code(201).send({ conversation: publicConversation(conversation) });
     } catch (error) {
       const mapped = mappedError(error);

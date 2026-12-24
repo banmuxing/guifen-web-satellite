@@ -64,6 +64,42 @@ function completedEvidence() {
   }), { status: 200 });
 }
 
+test("bootstraps the journal-assigned conversation before the first model message", async t => {
+  const f = fixture(t);
+  const calls: string[] = [];
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    ensureConversation: true,
+    fetchImpl: async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      calls.push(method + " " + url.pathname);
+      if (url.pathname === "/core/v1/capabilities") return capabilities();
+      if (url.pathname === "/core/v1/conversations") {
+        assert.equal(method, "POST");
+        assert.equal(new Headers(init?.headers).get("origin"), "http://evaluation.test");
+        assert.equal(new Headers(init?.headers).get("cookie"), "__Secure-guifen_core=" + "a".repeat(43));
+        const body = JSON.parse(String(init?.body));
+        assert.equal(body.id, f.config.conversationId);
+        return new Response(JSON.stringify({ conversation: { id: body.id } }), { status: 201 });
+      }
+      if (url.pathname.endsWith("/messages")) {
+        const body = JSON.parse(String(init?.body));
+        return completed(body.requestId);
+      }
+      if (url.pathname.endsWith("/evidence")) return completedEvidence();
+      throw new Error("unexpected request: " + url.pathname);
+    }
+  });
+  const result = await adapter.executeCase("case-bootstrap", "A grounded test prompt");
+  assert.equal(result.requestId, createEvaluationRequestId(f.config.runId, "case-bootstrap", "A grounded test prompt"));
+  assert.deepEqual(calls.slice(0, 3), [
+    "GET /core/v1/capabilities",
+    "POST /core/v1/conversations",
+    "POST /core/v1/conversations/" + f.config.conversationId + "/messages"
+  ]);
+});
+
 test("refuses to submit when the isolated Core build does not match the pinned run plan", async t => {
   const f = fixture(t);
   let posts = 0;

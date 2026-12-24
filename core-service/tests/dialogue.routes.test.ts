@@ -167,6 +167,39 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     await state.app.close();
   });
 
+  it("creates a caller-assigned conversation idempotently and rejects cross-principal reuse", async () => {
+    const state = setup();
+    const id = "00000000-0000-4000-8000-000000000099";
+    const first = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: { id, title: "Evaluation case" }
+    });
+    assert.equal(first.statusCode, 201);
+    assert.equal(first.json().conversation.id, id);
+
+    const replay = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: { id, title: "A different title must not replace the original" }
+    });
+    assert.equal(replay.statusCode, 201);
+    assert.deepEqual(replay.json().conversation, first.json().conversation);
+
+    const foreign = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenB),
+      payload: { id, title: "Must not cross principals" }
+    });
+    assert.equal(foreign.statusCode, 409);
+    assert.equal(foreign.json().error, "DIALOGUE_CONVERSATION_ID_CONFLICT");
+    assert.equal(state.getModelCalls(), 0);
+    await state.app.close();
+  });
+
   it("completes a message and replays the same requestId without another model call", async () => {
     const state = setup();
     const created = await state.app.inject({

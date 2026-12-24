@@ -11,6 +11,7 @@ export interface CoreEvaluationAdapterConfig {
   readonly deviceToken: string;
   readonly allowedOrigin: string;
   readonly conversationId: string;
+  readonly ensureConversation?: boolean;
   readonly runId: string;
   readonly artifactDirectory: string;
   readonly expectedProvider?: string;
@@ -159,6 +160,7 @@ function parseAssistantMessage(body: unknown): CoreMessage | null {
 export class CoreEvaluationAdapter {
   private readonly baseUrl: URL;
   private readonly fetchImpl: typeof fetch;
+  private conversationReady = false;
 
   constructor(private readonly config: CoreEvaluationAdapterConfig) {
     this.baseUrl = validateConfig(config);
@@ -214,20 +216,30 @@ export class CoreEvaluationAdapter {
       throw new CoreEvaluationAdapterError("CORE_EVALUATION_PROTOCOL_UNSUPPORTED", "not_accepted");
     }
 
+    if (this.config.ensureConversation) await this.ensureConversation(headers);
+
     let submitResponse: Response | null = null;
-    try {
-      submitResponse = await this.fetchWithTimeout(messageUrl, {
-        method: "POST",
-        headers: {
-          ...headers,
-          origin: this.config.allowedOrigin,
-          "content-type": "application/json"
-        },
-        body: JSON.stringify({ requestId, content: prompt }),
-        redirect: "error"
-      });
-    } catch {
-      // Never resubmit. Query the original request ID and accept only authoritative evidence.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        submitResponse = await this.fetchWithTimeout(messageUrl, {
+          method: "POST",
+          headers: {
+            ...headers,
+            origin: this.config.allowedOrigin,
+            "content-type": "application/json"
+          },
+          body: JSON.stringify({ requestId, content: prompt }),
+          redirect: "error"
+        });
+      } catch {
+        // Never resubmit after a transport failure; reconcile the original request ID.
+        break;
+      }
+      if (submitResponse.status !== 429) break;
+      if (attempt === 1) {
+        throw new CoreEvaluationAdapterError("CORE_EVALUATION_SUBMISSION_RATE_LIMITED", "not_accepted");
+      }
+      await this.waitForRetryAfter(submitResponse);
     }
 
     if (submitResponse && [400, 401, 403, 413, 422, 429].includes(submitResponse.status)) {
@@ -247,6 +259,63 @@ export class CoreEvaluationAdapter {
     }
 
     return this.reconcileOriginalRequest(caseId, requestId, startedAt);
+  }
+
+  private async ensureConversation(headers: Record<string, string>): Promise<void> {
+    if (this.conversationReady) return;
+    const url = new URL("/core/v1/conversations", this.baseUrl).toString();
+    let response: Response | null = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        response = await this.fetchWithTimeout(url, {
+          method: "POST",
+          headers: {
+            ...headers,
+            origin: this.config.allowedOrigin,
+            "content-type": "application/json"
+          },
+          body: JSON.stringify({ id: this.config.conversationId, title: "Evaluation" }),
+          redirect: "error"
+        });
+      } catch {
+        if (attempt === 1) {
+          throw new CoreEvaluationAdapterError("CORE_EVALUATION_CONVERSATION_BOOTSTRAP_UNREACHABLE", "not_accepted");
+        }
+        // The endpoint is idempotent for this principal and requested ID; retrying is safe.
+        continue;
+      }
+      if (response.status === 429 && attempt === 0) {
+        await this.waitForRetryAfter(response);
+        continue;
+      }
+      break;
+    }
+    if (!response?.ok) {
+      const code = response?.status === 409
+        ? "CORE_EVALUATION_CONVERSATION_ID_CONFLICT"
+        : response?.status === 429
+          ? "CORE_EVALUATION_CONVERSATION_RATE_LIMITED"
+          : "CORE_EVALUATION_CONVERSATION_BOOTSTRAP_REJECTED";
+      throw new CoreEvaluationAdapterError(code, "not_accepted");
+    }
+    let body: unknown;
+    try { body = await response.json(); }
+    catch { throw new CoreEvaluationAdapterError("CORE_EVALUATION_CONVERSATION_RESPONSE_INVALID", "not_accepted"); }
+    const root = parseObject(body);
+    const conversation = parseObject(root?.conversation);
+    if (conversation?.id !== this.config.conversationId) {
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_CONVERSATION_ID_MISMATCH", "not_accepted");
+    }
+    this.conversationReady = true;
+  }
+
+  private async waitForRetryAfter(response: Response): Promise<void> {
+    const raw = response.headers.get("retry-after");
+    const seconds = raw && /^\d{1,3}$/.test(raw) ? Number(raw) : 60;
+    if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 120) {
+      throw new CoreEvaluationAdapterError("CORE_EVALUATION_RETRY_AFTER_INVALID", "not_accepted");
+    }
+    await new Promise(resolveDelay => setTimeout(resolveDelay, seconds * 1000));
   }
 
   /** Reconcile a previously journaled request without issuing another POST. */
