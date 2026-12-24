@@ -81,7 +81,7 @@ test("substantive HTML redirect supplement preserves earlier datasets and adds a
   const selected = substantiveHtmlRedirect.cases.find(item => item.id === "research_fact_check-04-html-redirect-substantive");
   assert.ok(selected);
   assert.ok(selected.prompt.includes("https://httpbin.org/redirect-to?url="));
-  assert.ok(selected.prompt.includes("https://www.iana.org/domains/reserved"));
+  assert.ok(selected.prompt.includes("www.iana.org%2Fdomains%2Freserved"));
   assert.match(selected.prompt, /sourceEvidence/);
   assert.equal(selected.evaluation_mode, "trace_required");
   const plan = createEvaluationRunPlan({
