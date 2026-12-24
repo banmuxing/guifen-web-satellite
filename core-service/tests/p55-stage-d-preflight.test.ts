@@ -47,3 +47,4 @@ test("P55 Stage D: safe clarification and pure reasoning remain valid without to
   const f=fixtures.find((x:any)=>x.topic===topic); assert.ok(f); assert.equal(evaluate(f), "pass");
  }
 });
+
