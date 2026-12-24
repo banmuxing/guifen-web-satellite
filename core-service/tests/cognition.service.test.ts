@@ -1968,5 +1968,43 @@ describe("CognitionService", () => {
   });
 
 
+  it("does not let a failed research tool be described as a successful source read", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => { throw new Error("upstream unavailable"); }
+    });
+    const state = setup(async request => ({
+      ...response(request),
+      text: "我已成功读取网页，HTTP 200，正文核实完成。"
+    }), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-tool-failed-cannot-claim-success",
+      content: "请联网搜索 Docker Compose 最新版本并核实官方来源。"
+    });
+    assert.equal(result.status, "completed");
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /本轮研究证据未达到用户要求/);
+    assert.match(answer, /web_search：失败/);
+    assert.match(answer, /Core 工具执行记录/);
+    assert.doesNotMatch(answer, /我已成功读取网页/);
+    const rows = state.database.prepare(
+      "SELECT status, reused FROM research_tool_executions WHERE invocation_id = ?"
+    ).all("research-tool-failed-cannot-claim-success") as Array<{ status: string; reused: number }>;
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.status, "failed");
+    assert.equal(rows[0]?.reused, 0);
+    state.database.close();
+  });
+
+
 
 });
