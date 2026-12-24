@@ -29,8 +29,9 @@ function fixture(t: { after(callback: () => void): void }) {
   };
 }
 
-function capabilities() {
+function capabilities(commitSha?: string) {
   return new Response(JSON.stringify({
+    ...(commitSha ? { build: { commitSha } } : {}),
     backendProtocol: { mode: "request-id", idempotency: true, statusQuery: true },
     statusSemantics: { notFound: "unknown", indeterminate: "unknown" }
   }), { status: 200 });
@@ -62,6 +63,46 @@ function completedEvidence() {
     billing: { status: "unavailable", actualCostMicros: null }
   }), { status: 200 });
 }
+
+test("refuses to submit when the isolated Core build does not match the pinned run plan", async t => {
+  const f = fixture(t);
+  let posts = 0;
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    expectedCoreCommitSha: "b".repeat(40),
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/core/v1/capabilities")) return capabilities("a".repeat(40));
+      if (init?.method === "POST") posts += 1;
+      throw new Error("unexpected request");
+    }
+  });
+  await assert.rejects(
+    adapter.executeCase("case-build-mismatch", "A prompt"),
+    (error: unknown) => error instanceof CoreEvaluationAdapterError &&
+      error.outcome === "not_accepted" && error.code === "CORE_EVALUATION_BUILD_COMMIT_MISMATCH"
+  );
+  assert.equal(posts, 0);
+});
+
+test("fails closed when a pinned run plan targets a Core without build identity", async t => {
+  const f = fixture(t);
+  let posts = 0;
+  const adapter = new CoreEvaluationAdapter({
+    ...f.config,
+    expectedCoreCommitSha: "a".repeat(40),
+    fetchImpl: async (input, init) => {
+      if (String(input).endsWith("/core/v1/capabilities")) return capabilities();
+      if (init?.method === "POST") posts += 1;
+      throw new Error("unexpected request");
+    }
+  });
+  await assert.rejects(
+    adapter.executeCase("case-build-unknown", "A prompt"),
+    (error: unknown) => error instanceof CoreEvaluationAdapterError &&
+      error.outcome === "not_accepted" && error.code === "CORE_EVALUATION_BUILD_IDENTITY_UNAVAILABLE"
+  );
+  assert.equal(posts, 0);
+});
 
 test("uses an explicit isolated hostname allowlist and rejects public production URLs", t => {
   const f = fixture(t);

@@ -56,7 +56,7 @@ jobs:
             console.log("Dockerfile and Compose both use /nodejs/bin/node");
           '
       - name: Build Core Docker image
-        run: docker build -t guifen-core:ci .
+        run: docker build --build-arg CORE_BUILD_COMMIT="$(git rev-parse HEAD)" -t guifen-core:ci .
       - name: Smoke test container startup and persistent data volume
         run: |
           data_dir="${RUNNER_TEMP}/guifen-core-data"

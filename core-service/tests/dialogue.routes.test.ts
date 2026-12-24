@@ -13,7 +13,7 @@ import { buildApp } from "../src/app.js";
 const directories: string[] = [];
 const allowedOrigin = "https://guifen.example.test";
 
-function setup(options: { activeIdentity?: boolean; pendingTurn?: boolean; deferredModelResponse?: Promise<Response>; onModelCall?: () => void } = {}) {
+function setup(options: { activeIdentity?: boolean; pendingTurn?: boolean; deferredModelResponse?: Promise<Response>; onModelCall?: () => void; buildCommitSha?: string } = {}) {
   const directory = mkdtempSync(join(tmpdir(), "guifen-dialogue-routes-"));
   directories.push(directory);
   const databasePath = join(directory, "core.sqlite");
@@ -49,6 +49,7 @@ function setup(options: { activeIdentity?: boolean; pendingTurn?: boolean; defer
     databasePath,
     logger: false,
     allowedOrigin,
+    buildCommitSha: options.buildCommitSha ?? "a".repeat(40),
     modelConfig: {
       deepseekApiKey: "test-only-key",
       deepseekBaseUrl: "https://api.deepseek.com",
@@ -121,6 +122,7 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     });
     assert.equal(response.statusCode, 200);
     assert.equal(response.headers["cache-control"], "no-store");
+    assert.deepEqual(response.json().build, { commitSha: "a".repeat(40) });
     assert.deepEqual(response.json().backendProtocol, {
       mode: "request-id",
       protocolVersion: 1,

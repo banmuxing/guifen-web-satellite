@@ -14,7 +14,10 @@ RUN npm prune --omit=dev --no-audit --no-fund
 
 FROM gcr.io/distroless/nodejs22-debian13:nonroot AS runtime
 
+ARG CORE_BUILD_COMMIT=unknown
+
 ENV NODE_ENV=production \
+    CORE_BUILD_COMMIT=${CORE_BUILD_COMMIT} \
     CORE_HOST=0.0.0.0 \
     CORE_PORT=8788 \
     CORE_DATABASE_PATH=/app/data/core.sqlite

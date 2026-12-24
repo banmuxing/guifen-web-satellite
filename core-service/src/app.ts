@@ -46,6 +46,7 @@ export interface BuildAppOptions {
   modelFetch?: FetchLike;
   credentialMasterKey?: Uint8Array;
   allowedOrigin?: string;
+  buildCommitSha?: string;
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -179,7 +180,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     devices: deviceService,
     dialogue: dialogueService,
     cognition: cognitionService,
-    allowedOrigin
+    allowedOrigin,
+    buildCommitSha: options.buildCommitSha ?? process.env.CORE_BUILD_COMMIT ?? "unknown"
   });
   registerMemoryRoutes(app, {
     devices: deviceService,
