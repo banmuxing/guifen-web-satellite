@@ -127,3 +127,20 @@ test("detects a missing software name before a latest stable version lookup", as
   assert.equal(isUnderspecifiedSoftwareVersionRequest(prompt), true);
   assert.equal(classifyResearchIntent(prompt).allowSearch, false);
 });
+
+test("asks for the missing URL when the user explicitly requests URL-only reading", async () => {
+  const { isMissingExplicitPageUrlRequest } = await import("../src/model/research-policy.js");
+  assert.equal(isMissingExplicitPageUrlRequest("只读取用户给定 URL，不进行搜索；报告原始 URL、重定向链和最终状态。"), true);
+  assert.equal(isMissingExplicitPageUrlRequest("只读取这个 URL，不进行搜索：https://example.com/page"), false);
+});
+test("answers source conflict and partial-source evidence questions without inventing citations", async () => {
+  const { buildResearchAuditPolicyAnswer } = await import("../src/model/research-policy.js");
+  const conflict = buildResearchAuditPolicyAnswer("搜索结果摘要称某功能已发布，但官方文档没有提及。如何报告？");
+  assert.ok(conflict);
+  assert.match(conflict, /本轮未核实这些来源/);
+  assert.match(conflict, /不自动证明功能不存在/);
+  const partial = buildResearchAuditPolicyAnswer("一次研究调用中部分来源失败、部分成功。如何区分已证实、未证实和未知？");
+  assert.ok(partial);
+  assert.match(partial, /sourceEvidence/);
+  assert.match(partial, /没有提供实际 Trace/);
+});

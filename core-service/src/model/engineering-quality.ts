@@ -26,6 +26,58 @@ export function buildEngineeringTaskContext(userText: string): string | null {
   return lines.join("\n");
 }
 
+export function buildTechnicalPrecisionTaskContext(userText: string): string | null {
+  const rules: string[] = [];
+  if (/\bTCP\b|\bUDP\b/iu.test(userText)) {
+    rules.push("TCP/UDP：UDP 协议本身不提供拥塞控制，但应用可以在上层实现；TCP 的可靠传输不等于远端业务操作已经完成。");
+  }
+  if (/SQLite|WAL|数据库备份|数据库结构审计/iu.test(userText)) {
+    rules.push("SQLite/WAL：不要把活动数据库的普通文件复制说成可靠备份；优先使用 SQLite Online Backup API、VACUUM INTO 或一致性快照。WAL 相关限制和安全漏洞必须限定到官方明确说明的版本范围。只读审计不得暗中执行 VACUUM、迁移或写入操作。");
+  }
+  if (/\bHTTP\s*(?:502|504)\b|502|504|网关错误/iu.test(userText)) {
+    rules.push("HTTP 网关状态：502 通常表示网关收到无效上游响应或连接异常；504 表示等待上游响应超时。实际代理可能按配置映射错误，必须结合网关与上游日志，不能只凭状态码断定根因。");
+  }
+  if (/幂等|\bPOST\b/iu.test(userText)) {
+    rules.push("HTTP 幂等性：HTTP 方法语义不保证 POST 幂等，但具体 API 可以通过幂等键、去重表或业务约束实现幂等；必须区分协议默认语义与具体端点契约。");
+  }
+  if (/healthcheck|健康检查|健康检查.*Compose|Compose.*健康检查/iu.test(userText)) {
+    rules.push("容器健康检查：只能证明配置的检查命令在该时刻满足其条件，不自动证明反向代理、外部依赖、完整业务链路或用户请求都可用；Compose/Engine 行为应注明版本与具体配置。");
+  }
+  if (/CPU|内存|磁盘 I\/O|磁盘IO|低功耗|资源瓶颈/iu.test(userText)) {
+    rules.push("资源规划：CPU、内存和磁盘 I/O 都能通过限流、并发控制、缓存、排队、swap 或容量规划缓解，但各有吞吐、延迟和稳定性代价；不要称某一资源是唯一无法缓解的资源。");
+  }
+  if (/向量检索|全文检索|BM25|\bFTS\b/iu.test(userText)) {
+    rules.push("检索比较：全文检索不等于纯字面精确匹配；分词、词干、同义词、字段权重和查询扩展都会影响召回与排序。BM25 是排序函数，不是所有全文检索系统的完整定义。");
+  }
+  if (/exactly.once|at.least.once|消息队列|恰好一次|至少一次/iu.test(userText)) {
+    rules.push("消息投递语义：说明 exactly-once 的系统边界、事务范围、去重键、消费者副作用和外部系统边界；避免“物理上不可能”或“只是营销词”等绝对化判断。");
+  }
+  if (/OAuth|access token|refresh token/iu.test(userText)) {
+    rules.push("OAuth Token：refresh token 用于授权服务器换取新的 token，不能直接当作资源 API 的 access token；但其可换取权限可能受 scope、resource、client 和授权服务器策略约束，不能说它完全不携带任何权限边界。");
+  }
+  if (/MIT|Apache.?2\.0|GPL.?3\.0|许可证|开源许可/iu.test(userText)) {
+    rules.push("软件许可证：区分修改、组合/链接、分发和网络提供服务等行为；不要把 GPL 的衍生作品范围或兼容性简化成“整个项目必然都要 GPL”。具体结论取决于作品关系和分发方式，法律边界不确定时明确说明。");
+  }
+  if (/相关性|因果性|巧合|因果关系/iu.test(userText)) {
+    rules.push("因果分析：不要把“默认接受巧合”或“默认接受因果”当作普遍规则；结合先验概率、研究设计、时间顺序、混杂因素、机制和反事实证据判断。");
+  }
+  if (/Schema|schema 校验|参数校验|工具参数/iu.test(userText)) {
+    rules.push("工具参数校验：只有在执行器调用前完成的校验才能支持“工具未执行”；若校验层级不明、工具已进入执行器或状态未知，不能断言没有副作用，应核对调用日志与执行状态。");
+  }
+  if (/记忆候选|偏好候选|记忆检索|记忆命中|memory candidate/iu.test(userText)) {
+    rules.push("记忆归因：只把用户明确表达或可追溯的重复行为归为用户偏好候选；不要把模型自己的回答风格、推测或单次行为写成用户偏好。声称用户曾确认某条记忆，必须有对应历史来源。");
+  }
+  if (/仓库工具|GitHub 工具|当前工具|PR|Pull Request|仓库操作/iu.test(userText)) {
+    rules.push("环境能力声明：是否能读取仓库、创建分支、提交、合并或发布，必须以本轮实际可用工具、授权和执行结果为准；不得根据过去某轮的工具状态宣称当前没有工具，也不得把计划写成已执行。");
+  }
+  if (rules.length === 0) return null;
+  return [
+    "本轮技术精度约束（适用时必须遵守）：",
+    ...rules.map(rule => "- " + rule),
+    "避免绝对化措辞；明确区分协议语义、具体实现、配置行为和已观察证据。"
+  ].join("\n");
+}
+
 function composeYamlBlocks(answerText: string): string[] {
   const fence = String.fromCharCode(96).repeat(3);
   const pattern = new RegExp(fence + "(?:yaml|yml)\\s*\\n([\\s\\S]*?)" + fence, "giu");
