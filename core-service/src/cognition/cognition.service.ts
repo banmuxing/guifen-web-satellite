@@ -329,7 +329,7 @@ export function buildResearchExecutionStatusSummary(records: readonly ResearchEx
   }
   if (records.length > 8) lines.push("- 其余 " + (records.length - 8) + " 条执行记录未在此摘要中展开。");
   lines.push("以上执行状态来自 Core 工具执行记录；模型正文中的描述不能覆盖这些状态。");
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 /** Render only useful, successfully read source links for the conversation. */
