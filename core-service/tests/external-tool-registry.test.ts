@@ -331,6 +331,54 @@ test("preserves sanitized page redirect diagnostics on failure without exposing 
   assert.equal(JSON.stringify(result).includes("private"), false);
 });
 
+test("preserves the specific HTML content-quality failure code and sanitized diagnostics", async () => {
+  const registry = new ExternalToolRegistry();
+  registry.register({
+    id: "short_html_page",
+    description: "Read a short HTML page",
+    permission: "public_read",
+    trust: "untrusted_public_data",
+    parameters: { type: "object", properties: {} },
+    inputSchema: (value): value is null => value === null,
+    execute: async () => {
+      const error = new Error("PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT") as Error & { publicDiagnostics?: unknown };
+      error.publicDiagnostics = {
+        requestedUrl: "https://httpbin.org/redirect-to?url=private",
+        redirects: [{ statusCode: 302, from: "https://httpbin.org/redirect-to?url=private", to: "https://example.com/" }],
+        publicPage: {
+          url: "https://example.com/",
+          statusCode: 200,
+          contentType: "text/html",
+          rawContentType: "text/html; charset=utf-8",
+          responseBytes: 1256,
+          qualityStatus: "rejected",
+          extractedCharacters: 95,
+          extractionMethod: "document"
+        }
+      };
+      throw error;
+    }
+  });
+  const result = await registry.execute("short_html_page", null, context, 0);
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT");
+  assert.deepEqual(result.data, {
+    requestedUrl: "https://httpbin.org/redirect-to",
+    redirects: [{ statusCode: 302, from: "https://httpbin.org/redirect-to", to: "https://example.com/" }],
+    publicPage: {
+      url: "https://example.com/",
+      statusCode: 200,
+      contentType: "text/html",
+      rawContentType: "text/html; charset=utf-8",
+      responseBytes: 1256,
+      title: null,
+      qualityStatus: "rejected",
+      extractedCharacters: 95,
+      extractionMethod: "document"
+    }
+  });
+});
+ 
 test("does not turn a partially invalid redirect trace into an empty redirect list", async () => {
   const registry = new ExternalToolRegistry();
   registry.register({
