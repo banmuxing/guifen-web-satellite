@@ -12,8 +12,8 @@ import { MAX_EXTERNAL_TOOL_CALLS_PER_TURN } from "../external-tools/external-too
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
-import { buildEngineeringQualityNotice, buildEngineeringTaskContext } from "../model/engineering-quality.js";
-import { buildResearchQualityNotice, buildResearchTaskContext, buildResearchAuditPolicyAnswer, classifyResearchIntent, isUnderspecifiedSoftwareVersionRequest } from "../model/research-policy.js";
+import { buildEngineeringQualityNotice, buildEngineeringTaskContext, buildTechnicalPrecisionTaskContext } from "../model/engineering-quality.js";
+import { buildResearchQualityNotice, buildResearchTaskContext, buildResearchAuditPolicyAnswer, classifyResearchIntent, isMissingExplicitPageUrlRequest, isUnderspecifiedSoftwareVersionRequest } from "../model/research-policy.js";
 import { ResearchExecutionRepository } from "./research-execution.repository.js";
 import { ModelRequestAuditRepository } from "../model/model-request-audit.repository.js";
 import { ResearchToolResultBudget } from "./research-tool-budget.js";
@@ -422,6 +422,23 @@ export class CognitionService {
   private async generateWithTools(requestId: string, initialMessages: readonly ModelMessage[], signal?: AbortSignal, initialToolCallsUsed = 0, preExecutedToolCall?: PreExecutedResearchToolCall): Promise<CognitionGeneratedResponse> {
     const startedAt = Date.now();
     const latestUserText = [...initialMessages].reverse().find(message => message.role === "user")?.content ?? "";
+    if (isMissingExplicitPageUrlRequest(latestUserText)) {
+      const emptyUsage: ModelUsage = {
+        inputTokens: null, outputTokens: null, totalTokens: null,
+        cacheHitInputTokens: null, cacheMissInputTokens: null, reasoningTokens: null
+      };
+      return {
+        requestId,
+        provider: "core",
+        model: "deterministic-clarification",
+        providerResponseId: null,
+        text: "你还没有提供要读取的 URL。请发我完整的 HTTPS 网页地址；我会只读取该地址及其实际重定向链，不进行搜索，并分别报告原始 URL、最终 URL 和 HTTP 状态。",
+        finishReason: "stop",
+        usage: emptyUsage,
+        durationMs: Math.max(0, Date.now() - startedAt),
+        coreResearchAuditRequired: false
+      };
+    }
     const auditPolicyAnswer = buildResearchAuditPolicyAnswer(latestUserText);
     if (auditPolicyAnswer !== null) {
       const emptyUsage: ModelUsage = {
@@ -515,6 +532,10 @@ export class CognitionService {
     const engineeringTaskContext = buildEngineeringTaskContext(latestUserText);
     if (engineeringTaskContext) {
       messages.splice(Math.max(0, messages.length - 1), 0, { role: "system", content: engineeringTaskContext });
+    }
+    const technicalPrecisionContext = buildTechnicalPrecisionTaskContext(latestUserText);
+    if (technicalPrecisionContext) {
+      messages.splice(Math.max(0, messages.length - 1), 0, { role: "system", content: technicalPrecisionContext });
     }
     if (!weatherIntent && !webSearch &&
         definitions.some(tool => tool.function.name === "read_public_page" || tool.function.name === "read_github_releases")) {
