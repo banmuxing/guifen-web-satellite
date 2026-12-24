@@ -340,11 +340,10 @@ export function buildResearchExecutionStatusSummary(records: readonly ResearchEx
       !hasUsablePageReadEvidence(record.result.data);
     const status = !record.result.ok ? "失败" : evidenceMissing ? "调用成功但证据不可用" : "成功";
     const reuse = record.reused ? "；缓存复用（本次未重新发起读取）" : "；本轮实际执行";
-    const error = record.result.ok ? "" : "；错误码 " + safeResearchLabel(record.result.error, 120);
+    const error = record.result.ok ? "" : "；错误码 " + (typeof record.result.error === "string" ? record.result.error.replace(/[^A-Za-z0-9_.:-]/gu, "").slice(0, 120) : "UNKNOWN");
     const evidenceNote = evidenceMissing ? "；sourceEvidence 缺失或无效，不能作为可引用正文证据" : "";
     const url = safeResearchUrl(record.requestedUrl ?? data.url);
-    lines.push("- " + safeResearchLabel(record.toolId, 80) + "：" + status + reuse +
-      (url ? "；目标 " + url : "") + error + evidenceNote + "。");
+    lines.push("- " + (/^[A-Za-z0-9_-]{1,80}$/u.test(record.toolId) ? record.toolId : safeResearchLabel(record.toolId, 80)) + "：" + status + reuse + error + evidenceNote + "。");
   }
   if (records.length > 8) lines.push("- 其余 " + (records.length - 8) + " 条执行记录未在此摘要中展开。");
   lines.push("以上执行状态来自 Core 工具执行记录；模型正文中的描述不能覆盖这些状态。");
@@ -1045,7 +1044,7 @@ export class CognitionService {
         ((record.result.data as Record<string, unknown>).apiRequests as unknown[]).length > 0));
     const researchEvidenceGateNotice = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete
       ? "本轮研究证据未达到用户要求：" + [
-          ...(missingRequiredPage ? ["指定网页正文读取失败，或缺少有效 sourceEvidence 来源归属"] : []),
+          ...(missingRequiredPage ? ["指定网页正文未成功读取（读取失败或缺少有效 sourceEvidence 来源归属）"] : []),
           ...(missingRequiredApi ? ["指定 GitHub Releases API 未成功核实"] : []),
           ...(requiredSourceCountExceeded ? ["必需来源数量超过 Core 单轮上限（" + MAX_RESEARCH_TOOL_CALLS + " 次）；为避免部分读取，本轮未执行任何指定来源"] : []),
           ...(requiredSourceBudgetExceeded && !requiredSourceCountExceeded ? ["必需来源未能完整进入本轮模型请求（工具结果预算超限）"] : []),
