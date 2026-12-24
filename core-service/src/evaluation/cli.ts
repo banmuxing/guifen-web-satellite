@@ -8,7 +8,8 @@ import {
   createEvaluationReviewTemplate,
   createEvaluationResponsesTemplate,
   createEvaluationRunPlan,
-  parseEvaluationDataset
+  parseEvaluationDataset,
+  selectEvaluationDatasetCases
 } from "./runner.js";
 import type { EvaluationReview, EvaluationResponses, EvaluationRunPlan } from "./runner.js";
 import { createProviderBillingEvidence, verifyProviderBillingEvidenceArtifacts } from "./billing-evidence.js";
@@ -79,12 +80,24 @@ function assertPlanMatchesCurrentDataset(plan: unknown, datasetRaw: string): ass
     throw new Error("EVALUATION_PLAN_DATASET_MISMATCH");
   }
   const value = plan as Partial<EvaluationRunPlan>;
+  let expectedCases: ReturnType<typeof selectEvaluationDatasetCases>;
+  try {
+    if (!Array.isArray(value.cases) ||
+        !value.cases.every(item => typeof item === "object" && item !== null &&
+          !Array.isArray(item) && typeof (item as { id?: unknown }).id === "string")) {
+      throw new Error("EVALUATION_CASE_SELECTION_INVALID");
+    }
+    expectedCases = selectEvaluationDatasetCases(dataset,
+      (value.cases as readonly { id: string }[]).map(item => item.id));
+  } catch {
+    throw new Error("EVALUATION_PLAN_DATASET_MISMATCH");
+  }
   if (value.schema_version !== "1.0.0" ||
       value.benchmark_id !== dataset.benchmark_id ||
       value.benchmark_version !== dataset.benchmark_version ||
       value.benchmark_sha256 !== expectedHash ||
       !Array.isArray(value.cases) ||
-      !isDeepStrictEqual(value.cases, dataset.cases)) {
+      !isDeepStrictEqual(value.cases, expectedCases)) {
     throw new Error("EVALUATION_PLAN_DATASET_MISMATCH");
   }
 }
@@ -119,12 +132,16 @@ function prepare(flags: Flags): void {
   if (containsCredentialField(modelSettings)) throw new Error("EVALUATION_MODEL_SETTINGS_MUST_NOT_CONTAIN_CREDENTIALS");
   const toolsMocked = required(flags, "tools-mocked");
   if (toolsMocked !== "true" && toolsMocked !== "false") throw new Error("EVALUATION_TOOLS_MOCKED_INVALID");
+  const caseIds = flags.has("case-ids")
+    ? required(flags, "case-ids").split(",").map(value => value.trim())
+    : undefined;
   const routingMode = flags.get("routing-mode") ?? null;
   if (routingMode !== null && !["disabled", "automatic", "provider_pinned", "capability_pinned"].includes(routingMode)) {
     throw new Error("EVALUATION_ROUTING_MODE_INVALID");
   }
   const plan = createEvaluationRunPlan({
     datasetRaw,
+    ...(caseIds === undefined ? {} : { caseIds }),
     metadata: {
       coreCommitSha: required(flags, "core-commit-sha"),
       deploymentState: required(flags, "deployment-state"),
@@ -146,6 +163,7 @@ function prepare(flags: Flags): void {
     benchmark_version: plan.benchmark_version,
     benchmark_sha256: plan.benchmark_sha256,
     case_count: plan.cases.length,
+    selected_case_ids: caseIds ?? null,
     output_directory: outputDir,
     next_step: "Provision the isolated Core, create a protected runner config outside the repository, then use the evaluation:execute command."
   }, null, 2) + "\n");
