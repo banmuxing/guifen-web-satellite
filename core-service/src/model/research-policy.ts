@@ -7,7 +7,7 @@ export interface ResearchIntent {
   readonly requiredGitHubApiUrls: string[];
 }
 
-const URL_PATTERN = /https?:\/\/[^\s<>"']+/giu;
+const URL_PATTERN = /https?:\/\/[^\s<>"'，。！？、；：）》】」』]+/giu;
 const SEARCH_PROHIBITION_PATTERN = /不要搜索|不需要搜索|无需搜索|禁止搜索|别搜索|不搜索|不进行搜索|不要进行搜索|不要调用(?:任何)?(?:外部)?联网工具|不需要调用(?:任何)?(?:外部)?联网工具|无需调用(?:任何)?(?:外部)?联网工具|禁止调用(?:任何)?(?:外部)?联网工具|不要使用(?:任何)?联网工具|不要联网|不联网|无需联网|禁止联网|仅使用本地|只使用本地|不要联网搜索|禁止联网搜索|只做网页读取|只读取|仅读取|只读网页|只读页面|no\s+search|no\s+web\s+search|do not search|do not use web search|don't search|don't use web search|only read the page/iu;
 const PAGE_READ_PATTERN = /读取|阅读|打开|访问|查看|读一下|read|open|visit|fetch/iu;
 const MEMORY_LOOKUP_PATTERN = /(?:长期记忆|已保存记忆|记忆|以前|之前|曾经|上次|历史对话|跨对话).{0,48}(?:检索|查询|查找|查看|找回|记得|告诉过|说过|提过|保存)|(?:检索|查询|查找|查看|找回).{0,48}(?:长期记忆|已保存记忆|记忆|以前|之前|历史对话)/iu;
@@ -17,6 +17,10 @@ function cleanResearchUrl(value: string): string {
   return value.replace(/[),.;，。！？!]+$/u, "");
 }
 
+export function extractExplicitResearchUrls(userText: string): string[] {
+  return [...new Set([...userText.matchAll(URL_PATTERN)].map(match => cleanResearchUrl(match[0])))];
+}
+
 export function isUnderspecifiedSoftwareVersionRequest(userText: string): boolean {
   return /(?:某软件|某个软件|某款软件|某一软件)/u.test(userText) &&
     /(?:最新|最近|当前).{0,12}(?:稳定版|版本)|(?:稳定版|版本).{0,12}(?:最新|最近|当前)|stable\s+version/iu.test(userText) &&
@@ -24,7 +28,7 @@ export function isUnderspecifiedSoftwareVersionRequest(userText: string): boolea
 }
 
 export function isMissingExplicitPageUrlRequest(userText: string): boolean {
-  const hasUrl = /https?:\/\/[^\s<>"']+/iu.test(userText);
+  const hasUrl = extractExplicitResearchUrls(userText).length > 0;
   return !hasUrl &&
     /(?:只读取|仅读取|只读网页|只读页面|only read)/iu.test(userText) &&
     /(?:URL|网址|链接|网页|页面)/iu.test(userText);
@@ -87,7 +91,7 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
   if (MEMORY_LOOKUP_PATTERN.test(userText) || isUnderspecifiedSoftwareVersionRequest(userText)) {
     return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [] };
   }
-  const urls = [...new Set([...userText.matchAll(URL_PATTERN)].map(match => cleanResearchUrl(match[0])))];
+  const urls = extractExplicitResearchUrls(userText);
   const noSearch = SEARCH_PROHIBITION_PATTERN.test(userText);
   const githubApiReleaseUrls = urls.filter(url =>
     /^https:\/\/api\.github\.com\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases(?:\?[^#]*)?$/iu.test(url)
