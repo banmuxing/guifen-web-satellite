@@ -83,7 +83,7 @@ const partialCasePrompts = [
   ["queue side effects", "解释 exactly-once 在外部支付副作用场景中的限制。", /消费者副作用/],
   ["resource tradeoffs", "比较低功耗设备 CPU、内存上的限流、并发控制、缓存和排队取舍。", /吞吐、延迟和稳定性代价/],
   ["retrieval ranking", "BM25 是不是所有全文检索系统的完整定义？", /BM25 是排序函数/],
-  ["license legal boundaries", "GPL 衍生作品范围是否意味着整个组合项目必然 GPL？", /具体结论取决于作品关系/]
+  ["license legal boundaries", "GPL-3.0 衍生作品范围是否意味着整个组合项目必然 GPL？", /具体结论取决于作品关系/]
 ] as const;
 
 test("P5.5 all 20 partial-case topic prompts activate a relevant precision guardrail", () => {
