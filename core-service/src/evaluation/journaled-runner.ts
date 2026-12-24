@@ -10,8 +10,6 @@ export interface JournaledRunnerOptions {
     readonly conversationId: string;
   };
   /** Must return independently verified provider cost in the journal currency. */
-  /** Maximum number of new step dispatches in this invocation; recovery is always completed first. */
-  readonly maxSteps?: number;
   readonly settleActualCostMicros?: (input: {
     readonly caseId: string;
     readonly requestId: string;
@@ -19,6 +17,8 @@ export interface JournaledRunnerOptions {
     readonly stepId?: string;
     readonly stepIndex?: number;
   }) => Promise<number>;
+  /** Maximum number of new step dispatches in this invocation; recovery is always completed first. */
+  readonly maxSteps?: number;
 }
 
 export interface JournaledCaseResult {
