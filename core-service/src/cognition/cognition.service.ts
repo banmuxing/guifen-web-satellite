@@ -13,7 +13,7 @@ import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
 import { buildEngineeringQualityNotice, buildEngineeringTaskContext, buildTechnicalPrecisionTaskContext } from "../model/engineering-quality.js";
-import { buildResearchQualityNotice, buildResearchTaskContext, buildResearchAuditPolicyAnswer, classifyResearchIntent, isMissingExplicitPageUrlRequest, isUnderspecifiedSoftwareVersionRequest } from "../model/research-policy.js";
+import { buildResearchQualityNotice, buildResearchTaskContext, buildResearchAuditPolicyAnswer, classifyResearchIntent, extractExplicitResearchUrls, isMissingExplicitPageUrlRequest, isUnderspecifiedSoftwareVersionRequest } from "../model/research-policy.js";
 import { ResearchExecutionRepository } from "./research-execution.repository.js";
 import { ModelRequestAuditRepository } from "../model/model-request-audit.repository.js";
 import { ResearchToolResultBudget } from "./research-tool-budget.js";
@@ -478,7 +478,7 @@ export class CognitionService {
     const weatherFollowUp = previousWeatherLocation !== null && isWeatherFollowUpText(latestUserText);
     const weatherIntent = isWeatherIntentText(latestUserText) || weatherFollowUp;
     const researchIntent = classifyResearchIntent(latestUserText);
-    const suppliedUrls = latestUserText.match(/https?:\/\/[^\s<>"']+/gi) ?? [];
+    const suppliedUrls = extractExplicitResearchUrls(latestUserText);
     const hasBlockedUrl = suppliedUrls.some(raw => {
       try {
         validatePublicHttpsUrl(raw.replace(/[),.;]+$/, ""));
