@@ -1204,13 +1204,13 @@ describe("CognitionService", () => {
     let searchQuery = "";
     let pageReads = 0;
     tools.register({
-      id: "read_public_page",
-      description: "Read public page",
+      id: "web_search",
+      description: "Search public sources",
       permission: "public_read",
       trust: "untrusted_public_data",
-      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
-      inputSchema: (value): value is { url: string } =>
-        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
       execute: async input => {
         searchQuery = input.query;
         return { results: [{ title: "Official Releases", url: "https://github.com/searxng/searxng/releases" }] };
@@ -1971,13 +1971,13 @@ describe("CognitionService", () => {
   it("does not let a failed research tool be described as a successful source read", async () => {
     const tools = new ExternalToolRegistry();
     tools.register({
-      id: "web_search",
-      description: "Search public sources",
+      id: "read_public_page",
+      description: "Read public page",
       permission: "public_read",
       trust: "untrusted_public_data",
-      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
-      inputSchema: (value): value is { query: string } =>
-        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async () => { throw new Error("upstream unavailable"); }
     });
     const state = setup(async request => ({
