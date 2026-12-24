@@ -1131,7 +1131,9 @@ export class CognitionService {
       completedAt: string | null;
     };
     researchExecutions: ReturnType<ResearchExecutionRepository["listEvaluationEvidence"]>;
-    billing: { status: "unavailable"; actualCostMicros: null; reason: "CORE_DOES_NOT_PERSIST_AUTHENTICATED_PROVIDER_CHARGE" };
+    billing:
+      | { status: "unavailable"; actualCostMicros: null; reason: "CORE_DOES_NOT_PERSIST_AUTHENTICATED_PROVIDER_CHARGE" }
+      | { status: "not_applicable"; actualCostMicros: 0; reason: "NO_EXTERNAL_PROVIDER_INVOCATION" };
   } | null {
     const turn = this.dialogue.getTurnByRequestId(principalId, requestId);
     if (!turn) return null;
@@ -1157,11 +1159,21 @@ export class CognitionService {
       researchExecutions: invocation
         ? this.researchExecutionRepository.listEvaluationEvidence(invocation.id)
         : [],
-      billing: {
-        status: "unavailable",
-        actualCostMicros: null,
-        reason: "CORE_DOES_NOT_PERSIST_AUTHENTICATED_PROVIDER_CHARGE"
-      }
+      billing: invocation?.provider === "core" && [
+        "deterministic-clarification",
+        "deterministic-research-audit-guidance",
+        "deterministic-page-provenance"
+      ].includes(invocation.model ?? "")
+        ? {
+            status: "not_applicable",
+            actualCostMicros: 0,
+            reason: "NO_EXTERNAL_PROVIDER_INVOCATION"
+          }
+        : {
+            status: "unavailable",
+            actualCostMicros: null,
+            reason: "CORE_DOES_NOT_PERSIST_AUTHENTICATED_PROVIDER_CHARGE"
+          }
     };
   }
 

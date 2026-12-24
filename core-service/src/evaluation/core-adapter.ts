@@ -474,9 +474,24 @@ export class CoreEvaluationAdapter {
       const usage = parseObject(invocation?.usage);
       const rawExecutions = root?.researchExecutions;
       if (root?.evidenceVersion !== 1 || turn?.status !== "completed" ||
-          invocation?.status !== "completed" || !usage || !Array.isArray(rawExecutions) ||
+          invocation?.status !== "completed" || !usage || !Array.isArray(rawExecutions)) {
+        return { traceRef: null, tokenUsage: null };
+      }
+      const deterministicCore = invocation.provider === "core" &&
+        typeof invocation.model === "string" && [
+          "deterministic-clarification",
+          "deterministic-research-audit-guidance",
+          "deterministic-page-provenance"
+        ].includes(invocation.model);
+      if (!deterministicCore && (
           (this.config.expectedProvider !== undefined && invocation.provider !== this.config.expectedProvider) ||
-          (this.config.expectedModel !== undefined && invocation.model !== this.config.expectedModel)) {
+          (this.config.expectedModel !== undefined && invocation.model !== this.config.expectedModel))) {
+        return { traceRef: null, tokenUsage: null };
+      }
+      if (deterministicCore && [
+        "inputTokens", "outputTokens", "totalTokens",
+        "cacheHitInputTokens", "cacheMissInputTokens", "reasoningTokens"
+      ].some(key => usage[key] !== null)) {
         return { traceRef: null, tokenUsage: null };
       }
       const count = (value: unknown): number | null =>
@@ -525,11 +540,14 @@ export class CoreEvaluationAdapter {
         turn_id: turnId,
         provider: typeof invocation.provider === "string" ? invocation.provider : null,
         model: typeof invocation.model === "string" ? invocation.model : null,
+        execution_kind: deterministicCore ? "deterministic_core" : "provider_model",
         status: invocation.status,
         duration_ms: Number.isSafeInteger(invocation.durationMs) ? invocation.durationMs : null,
         token_usage: tokenUsage,
         research_executions: executions,
-        billing: root?.billing ?? { status: "unavailable", actualCostMicros: null },
+        billing: root?.billing ?? (deterministicCore
+          ? { status: "not_applicable", actualCostMicros: 0, reason: "NO_EXTERNAL_PROVIDER_INVOCATION" }
+          : { status: "unavailable", actualCostMicros: null }),
         captured_at: new Date().toISOString()
       };
       const tracePath = resolve(directory, "trace-" + caseId.replace(/[^A-Za-z0-9._-]/g, "_") + ".json");

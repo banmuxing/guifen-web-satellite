@@ -336,6 +336,49 @@ describe("Core principal-scoped dialogue HTTP routes", () => {
     await state.app.close();
   });
 
+  it("exposes deterministic clarification as completed Core evidence without provider billing", async () => {
+    const state = setup();
+    const created = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations",
+      headers: writeHeaders(state.tokenA),
+      payload: {}
+    });
+    const conversationId = created.json().conversation.id;
+    const sent = await state.app.inject({
+      method: "POST",
+      url: "/core/v1/conversations/" + conversationId + "/messages",
+      headers: writeHeaders(state.tokenA),
+      payload: {
+        requestId: "deterministic-clarification-001",
+        content: "请核验某软件最新稳定版本：列出官方来源、发布日期、是否预发布，并区分 Tag 与 Release。"
+      }
+    });
+    assert.equal(sent.statusCode, 200);
+    assert.equal(sent.json().turn.status, "completed");
+    assert.match(sent.json().assistantMessage.content, /你想核验的是哪款软件/);
+    assert.equal(state.getModelCalls(), 0);
+
+    const evidence = await state.app.inject({
+      method: "GET",
+      url: "/core/v1/requests/deterministic-clarification-001/evidence",
+      headers: { cookie: cookie(state.tokenA) }
+    });
+    assert.equal(evidence.statusCode, 200);
+    assert.equal(evidence.json().turn.status, "completed");
+    assert.equal(evidence.json().modelInvocation.status, "completed");
+    assert.equal(evidence.json().modelInvocation.provider, "core");
+    assert.equal(evidence.json().modelInvocation.model, "deterministic-clarification");
+    assert.equal(evidence.json().modelInvocation.usage.inputTokens, null);
+    assert.deepEqual(evidence.json().researchExecutions, []);
+    assert.deepEqual(evidence.json().billing, {
+      status: "not_applicable",
+      actualCostMicros: 0,
+      reason: "NO_EXTERNAL_PROVIDER_INVOCATION"
+    });
+    await state.app.close();
+  });
+
   it("accepts long CJK text within the declared 16,000-character message limit", async () => {
     const state = setup();
     const created = await state.app.inject({
