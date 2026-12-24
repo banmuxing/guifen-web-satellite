@@ -8,7 +8,7 @@ import {
   selectEvaluationDatasetCases
 } from "../src/evaluation/runner.js";
 
-const datasetRaw = readFileSync(new URL("../../../evaluation/agent-capability-baseline.v1.json", import.meta.url), "utf8");
+const datasetRaw = readFileSync(new URL("../../evaluation/agent-capability-baseline.v1.json", import.meta.url), "utf8");
 const dataset = parseEvaluationDataset(datasetRaw);
 const targetId = "research_fact_check-02";
 
