@@ -277,7 +277,7 @@ export class ResearchExecutionRepository {
         redirects?: Array<{ statusCode: number; from: string; to: string }>;
         publicPage?: Record<string, unknown>;
       } | undefined;
-      try {
+      if (row.status === "failed") try {
         const summary = JSON.parse(row.result_summary_json ?? "{}") as Record<string, unknown>;
         const diagnostics: NonNullable<typeof publicDiagnostics> = {};
         if (typeof summary.requestedUrl === "string") diagnostics.requestedUrl = summary.requestedUrl;
