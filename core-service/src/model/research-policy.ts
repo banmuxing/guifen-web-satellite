@@ -33,30 +33,6 @@ export function isMissingExplicitPageUrlRequest(userText: string): boolean {
 export function buildResearchAuditPolicyAnswer(userText: string): string | null {
   const asksHow = /如何|怎么|怎样|准确描述|审计结论|what should|how do i/iu.test(userText);
   if (!asksHow) return null;
-  if (/(?:搜索结果摘要|搜索摘要|search result summary)/iu.test(userText) &&
-      /(?:官方文档|官方来源|official documentation)/iu.test(userText) &&
-      /(?:没有提及|未提及|没有记录|not mention|does not mention)/iu.test(userText)) {
-    return [
-      "应把“搜索结果声称发布”和“官方文档未提及”作为两条不同证据报告，不能合并成已发布或未发布的结论。",
-      "- 搜索摘要只是线索；只有实际读取到的官方公告、发布记录或文档正文，才能支持“官方已确认发布”。",
-      "- 官方文档未提及，表示当前检查的文档没有找到对应说明；这不自动证明功能不存在，也不证明它已经发布。",
-      "- 若没有本轮读取记录或有效引用，明确写“本轮未核实这些来源”，不要补写产品案例或来源链接。",
-      "",
-      "建议措辞：搜索摘要称该功能已发布，但目前检查到的官方文档没有对应说明；因此发布状态尚未得到官方一手证据确认，暂列为未核实。"
-    ].join("\n");
-  }
-  if (/(?:部分来源失败|部分成功|部分来源.*成功|some sources failed)/iu.test(userText) &&
-      /(?:已证实|未证实|未知|evidence)/iu.test(userText)) {
-    return [
-      "按“来源级别”分类，不要把一次研究调用整体标成成功或失败：",
-      "- **已证实**：对应来源读取成功，正文可用，并且 sourceEvidence/引用能把结论绑定到实际来源内容。",
-      "- **未证实**：来源明确读取失败、返回空内容、正文不相关，或证据归属字段缺失；不能用它支持结论。",
-      "- **未知**：没有执行记录、状态为 indeterminate，或没有足够信息判断是否读取成功；不能推断为成功或失败。",
-      "- 只有成功来源实际支持的命题才能写成结论；失败和未知来源必须单独列出，不得由其他来源的成功状态替代。",
-      "",
-      "如果本轮没有提供实际 Trace，就只能说明分类规则，不能声称已检查某次真实调用。"
-    ].join("\n");
-  }
   if (/(?:sourceEvidence|来源证据)/iu.test(userText) &&
       /(?:缺失|没有|未返回|missing|absent)/iu.test(userText) &&
       /(?:工具记录|执行记录|调用记录|tool record|execution record)/iu.test(userText)) {
