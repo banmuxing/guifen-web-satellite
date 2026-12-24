@@ -160,6 +160,7 @@ function parseAssistantMessage(body: unknown): CoreMessage | null {
 export class CoreEvaluationAdapter {
   private readonly baseUrl: URL;
   private readonly fetchImpl: typeof fetch;
+  private conversationReady = false;
 
   constructor(private readonly config: CoreEvaluationAdapterConfig) {
     this.baseUrl = validateConfig(config);
@@ -261,6 +262,7 @@ export class CoreEvaluationAdapter {
   }
 
   private async ensureConversation(headers: Record<string, string>): Promise<void> {
+    if (this.conversationReady) return;
     const url = new URL("/core/v1/conversations", this.baseUrl).toString();
     let response: Response | null = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -304,11 +306,12 @@ export class CoreEvaluationAdapter {
     if (conversation?.id !== this.config.conversationId) {
       throw new CoreEvaluationAdapterError("CORE_EVALUATION_CONVERSATION_ID_MISMATCH", "not_accepted");
     }
+    this.conversationReady = true;
   }
 
   private async waitForRetryAfter(response: Response): Promise<void> {
     const raw = response.headers.get("retry-after");
-    const seconds = raw && /^\\d{1,3}$/.test(raw) ? Number(raw) : 60;
+    const seconds = raw && /^\d{1,3}$/.test(raw) ? Number(raw) : 60;
     if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 120) {
       throw new CoreEvaluationAdapterError("CORE_EVALUATION_RETRY_AFTER_INVALID", "not_accepted");
     }
