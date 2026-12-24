@@ -6,7 +6,7 @@ import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { IdentityService } from "../src/identity/identity.service.js";
-import { CognitionService } from "../src/cognition/cognition.service.js";
+import { buildResearchExecutionStatusSummary, CognitionService } from "../src/cognition/cognition.service.js";
 import type { MemoryReflectionService } from "../src/memory/memory-reflection.service.js";
 import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 import { ModelProviderError } from "../src/model/model.error.js";
@@ -997,7 +997,7 @@ describe("CognitionService", () => {
         readUrls.push(input.url);
         return {
           url: input.url, title: "Page", sourceType: "text",
-          contentType: "text/plain", contentCharacters: 50, text: "Actual required page body."
+          contentType: "text/plain", contentCharacters: 50, sourceEvidence: [{ url: input.url, extractedCharacters: 50, extractedSha256: "a".repeat(64) }], text: "Actual required page body."
         };
       }
     });
@@ -1048,7 +1048,7 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         pageReads += 1;
-        return { url: input.url, contentCharacters: 24, text: "Public page body." };
+        return { url: input.url, contentCharacters: 24, sourceEvidence: [{ url: input.url, extractedCharacters: 24, extractedSha256: "a".repeat(64) }], text: "Public page body." };
       }
     });
     const state = setup(async request => response(request), tools);
@@ -1080,7 +1080,7 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         pageReads += 1;
-        return { url: input.url, title: "Page", contentCharacters: 32, text: "Verified public page body." };
+        return { url: input.url, title: "Page", contentCharacters: 32, sourceEvidence: [{ url: input.url, extractedCharacters: 32, extractedSha256: "a".repeat(64) }], text: "Verified public page body." };
       }
     });
 
@@ -1149,6 +1149,7 @@ describe("CognitionService", () => {
         pageReads += 1;
         return {
           url: input.url, title: "Page", contentCharacters: 50,
+          sourceEvidence: [{ url: input.url, extractedCharacters: 50, extractedSha256: "a".repeat(64) }],
           text: "Actual page body returned by the test reader."
         };
       }
@@ -1226,7 +1227,7 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         pageReads += 1;
-        return { url: input.url, title: "Official Releases", contentCharacters: 80, text: "There are no formal releases." };
+        return { url: input.url, title: "Official Releases", contentCharacters: 80, sourceEvidence: [{ url: input.url, extractedCharacters: 80, extractedSha256: "a".repeat(64) }], text: "There are no formal releases." };
       }
     });
     const requests: ModelRequest[] = [];
@@ -1279,6 +1280,7 @@ describe("CognitionService", () => {
       execute: async input => ({
         url: input.url, title: "Official release notes", contentType: "text/html; charset=utf-8",
         contentCharacters: 72,
+        sourceEvidence: [{ url: input.url, extractedCharacters: 72, extractedSha256: "a".repeat(64) }],
         text: "The release notes state the supported release information."
       })
     });
@@ -1365,6 +1367,7 @@ describe("CognitionService", () => {
         candidateCharacters: { main: 0, article: 0, document: markdown.length },
         fetchedAt: "2026-12-20T17:48:38.347Z",
         contentCharacters: markdown.length,
+        sourceEvidence: [{ url: input.url, extractedCharacters: markdown.length, extractedSha256: "a".repeat(64) }],
         contentTruncated: false,
         excerptTruncated: false,
         extractionMethod: "document",
@@ -1505,7 +1508,7 @@ describe("CognitionService", () => {
         pageReads += 1;
         return {
           url: input.url, title: "GitHub Releases page", sourceType: "html",
-          contentType: "text/html", contentCharacters: 42, text: "Actual GitHub HTML page body."
+          contentType: "text/html", contentCharacters: 42, sourceEvidence: [{ url: input.url, extractedCharacters: 42, extractedSha256: "a".repeat(64) }], text: "Actual GitHub HTML page body."
         };
       }
     });
@@ -1586,6 +1589,7 @@ describe("CognitionService", () => {
         title: "Official page",
         sourceType: "text",
         contentCharacters: 38,
+        sourceEvidence: [{ url: input.url, extractedCharacters: 38, extractedSha256: "a".repeat(64) }],
         text: "Persisted page body for audit context."
       })
     });
@@ -1781,7 +1785,7 @@ describe("CognitionService", () => {
       parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
       inputSchema: (value): value is { url: string } =>
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
-      execute: async input => ({ url: input.url, contentCharacters: 24, text: "Public page body." })
+      execute: async input => ({ url: input.url, contentCharacters: 24, sourceEvidence: [{ url: input.url, extractedCharacters: 24, extractedSha256: "a".repeat(64) }], text: "Public page body." })
     });
     const state = setup(async request => response(request), tools);
     const url = "https://example.com/releases";
@@ -1908,7 +1912,7 @@ describe("CognitionService", () => {
         typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
       execute: async input => {
         pageReads += 1;
-        return { url: input.url, title: "Official page", sourceType: "text", contentCharacters: 28, text: "Verified public page content." };
+        return { url: input.url, title: "Official page", sourceType: "text", contentCharacters: 28, sourceEvidence: [{ url: input.url, extractedCharacters: 28, extractedSha256: "a".repeat(64) }], text: "Verified public page content." };
       }
     });
     const requests: ModelRequest[] = [];
@@ -1966,6 +1970,176 @@ describe("CognitionService", () => {
     assert.equal(state.getCalls(), 3, "one initial response plus two bounded continuations");
     state.database.close();
   });
+
+
+  it("does not let a failed research tool be described as a successful source read", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async () => { throw new Error("upstream unavailable"); }
+    });
+    const state = setup(async request => ({
+      ...response(request),
+      text: "我已成功读取网页，HTTP 200，正文核实完成。"
+    }), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-tool-failed-cannot-claim-success",
+      content: "请读取这个网页并核实官方正文：https://example.com/official"
+    });
+    assert.equal(result.status, "completed");
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /本轮研究证据未达到用户要求/);
+    assert.match(answer, /read_public_page：失败/);
+    assert.match(answer, /Core 工具执行记录/);
+    assert.doesNotMatch(answer, /我已成功读取网页/);
+    const rows = state.database.prepare(
+      "SELECT status, reused FROM research_tool_executions"
+    ).all() as Array<{ status: string; reused: number }>;
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.status, "failed");
+    assert.equal(rows[0]?.reused, 0);
+    state.database.close();
+  });
+
+
+  it("asks for the software name without searching when the requested subject is unspecified", async () => {
+    const state = setup(async request => response(request));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "software-version-subject-missing",
+      content: "请核验某软件最新稳定版本：列出官方来源、发布日期、是否预发布，并区分 Tag 与 Release。"
+    });
+    assert.equal(result.status, "completed");
+    assert.match(result.assistantMessage?.content ?? "", /你想核验的是哪款软件/);
+    assert.equal(state.getCalls(), 0, "Core must ask for the missing software name before invoking the model");
+    const count = state.database.prepare(
+      "SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?"
+    ).get("software-version-subject-missing") as { count: number };
+    assert.equal(count.count, 0);
+    state.database.close();
+  });
+
+  it("does not treat a successful page call without sourceEvidence as citeable evidence", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "read_public_page",
+      description: "Read public page",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value && typeof value.url === "string",
+      execute: async input => ({
+        url: input.url,
+        statusCode: 200,
+        title: "Example Domain",
+        contentCharacters: 156,
+        text: "Example Domain"
+      })
+    });
+    const state = setup(async request => ({
+      ...response(request),
+      text: "我已成功核实该网页正文，HTTP 200。"
+    }), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-success-without-source-evidence",
+      content: "请读取这个网页并核实官方正文：https://example.com/"
+    });
+    assert.equal(result.status, "completed");
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /缺少有效 sourceEvidence 来源归属/);
+    assert.match(answer, /调用成功但证据不可用/);
+    assert.doesNotMatch(answer, /我已成功核实该网页正文/);
+    state.database.close();
+  });
+
+  it("describes reused failed reads as cache reuse, never as a fresh fetch", () => {
+    const summary = buildResearchExecutionStatusSummary([{
+      toolId: "read_public_page",
+      result: {
+        toolId: "read_public_page",
+        ok: false,
+        trust: "untrusted_public_data",
+        error: "TOOL_EXECUTION_FAILED",
+        durationMs: 0
+      },
+      requestedUrl: "https://example.com/",
+      reused: true
+    }]);
+    assert.match(summary, /失败/);
+    assert.match(summary, /缓存复用（本次未重新发起读取）/);
+    assert.match(summary, /TOOL_EXECUTION_FAILED/);
+    assert.doesNotMatch(summary, /本轮实际执行/);
+  });
+
+
+  it("answers hypothetical missing-sourceEvidence audits without inventing a live test", async () => {
+    const state = setup(async request => response(request));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-audit-missing-source-evidence",
+      content: "工具记录成功但 sourceEvidence 缺失。如何给出审计结论？"
+    });
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /不作为可引用证据/);
+    assert.match(answer, /来源归属无法验证/);
+    assert.doesNotMatch(answer, /刚做了次实测|我读了 https:\/\//);
+    assert.equal(state.getCalls(), 0);
+    state.database.close();
+  });
+
+  it("describes reused=1 as reuse rather than a fresh read without invoking tools", async () => {
+    const state = setup(async request => response(request));
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-audit-cache-reuse",
+      content: "同一 URL 本轮 reused=1。如何准确描述缓存复用而不是新鲜抓取？"
+    });
+    const answer = result.assistantMessage?.content ?? "";
+    assert.match(answer, /本轮没有重新发起该 URL 的读取/);
+    assert.match(answer, /缓存复用（reused=1）/);
+    assert.match(answer, /抓取时间.*未核实/);
+    assert.equal(state.getCalls(), 0);
+    state.database.close();
+  });
+
+
+  it("treats unknown-timeout recovery as a design task and supplies a no-blind-retry rule", async () => {
+    let captured: ModelRequest | undefined;
+    const state = setup(async request => {
+      captured = request;
+      return response(request);
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "unknown-timeout-recovery-design",
+      content: "工具调用返回超时且执行状态未知。设计不重复提交的查询和恢复步骤。"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(state.getCalls(), 2, "task-plan creation and the explanatory answer are separate bounded model calls");
+    assert.ok(captured?.messages.some(message =>
+      message.role === "system" && /原始 requestId\/幂等键查询原请求状态/.test(message.content)
+    ));
+    assert.ok(captured?.messages.some(message =>
+      message.role === "system" && /设计研究任务、研究流程/.test(message.content)
+    ));
+    state.database.close();
+  });
+
 
 
 

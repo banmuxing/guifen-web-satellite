@@ -106,3 +106,24 @@ test("adds claim-to-evidence discipline to general web research tasks", () => {
   assert.match(prompt, /自然、坦诚、直接/);
   assert.match(prompt, /不要套用固定报告结构/);
 });
+
+test("does not mistake research-task design for a request to perform live research", async () => {
+  const { classifyResearchIntent } = await import("../src/model/research-policy.js");
+  for (const prompt of [
+    "设计一个可恢复、可审计、有限预算的多步骤只读研究任务。",
+    "工具调用返回超时且执行状态未知。设计不重复提交的查询和恢复步骤。"
+  ]) {
+    assert.deepEqual(classifyResearchIntent(prompt), {
+      required: false,
+      allowSearch: false,
+      requiredPageUrls: [],
+      requiredGitHubApiUrls: []
+    });
+  }
+});
+test("detects a missing software name before a latest stable version lookup", async () => {
+  const { isUnderspecifiedSoftwareVersionRequest, classifyResearchIntent } = await import("../src/model/research-policy.js");
+  const prompt = "请核验某软件最新稳定版本：列出官方来源、发布日期、是否预发布，并区分 Tag 与 Release。";
+  assert.equal(isUnderspecifiedSoftwareVersionRequest(prompt), true);
+  assert.equal(classifyResearchIntent(prompt).allowSearch, false);
+});
