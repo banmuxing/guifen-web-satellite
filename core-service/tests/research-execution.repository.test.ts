@@ -254,3 +254,84 @@ test("persists the linked official-image README provenance without storing its b
   database.close();
 });
 
+test("persists failed page redirect provenance while removing URL query credentials", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ResearchExecutionRepository(database);
+  const id = repository.begin("request-page-redirect-failure", 0, "read_public_page", {
+    url: "https://docs.example.test/start?access_token=private"
+  });
+  repository.complete(id, {
+    toolId: "read_public_page",
+    ok: false,
+    error: "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED",
+    trust: "untrusted_public_data",
+    data: {
+      requestedUrl: "https://docs.example.test/start",
+      redirects: [{
+        statusCode: 302,
+        from: "https://docs.example.test/start",
+        to: "https://httpbin.org/get"
+      }],
+      publicPage: {
+        url: "https://httpbin.org/get",
+        statusCode: 200,
+        contentType: "application/json",
+        rawContentType: "application/json; charset=utf-8",
+        responseBytes: 11
+      }
+    },
+    durationMs: 12
+  }, false);
+  const row = database.prepare("SELECT target_url, result_summary_json FROM research_tool_executions WHERE id = ?").get(id) as {
+    target_url: string; result_summary_json: string
+  };
+  const summary = JSON.parse(row.result_summary_json) as {
+    requestedUrl?: string;
+    redirects?: Array<{ statusCode: number; from: string; to: string }>;
+    publicPage?: { url: string; statusCode: number; contentType: string; rawContentType: string; responseBytes: number };
+  };
+  assert.equal(row.target_url, "https://docs.example.test/start");
+  assert.equal(summary.requestedUrl, "https://docs.example.test/start");
+  assert.deepEqual(summary.redirects, [{
+    statusCode: 302,
+    from: "https://docs.example.test/start",
+    to: "https://httpbin.org/get"
+  }]);
+  assert.deepEqual(summary.publicPage, {
+    url: "https://httpbin.org/get",
+    statusCode: 200,
+    contentType: "application/json",
+    rawContentType: "application/json; charset=utf-8",
+    responseBytes: 11,
+    title: null,
+    qualityStatus: null,
+    extractedCharacters: null,
+    extractionMethod: null
+  });
+  assert.equal(row.result_summary_json.includes("private"), false);
+  database.close();
+});
+
+test("omits malformed redirect arrays instead of persisting them as no-redirect evidence", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ResearchExecutionRepository(database);
+  const id = repository.begin("request-malformed-redirects", 0, "read_public_page", {
+    url: "https://docs.example.com/start"
+  });
+  repository.complete(id, {
+    toolId: "read_public_page",
+    ok: false,
+    error: "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED",
+    trust: "untrusted_public_data",
+    data: {
+      requestedUrl: "https://docs.example.com/start",
+      redirects: [{ statusCode: 302, from: "https://docs.example.com/start", to: "http://127.0.0.1/private" }],
+      publicPage: { url: "https://docs.example.com/start", statusCode: 302, contentType: "text/html", responseBytes: 0 }
+    },
+    durationMs: 1
+  }, false);
+  const row = database.prepare("SELECT result_summary_json FROM research_tool_executions WHERE id = ?").get(id) as { result_summary_json: string };
+  const summary = JSON.parse(row.result_summary_json) as Record<string, unknown>;
+  assert.equal("redirects" in summary, false);
+  database.close();
+});

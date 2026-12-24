@@ -549,25 +549,61 @@ export async function readPublicPage(
   const requestedUrl = rawUrl;
   let currentUrl = rawUrl;
   const redirects: PublicPageRedirect[] = [];
+  const failure = (code: string, response?: PublicHttpResponse, extra: Record<string, unknown> = {}): Error => {
+    const rawType = response?.headers["content-type"];
+    const rawContentType = (Array.isArray(rawType) ? rawType[0] : rawType ?? "").trim();
+    const contentType = rawContentType.split(";")[0]?.trim().toLowerCase() ?? "";
+    const error = new Error(code) as Error & { publicDiagnostics?: unknown };
+    error.publicDiagnostics = {
+      requestedUrl: requestedUrl.slice(0, 500),
+      redirects: redirects.slice(0, MAX_REDIRECTS + 1),
+      publicPage: {
+        url: (response?.url ?? currentUrl).slice(0, 500),
+        ...(response ? {
+          statusCode: response.statusCode,
+          contentType: contentType || null,
+          rawContentType: rawContentType.slice(0, 200) || null,
+          responseBytes: response.body.byteLength
+        } : {}),
+        ...extra
+      }
+    };
+    return error;
+  };
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
-    const response = await request(currentUrl, {
-      maxBytes: MAX_PAGE_BYTES,
-      timeoutMs: PAGE_TIMEOUT_MS,
-      accept: "text/markdown, text/html;q=0.9, application/xhtml+xml;q=0.9, text/plain;q=0.8",
-      ...(signal === undefined ? {} : { signal })
-    });
+    let response: PublicHttpResponse;
+    try {
+      response = await request(currentUrl, {
+        maxBytes: MAX_PAGE_BYTES,
+        timeoutMs: PAGE_TIMEOUT_MS,
+        accept: "text/markdown, text/html;q=0.9, application/xhtml+xml;q=0.9, text/plain;q=0.8",
+        ...(signal === undefined ? {} : { signal })
+      });
+    } catch (cause) {
+      const error = cause instanceof Error ? cause : new Error("PUBLIC_WEB_READ_FAILED");
+      (error as Error & { publicDiagnostics?: unknown }).publicDiagnostics = {
+        requestedUrl: requestedUrl.slice(0, 500),
+        redirects: redirects.slice(0, MAX_REDIRECTS + 1),
+        publicPage: { url: currentUrl.slice(0, 500) }
+      };
+      throw error;
+    }
     if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
       const location = response.headers.location;
-      if (typeof location !== "string" || redirect === MAX_REDIRECTS) throw new Error("PUBLIC_WEB_REDIRECT_NOT_ALLOWED");
+      if (typeof location !== "string") throw failure("PUBLIC_WEB_REDIRECT_NOT_ALLOWED", response);
       let nextUrl: string;
       try { nextUrl = new URL(location, response.url).toString(); }
-      catch { throw new Error("PUBLIC_WEB_REDIRECT_INVALID"); }
+      catch { throw failure("PUBLIC_WEB_REDIRECT_INVALID", response); }
+      if (redirect === MAX_REDIRECTS) {
+        redirects.push({ from: response.url, statusCode: response.statusCode, to: nextUrl });
+        throw failure("PUBLIC_WEB_REDIRECT_NOT_ALLOWED", response, { blockedRedirect: true });
+      }
       redirects.push({ from: response.url, statusCode: response.statusCode, to: nextUrl });
       currentUrl = nextUrl;
       continue;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw new Error(`PUBLIC_WEB_UPSTREAM_HTTP_ERROR_${response.statusCode}`);
+      throw failure(`PUBLIC_WEB_UPSTREAM_HTTP_ERROR_${response.statusCode}`, response);
     }
     const rawType = response.headers["content-type"];
     const rawContentType = (Array.isArray(rawType) ? rawType[0] : rawType ?? "").trim();
@@ -579,16 +615,9 @@ export async function readPublicPage(
     const isHtml = ["text/html", "application/xhtml+xml"].includes(contentType) ||
       (!["text/plain", "text/markdown"].includes(contentType) && htmlSignature);
     if (!isHtml && !isPlainText && !isMarkdown) {
-      const error = new Error("PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED") as Error & { publicDiagnostics?: unknown };
-      error.publicDiagnostics = { publicPage: {
-        url: response.url.slice(0, 500),
-        statusCode: response.statusCode,
-        rawContentType: rawContentType.slice(0, 200) || null,
-        contentType: contentType || null,
-        responseBytes: response.body.byteLength,
+      throw failure("PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED", response, {
         htmlSignatureDetected: htmlSignature
-      } };
-      throw error;
+      });
     }
     const sourceType: PublicPage["sourceType"] = isHtml ? "html" : isMarkdown ? "markdown" : "text";
     const documentText = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
@@ -674,21 +703,13 @@ export async function readPublicPage(
     if (emptyContent || navigationOnly || incompleteGitHubShell || lowQualityHtml) {
       const errorCode = emptyContent ? "PUBLIC_WEB_CONTENT_EMPTY" :
         lowQualityHtml ? "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT" : "PUBLIC_WEB_CONTENT_INCOMPLETE";
-      const error = new Error(errorCode) as Error & { publicDiagnostics?: unknown };
-      error.publicDiagnostics = {
-        publicPage: {
-          url: response.url.slice(0, 500),
-          statusCode: response.statusCode,
-          contentType,
-          responseBytes: response.body.byteLength,
-          title: extracted.title,
-          extractionMethod: extracted.extractionMethod,
-          qualityStatus: "rejected",
-          extractedCharacters: contentCharacters,
-          candidateCharacters: extracted.candidateCharacters
-        }
-      };
-      throw error;
+      throw failure(errorCode, response, {
+        title: extracted.title,
+        extractionMethod: extracted.extractionMethod,
+        qualityStatus: "rejected",
+        extractedCharacters: contentCharacters,
+        candidateCharacters: extracted.candidateCharacters
+      });
     }
     const contentQuality = isHtml ? htmlContentQuality(text) : { quality: "substantive" as const, reasons: [] as string[] };
     const sourceEvidence: PublicPageSourceEvidence[] = [{

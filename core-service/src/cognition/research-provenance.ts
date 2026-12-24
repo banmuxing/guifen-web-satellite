@@ -62,10 +62,15 @@ export function buildPageProvenanceAuditAnswer(
 
   const sections = pages.map((execution, index) => {
     const data = record(execution.result.data);
+    const publicPage = record(data?.publicPage);
     const requestedUrl = safeHttpsUrl(data?.requestedUrl) ??
       safeHttpsUrl(execution.requestedUrl);
-    const finalUrl = safeHttpsUrl(data?.url);
-    const statusCode = safeStatus(data?.statusCode);
+    const finalUrl = safeHttpsUrl(data?.url) ?? safeHttpsUrl(publicPage?.url);
+    const statusCode = safeStatus(data?.statusCode) ?? safeStatus(publicPage?.statusCode);
+    const rawContentType = typeof data?.rawContentType === "string" ? data.rawContentType :
+      typeof publicPage?.rawContentType === "string" ? publicPage.rawContentType : null;
+    const contentType = typeof data?.contentType === "string" ? data.contentType :
+      typeof publicPage?.contentType === "string" ? publicPage.contentType : null;
     const redirectsValue = data?.redirects;
     const redirectsKnown = Array.isArray(redirectsValue);
     const redirects = redirectsKnown ? redirectsValue.slice(0, 10) : [];
@@ -114,6 +119,7 @@ export function buildPageProvenanceAuditAnswer(
     lines.push(
       "4. **最终实际响应地址：** " + (finalUrl ?? "工具结果未提供有效最终响应地址。") +
         (statusCode === null ? "" : "（HTTP " + statusCode + "）"),
+      "   - 最终响应 Content-Type：" + (rawContentType ?? contentType ?? "工具记录未提供。"),
       "5. **正文和 sourceEvidence 实际归属：**"
     );
     if (!execution.result.ok) {

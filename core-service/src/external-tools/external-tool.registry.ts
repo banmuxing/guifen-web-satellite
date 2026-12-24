@@ -5,6 +5,7 @@ import type {
   ExternalToolResult
 } from "./external-tool.types.js";
 import { MAX_EXTERNAL_TOOL_CALLS_PER_TURN } from "./external-tool.types.js";
+import { validatePublicHttpsUrl } from "./public-url-policy.js";
 
 const DEFAULT_POLICY: ExternalToolPolicy = {
   allowedPermissions: new Set(["public_read"]),
@@ -55,6 +56,34 @@ function safeToolError(error: unknown): string {
   return "TOOL_EXECUTION_FAILED";
 }
 
+function safeDiagnosticHttpsUrl(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2_048) return null;
+  try {
+    const url = validatePublicHttpsUrl(value);
+    url.search = "";
+    url.hash = "";
+    return url.toString().slice(0, 500);
+  } catch {
+    return null;
+  }
+}
+
+function safePublicRedirects(value: unknown): Array<{ statusCode: number; from: string; to: string }> | null {
+  if (!Array.isArray(value) || value.length > 4) return null;
+  const redirects = value.flatMap(item => {
+    if (typeof item !== "object" || item === null) return [];
+    const redirect = item as Record<string, unknown>;
+    const statusCode = redirect.statusCode;
+    const from = safeDiagnosticHttpsUrl(redirect.from);
+    const to = safeDiagnosticHttpsUrl(redirect.to);
+    if (!from || !to || !Number.isInteger(statusCode) ||
+        ![301, 302, 303, 307, 308].includes(Number(statusCode))) return [];
+    return [{ statusCode: Number(statusCode), from, to }];
+  });
+  // A partially rejected redirect array is incomplete evidence, not proof of no redirect.
+  return redirects.length === value.length ? redirects : null;
+}
+
 function safeToolFailureData(error: unknown): unknown {
   if (!(error instanceof Error) || typeof error !== "object" || error === null) return undefined;
   const diagnostics = (error as Error & { publicDiagnostics?: unknown }).publicDiagnostics;
@@ -92,10 +121,14 @@ function safeToolFailureData(error: unknown): unknown {
     if (apiRequests.length > 0) output.apiRequests = apiRequests;
   }
 
+  const requestedUrl = safeDiagnosticHttpsUrl(source.requestedUrl);
+  if (requestedUrl) output.requestedUrl = requestedUrl;
+  const redirects = safePublicRedirects(source.redirects);
+  if (redirects !== null) output.redirects = redirects;
+
   if (typeof source.publicPage === "object" && source.publicPage !== null) {
     const value = source.publicPage as Record<string, unknown>;
-    let url: URL | undefined;
-    try { url = new URL(String(value.url ?? "")); } catch { url = undefined; }
+    const url = safeDiagnosticHttpsUrl(value.url);
     const candidate = typeof value.candidateCharacters === "object" && value.candidateCharacters !== null
       ? value.candidateCharacters as Record<string, unknown> : {};
     const safeCount = (item: unknown): number | undefined =>
@@ -104,23 +137,33 @@ function safeToolFailureData(error: unknown): unknown {
     const mainCharacters = safeCount(candidate.main);
     const articleCharacters = safeCount(candidate.article);
     const documentCharacters = safeCount(candidate.document);
-    if (url && url.protocol === "https:" && !url.username && !url.password &&
-        Number.isInteger(value.statusCode) && Number(value.statusCode) >= 100 && Number(value.statusCode) <= 599 &&
-        typeof value.contentType === "string" && value.contentType.length <= 100 &&
-        responseBytes !== undefined) {
+    const statusCode = Number.isInteger(value.statusCode) && Number(value.statusCode) >= 100 && Number(value.statusCode) <= 599
+      ? Number(value.statusCode) : undefined;
+    const contentType = typeof value.contentType === "string" && value.contentType.length <= 100
+      ? value.contentType : undefined;
+    const rawContentType = typeof value.rawContentType === "string" && value.rawContentType.length <= 200
+      ? value.rawContentType : undefined;
+    if (url || statusCode !== undefined || contentType !== undefined || responseBytes !== undefined) {
       output.publicPage = {
-        url: url.toString().slice(0, 500),
-        statusCode: Number(value.statusCode),
-        contentType: value.contentType,
-        responseBytes,
+        ...(url ? { url } : {}),
+        ...(statusCode === undefined ? {} : { statusCode }),
+        ...(contentType === undefined ? {} : { contentType }),
+        ...(rawContentType === undefined ? {} : { rawContentType }),
+        ...(responseBytes === undefined ? {} : { responseBytes }),
         title: typeof value.title === "string" ? value.title.slice(0, 240) : null,
-        extractionMethod: ["main", "article", "content", "document"].includes(String(value.extractionMethod))
-          ? value.extractionMethod : "document",
-        candidateCharacters: {
-          main: mainCharacters ?? 0,
-          article: articleCharacters ?? 0,
-          document: documentCharacters ?? 0
-        }
+        qualityStatus: typeof value.qualityStatus === "string" ? value.qualityStatus.slice(0, 40) : null,
+        extractedCharacters: safeCount(value.extractedCharacters) ?? null,
+        extractionMethod: ["main", "article", "content", "document", "linked-content"].includes(String(value.extractionMethod))
+          ? value.extractionMethod : null,
+        ...(candidate.main === undefined && candidate.article === undefined && candidate.document === undefined ? {} : {
+          candidateCharacters: {
+            main: mainCharacters ?? 0,
+            article: articleCharacters ?? 0,
+            document: documentCharacters ?? 0
+          }
+        }),
+        ...(typeof value.htmlSignatureDetected === "boolean" ? { htmlSignatureDetected: value.htmlSignatureDetected } : {}),
+        ...(value.blockedRedirect === true ? { blockedRedirect: true } : {})
       };
     }
   }

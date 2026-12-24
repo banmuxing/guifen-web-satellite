@@ -92,3 +92,35 @@ describe("deterministic page provenance answers", () => {
     assert.match(answer, /没有可确认的成功正文或 sourceEvidence/);
   });
 });
+
+it("reports the observed redirect and final HTTP response for a failed read without claiming body evidence", () => {
+    const answer = buildPageProvenanceAuditAnswer(request, [{
+      toolId: "read_public_page",
+      requestedUrl: "https://docs.example.test/release-notes/",
+      result: {
+        ok: false,
+        error: "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED",
+        data: {
+          requestedUrl: "https://docs.example.test/release-notes/",
+          redirects: [{
+            statusCode: 302,
+            from: "https://docs.example.test/release-notes/",
+            to: "https://httpbin.org/get"
+          }],
+          publicPage: {
+            url: "https://httpbin.org/get",
+            statusCode: 200,
+            contentType: "application/json",
+            rawContentType: "application/json; charset=utf-8",
+            responseBytes: 11
+          }
+        }
+      }
+    }]);
+    assert.ok(answer);
+    assert.match(answer, /第 1 跳：HTTP 302/);
+    assert.match(answer, /最终实际响应地址：\*\* https:\/\/httpbin\.org\/get（HTTP 200）/);
+    assert.match(answer, /最终响应 Content-Type：application\/json; charset=utf-8/);
+    assert.match(answer, /读取失败/);
+    assert.match(answer, /没有可确认的成功正文或 sourceEvidence/);
+  });
