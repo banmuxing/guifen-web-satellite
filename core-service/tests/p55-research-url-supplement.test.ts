@@ -40,3 +40,31 @@ test("P55 supplemental URL benchmark is independently versioned and selectable",
   assert.equal(plan.benchmark_sha256, createHash("sha256").update(supplementRaw, "utf8").digest("hex"));
   assert.notEqual(plan.benchmark_sha256, createHash("sha256").update(originalRaw, "utf8").digest("hex"));
 });
+
+const htmlRedirectRaw = readFileSync(new URL("../../evaluation/agent-capability-supplement-2026-12-24-html-redirect.v1.json", import.meta.url), "utf8");
+const htmlRedirect = parseEvaluationDataset(htmlRedirectRaw);
+
+test("HTML redirect supplement preserves earlier datasets and adds an independently selectable case", () => {
+  assert.equal(htmlRedirect.cases.length, 102);
+  assert.equal(htmlRedirect.benchmark_version, "2026-12-24.supplement-02");
+  assert.equal(htmlRedirect.cases.filter(item => item.id === "research_fact_check-03-html-redirect").length, 1);
+  const selected = htmlRedirect.cases.find(item => item.id === "research_fact_check-03-html-redirect");
+  assert.ok(selected);
+  assert.match(selected.prompt, /httpbin\.org\/redirect-to\?url=/);
+  assert.match(selected.prompt, /sourceEvidence/);
+  assert.equal(selected.evaluation_mode, "trace_required");
+  const plan = createEvaluationRunPlan({
+    datasetRaw: htmlRedirectRaw,
+    caseIds: ["research_fact_check-03-html-redirect"],
+    metadata: {
+      coreCommitSha: "2c31f5a91984d8ed41ea46bfb0186348e5d327ac",
+      deploymentState: "isolated-p55-eval",
+      provider: "deepseek",
+      modelId: "deepseek-flash",
+      promptPolicyVersion: "identity-v3-context-v2",
+      toolsMocked: false
+    }
+  });
+  assert.equal(plan.cases.length, 1);
+  assert.equal(plan.cases[0]?.id, "research_fact_check-03-html-redirect");
+});
