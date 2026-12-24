@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - core/main
+      - core/request-evidence-production-candidate
     paths:
       - "core-service/**"
     tags:
