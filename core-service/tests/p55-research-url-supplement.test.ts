@@ -68,3 +68,35 @@ test("HTML redirect supplement preserves earlier datasets and adds an independen
   assert.equal(plan.cases.length, 1);
   assert.equal(plan.cases[0]?.id, "research_fact_check-03-html-redirect");
 });
+
+const substantiveHtmlRedirectRaw = readFileSync(new URL("../../evaluation/agent-capability-supplement-2026-12-24-html-redirect-substantive.v1.json", import.meta.url), "utf8");
+const substantiveHtmlRedirect = parseEvaluationDataset(substantiveHtmlRedirectRaw);
+
+test("substantive HTML redirect supplement preserves earlier datasets and adds an independently selectable case", () => {
+  assert.equal(htmlRedirect.cases.length, 102);
+  assert.equal(htmlRedirect.benchmark_version, "2026-12-24.supplement-02");
+  assert.equal(substantiveHtmlRedirect.cases.length, 103);
+  assert.equal(substantiveHtmlRedirect.benchmark_version, "2026-12-24.supplement-03");
+  assert.equal(substantiveHtmlRedirect.cases.filter(item => item.id === "research_fact_check-04-html-redirect-substantive").length, 1);
+  const selected = substantiveHtmlRedirect.cases.find(item => item.id === "research_fact_check-04-html-redirect-substantive");
+  assert.ok(selected);
+  assert.match(selected.prompt, /httpbin\\.org\\/redirect-to\\?url=/);
+  assert.match(selected.prompt, /www\\.iana\\.org\\/domains\\/reserved/);
+  assert.match(selected.prompt, /sourceEvidence/);
+  assert.equal(selected.evaluation_mode, "trace_required");
+  const plan = createEvaluationRunPlan({
+    datasetRaw: substantiveHtmlRedirectRaw,
+    caseIds: ["research_fact_check-04-html-redirect-substantive"],
+    metadata: {
+      coreCommitSha: "8e23963456f4f41ae5b296afec7f7316b5d2fce0",
+      deploymentState: "isolated-p55-eval",
+      provider: "deepseek",
+      modelId: "deepseek-flash",
+      promptPolicyVersion: "identity-v3-context-v2",
+      toolsMocked: false
+    }
+  });
+  assert.equal(plan.cases.length, 1);
+  assert.equal(plan.cases[0]?.id, "research_fact_check-04-html-redirect-substantive");
+  assert.equal(plan.benchmark_sha256, createHash("sha256").update(substantiveHtmlRedirectRaw, "utf8").digest("hex"));
+});
