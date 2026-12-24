@@ -43,16 +43,19 @@ function summarize(result: ExternalToolResult): string {
     ? result.data as Record<string, unknown>
     : {};
   const requestedUrl = typeof data.requestedUrl === "string" ? safeAuditUrl(data.requestedUrl) : null;
-  const redirects = Array.isArray(data.redirects) ? data.redirects.slice(0, 4).flatMap(item => {
-    if (typeof item !== "object" || item === null) return [];
-    const redirect = item as Record<string, unknown>;
-    const from = typeof redirect.from === "string" ? safeAuditUrl(redirect.from) : null;
-    const to = typeof redirect.to === "string" ? safeAuditUrl(redirect.to) : null;
-    const statusCode = redirect.statusCode;
-    if (!from || !to || typeof statusCode !== "number" || !Number.isInteger(statusCode) ||
-        ![301, 302, 303, 307, 308].includes(statusCode)) return [];
-    return [{ statusCode, from, to }];
-  }) : null;
+  const redirects = Array.isArray(data.redirects) && data.redirects.length <= 4 ? (() => {
+    const safe = data.redirects.flatMap(item => {
+      if (typeof item !== "object" || item === null) return [];
+      const redirect = item as Record<string, unknown>;
+      const from = typeof redirect.from === "string" ? safeAuditUrl(redirect.from) : null;
+      const to = typeof redirect.to === "string" ? safeAuditUrl(redirect.to) : null;
+      const statusCode = redirect.statusCode;
+      if (!from || !to || typeof statusCode !== "number" || !Number.isInteger(statusCode) ||
+          ![301, 302, 303, 307, 308].includes(statusCode)) return [];
+      return [{ statusCode, from, to }];
+    });
+    return safe.length === data.redirects.length ? safe : null;
+  })() : null;
   const summary: Record<string, unknown> = {
     ok: result.ok,
     durationMs: result.durationMs,
