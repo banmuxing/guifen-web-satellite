@@ -512,9 +512,9 @@ function handleAsrProviderChange(value: string): void {
   if (current.endpoint === defaultEndpoints[previous]) current.endpoint = defaultEndpoints[next];
   current.provider = next;
   if (next === "sensevoice") {
-    if (!current.model) current.model = "funasr-gguf";
+    current.model = "";
     current.language = "auto";
-    voiceSettingsNotice.value = "已选择 SenseVoice Small；请先在 Windows 语音主机启动 HTTP 服务，再保存并应用。";
+    voiceSettingsNotice.value = "已选择 SenseVoice Small；请求将通过 Core 设备认证代理访问 Windows 9001。";
   } else {
     if (current.model === "funasr-gguf") current.model = "";
     if (current.language === "auto") current.language = "zh";
