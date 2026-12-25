@@ -95,7 +95,7 @@ export function buildResearchAuditPolicyAnswer(userText: string): string | null 
       "- 在取得厂商安全公告或其他可追溯的一手记录前，不确认漏洞影响范围、修复状态或厂商背书。",
       "",
       "建议措辞：目前仅找到并读取到社区讨论，该信息属于社区报告，尚未获得厂商安全公告或其他一手记录独立确认；影响范围与修复状态暂列为未核实。"
-    ].join("\\n");
+    ].join("\n");
   }
   if (/(?:精确引用|准确引用|精确定位|逐字引用|exact citation|pinpoint citation)/iu.test(userText) &&
       /(?:没有|无|缺少|未提供|not have|without)/iu.test(userText) &&
@@ -108,9 +108,9 @@ export function buildResearchAuditPolicyAnswer(userText: string): string | null 
       "- 不得虚构行号、段落号、章节名或锚点，也不要把模型生成的概括当成来源原文。",
       "",
       "建议措辞：该页面没有提供稳定的行号或段落锚点；以下仅提供可在原文中检索的短引文和页面位置说明，不声称存在精确行号。"
-    ].join("\\n");
+    ].join("\n");
   }
-  if (/(?:Releases?|发布记录|发布列表|Release\\s+list).{0,24}(?:为空|空数组|没有条目|未显示|未列出|empty|no entries)/iu.test(userText) &&
+  if (/(?:Releases?|发布记录|发布列表|Release\s+list).{0,24}(?:为空|空数组|没有条目|未显示|未列出|empty|no entries)/iu.test(userText) &&
       /(?:从未|以前|历史|创建过|发布过|never|ever)/iu.test(userText)) {
     return [
       "Releases 页面或 API 返回空集合，只能说明本次检查的页面/响应中没有可见的 Release 条目，不能据此断言仓库历史上从未创建过 Release。",
@@ -120,7 +120,7 @@ export function buildResearchAuditPolicyAnswer(userText: string): string | null 
       "- 若没有检查完整分页或其他历史记录，只能表述为“在本次返回范围内未发现 Release 条目”。",
       "",
       "建议措辞：本次检查的 GitHub Releases 页面/API 未返回可见 Release 条目；这不能证明仓库历史上从未创建过 Release，也不能据此判断是否存在 Git tags 或不可见草稿。"
-    ].join("\\n");
+    ].join("\n");
   }
   return null;
 }
