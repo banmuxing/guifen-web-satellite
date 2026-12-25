@@ -14,11 +14,19 @@ function record(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+const SENSITIVE_QUERY_KEY = /(?:access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|client[_-]?secret|password|passwd|secret|authorization|credential|session|cookie|signature|(^|[_-])sig($|[_-]))/iu;
+
 function safeHttpsUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2_048) return null;
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password || url.hash) return null;
+    for (const key of new Set(url.searchParams.keys())) {
+      if (!SENSITIVE_QUERY_KEY.test(key)) continue;
+      const values = url.searchParams.getAll(key);
+      url.searchParams.delete(key);
+      for (const _value of values) url.searchParams.append(key, "REDACTED");
+    }
     return url.toString();
   } catch {
     return null;
@@ -76,8 +84,10 @@ export function buildPageProvenanceAuditAnswer(
   const sections = pages.map((execution, index) => {
     const data = record(execution.result.data);
     const publicPage = record(data?.publicPage);
-    const requestedUrl = safeHttpsUrl(data?.requestedUrl) ??
-      safeHttpsUrl(execution.requestedUrl);
+    // Prefer the original in-memory tool argument. Persisted diagnostics are already
+    // redacted and must never be mistaken for the complete original request URL.
+    const requestedUrl = safeHttpsUrl(execution.requestedUrl) ??
+      safeHttpsUrl(data?.requestedUrl);
     const finalUrl = safeHttpsUrl(data?.url) ?? safeHttpsUrl(publicPage?.url);
     const statusCode = safeStatus(data?.statusCode) ?? safeStatus(publicPage?.statusCode);
     const rawContentType = typeof data?.rawContentType === "string" ? data.rawContentType :

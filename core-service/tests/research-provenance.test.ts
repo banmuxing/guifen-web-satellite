@@ -174,3 +174,26 @@ it("reports the observed redirect and final HTTP response for a failed read with
     assert.match(answer, /读取失败/);
     assert.match(answer, /没有可确认的成功正文或 sourceEvidence/);
   });
+
+
+it("prefers the original request URL while redacting credentials and retaining safe query parameters", () => {
+  const originalUrl = "https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F&access_token=top-secret";
+  const answer = buildPageProvenanceAuditAnswer(request, [{
+    toolId: "read_public_page",
+    requestedUrl: originalUrl,
+    result: {
+      ok: false,
+      error: "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED",
+      data: {
+        requestedUrl: "https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F&access_token=REDACTED",
+        redirects: [],
+        publicPage: { url: "https://httpbin.org/get", statusCode: 200, contentType: "application/json", responseBytes: 11 }
+      }
+    }
+  }]);
+  assert.ok(answer);
+  assert.match(answer, /url=https%3A%2F%2Fexample.com%2F/);
+  assert.match(answer, /access_token=REDACTED/);
+  assert.match(answer, /敏感查询参数值已脱敏，非原始完整 URL/);
+  assert.doesNotMatch(answer, /top-secret/);
+});
