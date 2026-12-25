@@ -155,3 +155,24 @@ test("answers source conflict and partial-source evidence questions without inve
   assert.match(partial, /sourceEvidence/);
   assert.match(partial, /没有提供实际 Trace/);
 });
+
+test("gives bounded evidence guidance for community-only security reports, precise citations, and empty release listings", async () => {
+  const { buildResearchAuditPolicyAnswer } = await import("../src/model/research-policy.js");
+  const community = buildResearchAuditPolicyAnswer("要求核验安全公告，但只有社区帖子可访问。如何表达证据等级？");
+  assert.ok(community);
+  assert.match(community, /社区来源报告/);
+  assert.match(community, /自定义的工作分级/);
+  assert.match(community, /不能笼统地把 NVD、CNA 或 GHSA/);
+
+  const citation = buildResearchAuditPolicyAnswer("用户要求精确引用，来源页面没有可定位段落或行号。应该怎么办？");
+  assert.ok(citation);
+  assert.match(citation, /不能编造精确定位/);
+  assert.match(citation, /可在原文中搜索/);
+  assert.match(citation, /不能把 URL 和读取时间单独当成/);
+
+  const releases = buildResearchAuditPolicyAnswer("Releases 页面为空时应如何表述，能否说仓库从未创建过 Release？");
+  assert.ok(releases);
+  assert.match(releases, /不能据此断言仓库历史上从未创建过 Release/);
+  assert.match(releases, /Tag 与 GitHub Release 是不同对象/);
+  assert.match(releases, /不可见草稿/);
+});
