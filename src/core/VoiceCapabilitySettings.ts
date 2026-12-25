@@ -17,8 +17,8 @@ export interface VoiceCapabilitySettings {
 }
 
 export const DEFAULT_VOICE_CAPABILITY_SETTINGS: VoiceCapabilitySettings = {
-  asr: { provider: "faster-whisper", endpoint: "/asr/v1/audio/transcriptions", model: "", language: "zh" },
-  tts: { provider: "edge-tts", endpoint: "/edge-tts/v1/audio/speech", model: "tts-1", voice: "zh-CN-XiaoxiaoNeural", speed: 1, responseFormat: "mp3" },
+  asr: { provider: "faster-whisper", endpoint: "/core/voice/asr/v1/audio/transcriptions", model: "", language: "zh" },
+  tts: { provider: "edge-tts", endpoint: "/core/voice/edge-tts/v1/audio/speech", model: "tts-1", voice: "zh-CN-XiaoxiaoNeural", speed: 1, responseFormat: "mp3" },
   vad: {
     rms: { silenceDurationMs: 650, minimumSpeechDurationMs: 250, minimumSpeechRms: 0.012, noiseMultiplier: 2.8 },
     silero: { threshold: 0.5, minSilenceDuration: 0.3, minSpeechDuration: 0.15 },
