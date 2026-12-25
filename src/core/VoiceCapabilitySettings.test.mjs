@@ -7,7 +7,7 @@ test("keeps the existing terminal providers as the safe default", () => {
 });
 
 test("accepts credential-free HTTP endpoints and same-origin paths", () => {
-  assert.equal(sanitizeVoiceEndpoint("/asr/v1/audio/transcriptions", "/fallback"), "/asr/v1/audio/transcriptions");
+  assert.equal(sanitizeVoiceEndpoint("/core/voice/asr/v1/audio/transcriptions", "/fallback"), "/asr/v1/audio/transcriptions");
   assert.equal(sanitizeVoiceEndpoint("https://voice.example.test/v1/audio/speech", "/fallback"), "https://voice.example.test/v1/audio/speech");
 });
 
