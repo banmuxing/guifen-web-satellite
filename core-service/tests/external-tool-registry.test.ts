@@ -309,14 +309,14 @@ test("preserves sanitized page redirect diagnostics on failure without exposing 
   assert.equal(result.ok, false);
   assert.equal(result.error, "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED");
   assert.deepEqual(result.data, {
-    requestedUrl: "https://docs.example.test/start",
+    requestedUrl: "https://docs.example.test/start?access_token=REDACTED",
     redirects: [{
       statusCode: 302,
-      from: "https://docs.example.test/start",
-      to: "https://httpbin.org/get"
+      from: "https://docs.example.test/start?access_token=REDACTED",
+      to: "https://httpbin.org/get?session=REDACTED"
     }],
     publicPage: {
-      url: "https://httpbin.org/get",
+      url: "https://httpbin.org/get?session=REDACTED",
       statusCode: 200,
       contentType: "application/json",
       rawContentType: "application/json; charset=utf-8",
@@ -363,8 +363,8 @@ test("preserves the specific HTML content-quality failure code and sanitized dia
   assert.equal(result.ok, false);
   assert.equal(result.error, "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT");
   assert.deepEqual(result.data, {
-    requestedUrl: "https://httpbin.org/redirect-to",
-    redirects: [{ statusCode: 302, from: "https://httpbin.org/redirect-to", to: "https://example.com/" }],
+    requestedUrl: "https://httpbin.org/redirect-to?url=private",
+    redirects: [{ statusCode: 302, from: "https://httpbin.org/redirect-to?url=private", to: "https://example.com/" }],
     publicPage: {
       url: "https://example.com/",
       statusCode: 200,

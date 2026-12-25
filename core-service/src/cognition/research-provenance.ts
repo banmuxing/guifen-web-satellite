@@ -25,6 +25,19 @@ function safeHttpsUrl(value: unknown): string | null {
   }
 }
 
+function hasRedactedQueryValues(value: string): boolean {
+  try {
+    return [...new URL(value).searchParams.values()].some(item => item === "REDACTED");
+  } catch {
+    return false;
+  }
+}
+
+function displayAuditUrl(value: string | null): string {
+  if (value === null) return "工具记录未提供有效 HTTPS 地址。";
+  return value + (hasRedactedQueryValues(value) ? "（敏感查询参数值已脱敏，非原始完整 URL）" : "");
+}
+
 function safeStatus(value: unknown): number | null {
   return Number.isInteger(value) && Number(value) >= 100 && Number(value) <= 599
     ? Number(value)
@@ -99,7 +112,7 @@ export function buildPageProvenanceAuditAnswer(
     const lines = pages.length > 1 ? ["### 网页读取 " + (index + 1)] : [];
 
     lines.push(
-      "1. **最初请求地址：** " + (requestedUrl ?? "工具记录未提供有效 HTTPS 地址。"),
+      "1. **最初请求地址：** " + displayAuditUrl(requestedUrl),
       "2. **是否发生 HTTP 重定向：** " +
         (redirectsKnown ? (redirects.length > 0 ? "是，共 " + redirects.length + " 跳。" : "否；工具明确返回 redirects=[]。")
           : "无法核实；工具结果没有提供 redirects 字段。"),
@@ -116,11 +129,11 @@ export function buildPageProvenanceAuditAnswer(
         const from = safeHttpsUrl(hop?.from);
         const to = safeHttpsUrl(hop?.to);
         lines.push("   - 第 " + (hopIndex + 1) + " 跳：HTTP " + (hopStatus ?? "未知") +
-          "；" + (from ?? "起始地址未记录") + " → " + (to ?? "目标地址未记录") + "。");
+          "；" + (from ? displayAuditUrl(from) : "起始地址未记录") + " → " + (to ? displayAuditUrl(to) : "目标地址未记录") + "。");
       }
     }
     lines.push(
-      "4. **最终实际响应地址：** " + (finalUrl ?? "工具结果未提供有效最终响应地址。") +
+      "4. **最终实际响应地址：** " + (finalUrl ? displayAuditUrl(finalUrl) : "工具结果未提供有效最终响应地址。") +
         (statusCode === null ? "" : "（HTTP " + statusCode + "）"),
       "   - 最终响应 Content-Type：" + (rawContentType ?? contentType ?? "工具记录未提供。"),
       "5. **正文和 sourceEvidence 实际归属：**"
