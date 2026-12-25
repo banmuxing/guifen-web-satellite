@@ -56,11 +56,22 @@ function safeToolError(error: unknown): string {
   return "TOOL_EXECUTION_FAILED";
 }
 
+const SENSITIVE_QUERY_KEY = /(?:access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|client[_-]?secret|password|passwd|secret|authorization|credential|session|cookie|signature|(^|[_-])sig($|[_-]))/iu;
+
+function redactSensitiveQueryValues(url: URL): void {
+  for (const key of new Set(url.searchParams.keys())) {
+    if (!SENSITIVE_QUERY_KEY.test(key)) continue;
+    const values = url.searchParams.getAll(key);
+    url.searchParams.delete(key);
+    for (const _value of values) url.searchParams.append(key, "REDACTED");
+  }
+}
+
 function safeDiagnosticHttpsUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2_048) return null;
   try {
     const url = validatePublicHttpsUrl(value);
-    url.search = "";
+    redactSensitiveQueryValues(url);
     url.hash = "";
     return url.toString().slice(0, 500);
   } catch {

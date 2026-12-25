@@ -93,6 +93,30 @@ describe("deterministic page provenance answers", () => {
   });
 });
 
+it("labels redacted query values and retains safe redirect-target parameters", () => {
+  const answer = buildPageProvenanceAuditAnswer(request, [{
+    toolId: "read_public_page",
+    requestedUrl: "https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F&access_token=REDACTED",
+    result: {
+      ok: false,
+      error: "PUBLIC_WEB_CONTENT_TYPE_NOT_ALLOWED",
+      data: {
+        requestedUrl: "https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F&access_token=REDACTED",
+        redirects: [{
+          statusCode: 302,
+          from: "https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F&access_token=REDACTED",
+          to: "https://example.com/"
+        }],
+        publicPage: { url: "https://example.com/", statusCode: 200, contentType: "text/html", responseBytes: 100 }
+      }
+    }
+  }]);
+  assert.ok(answer);
+  assert.match(answer, /url=https%3A%2F%2Fexample.com%2F/);
+  assert.match(answer, /access_token=REDACTED/);
+  assert.match(answer, /敏感查询参数值已脱敏，非原始完整 URL/);
+});
+
 it("reports HTML quality rejection separately from HTTP success", () => {
   const answer = buildPageProvenanceAuditAnswer(request, [{
     toolId: "read_public_page",

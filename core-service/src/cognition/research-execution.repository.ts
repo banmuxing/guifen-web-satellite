@@ -7,13 +7,24 @@ function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+const SENSITIVE_QUERY_KEY = /(?:access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|client[_-]?secret|password|passwd|secret|authorization|credential|session|cookie|signature|(^|[_-])sig($|[_-]))/iu;
+
+function redactSensitiveQueryValues(url: URL): void {
+  for (const key of new Set(url.searchParams.keys())) {
+    if (!SENSITIVE_QUERY_KEY.test(key)) continue;
+    const values = url.searchParams.getAll(key);
+    url.searchParams.delete(key);
+    for (const _value of values) url.searchParams.append(key, "REDACTED");
+  }
+}
+
 function safeAuditUrl(rawUrl: string): string | null {
   try {
     const url = validatePublicHttpsUrl(rawUrl);
     url.hash = "";
     const isReleasesApi = url.hostname.toLowerCase() === "api.github.com" &&
       /^\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases$/u.test(url.pathname);
-    if (!isReleasesApi) url.search = "";
+    if (!isReleasesApi) redactSensitiveQueryValues(url);
     else {
       const safe = new URL(url.origin + url.pathname);
       for (const key of ["per_page", "page"]) {
