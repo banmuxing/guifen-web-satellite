@@ -59,7 +59,7 @@ function safeStatus(value: unknown): number | null {
  */
 export function isPageProvenanceAuditRequest(userText: string): boolean {
   const signals = [
-    /最初(?:的)?请求地址|原始请求地址|requestedUrl/iu,
+    /最初(?:的)?请求地址|原始(?:的)?(?:请求)?\s*URL|原始请求地址|用户给定\s*URL|requestedUrl/iu,
     /重定向|redirect(?:s|ion)?/iu,
     /每一跳|跳转链|状态码/iu,
     /最终(?:实际)?响应地址|最终 URL|final URL/iu,
