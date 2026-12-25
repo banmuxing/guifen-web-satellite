@@ -10,14 +10,21 @@ import {
 export function createASRManager(
   settings: VoiceCapabilitySettings = DEFAULT_VOICE_CAPABILITY_SETTINGS,
 ): ASRManager {
-  const provider = settings.asr.provider === "openai-compatible"
+  const provider = settings.asr.provider === "sensevoice"
     ? new OpenAICompatibleASRProvider({
-      id: "openai-compatible-asr",
-      name: "OpenAI 兼容 ASR（SenseVoice 等）",
+      id: "sensevoice-small",
+      name: "SenseVoice Small（FunASR GGUF）",
       endpoint: settings.asr.endpoint,
       ...(settings.asr.model ? { model: settings.asr.model } : {}),
     })
-    : new FasterWhisperProvider(settings.asr.endpoint, settings.asr.model || undefined);
+    : settings.asr.provider === "openai-compatible"
+      ? new OpenAICompatibleASRProvider({
+        id: "openai-compatible-asr",
+        name: "自定义 OpenAI 兼容 ASR",
+        endpoint: settings.asr.endpoint,
+        ...(settings.asr.model ? { model: settings.asr.model } : {}),
+      })
+      : new FasterWhisperProvider(settings.asr.endpoint, settings.asr.model || undefined);
 
   return new ASRManager([provider], provider.id);
 }

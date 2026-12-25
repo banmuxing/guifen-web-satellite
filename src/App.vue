@@ -482,6 +482,27 @@ function resetVoiceSettings(): void {
   voiceSettingsNotice.value = "已恢复当前版本的安全默认值；请保存并应用后生效。";
 }
 
+function handleAsrProviderChange(value: string): void {
+  const current = voiceSettings.value.asr;
+  const previous = current.provider;
+  const defaultEndpoints: Record<VoiceCapabilitySettings["asr"]["provider"], string> = {
+    "faster-whisper": "/asr/v1/audio/transcriptions",
+    sensevoice: "/sensevoice/v1/audio/transcriptions",
+    "openai-compatible": "/v1/audio/transcriptions",
+  };
+  const next = value === "sensevoice" || value === "openai-compatible" ? value : "faster-whisper";
+  if (current.endpoint === defaultEndpoints[previous]) current.endpoint = defaultEndpoints[next];
+  current.provider = next;
+  if (next === "sensevoice") {
+    if (!current.model) current.model = "funasr-gguf";
+    current.language = "auto";
+    voiceSettingsNotice.value = "已选择 SenseVoice Small；请先在 Windows 语音主机启动 HTTP 服务，再保存并应用。";
+  } else {
+    if (current.model === "funasr-gguf") current.model = "";
+    if (current.language === "auto") current.language = "zh";
+  }
+}
+
 audioController = new BrowserSatelliteAudioController(audioState, {
   isBackendConnected: () => connected.value,
   isMessageSending: () => sending.value
@@ -1042,9 +1063,10 @@ onUnmounted(() => {
         <article class="voice-settings-card">
           <div class="voice-settings-card-heading"><span>01 / INPUT</span><h3>语音识别 · ASR</h3></div>
           <label>识别 Provider
-            <select v-model="voiceSettings.asr.provider">
-              <option value="faster-whisper">本地 Faster-Whisper（现有默认）</option>
-              <option value="openai-compatible">OpenAI 兼容 ASR（可接 SenseVoice 等）</option>
+            <select :value="voiceSettings.asr.provider" @change="handleAsrProviderChange(($event.target as HTMLSelectElement).value)">
+              <option value="faster-whisper">本地 Faster-Whisper（现有默认 / 回退）</option>
+              <option value="sensevoice">SenseVoice Small（FunASR GGUF）</option>
+              <option value="openai-compatible">自定义 OpenAI 兼容 ASR</option>
             </select>
           </label>
           <label>服务接口地址
@@ -1058,7 +1080,7 @@ onUnmounted(() => {
               <option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option><option value="auto">自动 / 服务端默认</option>
             </select>
           </label>
-          <p class="voice-settings-help">ASR 只在用户手动录音或通过本地唤醒授权后收到音频。Provider 切换不会自动上传环境音。</p>
+          <p class="voice-settings-help">SenseVoice 使用同源代理路径 /sensevoice/，由 Satellite Nginx 转发到 Windows 语音主机 9001 端口。先运行 tools/windows/start-sensevoice-http.ps1；Faster-Whisper 9000 保留为回退。ASR 只在手动录音或本地唤醒授权后收到音频。</p>
         </article>
 
         <article class="voice-settings-card">
@@ -1078,10 +1100,16 @@ onUnmounted(() => {
           <label>音色 / Speaker ID
             <input v-model="voiceSettings.tts.voice" type="text" maxlength="128" placeholder="按 TTS 服务实际要求填写" />
           </label>
+          <label>输出音频格式
+            <select v-model="voiceSettings.tts.responseFormat">
+              <option value="mp3">MP3</option>
+              <option value="wav">WAV</option>
+            </select>
+          </label>
           <label>语速 <output>{{ voiceSettings.tts.speed.toFixed(2) }}×</output>
             <input v-model.number="voiceSettings.tts.speed" type="range" min="0.5" max="2" step="0.05" />
           </label>
-          <p class="voice-settings-help">兼容 Provider 使用 OpenAI Audio Speech 请求格式；自定义 Qwen 服务若接口不同，需要专用 Adapter，不能仅靠修改地址假装兼容。</p>
+          <p class="voice-settings-help">兼容 Provider 使用 OpenAI Audio Speech 请求格式；MP3/WAV 按服务端能力选择。若 Qwen 服务只接受 WAV，请在这里切换为 WAV；接口不兼容时仍需专用 Adapter。</p>
         </article>
 
         <article class="voice-settings-card voice-settings-card-wide">

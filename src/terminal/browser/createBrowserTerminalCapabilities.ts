@@ -42,6 +42,7 @@ export function createBrowserTerminalCapabilities(
       ...(voiceSettings.tts.model ? { model: voiceSettings.tts.model } : {}),
       ...(voiceSettings.tts.voice ? { voice: voiceSettings.tts.voice } : {}),
       speed: voiceSettings.tts.speed,
+      responseFormat: voiceSettings.tts.responseFormat,
     })
     : new EdgeTtsClient({
       endpoint: voiceSettings.tts.endpoint,
