@@ -25,7 +25,7 @@ test("normalizes object voice entries while preserving readable labels", () => {
 
 test("fetches the voice catalog with same-origin credentials and no cache", async () => {
   let requestedUrl = "";
-  let requestedInit: RequestInit | undefined;
+  let requestedInit;
   const options = await fetchQwenVoiceCatalog(async (input, init) => {
     requestedUrl = String(input);
     requestedInit = init;
