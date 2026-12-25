@@ -162,7 +162,7 @@ test("gives bounded evidence guidance for community-only security reports, preci
   assert.ok(community);
   assert.match(community, /社区来源报告/);
   assert.match(community, /自定义的工作分级/);
-  assert.match(community, /不能笼统地把 NVD、CNA 或 GHSA/);
+  assert.match(community, /NVD、CNA 或 GHSA 的所有记录都称为一手厂商公告/);
 
   const citation = buildResearchAuditPolicyAnswer("用户要求精确引用，来源页面没有可定位段落或行号。应该怎么办？");
   assert.ok(citation);
