@@ -291,7 +291,7 @@ test("persists failed page redirect provenance while removing URL query credenti
     redirects?: Array<{ statusCode: number; from: string; to: string }>;
     publicPage?: { url: string; statusCode: number; contentType: string; rawContentType: string; responseBytes: number };
   };
-  assert.equal(row.target_url, "https://docs.example.test/start");
+  assert.equal(row.target_url, "https://docs.example.test/start?access_token=REDACTED");
   assert.equal(summary.requestedUrl, "https://docs.example.test/start");
   assert.deepEqual(summary.redirects, [{
     statusCode: 302,
