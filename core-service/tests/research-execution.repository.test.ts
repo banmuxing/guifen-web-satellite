@@ -41,6 +41,7 @@ test("persists bounded research tool execution metadata without raw query or pag
   assert.equal(row.status, "succeeded");
   assert.equal(row.target_url, "https://example.com/releases?release=2026&access_token=REDACTED");
   assert.equal(String(row.target_url).includes("do-not-store"), false);
+  assert.equal(String(row.target_url).includes("access_token=REDACTED"), true);
   assert.equal(row.reused, 0);
   assert.equal(String(row.result_summary_json).includes("private page body"), false);
   assert.deepEqual(JSON.parse(String(row.result_summary_json)), {
@@ -107,7 +108,7 @@ test("retains only safe GitHub Releases pagination in execution audit URLs", () 
   assert.equal(row.target_url, expectedSafeUrl);
   const summary = JSON.parse(row.result_summary_json) as { apiRequests?: Array<{ url: string }> };
   assert.equal(summary.apiRequests?.[0]?.url, expectedSafeUrl);
-  assert.equal(row.target_url.includes("access_token"), true);
+  assert.equal(row.target_url.includes("access_token"), false);
   assert.equal(row.result_summary_json.includes("do-not-store"), false);
   database.close();
 });
