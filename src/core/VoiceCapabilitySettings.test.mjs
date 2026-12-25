@@ -7,8 +7,17 @@ test("keeps the existing terminal providers as the safe default", () => {
 });
 
 test("accepts credential-free HTTP endpoints and same-origin paths", () => {
-  assert.equal(sanitizeVoiceEndpoint("/asr/v1/audio/transcriptions", "/fallback"), "/asr/v1/audio/transcriptions");
+  assert.equal(sanitizeVoiceEndpoint("/core/voice/asr/v1/audio/transcriptions", "/fallback"), "/core/voice/asr/v1/audio/transcriptions");
   assert.equal(sanitizeVoiceEndpoint("https://voice.example.test/v1/audio/speech", "/fallback"), "https://voice.example.test/v1/audio/speech");
+});
+
+test("migrates previously saved local voice proxy paths to authenticated Core routes", () => {
+  const settings = sanitizeVoiceCapabilitySettings({
+    asr: { provider: "sensevoice", endpoint: "/sensevoice/v1/audio/transcriptions" },
+    tts: { provider: "openai-compatible", endpoint: "/edge-tts/v1/audio/speech" },
+  });
+  assert.equal(settings.asr.endpoint, "/core/voice/sensevoice/v1/audio/transcriptions");
+  assert.equal(settings.tts.endpoint, "/core/voice/edge-tts/v1/audio/speech");
 });
 
 test("rejects credential-bearing, query-bearing and traversal endpoints", () => {
