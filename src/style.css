@@ -982,3 +982,12 @@ body {
   .voice-center-actions { justify-content: stretch; }
   .voice-center-actions button { flex: 1 1 auto; }
 }
+
+.voice-catalog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.voice-catalog-actions button {
+  padding: 8px 12px; border: 1px solid var(--core-border); border-radius: 9px;
+  cursor: pointer; font: inherit; font-size: 12px;
+}
+.voice-catalog-actions button:disabled {
+  color: #9992a8; background: #eeedf2; cursor: not-allowed;
+}
