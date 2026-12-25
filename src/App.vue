@@ -1080,7 +1080,7 @@ onUnmounted(() => {
               <option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option><option value="auto">自动 / 服务端默认</option>
             </select>
           </label>
-          <p class="voice-settings-help">SenseVoice 使用同源代理路径 /sensevoice/，由 Satellite Nginx 转发到 Windows 语音主机 9001 端口。先运行 tools/windows/start-sensevoice-http.ps1；Faster-Whisper 9000 保留为回退。ASR 只在手动录音或本地唤醒授权后收到音频。</p>
+          <p class="voice-settings-help">SenseVoice 使用同源代理 /sensevoice/ 转发到 Windows 语音主机 9001；浏览器录音先在本地转换为 WAV。先运行 tools/windows/start-sensevoice-http.ps1；Faster-Whisper 9000 保留为回退。ASR 只在手动录音或本地唤醒授权后收到音频。</p>
         </article>
 
         <article class="voice-settings-card">

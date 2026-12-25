@@ -1,4 +1,6 @@
-import { createASRManager } from "../../services/asr/createASRManager";
+import { createASRProvider } from "../../services/asr/createASRManager";
+import { ASRManager } from "../../services/asr/ASRManager";
+import { BrowserWavASRProvider } from "./BrowserWavASRProvider";
 import { SpeechInteraction } from "../../interaction/SpeechInteraction";
 import { WakeWordSessionCoordinator } from "../../interaction/WakeWordSessionCoordinator";
 import { ContinuousListeningService } from "../../services/vad/ContinuousListeningService";
@@ -25,11 +27,17 @@ export function createBrowserSatelliteAudioDependencies(
   return {
     speechTurnPolicy,
     createTerminal: (options) => createBrowserTerminalCapabilities({ ...options, voiceSettings }),
-    createSpeechInteraction: (callbacks) => new SpeechInteraction(
-      createASRManager(voiceSettings),
-      callbacks,
-      voiceSettings.asr.language,
-    ),
+    createSpeechInteraction: (callbacks) => {
+      const provider = createASRProvider(voiceSettings);
+      const terminalProvider = voiceSettings.asr.provider === "sensevoice"
+        ? new BrowserWavASRProvider(provider)
+        : provider;
+      return new SpeechInteraction(
+        new ASRManager([terminalProvider], terminalProvider.id),
+        callbacks,
+        voiceSettings.asr.language,
+      );
+    },
     createContinuousListening: (callbacks, options) => new ContinuousListeningService(callbacks, {
       ...options,
       monitor: { ...options.monitor, ...voiceSettings.vad.rms },

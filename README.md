@@ -102,7 +102,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 ### 语音能力中心
 
 - Satellite 提供按终端保存的 ASR / TTS / VAD 配置；Provider 仍通过既有接口装配，不把模型 SDK 或密钥带入前端。
-- ASR 支持 Faster-Whisper 回退、SenseVoice Small（FunASR GGUF）和自定义 OpenAI 兼容 Provider；SenseVoice 通过 Satellite 同源代理连接 Windows 语音主机 9001，不要求浏览器跨域直连。
+- ASR 支持 Faster-Whisper 回退、SenseVoice Small（FunASR GGUF）和自定义 OpenAI 兼容 Provider；浏览器录音在本地转换为 SenseVoice 支持的 WAV，再通过 Satellite 同源代理连接 Windows 语音主机 9001。
 - TTS 支持 Edge-TTS 与 OpenAI Audio Speech 兼容 Provider，并可选择 MP3/WAV；Qwen 等服务按真实接口选择响应格式。
 - RMS 候选分段与 Sherpa Silero 人声确认参数可配置；Sherpaw KWS 保持独立。配置生效需要在音频交互空闲时刷新当前终端。
 - 配置存储在当前浏览器终端，不代表跨设备同步或 Core 云端权威配置；界面不会将“已选择”伪装为服务在线。

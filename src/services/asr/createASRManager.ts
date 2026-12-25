@@ -1,16 +1,17 @@
 import { ASRManager } from "./ASRManager";
 import { FasterWhisperProvider } from "./providers/FasterWhisperProvider";
 import { OpenAICompatibleASRProvider } from "./providers/OpenAICompatibleASRProvider";
+import type { ASRProvider } from "./ASRProvider";
 import {
   DEFAULT_VOICE_CAPABILITY_SETTINGS,
   type VoiceCapabilitySettings,
 } from "../../core/VoiceCapabilitySettings.ts";
 
 /** 只装配当前终端明确选择的 ASR Provider，不做隐式回退或双发。 */
-export function createASRManager(
+export function createASRProvider(
   settings: VoiceCapabilitySettings = DEFAULT_VOICE_CAPABILITY_SETTINGS,
-): ASRManager {
-  const provider = settings.asr.provider === "sensevoice"
+): ASRProvider {
+  return settings.asr.provider === "sensevoice"
     ? new OpenAICompatibleASRProvider({
       id: "sensevoice-small",
       name: "SenseVoice Small（FunASR GGUF）",
@@ -25,6 +26,11 @@ export function createASRManager(
         ...(settings.asr.model ? { model: settings.asr.model } : {}),
       })
       : new FasterWhisperProvider(settings.asr.endpoint, settings.asr.model || undefined);
+}
 
+export function createASRManager(
+  settings: VoiceCapabilitySettings = DEFAULT_VOICE_CAPABILITY_SETTINGS,
+): ASRManager {
+  const provider = createASRProvider(settings);
   return new ASRManager([provider], provider.id);
 }

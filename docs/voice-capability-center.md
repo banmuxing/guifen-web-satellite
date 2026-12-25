@@ -13,6 +13,7 @@
 
 1. Faster-Whisper、SenseVoice Small（FunASR GGUF）与自定义 OpenAI Audio Transcriptions 兼容 ASR Provider 可选；默认仍为现有 Faster-Whisper，SenseVoice 通过同源 `/sensevoice/` 路由转发到 Windows 主机 9001。
 2. SenseVoice HTTP 服务复用 FunASR 官方 MIT 许可脚本 `server/funasr_gguf_server.py`，由现有 CUDA C++ 二进制执行推理；项目提供 PowerShell 启动器，下载固定 commit 的官方脚本，不复制或重写推理层。
+3. 浏览器 MediaRecorder 可能输出 WebM/Opus 或 MP4；SenseVoice 入口会在浏览器本地解码并转成单声道 PCM16 WAV，再发送给 FunASR。原始录音不会为格式转换额外上传。
 3. Edge-TTS 与 OpenAI Audio Speech 兼容 TTS Provider 可选；支持 endpoint、可选 model、voice/speaker、speed，以及 MP3/WAV 响应格式。
 4. 可配置 RMS 结束静音、最短语音、起声下限、噪声倍数，以及 Sherpa Silero threshold / minSpeech / minSilence。
 5. 设置保存在当前浏览器终端 localStorage；应用要求语音关闭、无录音/识别/播放/自主监听，并刷新页面重建音频实例。
@@ -56,4 +57,5 @@ Windows 语音主机上的现有模型与运行时路径：
 
 - 对 SenseVoice 同源代理做端到端上传/中文识别、超时和错误回传验收。
 - 核对 Qwen TTS 实际服务的 endpoint、响应格式、CORS/网络与认证；用 MP3/WAV 选择匹配真实服务，不凭模型名称推断。
+- 在真实 Chrome/Windows 环境验收 MediaRecorder WebM/MP4 到 WAV 的本地转换、SenseVoice 中文识别与取消/超时行为。
 - 再考虑 Provider 健康探测、试听、配置预设、设备级 Core 同步与 Android/ESP32 适配。

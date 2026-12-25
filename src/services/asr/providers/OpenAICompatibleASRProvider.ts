@@ -24,15 +24,17 @@ export class OpenAICompatibleASRProvider implements ASRProvider {
 
   async transcribe(request: ASRRequest): Promise<ASRResult> {
     const mimeType = request.audio.mimeType || "application/octet-stream";
-    const extension = mimeType.includes("wav")
+    const extension = mimeType.includes("wav") || mimeType.includes("wave")
       ? "wav"
-      : mimeType.includes("mp4")
-        ? "m4a"
-        : mimeType.includes("mpeg")
-          ? "mp3"
-          : mimeType.includes("ogg")
-            ? "ogg"
-            : "webm";
+      : mimeType.includes("flac")
+        ? "flac"
+        : mimeType.includes("mp4")
+          ? "m4a"
+          : mimeType.includes("mpeg") || mimeType.includes("mp3")
+            ? "mp3"
+            : mimeType.includes("ogg")
+              ? "ogg"
+              : "webm";
     const formData = new FormData();
     const audioFile = new Blob([request.audio.bytes], { type: mimeType });
     formData.append("file", audioFile, `guifen-recording.${extension}`);
