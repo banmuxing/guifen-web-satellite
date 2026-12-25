@@ -102,9 +102,11 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 ### 语音能力中心
 
 - Satellite 提供按终端保存的 ASR / TTS / VAD 配置；Provider 仍通过既有接口装配，不把模型 SDK 或密钥带入前端。
-- 当前首版支持现有 Faster-Whisper、Edge-TTS，以及遵循 OpenAI Audio Transcriptions / Audio Speech 请求格式的兼容 Provider；SenseVoice / Qwen 服务必须先确认实际接口兼容性。
+- ASR 支持 Faster-Whisper 回退、SenseVoice Small（FunASR GGUF）和自定义 OpenAI 兼容 Provider；浏览器录音在本地转换为 SenseVoice 支持的 WAV，再通过 Satellite 同源代理连接 Windows 语音主机 9001。
+- TTS 支持 Edge-TTS 与 OpenAI Audio Speech 兼容 Provider，并可选择 MP3/WAV；Qwen 等服务按真实接口选择响应格式。
 - RMS 候选分段与 Sherpa Silero 人声确认参数可配置；Sherpaw KWS 保持独立。配置生效需要在音频交互空闲时刷新当前终端。
 - 配置存储在当前浏览器终端，不代表跨设备同步或 Core 云端权威配置；界面不会将“已选择”伪装为服务在线。
+- SenseVoice Windows HTTP 启动器：`tools/windows/start-sensevoice-http.ps1`；只允许 Unraid 主机访问，不要把 9001 直接暴露公网。
 
 ### 音频输入与本地感知
 
@@ -133,6 +135,7 @@ Core 负责身份、人格、长期记忆、认知、模型、规划、权限策
 - [总体架构](docs/architecture.md)
 - [Backend Protocol v1 一致性规格](docs/backend-protocol-v1-conformance.md)
 - [语音能力中心设计与配置边界](docs/voice-capability-center.md)
+- [SenseVoice Windows HTTP 服务启动器](tools/windows/start-sensevoice-http.ps1)
 - [用户语音轮次与消息交付](docs/user-turn-and-message-delivery.md)
 - [Core 浏览器连接与设备配对故障复盘（2026-12-16）](docs/incidents/core-browser-fetch-and-device-pairing-2026-12-16.md)
 

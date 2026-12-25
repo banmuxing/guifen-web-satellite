@@ -28,6 +28,8 @@ test("normalizes invalid values and bounds tunable parameters", () => {
   assert.equal(settings.asr.endpoint, DEFAULT_VOICE_CAPABILITY_SETTINGS.asr.endpoint);
   assert.equal(settings.asr.language, "zh");
   assert.equal(settings.tts.speed, 2);
+  assert.equal(settings.tts.responseFormat, "mp3");
+  assert.equal(sanitizeVoiceCapabilitySettings({ tts: { responseFormat: "wav" } }).tts.responseFormat, "wav");
   assert.equal(settings.vad.rms.silenceDurationMs, 100);
   assert.equal(settings.vad.rms.minimumSpeechRms, 0.1);
   assert.equal(settings.vad.silero.threshold, 0.1);

@@ -7,7 +7,7 @@ test("sends an OpenAI-compatible speech request and returns audio bytes", async 
   let requestInit;
   const provider = new OpenAICompatibleTTSProvider({
     id: "qwen-compatible", name: "兼容 TTS", endpoint: "https://voice.example.test/v1/audio/speech",
-    model: "qwen-tts", voice: "speaker-1", speed: 1.1,
+    model: "qwen-tts", voice: "speaker-1", speed: 1.1, responseFormat: "wav",
     fetcher: async (input, init) => {
       requestUrl = String(input);
       requestInit = init;
@@ -17,7 +17,7 @@ test("sends an OpenAI-compatible speech request and returns audio bytes", async 
   const result = await provider.synthesize("你好，桂芬儿。");
   assert.equal(requestUrl, "https://voice.example.test/v1/audio/speech");
   assert.deepEqual(JSON.parse(String(requestInit?.body)), {
-    input: "你好，桂芬儿。", response_format: "mp3", speed: 1.1, model: "qwen-tts", voice: "speaker-1",
+    input: "你好，桂芬儿。", response_format: "wav", speed: 1.1, model: "qwen-tts", voice: "speaker-1",
   });
   assert.equal(result.byteLength, 3);
 });

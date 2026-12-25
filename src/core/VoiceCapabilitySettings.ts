@@ -3,12 +3,13 @@
  * Endpoints are configuration only; they do not prove service availability.
  * Secrets must never be stored in this browser-side configuration.
  */
-export type AsrProviderKind = "faster-whisper" | "openai-compatible";
+export type AsrProviderKind = "faster-whisper" | "sensevoice" | "openai-compatible";
 export type TtsProviderKind = "edge-tts" | "openai-compatible";
+export type TtsResponseFormat = "mp3" | "wav";
 
 export interface VoiceCapabilitySettings {
   asr: { provider: AsrProviderKind; endpoint: string; model: string; language: string };
-  tts: { provider: TtsProviderKind; endpoint: string; model: string; voice: string; speed: number };
+  tts: { provider: TtsProviderKind; endpoint: string; model: string; voice: string; speed: number; responseFormat: TtsResponseFormat };
   vad: {
     rms: { silenceDurationMs: number; minimumSpeechDurationMs: number; minimumSpeechRms: number; noiseMultiplier: number };
     silero: { threshold: number; minSilenceDuration: number; minSpeechDuration: number };
@@ -17,7 +18,7 @@ export interface VoiceCapabilitySettings {
 
 export const DEFAULT_VOICE_CAPABILITY_SETTINGS: VoiceCapabilitySettings = {
   asr: { provider: "faster-whisper", endpoint: "/asr/v1/audio/transcriptions", model: "", language: "zh" },
-  tts: { provider: "edge-tts", endpoint: "/edge-tts/v1/audio/speech", model: "tts-1", voice: "zh-CN-XiaoxiaoNeural", speed: 1 },
+  tts: { provider: "edge-tts", endpoint: "/edge-tts/v1/audio/speech", model: "tts-1", voice: "zh-CN-XiaoxiaoNeural", speed: 1, responseFormat: "mp3" },
   vad: {
     rms: { silenceDurationMs: 650, minimumSpeechDurationMs: 250, minimumSpeechRms: 0.012, noiseMultiplier: 2.8 },
     silero: { threshold: 0.5, minSilenceDuration: 0.3, minSpeechDuration: 0.15 },
@@ -66,7 +67,7 @@ export function sanitizeVoiceCapabilitySettings(value: unknown): VoiceCapability
 
   return {
     asr: {
-      provider: asr.provider === "openai-compatible" ? "openai-compatible" : "faster-whisper",
+      provider: asr.provider === "sensevoice" ? "sensevoice" : asr.provider === "openai-compatible" ? "openai-compatible" : "faster-whisper",
       endpoint: sanitizeVoiceEndpoint(asr.endpoint, DEFAULT_VOICE_CAPABILITY_SETTINGS.asr.endpoint),
       model: typeof asr.model === "string" && asr.model.length <= 128 ? asr.model.trim() : "",
       language: language.toLowerCase() === "auto" || /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})?$/.test(language)
@@ -79,6 +80,7 @@ export function sanitizeVoiceCapabilitySettings(value: unknown): VoiceCapability
       model: typeof tts.model === "string" && tts.model.length <= 128 ? tts.model.trim() : DEFAULT_VOICE_CAPABILITY_SETTINGS.tts.model,
       voice: typeof tts.voice === "string" && tts.voice.length <= 128 ? tts.voice.trim() : DEFAULT_VOICE_CAPABILITY_SETTINGS.tts.voice,
       speed: boundedNumber(tts.speed, 1, 0.5, 2),
+      responseFormat: tts.responseFormat === "wav" ? "wav" : "mp3",
     },
     vad: {
       rms: {
