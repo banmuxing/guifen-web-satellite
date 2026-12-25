@@ -16,9 +16,27 @@ import { createBrowserTimerScheduler } from "./terminal/browser/createBrowserTim
 import CoreTextPanel from "./components/CoreTextPanel.vue";
 import type { CoreConversation } from "./core/CoreApiClient.ts";
 import { createBrowserCoreDeliveryOutbox } from "./interaction/CoreDeliveryOutbox.ts";
+import {
+  DEFAULT_VOICE_CAPABILITY_SETTINGS,
+  sanitizeVoiceCapabilitySettings,
+  type VoiceCapabilitySettings,
+} from "./core/VoiceCapabilitySettings.ts";
 
 const ROOM = "study";
 const BACKEND_MODE_KEY = "guifen-satellite-backend-mode";
+const VOICE_SETTINGS_KEY = "guifen-satellite-voice-capability-settings";
+
+function loadVoiceSettings(): VoiceCapabilitySettings {
+  try {
+    const stored = window.localStorage.getItem(VOICE_SETTINGS_KEY);
+    return sanitizeVoiceCapabilitySettings(stored ? JSON.parse(stored) : null);
+  } catch {
+    return sanitizeVoiceCapabilitySettings(DEFAULT_VOICE_CAPABILITY_SETTINGS);
+  }
+}
+
+const voiceSettings = ref<VoiceCapabilitySettings>(loadVoiceSettings());
+const voiceSettingsNotice = ref("语音配置保存在当前浏览器终端；保存后需在空闲状态应用。");
 
 function loadBackendMode(): BackendMode {
   try {
@@ -41,7 +59,7 @@ const messages = ref<{
   sequenceNo?: number;
 }[]>([]);
 const chatScrollElement = ref<HTMLElement | null>(null);
-const currentView = ref<"terminal" | "chat">("terminal");
+const currentView = ref<"terminal" | "chat" | "voice">("terminal");
 const conversations = ref<CoreConversation[]>([]);
 const activeConversationId = ref<string | null>(null);
 const conversationsLoading = ref(false);
@@ -220,6 +238,14 @@ const {
 // owns the autonomous-listening lifecycle state.
 const microphoneRecording = computed(() => speechState.value === "recording");
 const continuousListeningEnabled = computed(() => continuousListeningState.value !== "stopped");
+const canApplyVoiceSettings = computed(() =>
+  !voiceEnabled.value
+  && !speaking.value
+  && !playbackActive.value
+  && !microphoneRecording.value
+  && !continuousListeningEnabled.value
+  && !asrProcessing.value
+);
 
 const speechStateLabel = computed(() => {
   const labels: Record<SpeechInteractionState, string> = {
@@ -429,6 +455,33 @@ function formatDbfs(value: number | null): string {
   return value === null ? "等待采集" : value.toFixed(1) + " dBFS";
 }
 
+function saveVoiceSettings(): boolean {
+  const normalized = sanitizeVoiceCapabilitySettings(voiceSettings.value);
+  voiceSettings.value = normalized;
+  try {
+    window.localStorage.setItem(VOICE_SETTINGS_KEY, JSON.stringify(normalized));
+    voiceSettingsNotice.value = "已保存到当前浏览器终端；尚未应用到运行中的音频实例。";
+    return true;
+  } catch {
+    voiceSettingsNotice.value = "保存失败：浏览器存储不可用，本次设置不会生效。";
+    return false;
+  }
+}
+
+function applyVoiceSettings(): void {
+  if (!canApplyVoiceSettings.value) {
+    voiceSettingsNotice.value = "请先关闭语音播报、自主监听和录音，等待识别任务结束后再应用。";
+    return;
+  }
+  if (!window.confirm("应用语音设置需要刷新 Satellite 页面。Core 会话历史可重新读取；当前页面尚未提交的内容可能丢失。继续吗？")) return;
+  if (saveVoiceSettings()) window.location.reload();
+}
+
+function resetVoiceSettings(): void {
+  voiceSettings.value = sanitizeVoiceCapabilitySettings(DEFAULT_VOICE_CAPABILITY_SETTINGS);
+  voiceSettingsNotice.value = "已恢复当前版本的安全默认值；请保存并应用后生效。";
+}
+
 audioController = new BrowserSatelliteAudioController(audioState, {
   isBackendConnected: () => connected.value,
   isMessageSending: () => sending.value
@@ -449,7 +502,7 @@ audioController = new BrowserSatelliteAudioController(audioState, {
     continuousListeningStatus.value = "已唤醒，请直接说出你的指令";
     statusText.value = "桂芬儿已唤醒，正在等待你的指令";
   },
-}, createBrowserSatelliteAudioDependencies(browserSpeechTurnPolicy));
+}, createBrowserSatelliteAudioDependencies(browserSpeechTurnPolicy, voiceSettings.value));
 
 function initializeBackendSession(currentDeviceId: string): void {
   if (backendSessionInitialized) return;
@@ -835,6 +888,9 @@ onUnmounted(() => {
       <button type="button" :class="{ active: currentView === 'chat' }" @click="currentView = 'chat'">
         <span aria-hidden="true">✦</span> 聊天
       </button>
+      <button type="button" :class="{ active: currentView === 'voice' }" @click="currentView = 'voice'">
+        <span aria-hidden="true">♫</span> 语音中心
+      </button>
     </nav>
 
     <section v-if="currentView === 'terminal'" class="terminal-workspace">
@@ -969,6 +1025,100 @@ onUnmounted(() => {
       </div>
     </section>
 
+    </section>
+
+    <section v-else-if="currentView === 'voice'" class="voice-center-workspace">
+      <header class="voice-center-header">
+        <div>
+          <span class="voice-center-eyebrow">SATELLITE · AUDIO CAPABILITIES</span>
+          <h2>语音能力中心</h2>
+          <p>管理当前终端的识别、合成与本地语音活动检测配置。</p>
+        </div>
+        <span class="voice-center-runtime">{{ voiceEnabled ? "语音已开启" : "语音未开启" }}</span>
+      </header>
+
+      <div class="voice-center-notice" role="status">{{ voiceSettingsNotice }}</div>
+      <div class="voice-center-grid">
+        <article class="voice-settings-card">
+          <div class="voice-settings-card-heading"><span>01 / INPUT</span><h3>语音识别 · ASR</h3></div>
+          <label>识别 Provider
+            <select v-model="voiceSettings.asr.provider">
+              <option value="faster-whisper">本地 Faster-Whisper（现有默认）</option>
+              <option value="openai-compatible">OpenAI 兼容 ASR（可接 SenseVoice 等）</option>
+            </select>
+          </label>
+          <label>服务接口地址
+            <input v-model="voiceSettings.asr.endpoint" type="text" maxlength="2048" placeholder="/v1/audio/transcriptions 或 https://..." />
+          </label>
+          <label>模型 ID（服务端要求时填写）
+            <input v-model="voiceSettings.asr.model" type="text" maxlength="128" placeholder="留空表示由服务端选择" />
+          </label>
+          <label>识别语言
+            <select v-model="voiceSettings.asr.language">
+              <option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option><option value="auto">自动 / 服务端默认</option>
+            </select>
+          </label>
+          <p class="voice-settings-help">ASR 只在用户手动录音或通过本地唤醒授权后收到音频。Provider 切换不会自动上传环境音。</p>
+        </article>
+
+        <article class="voice-settings-card">
+          <div class="voice-settings-card-heading"><span>02 / OUTPUT</span><h3>语音合成 · TTS</h3></div>
+          <label>合成 Provider
+            <select v-model="voiceSettings.tts.provider">
+              <option value="edge-tts">Microsoft Edge-TTS（现有默认）</option>
+              <option value="openai-compatible">OpenAI 兼容 TTS（Qwen 等）</option>
+            </select>
+          </label>
+          <label>服务接口地址
+            <input v-model="voiceSettings.tts.endpoint" type="text" maxlength="2048" placeholder="/v1/audio/speech 或 https://..." />
+          </label>
+          <label>模型 ID
+            <input v-model="voiceSettings.tts.model" type="text" maxlength="128" placeholder="留空表示由服务端选择" />
+          </label>
+          <label>音色 / Speaker ID
+            <input v-model="voiceSettings.tts.voice" type="text" maxlength="128" placeholder="按 TTS 服务实际要求填写" />
+          </label>
+          <label>语速 <output>{{ voiceSettings.tts.speed.toFixed(2) }}×</output>
+            <input v-model.number="voiceSettings.tts.speed" type="range" min="0.5" max="2" step="0.05" />
+          </label>
+          <p class="voice-settings-help">兼容 Provider 使用 OpenAI Audio Speech 请求格式；自定义 Qwen 服务若接口不同，需要专用 Adapter，不能仅靠修改地址假装兼容。</p>
+        </article>
+
+        <article class="voice-settings-card voice-settings-card-wide">
+          <div class="voice-settings-card-heading"><span>03 / LOCAL DETECTION</span><h3>语音活动检测 · VAD</h3></div>
+          <div class="voice-vad-grid">
+            <label>RMS 结束静音（毫秒）
+              <input v-model.number="voiceSettings.vad.rms.silenceDurationMs" type="number" min="100" max="5000" step="50" />
+            </label>
+            <label>最短有效语音（毫秒）
+              <input v-model.number="voiceSettings.vad.rms.minimumSpeechDurationMs" type="number" min="100" max="2000" step="25" />
+            </label>
+            <label>RMS 起声下限
+              <input v-model.number="voiceSettings.vad.rms.minimumSpeechRms" type="number" min="0.001" max="0.1" step="0.001" />
+            </label>
+            <label>噪声底倍数
+              <input v-model.number="voiceSettings.vad.rms.noiseMultiplier" type="number" min="1.1" max="10" step="0.1" />
+            </label>
+            <label>Sherpa Silero 灵敏度阈值
+              <input v-model.number="voiceSettings.vad.silero.threshold" type="number" min="0.1" max="0.9" step="0.05" />
+            </label>
+            <label>Silero 最短静音（秒）
+              <input v-model.number="voiceSettings.vad.silero.minSilenceDuration" type="number" min="0.1" max="3" step="0.05" />
+            </label>
+            <label>Silero 最短语音（秒）
+              <input v-model.number="voiceSettings.vad.silero.minSpeechDuration" type="number" min="0.05" max="2" step="0.05" />
+            </label>
+          </div>
+          <p class="voice-settings-help">RMS 负责候选片段边界，Sherpa Silero 负责本地人声确认；Sherpaw 唤醒词检测保持独立，不受这些参数替换。</p>
+        </article>
+      </div>
+
+      <div class="voice-center-actions">
+        <button type="button" class="voice-secondary-action" @click="resetVoiceSettings">恢复默认</button>
+        <button type="button" class="voice-secondary-action" @click="saveVoiceSettings">保存设置</button>
+        <button type="button" class="voice-primary-action" :disabled="!canApplyVoiceSettings" @click="applyVoiceSettings">保存并应用</button>
+      </div>
+      <p class="voice-center-footnote">配置按当前浏览器终端单独保存，不包含 API Key。界面显示“已选择”不等于服务在线；ASR/TTS 是否可用以实际请求结果为准。应用配置需要刷新页面，且仅在音频交互空闲时允许执行。</p>
     </section>
 
     <section v-else class="chat-workspace">

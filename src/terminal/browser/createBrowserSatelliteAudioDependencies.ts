@@ -9,22 +9,36 @@ import { createBrowserWakeWordProvider } from "./providers/createBrowserWakeWord
 import { createBrowserSpeechPresenceGate } from "./providers/createBrowserSpeechPresenceGate";
 import { createBrowserTerminalCapabilities } from "./createBrowserTerminalCapabilities";
 import type { BrowserSatelliteAudioDependencies, BrowserSpeechTurnPolicy } from "./BrowserSatelliteAudioController";
+import {
+  DEFAULT_VOICE_CAPABILITY_SETTINGS,
+  type VoiceCapabilitySettings,
+} from "../../core/VoiceCapabilitySettings.ts";
 
 /**
  * Browser composition root. Concrete browser services and model providers are
  * assembled here; BrowserSatelliteAudioController only coordinates contracts.
  */
-export function createBrowserSatelliteAudioDependencies(speechTurnPolicy?: BrowserSpeechTurnPolicy): BrowserSatelliteAudioDependencies {
+export function createBrowserSatelliteAudioDependencies(
+  speechTurnPolicy?: BrowserSpeechTurnPolicy,
+  voiceSettings: VoiceCapabilitySettings = DEFAULT_VOICE_CAPABILITY_SETTINGS,
+): BrowserSatelliteAudioDependencies {
   return {
     speechTurnPolicy,
-    createTerminal: createBrowserTerminalCapabilities,
-    createSpeechInteraction: (callbacks) => new SpeechInteraction(createASRManager(), callbacks),
-    createContinuousListening: (callbacks, options) => new ContinuousListeningService(callbacks, options),
+    createTerminal: (options) => createBrowserTerminalCapabilities({ ...options, voiceSettings }),
+    createSpeechInteraction: (callbacks) => new SpeechInteraction(
+      createASRManager(voiceSettings),
+      callbacks,
+      voiceSettings.asr.language,
+    ),
+    createContinuousListening: (callbacks, options) => new ContinuousListeningService(callbacks, {
+      ...options,
+      monitor: { ...options.monitor, ...voiceSettings.vad.rms },
+    }),
     createSessionCoordinator: (...args) => new WakeWordSessionCoordinator(...args),
     createWakePhraseAudioProcessor: () => ({ trimLeadingWakePhrase: trimMonoPcm16Wav }),
     createAudioDiagnostics: (...args) => new BrowserAudioDiagnostics(...args),
     createPlaybackInterruption: (...args) => new BrowserPlaybackInterruptionCoordinator(...args),
     createWakeWordProvider: createBrowserWakeWordProvider,
-    createSpeechPresenceGate: createBrowserSpeechPresenceGate,
+    createSpeechPresenceGate: () => createBrowserSpeechPresenceGate(voiceSettings.vad.silero),
   };
 }
