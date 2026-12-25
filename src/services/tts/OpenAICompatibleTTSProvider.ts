@@ -15,8 +15,10 @@ export class OpenAICompatibleTTSProvider implements TTSProvider {
   readonly id: string;
   readonly name: string;
   private readonly fetcher: typeof fetch;
+  private readonly options: OpenAICompatibleTTSOptions;
 
-  constructor(private readonly options: OpenAICompatibleTTSOptions) {
+  constructor(options: OpenAICompatibleTTSOptions) {
+    this.options = options;
     this.id = options.id;
     this.name = options.name;
     this.fetcher = options.fetcher ?? ((input, init) => globalThis.fetch(input, init));

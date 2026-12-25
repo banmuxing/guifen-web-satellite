@@ -76,8 +76,8 @@ export function sanitizeVoiceCapabilitySettings(value: unknown): VoiceCapability
     tts: {
       provider: tts.provider === "openai-compatible" ? "openai-compatible" : "edge-tts",
       endpoint: sanitizeVoiceEndpoint(tts.endpoint, DEFAULT_VOICE_CAPABILITY_SETTINGS.tts.endpoint),
-      model: typeof tts.model === "string" && tts.model.length <= 128 ? tts.model.trim() : "",
-      voice: typeof tts.voice === "string" && tts.voice.length <= 128 ? tts.voice.trim() : "",
+      model: typeof tts.model === "string" && tts.model.length <= 128 ? tts.model.trim() : DEFAULT_VOICE_CAPABILITY_SETTINGS.tts.model,
+      voice: typeof tts.voice === "string" && tts.voice.length <= 128 ? tts.voice.trim() : DEFAULT_VOICE_CAPABILITY_SETTINGS.tts.voice,
       speed: boundedNumber(tts.speed, 1, 0.5, 2),
     },
     vad: {
