@@ -1,32 +1,34 @@
 import type { TTSProvider } from "./TTSProvider";
 
-const TTS_URL = "/edge-tts/v1/audio/speech";
-const TTS_VOICE = "zh-CN-XiaoxiaoNeural";
+export interface EdgeTtsOptions {
+  endpoint?: string;
+  model?: string;
+  voice?: string;
+  speed?: number;
+}
 
 /** Edge-TTS HTTP 客户端；不负责音频设备和播放状态。 */
 export class EdgeTtsClient implements TTSProvider {
   readonly id = "edge-tts";
   readonly name = "Microsoft Edge-TTS";
+
+  constructor(private readonly options: EdgeTtsOptions = {}) {}
+
   async synthesize(text: string, signal?: AbortSignal): Promise<ArrayBuffer> {
-    const response = await fetch(TTS_URL, {
+    const response = await fetch(this.options.endpoint ?? "/edge-tts/v1/audio/speech", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       signal,
       body: JSON.stringify({
-        model: "tts-1",
+        model: this.options.model ?? "tts-1",
         input: text,
-        voice: TTS_VOICE,
+        voice: this.options.voice ?? "zh-CN-XiaoxiaoNeural",
         response_format: "mp3",
-        speed: 1.0,
+        speed: this.options.speed ?? 1,
       }),
     });
 
-    if (!response.ok) {
-      throw new Error(`语音接口返回 HTTP ${response.status}`);
-    }
-
+    if (!response.ok) throw new Error(`语音接口返回 HTTP ${response.status}`);
     return response.arrayBuffer();
   }
 }

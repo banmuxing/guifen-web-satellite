@@ -1,12 +1,23 @@
 import { ASRManager } from "./ASRManager";
 import { FasterWhisperProvider } from "./providers/FasterWhisperProvider";
+import { OpenAICompatibleASRProvider } from "./providers/OpenAICompatibleASRProvider";
+import {
+  DEFAULT_VOICE_CAPABILITY_SETTINGS,
+  type VoiceCapabilitySettings,
+} from "../../core/VoiceCapabilitySettings.ts";
 
-/** 浏览器版本默认使用当前部署的本地 Faster-Whisper 服务。 */
-export function createASRManager(): ASRManager {
-  const fasterWhisper = new FasterWhisperProvider();
+/** 只装配当前终端明确选择的 ASR Provider，不做隐式回退或双发。 */
+export function createASRManager(
+  settings: VoiceCapabilitySettings = DEFAULT_VOICE_CAPABILITY_SETTINGS,
+): ASRManager {
+  const provider = settings.asr.provider === "openai-compatible"
+    ? new OpenAICompatibleASRProvider({
+      id: "openai-compatible-asr",
+      name: "OpenAI 兼容 ASR（SenseVoice 等）",
+      endpoint: settings.asr.endpoint,
+      ...(settings.asr.model ? { model: settings.asr.model } : {}),
+    })
+    : new FasterWhisperProvider(settings.asr.endpoint, settings.asr.model || undefined);
 
-  return new ASRManager(
-    [fasterWhisper],
-    fasterWhisper.id,
-  );
+  return new ASRManager([provider], provider.id);
 }
