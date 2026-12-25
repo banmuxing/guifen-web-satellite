@@ -486,8 +486,8 @@ function handleAsrProviderChange(value: string): void {
   const current = voiceSettings.value.asr;
   const previous = current.provider;
   const defaultEndpoints: Record<VoiceCapabilitySettings["asr"]["provider"], string> = {
-    "faster-whisper": "/asr/v1/audio/transcriptions",
-    sensevoice: "/sensevoice/v1/audio/transcriptions",
+    "faster-whisper": "/core/voice/asr/v1/audio/transcriptions",
+    sensevoice: "/core/voice/sensevoice/v1/audio/transcriptions",
     "openai-compatible": "/v1/audio/transcriptions",
   };
   const next = value === "sensevoice" || value === "openai-compatible" ? value : "faster-whisper";
