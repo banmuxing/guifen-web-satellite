@@ -482,6 +482,24 @@ function resetVoiceSettings(): void {
   voiceSettingsNotice.value = "已恢复当前版本的安全默认值；请保存并应用后生效。";
 }
 
+function handleTtsProviderChange(value: string): void {
+  const current = voiceSettings.value.tts;
+  const edgeEndpoint = "/core/voice/edge-tts/v1/audio/speech";
+  const qwenEndpoint = "/core/voice/qwen-tts/v1/audio/speech";
+  if (value === "openai-compatible") {
+    if (current.endpoint === edgeEndpoint) current.endpoint = qwenEndpoint;
+    if (current.model === "tts-1") current.model = "qwen3-tts-customvoice";
+    if (current.voice === "zh-CN-XiaoxiaoNeural") current.voice = "vivian";
+    current.responseFormat = "wav";
+  } else if (value === "edge-tts") {
+    if (current.endpoint === qwenEndpoint) current.endpoint = edgeEndpoint;
+    if (current.model === "qwen3-tts-customvoice") current.model = "tts-1";
+    if (current.voice === "vivian") current.voice = "zh-CN-XiaoxiaoNeural";
+    current.responseFormat = "mp3";
+  }
+  current.provider = value === "openai-compatible" ? "openai-compatible" : "edge-tts";
+}
+
 function handleAsrProviderChange(value: string): void {
   const current = voiceSettings.value.asr;
   const previous = current.provider;
@@ -1080,19 +1098,19 @@ onUnmounted(() => {
               <option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option><option value="auto">自动 / 服务端默认</option>
             </select>
           </label>
-          <p class="voice-settings-help">SenseVoice 使用同源代理 /sensevoice/ 转发到 Windows 语音主机 9001；浏览器录音先在本地转换为 WAV。先运行 tools/windows/start-sensevoice-http.ps1；Faster-Whisper 9000 保留为回退。ASR 只在手动录音或本地唤醒授权后收到音频。</p>
+          <p class="voice-settings-help">SenseVoice 使用经 Core 设备认证的同源代理 /core/voice/sensevoice/ 转发到 Windows 语音主机 9001；浏览器录音先在本地转换为 WAV。先运行 tools/windows/start-sensevoice-http.ps1；Faster-Whisper 9000 保留为回退。ASR 只在手动录音或本地唤醒授权后收到音频。</p>
         </article>
 
         <article class="voice-settings-card">
           <div class="voice-settings-card-heading"><span>02 / OUTPUT</span><h3>语音合成 · TTS</h3></div>
           <label>合成 Provider
-            <select v-model="voiceSettings.tts.provider">
+            <select :value="voiceSettings.tts.provider" @change="handleTtsProviderChange(($event.target as HTMLSelectElement).value)">
               <option value="edge-tts">Microsoft Edge-TTS（现有默认）</option>
               <option value="openai-compatible">OpenAI 兼容 TTS（Qwen 等）</option>
             </select>
           </label>
           <label>服务接口地址
-            <input v-model="voiceSettings.tts.endpoint" type="text" maxlength="2048" placeholder="/v1/audio/speech 或 https://..." />
+            <input v-model="voiceSettings.tts.endpoint" type="text" maxlength="2048" placeholder="/core/voice/qwen-tts/v1/audio/speech 或 https://..." />
           </label>
           <label>模型 ID
             <input v-model="voiceSettings.tts.model" type="text" maxlength="128" placeholder="留空表示由服务端选择" />
