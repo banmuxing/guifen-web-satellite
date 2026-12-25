@@ -7,6 +7,7 @@ test("voice inference proxies require the Core HttpOnly device cookie", async ()
   assert.match(nginx, /location = \/_internal\/voice-auth\s*\{\s*internal;/);
   assert.match(nginx, /proxy_pass http:\/\/\$\{CORE_UPSTREAM\}\/core\/v1\/me;/);
   assert.match(nginx, /proxy_set_header Cookie \$http_cookie;/);
+  assert.equal((nginx.match(/proxy_set_header Cookie "";/g) ?? []).length, 4);
   for (const route of ["sensevoice", "qwen-tts", "asr", "edge-tts"]) {
     const location = new RegExp("location \\^~ /core/voice/" + route + "/ \\{\\s*auth_request /_internal/voice-auth;");
     assert.match(nginx, location);
