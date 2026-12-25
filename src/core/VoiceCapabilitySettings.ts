@@ -64,11 +64,19 @@ export function sanitizeVoiceCapabilitySettings(value: unknown): VoiceCapability
   const rms = isRecord(vad.rms) ? vad.rms : {};
   const silero = isRecord(vad.silero) ? vad.silero : {};
   const language = typeof asr.language === "string" ? asr.language : "zh";
+  const legacyEndpoints: Record<string, string> = {
+    "/asr/v1/audio/transcriptions": "/core/voice/asr/v1/audio/transcriptions",
+    "/sensevoice/v1/audio/transcriptions": "/core/voice/sensevoice/v1/audio/transcriptions",
+    "/edge-tts/v1/audio/speech": "/core/voice/edge-tts/v1/audio/speech",
+    "/qwen-tts/v1/audio/speech": "/core/voice/qwen-tts/v1/audio/speech",
+  };
+  const rawAsrEndpoint = typeof asr.endpoint === "string" ? asr.endpoint : "";
+  const rawTtsEndpoint = typeof tts.endpoint === "string" ? tts.endpoint : "";
 
   return {
     asr: {
       provider: asr.provider === "sensevoice" ? "sensevoice" : asr.provider === "openai-compatible" ? "openai-compatible" : "faster-whisper",
-      endpoint: sanitizeVoiceEndpoint(asr.endpoint, DEFAULT_VOICE_CAPABILITY_SETTINGS.asr.endpoint),
+      endpoint: sanitizeVoiceEndpoint(legacyEndpoints[rawAsrEndpoint] ?? rawAsrEndpoint, DEFAULT_VOICE_CAPABILITY_SETTINGS.asr.endpoint),
       model: typeof asr.model === "string" && asr.model.length <= 128 ? asr.model.trim() : "",
       language: language.toLowerCase() === "auto" || /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})?$/.test(language)
         ? language
@@ -76,7 +84,7 @@ export function sanitizeVoiceCapabilitySettings(value: unknown): VoiceCapability
     },
     tts: {
       provider: tts.provider === "openai-compatible" ? "openai-compatible" : "edge-tts",
-      endpoint: sanitizeVoiceEndpoint(tts.endpoint, DEFAULT_VOICE_CAPABILITY_SETTINGS.tts.endpoint),
+      endpoint: sanitizeVoiceEndpoint(legacyEndpoints[rawTtsEndpoint] ?? rawTtsEndpoint, DEFAULT_VOICE_CAPABILITY_SETTINGS.tts.endpoint),
       model: typeof tts.model === "string" && tts.model.length <= 128 ? tts.model.trim() : DEFAULT_VOICE_CAPABILITY_SETTINGS.tts.model,
       voice: typeof tts.voice === "string" && tts.voice.length <= 128 ? tts.voice.trim() : DEFAULT_VOICE_CAPABILITY_SETTINGS.tts.voice,
       speed: boundedNumber(tts.speed, 1, 0.5, 2),
