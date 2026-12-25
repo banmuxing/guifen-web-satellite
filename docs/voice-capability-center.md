@@ -50,7 +50,7 @@ Windows 语音主机上的现有模型与运行时路径：
 
 在 Windows 管理员 PowerShell 运行 `tools/windows/start-sensevoice-http.ps1`。脚本从 FunASR 固定 commit 下载官方 wrapper，使用 CUDA 后端启动服务，并创建仅允许 Unraid 主机 `192.168.0.2` 访问的 Windows 防火墙规则。脚本保持前台运行；关闭窗口或 Ctrl+C 即停止服务。启动后先在 Windows 本机检查 `http://127.0.0.1:9001/health`，再从 Satellite 语音中心选择 SenseVoice 并执行真实中文识别验收。
 
-该 wrapper 不提供认证，不能把 Windows 9001 端口直接映射到公网；Satellite Nginx 代理路径只用于内部转发。它每个请求启动一次 CLI 子进程，适合低并发自用验证；若后续需要高并发，再评估 FunASR 原生服务，不先重写现有推理链路。
+该 wrapper 不提供认证，不能把 Windows 9001 端口直接映射到公网；Windows 防火墙只允许 Unraid 主机访问。注意：若 Satellite 本身通过公网提供访问，`/sensevoice/` 同源代理也会对外可达；当前 Nginx 仅限制 POST、单并发并做请求速率限制，尚未接入 Core 设备身份认证，因此只适用于个人受控实例，不应作为多租户公共 ASR 服务。它每个请求启动一次 CLI 子进程，适合低并发自用验证；若后续需要高并发，再评估 FunASR 原生服务，不先重写现有推理链路。
 
 ## 后续阶段
 
