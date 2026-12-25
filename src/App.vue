@@ -21,6 +21,12 @@ import {
   sanitizeVoiceCapabilitySettings,
   type VoiceCapabilitySettings,
 } from "./core/VoiceCapabilitySettings.ts";
+import {
+  fetchQwenVoiceCatalog,
+  QWEN_TTS_SPEECH_ENDPOINT,
+  type TtsVoiceOption,
+} from "./services/tts/QwenVoiceCatalog.ts";
+import { OpenAICompatibleTTSProvider } from "./services/tts/OpenAICompatibleTTSProvider.ts";
 
 const ROOM = "study";
 const BACKEND_MODE_KEY = "guifen-satellite-backend-mode";
@@ -37,6 +43,26 @@ function loadVoiceSettings(): VoiceCapabilitySettings {
 
 const voiceSettings = ref<VoiceCapabilitySettings>(loadVoiceSettings());
 const voiceSettingsNotice = ref("语音配置保存在当前浏览器终端；保存后需在空闲状态应用。");
+const qwenVoiceCatalog = ref<TtsVoiceOption[]>([]);
+const qwenVoiceCatalogLoading = ref(false);
+const qwenVoiceCatalogStatus = ref("选择 Qwen TTS 后自动读取可用音色。");
+const ttsVoicePreviewBusy = ref(false);
+const ttsVoicePreviewStatus = ref("");
+const isQwenTtsSelected = computed(() =>
+  voiceSettings.value.tts.provider === "openai-compatible"
+  && voiceSettings.value.tts.endpoint === QWEN_TTS_SPEECH_ENDPOINT
+);
+const qwenVoiceOptions = computed(() => {
+  const options = [...qwenVoiceCatalog.value];
+  const selected = voiceSettings.value.tts.voice;
+  if (selected && !options.some(option => option.id === selected)) {
+    options.unshift({ id: selected, label: `${selected}（当前配置）` });
+  }
+  return options;
+});
+let ttsPreviewAudio: HTMLAudioElement | null = null;
+let ttsPreviewObjectUrl: string | null = null;
+let ttsPreviewAbortController: AbortController | null = null;
 
 function loadBackendMode(): BackendMode {
   try {
@@ -482,10 +508,102 @@ function resetVoiceSettings(): void {
   voiceSettingsNotice.value = "已恢复当前版本的安全默认值；请保存并应用后生效。";
 }
 
+async function refreshQwenVoiceCatalog(): Promise<void> {
+  if (!isQwenTtsSelected.value) {
+    qwenVoiceCatalogStatus.value = "当前 Provider 不是内置 Qwen TTS 代理，未请求音色目录。";
+    return;
+  }
+  qwenVoiceCatalogLoading.value = true;
+  qwenVoiceCatalogStatus.value = "正在读取 Qwen 可用音色……";
+  try {
+    const options = await fetchQwenVoiceCatalog();
+    qwenVoiceCatalog.value = options;
+    const currentVoice = voiceSettings.value.tts.voice;
+    if (!currentVoice) {
+      voiceSettings.value.tts.voice = options.find(option => option.id === "vivian")?.id ?? options[0].id;
+      saveVoiceSettings();
+    }
+    qwenVoiceCatalogStatus.value = `已从 Qwen 服务读取 ${options.length} 个可用音色。`;
+  } catch (error) {
+    qwenVoiceCatalogStatus.value = error instanceof Error
+      ? `音色目录暂不可用：${error.message}。当前音色已保留，可稍后重试。`
+      : "音色目录暂不可用；当前音色已保留，可稍后重试。";
+  } finally {
+    qwenVoiceCatalogLoading.value = false;
+  }
+}
+
+function handleTtsVoiceChange(value: string): void {
+  stopTtsVoicePreview("音色已更改，试听已停止。");
+  voiceSettings.value.tts.voice = value;
+  saveVoiceSettings();
+}
+
+function stopTtsVoicePreview(status = "试听已停止。"): void {
+  ttsPreviewAbortController?.abort();
+  ttsPreviewAbortController = null;
+  if (ttsPreviewAudio) {
+    ttsPreviewAudio.onended = null;
+    ttsPreviewAudio.onerror = null;
+    ttsPreviewAudio.pause();
+    ttsPreviewAudio.src = "";
+    ttsPreviewAudio = null;
+  }
+  if (ttsPreviewObjectUrl) {
+    URL.revokeObjectURL(ttsPreviewObjectUrl);
+    ttsPreviewObjectUrl = null;
+  }
+  ttsVoicePreviewBusy.value = false;
+  if (status) ttsVoicePreviewStatus.value = status;
+}
+
+async function previewTtsVoice(): Promise<void> {
+  if (!isQwenTtsSelected.value || !voiceSettings.value.tts.voice || ttsVoicePreviewBusy.value) return;
+  stopTtsVoicePreview("");
+  const controller = new AbortController();
+  ttsPreviewAbortController = controller;
+  ttsVoicePreviewBusy.value = true;
+  ttsVoicePreviewStatus.value = "正在生成音色试听……";
+  const voice = voiceSettings.value.tts.voice;
+  try {
+    const provider = new OpenAICompatibleTTSProvider({
+      id: "qwen-tts-voice-preview",
+      name: "Qwen TTS 音色试听",
+      endpoint: voiceSettings.value.tts.endpoint,
+      model: voiceSettings.value.tts.model || "qwen3-tts-customvoice",
+      voice,
+      speed: voiceSettings.value.tts.speed,
+      responseFormat: "wav",
+    });
+    const audioData = await provider.synthesize("你好，我是桂芬儿。很高兴认识你。", controller.signal);
+    if (controller.signal.aborted) return;
+    const objectUrl = URL.createObjectURL(new Blob([audioData], { type: "audio/wav" }));
+    const audio = new Audio(objectUrl);
+    ttsPreviewAudio = audio;
+    ttsPreviewObjectUrl = objectUrl;
+    audio.onended = () => {
+      if (ttsPreviewAudio === audio) stopTtsVoicePreview("试听完成。");
+    };
+    audio.onerror = () => {
+      if (ttsPreviewAudio === audio) stopTtsVoicePreview("音频播放失败，请检查浏览器音频输出。");
+    };
+    await audio.play();
+    ttsVoicePreviewStatus.value = `正在试听：${voice}`;
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      stopTtsVoicePreview(error instanceof Error ? `试听失败：${error.message}` : "试听失败，请检查 TTS 服务。");
+    }
+  } finally {
+    if (ttsPreviewAbortController === controller) ttsPreviewAbortController = null;
+    if (!ttsPreviewAudio) ttsVoicePreviewBusy.value = false;
+  }
+}
+
 function handleTtsProviderChange(value: string): void {
+  stopTtsVoicePreview("TTS Provider 已切换。");
   const current = voiceSettings.value.tts;
   const edgeEndpoint = "/core/voice/edge-tts/v1/audio/speech";
-  const qwenEndpoint = "/core/voice/qwen-tts/v1/audio/speech";
+  const qwenEndpoint = QWEN_TTS_SPEECH_ENDPOINT;
   if (value === "openai-compatible") {
     if (current.endpoint === edgeEndpoint) current.endpoint = qwenEndpoint;
     if (current.model === "tts-1") current.model = "qwen3-tts-customvoice";
@@ -498,6 +616,7 @@ function handleTtsProviderChange(value: string): void {
     current.responseFormat = "mp3";
   }
   current.provider = value === "openai-compatible" ? "openai-compatible" : "edge-tts";
+  if (isQwenTtsSelected.value) void refreshQwenVoiceCatalog();
 }
 
 function handleAsrProviderChange(value: string): void {
@@ -877,6 +996,7 @@ function skipFailedDelivery() {
 
 onMounted(() => {
   audioController.start();
+  if (isQwenTtsSelected.value) void refreshQwenVoiceCatalog();
 
   try {
     const currentDeviceId = getOrCreateDeviceId();
@@ -899,6 +1019,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  stopTtsVoicePreview("");
   unsubscribeDelivery();
   backendSession?.dispose();
   void audioController.dispose();
@@ -1115,9 +1236,26 @@ onUnmounted(() => {
           <label>模型 ID
             <input v-model="voiceSettings.tts.model" type="text" maxlength="128" placeholder="留空表示由服务端选择" />
           </label>
-          <label>音色 / Speaker ID
+          <label v-if="isQwenTtsSelected">音色选择
+            <select :value="voiceSettings.tts.voice" :disabled="qwenVoiceCatalogLoading || qwenVoiceOptions.length === 0" @change="handleTtsVoiceChange(($event.target as HTMLSelectElement).value)">
+              <option v-for="voice in qwenVoiceOptions" :key="voice.id" :value="voice.id">{{ voice.label }} · {{ voice.id }}</option>
+            </select>
+          </label>
+          <label v-else>音色 / Speaker ID
             <input v-model="voiceSettings.tts.voice" type="text" maxlength="128" placeholder="按 TTS 服务实际要求填写" />
           </label>
+          <div v-if="isQwenTtsSelected" class="voice-catalog-actions">
+            <button type="button" class="voice-secondary-action" :disabled="qwenVoiceCatalogLoading" @click="refreshQwenVoiceCatalog">
+              {{ qwenVoiceCatalogLoading ? "正在获取音色…" : "刷新音色列表" }}
+            </button>
+            <button type="button" class="voice-secondary-action" :disabled="!voiceSettings.tts.voice || ttsVoicePreviewBusy" @click="previewTtsVoice">
+              {{ ttsVoicePreviewBusy ? "正在试听…" : "试听当前音色" }}
+            </button>
+            <button v-if="ttsVoicePreviewBusy" type="button" class="voice-secondary-action" @click="stopTtsVoicePreview()">停止试听</button>
+          </div>
+          <p v-if="isQwenTtsSelected" class="voice-settings-help" role="status" aria-live="polite">
+            {{ qwenVoiceCatalogStatus }} {{ ttsVoicePreviewStatus }}
+          </p>
           <label>输出音频格式
             <select v-model="voiceSettings.tts.responseFormat">
               <option value="mp3">MP3</option>

@@ -53,6 +53,14 @@ Windows 语音主机上的现有模型与运行时路径：
 
 该 wrapper 不提供认证，不能把 Windows 9001 端口直接映射到公网；Windows 防火墙只允许 Unraid 主机访问。Satellite 同源语音代理位于 `/core/voice/`，Core 设备 Cookie 的 Path 正好覆盖该前缀；Nginx 使用内部 `auth_request` 调用 Core `/core/v1/me`，未配对、过期或撤销设备会被拒绝。请求仍受 POST 方法、大小、速率、并发和超时限制。它每个请求启动一次 CLI 子进程，适合低并发自用验证；若后续需要高并发，再评估 FunASR 原生服务，不先重写现有推理链路。
 
+## Qwen 音色目录与试听
+
+- 内置 Qwen TTS 的音色列表通过 `GET /core/voice/qwen-tts/v1/audio/voices` 获取；Satellite Nginx 先调用 Core `/core/v1/me` 验证设备 HttpOnly Cookie，再转发到 Windows Qwen 服务 `/v1/audio/voices`。
+- 音色目录只允许 GET，受既有速率/并发限制；Core Cookie 不会转发给 Windows。浏览器不接触设备令牌，也不直接访问 Windows 9002。
+- 进入语音能力中心或切换到内置 Qwen TTS 时自动读取列表；列表可手动刷新。读取失败时保留当前音色，不伪造在线状态。
+- 试听使用现有 OpenAI-compatible TTS Provider，经同一认证代理合成短句并在浏览器本地播放；不上传录音、不保存试听音频。切换音色会自动保存到当前浏览器终端 localStorage，应用到音频实例仍遵循原有“空闲时保存并应用”流程。
+- 自定义 OpenAI 兼容 TTS 仍保留手动 Voice ID 输入；动态音色目录仅对已配置的内置 Qwen 代理启用。
+
 ## 后续阶段
 
 - 对 Core 设备认证保护的 SenseVoice 同源代理做端到端上传/中文识别、未配对拒绝、超时和错误回传验收。
