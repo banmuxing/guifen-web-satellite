@@ -197,3 +197,36 @@ it("prefers the original request URL while redacting credentials and retaining s
   assert.match(answer, /敏感查询参数值已脱敏，非原始完整 URL/);
   assert.doesNotMatch(answer, /top-secret/);
 });
+
+it("recognizes natural-language URL-only redirect provenance requests", () => {
+  const naturalPrompt = "只读取用户给定 URL，不进行搜索；报告原始 URL、重定向链和最终状态。";
+  assert.equal(isPageProvenanceAuditRequest(naturalPrompt), true);
+  const answer = buildPageProvenanceAuditAnswer(naturalPrompt, [{
+    toolId: "read_public_page",
+    requestedUrl: "https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F",
+    result: {
+      ok: false,
+      error: "PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT",
+      data: {
+        redirects: [{
+          statusCode: 302,
+          from: "https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F",
+          to: "https://example.com/"
+        }],
+        publicPage: {
+          url: "https://example.com/",
+          statusCode: 200,
+          contentType: "text/html",
+          responseBytes: 577,
+          qualityStatus: "rejected",
+          extractedCharacters: 156
+        }
+      }
+    }
+  }]);
+  assert.ok(answer);
+  assert.match(answer, /最初请求地址：\*\* https:\/\/httpbin\.org\/redirect-to\?url=https%3A%2F%2Fexample\.com%2F/);
+  assert.match(answer, /第 1 跳：HTTP 302/);
+  assert.match(answer, /最终实际响应地址：\*\* https:\/\/example\.com\/（HTTP 200）/);
+  assert.match(answer, /读取失败（PUBLIC_WEB_CONTENT_QUALITY_INSUFFICIENT）/);
+});
