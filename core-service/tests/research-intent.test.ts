@@ -10,7 +10,7 @@ test("does not classify a plain no-tools/no-search instruction as a research req
     "本地模型正常",
     "12345",
     "不要调用工具，不要搜索，不要读取网页。"
-  ].join("\\n");
+  ].join("\n");
   assert.deepEqual(classifyResearchIntent(prompt), {
     required: false,
     allowSearch: false,
