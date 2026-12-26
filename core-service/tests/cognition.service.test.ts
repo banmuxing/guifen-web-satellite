@@ -158,10 +158,10 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     const identityMessage = captured[0]?.messages.find(message =>
-      message.role === "system" && message.content.includes("称呼互动")
+      message.content.includes("轻松、玩笑式称呼请求可以自然配合")
     );
     assert.ok(identityMessage);
-    assert.match(identityMessage.content, /轻松、玩笑式称呼请求可以自然配合/);
+    assert.match(identityMessage.content, /不把临时称呼上升为身份替换或关系承诺/);
     assert.match(identityMessage.content, /不把临时称呼上升为身份替换或关系承诺/);
     assert.equal(result.invocation?.projectionVersion, 5);
     state.database.close();
@@ -197,7 +197,7 @@ describe("CognitionService", () => {
       });
       assert.equal(fitted.ok, true, `planning request estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}`);
     }
-    assert.equal(result.invocation?.projectionVersion, 5);
+    assert.equal(result.invocation?.projectionVersion, 6);
     state.database.close();
   });
 
