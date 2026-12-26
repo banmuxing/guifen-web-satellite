@@ -618,6 +618,7 @@ function renderCredentialStatus(){
   const state=$('deepseekCredentialState'),meta=$('deepseekCredentialMeta');
   $('modelCredentialTitle').textContent=providerId==='ollama'?'Ollama 本地连接':provider?.displayName+' API Key';
   $('modelApiKey').placeholder='粘贴 '+(provider?.displayName||'供应商')+' API Key';
+  $('modelApiKey').value='';
   if(providerId==='ollama'){
     $('modelCredentialForm').hidden=true;$('modelApiKey').disabled=true;$('saveModelCredential').disabled=true;$('deleteModelCredential').disabled=true;
     state.textContent=ollamaProviderStatus?.available?'在线 · 无需 API Key':'离线 · 无需 API Key';

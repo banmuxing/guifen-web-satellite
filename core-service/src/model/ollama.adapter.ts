@@ -136,7 +136,7 @@ export class OllamaAdapter implements ModelProvider {
       const body = JSON.stringify({
         model: request.model, messages: serializeModelMessages(request.messages),
         ...(request.tools?.length ? { tools: request.tools, tool_choice: "auto" } : {}),
-        max_tokens: request.maxOutputTokens, stream: false,
+        max_tokens: request.maxOutputTokens, reasoning_effort: request.reasoning === "disabled" ? "none" : "medium", stream: false,
         ...(request.temperature === undefined ? {} : { temperature: request.temperature })
       });
       try { request.audit?.onDispatch(body); } catch { /* best effort */ }
@@ -236,7 +236,7 @@ export class OllamaAdapter implements ModelProvider {
     try {
       const body = JSON.stringify({
         model: request.model, messages: serializeModelMessages(request.messages),
-        max_tokens: request.maxOutputTokens, stream: true,
+        max_tokens: request.maxOutputTokens, reasoning_effort: request.reasoning === "disabled" ? "none" : "medium", stream: true,
         ...(request.temperature === undefined ? {} : { temperature: request.temperature })
       });
       try { request.audit?.onDispatch(body); } catch { /* best effort */ }

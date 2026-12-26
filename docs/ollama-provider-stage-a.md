@@ -21,7 +21,8 @@ The endpoint is intentionally allowlisted in code. Do not expose an arbitrary UR
 - Ollama is a dedicated Provider ID and adapter; cloud-provider HTTPS and API-key requirements remain unchanged.
 - Local provider credentials are not stored in the encrypted API-key vault.
 - Selecting the local model requires a successful health/model-list probe and an exact installed model name.
-- OpenAI-compatible tool calls are normalized into Core's existing tool-call contract. Core remains the only tool executor.
+- OpenAI-compatible tool calls are normalized into Core's existing tool-call contract. Core remains the only tool executor; model-specific tool-call capability remains unverified until live integration acceptance.
+- Core reasoning mode is mapped to Ollama's documented reasoning_effort field (none/medium).
 - Streaming is text-only in this first release; tool execution continues through Core's existing non-streaming cognition loop.
 - Missing usage values remain null; no estimated billing values are fabricated.
 - Request/response sizes, timeout, abort, redirects and HTTP errors are bounded and classified.

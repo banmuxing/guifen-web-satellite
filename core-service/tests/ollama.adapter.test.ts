@@ -28,6 +28,7 @@ test("Ollama adapter sends OpenAI-compatible requests without an API key and nor
   const body = JSON.parse(String(init?.body));
   assert.equal(body.model, baseRequest.model);
   assert.equal(body.stream, false);
+  assert.equal(body.reasoning_effort, "none");
   assert.equal(result.provider, "ollama");
   assert.equal(result.text, "你好，我是本地模型。");
   assert.deepEqual(result.usage, {
@@ -86,4 +87,15 @@ test("Ollama HTTP failures are mapped to provider errors", async () => {
   const adapter = new OllamaAdapter({ modelId: baseRequest.model }, (async () => json({ error: "busy" }, 503)) as FetchLike);
   await assert.rejects(adapter.generate(baseRequest), (error: unknown) =>
     error instanceof ModelProviderError && error.kind === "provider_unavailable");
+});
+
+
+test("Ollama adapter maps Core reasoning mode to the OpenAI-compatible reasoning effort field", async () => {
+  let body: Record<string, unknown> | undefined;
+  const adapter = new OllamaAdapter({ modelId: baseRequest.model }, (async (_input, init) => {
+    body = JSON.parse(String(init?.body));
+    return json({ choices: [{ message: { content: "完成" }, finish_reason: "stop" }] });
+  }) as FetchLike);
+  await adapter.generate({ ...baseRequest, reasoning: "enabled" });
+  assert.equal(body?.reasoning_effort, "medium");
 });
