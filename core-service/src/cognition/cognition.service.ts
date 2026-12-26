@@ -338,14 +338,13 @@ export function buildResearchExecutionStatusSummary(records: readonly ResearchEx
     lines.push("- " + (/^[A-Za-z0-9_-]{1,80}$/u.test(record.toolId) ? record.toolId : safeResearchLabel(record.toolId, 80)) + "：" + status + reuse + error + evidenceNote + "。");
     const data = asObject(record.result.data);
     if (record.result.ok && record.toolId === "read_public_page" && data) {
-      const url = safeResearchUrl(data.url ?? record.requestedUrl) ?? "最终 URL 未记录";
       const extracted = typeof data.contentCharacters === "number" && Number.isSafeInteger(data.contentCharacters)
         ? data.contentCharacters : null;
       const extraction = typeof data.contentTruncated === "boolean"
         ? (data.contentTruncated ? "是" : "否") : "未知";
       const readerExcerpt = typeof data.excerptTruncated === "boolean"
         ? (data.excerptTruncated ? "是" : "否") : "未知";
-      lines.push("  - 网页证据范围：" + url + "；提取字符数 " + (extracted ?? "未知") +
+      lines.push("  - 网页证据范围：提取字符数 " + (extracted ?? "未知") +
         "；提取阶段截断 " + extraction + "；读取器摘录截断 " + readerExcerpt + "。");
       if (providerId === "ollama") {
         const compacted = asObject(compactOllamaResearchToolResult(record.toolId, record.result).data);
@@ -916,7 +915,7 @@ export class CognitionService {
         if (pageData.contentTruncated === true) {
           requiredSourceDeliveryIncomplete = true;
         }
-        if (pageData.excerptTruncated === true) {
+        if (pageData.excerptTruncated === true || pageData.modelContextTruncated === true) {
           requiredSourceExcerptOnly = true;
         }
       }
