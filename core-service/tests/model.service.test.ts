@@ -351,3 +351,46 @@ test("caps all Ollama task output budgets at the safe local ceiling without chan
   await cloud.generateResearch({ requestId: "cloud-research-budget", messages: [{ role: "user", content: "研究" }] });
   assert.equal(cloudCaptured[0]?.maxOutputTokens, 8_192);
 });
+
+
+test("fits Ollama messages before dispatch while preserving system policy and the current user request", async () => {
+  let captured: ModelRequest | undefined;
+  const service = new ModelService(fakeProvider(async request => {
+    captured = request;
+    return { ...response, requestId: request.requestId, provider: "ollama" };
+  }, async function* () {}, false, "ollama"), config);
+  await service.generate({
+    requestId: "ollama-context-trim",
+    messages: [
+      { role: "system", content: "安全规则" },
+      { role: "system", content: "身份规则" },
+      { role: "user", content: "旧问题 ".repeat(2_000) },
+      { role: "assistant", content: "旧回答 ".repeat(2_000) },
+      { role: "user", content: "当前必须回答的问题" }
+    ]
+  });
+  assert.equal(captured?.messages[0]?.content, "安全规则");
+  assert.equal(captured?.messages[1]?.content, "身份规则");
+  assert.equal(captured?.messages.at(-1)?.content, "当前必须回答的问题");
+  assert.equal(captured?.messages.some(message => message.content.includes("旧问题")), false);
+});
+
+test("rejects Ollama dispatch when mandatory context alone exceeds the safe budget", async () => {
+  let called = false;
+  const service = new ModelService(fakeProvider(async () => {
+    called = true;
+    return response;
+  }, async function* () {}, false, "ollama"), config);
+  await assert.rejects(
+    service.generate({
+      requestId: "ollama-context-overflow",
+      messages: [
+        { role: "system", content: "不可裁剪的安全规则 ".repeat(5_000) },
+        { role: "user", content: "当前请求" }
+      ]
+    }),
+    (error: unknown) => error instanceof ModelProviderError &&
+      error.kind === "request_rejected" && error.diagnosticCode === "OLLAMA_CONTEXT_BUDGET_EXCEEDED"
+  );
+  assert.equal(called, false);
+});
