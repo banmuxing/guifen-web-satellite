@@ -750,6 +750,19 @@ export class CognitionService {
         }
       }
       const executionId = this.researchExecutionRepository.begin(requestId, callCount, toolId, input);
+      // Validate against the registered tool contract before any execution side effect.
+      // Keep an auditable failure record, but never call the external executor for invalid input.
+      if (!this.tools.validateReadOnlyInput(toolId, input)) {
+        const invalidResult: ExternalToolResult = {
+          toolId,
+          ok: false,
+          trust: "untrusted_public_data",
+          error: "TOOL_INPUT_INVALID",
+          durationMs: 0
+        };
+        this.researchExecutionRepository.complete(executionId, invalidResult, false);
+        return { result: invalidResult, reused: false };
+      }
       const result = await this.tools.execute(
         toolId,
         input,
@@ -818,16 +831,26 @@ export class CognitionService {
           role: "system", contextPriority: "required",
           content: "用户本轮明确要求读取的不同来源超过 Core 单轮最多 " + MAX_RESEARCH_TOOL_CALLS + " 次的研究工具预算。Core 未执行任何必读来源读取，也不得声称已读取其中任何来源。请明确说明本轮没有执行来源读取，并请用户拆分任务；不得以搜索摘要、模型记忆或其他端点替代。"
         });
-      } else for (const mandatory of mandatoryCalls) {
-        const toolCallId = ("core_required_" + requestId + "_" + toolCallsUsed).slice(0, 128);
-        const argumentsValue = { url: mandatory.url };
-        const executed = await executeResearchTool(mandatory.toolId, argumentsValue, toolCallsUsed);
-        researchExecutions.push({ toolId: mandatory.toolId, result: executed.result, requestedUrl: mandatory.url, reused: executed.reused });
-        messages.push({ role: "assistant", content: "", toolCalls: [{
-          id: toolCallId, name: mandatory.toolId, arguments: JSON.stringify(argumentsValue)
-        }] });
-        appendToolResult(toolCallId, mandatory.toolId, executed.result, true);
-        toolCallsUsed += 1;
+      } else {
+        for (const mandatory of mandatoryCalls) {
+          const toolCallId = ("core_required_" + requestId + "_" + toolCallsUsed).slice(0, 128);
+          const argumentsValue = { url: mandatory.url };
+          const executed = await executeResearchTool(mandatory.toolId, argumentsValue, toolCallsUsed);
+          researchExecutions.push({ toolId: mandatory.toolId, result: executed.result, requestedUrl: mandatory.url, reused: executed.reused });
+          messages.push({ role: "assistant", content: "", toolCalls: [{
+            id: toolCallId, name: mandatory.toolId, arguments: JSON.stringify(argumentsValue)
+          }] });
+          appendToolResult(toolCallId, mandatory.toolId, executed.result, true);
+          toolCallsUsed += 1;
+        }
+        // Explicitly requested URLs have already been attempted by Core. Do not
+        // let the model repeat the same source reads and inflate the next context.
+        const mandatoryToolIds = new Set(mandatoryCalls.map(call => call.toolId));
+        definitions = definitions.filter(tool => !mandatoryToolIds.has(tool.function.name));
+        messages.splice(Math.max(0, messages.length - 1), 0, {
+          role: "system", contextPriority: "required",
+          content: "用户明确指定的来源已由 Core 按原始 URL 逐一预执行。不得重复调用这些来源读取工具，不得改写 URL 或替换端点来冒充原来源成功；只依据各来源本轮真实执行结果综合，失败或未执行必须如实说明。"
+        });
       }
     }
     // The per-turn tool-call ceiling includes mandatory reads. Once exhausted, remove the
@@ -986,6 +1009,22 @@ export class CognitionService {
               ok: false,
               trust: "untrusted_public_data",
               error: "TOOL_BUDGET_EXHAUSTED",
+              durationMs: 0
+            })
+          });
+          continue;
+        }
+        // Providers may emit stale or hallucinated tool names. Only execute tools
+        // that were actually exposed in this exact model request.
+        if (!definitions.some(tool => tool.function.name === call.name)) {
+          messages.push({
+            role: "tool",
+            toolCallId: call.id,
+            content: JSON.stringify({
+              toolId: call.name,
+              ok: false,
+              trust: "untrusted_public_data",
+              error: "TOOL_NOT_EXPOSED",
               durationMs: 0
             })
           });
