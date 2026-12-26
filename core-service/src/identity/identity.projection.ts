@@ -38,7 +38,7 @@ export function projectIdentity(
   record: Pick<IdentityVersionRecord, "version" | "contentHash" | "document">,
   options: IdentityProjectionOptions = {}
 ): IdentityContext {
-  const maxCharacters = options.maxCharacters ?? 12000;
+  const maxCharacters = options.maxCharacters ?? 1_200;
   if (!Number.isInteger(maxCharacters) || maxCharacters < 500 || maxCharacters > 50000) {
     throw new IdentityProjectionError("maxCharacters must be an integer from 500 to 50000");
   }
