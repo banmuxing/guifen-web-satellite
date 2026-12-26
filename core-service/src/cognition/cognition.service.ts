@@ -417,22 +417,22 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
     const excerptTruncated = data.excerptTruncated === true || text.length < originalText.length;
     const originalTextCharacters = originalText.length;
     const originalEvidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [];
-    const sourceEvidence = originalEvidence.map(item => {
+    const sourceEvidence: Record<string, unknown>[] = originalEvidence.flatMap(item => {
       const evidence = asObject(item);
-      if (!evidence) return null;
+      if (!evidence) return [];
       const start = typeof evidence.deliveredStartCharacter === "number" ? evidence.deliveredStartCharacter : 0;
       const end = typeof evidence.deliveredEndCharacter === "number" ? evidence.deliveredEndCharacter : originalTextCharacters;
       const deliveredStartCharacter = Math.min(start, text.length);
       const deliveredEndCharacter = Math.min(end, text.length);
-      if (deliveredEndCharacter <= deliveredStartCharacter) return null;
+      if (deliveredEndCharacter <= deliveredStartCharacter) return [];
       const deliveredText = text.slice(deliveredStartCharacter, deliveredEndCharacter);
-      return {
+      return [{
         ...evidence,
         deliveredStartCharacter,
         deliveredEndCharacter,
         deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
-      };
-    }).filter((item): item is Record<string, unknown> => item !== null);
+      }];
+    });
     if (sourceEvidence.length === 0) {
       sourceEvidence.push({
         url: data.url,
@@ -469,17 +469,17 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
   }
 
   if (toolId === "read_github_releases") {
-    const apiRequests = Array.isArray(data.apiRequests)
-      ? data.apiRequests.map(item => {
+    const apiRequests: Record<string, unknown>[] = Array.isArray(data.apiRequests)
+      ? data.apiRequests.flatMap(item => {
           const trace = asObject(item);
-          return trace ? {
+          return trace ? [{
             url: trace.url,
             statusCode: trace.statusCode,
             contentType: trace.contentType,
             resultKind: trace.resultKind,
             itemCount: trace.itemCount
-          } : null;
-        }).filter((item): item is Record<string, unknown> => item !== null)
+          }] : [];
+        })
       : [];
     return {
       ...result,
