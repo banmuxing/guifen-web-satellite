@@ -155,11 +155,11 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
   // A negated search phrase (for example, “不要搜索”) is a prohibition, not a
   // positive request to research. Keep explicit research verbs so “研究这个主题，但不要搜索”
   // remains a constrained research task.
-  const explicitResearch = /研究|核实|查证|检索|查一下|查询|查找|research|verify|investigate|look up/iu.test(userText);
+  const explicitResearch = /(?:研究|核实|查证|检索|查一下|查询|查找)[\\s\\S]{2,}|(?:research|verify|investigate|look up)\\s+\\S+/iu.test(userText);
   const recentResearch = /最新|最近|近期|latest|recent|newest/iu.test(userText) && /新闻|版本|公告|更新|价格|政策|发布|release|news|version|updates/iu.test(userText);
   const contextualLookup = /检索/iu.test(userText) && /docker|compose|github|项目|版本|发布|新闻|产品|官网|文档|release|repository|package/iu.test(userText);
   const allowSearch = !designOnly && !noSearch &&
-    (/搜索|搜一下|查一下|查询|查找|联网|网上|上网|研究|调查|调研|了解|research|search|look up/iu.test(userText) || contextualLookup || recentResearch || API_CHECK_PATTERN.test(userText)) &&
+    (/搜索|搜一下|查一下|查询|查找|联网|网上|上网|研究|调查|调研|了解|research|search|look up/iu.test(userText) || contextualLookup || recentResearch || (urls.length === 0 && API_CHECK_PATTERN.test(userText))) &&
     !/只读取|只做网页读取|仅读取|only read|read only/iu.test(userText);
   return {
     required: pageRequested || apiRequested || allowSearch || (!designOnly && explicitResearch),
