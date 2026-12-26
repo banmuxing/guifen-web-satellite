@@ -72,7 +72,7 @@ export function createResearchTools(
   const readGitHub = dependencies.readGitHubResource ?? readGitHubResource;
   const readTool: ExternalToolDefinition<ReadInput, unknown> = {
     id: "read_public_page",
-    description: "读取 HTTPS 公网网页的实际 HTTP 响应与正文。此工具只读取用户提供的网页，不会将 GitHub 网页转换为 GitHub API 请求；接受 HTML、XHTML、Markdown 和纯文本。HTML 优先提取 main/article 和高质量内容容器；当动态站点的 HTML 外壳缺少正文时，只解析 application/json、JSON-LD 和受限 hydration 数据中的正文候选，不执行脚本、不加载远程资源。Docker Hub 官方镜像页若明确提示完整说明已被截短并提供 docker-library/docs 官方链接，可跟随该链接读取补充正文；若 HTTP 外壳没有嵌入链接，则仅对 /_/ 命名空间且标题明确标识 Official Image 的页面，按 docker-library/docs 对应镜像目录定位 README。两种补充方式都必须单独标明补充来源与发现方式，不得将补充来源伪装成原页面 HTTP 正文。HTML 正文需通过最低实质内容质量检查；HTTP 200 但只有导航、标签或短简介时明确失败。成功结果会分别返回 requestedUrl（最初请求地址）、redirects（逐跳 statusCode/from/to）、url（最终响应地址）、statusCode（最终响应状态）和 sourceEvidence（正文片段的实际来源 URL 与哈希）；这些字段属于 Core 工具的结构化事实，模型必须读取实际返回值，不得声称工具未提供。不得推测免费通道、费用或供应商内部处理方式。最多提取 96,000 字符，并向模型传递最多 384,000 UTF-8 字节；超过上限时明确标记截断，绝不把截断正文标记为完整。",
+    description: "读取指定 HTTPS 公网网页的真实 HTTP 正文，不执行脚本或访问私网；GitHub HTML 页面与 Releases API 必须分开读取。返回原始 URL、重定向链、最终 URL、HTTP 状态及正文来源证据；正文可能截断，必须检查截断标记。",
     permission: "public_read",
     trust: "untrusted_public_data",
     parameters: {
@@ -127,7 +127,7 @@ export function createResearchTools(
 
   const githubReleasesTool: ExternalToolDefinition<ReadInput, unknown> = {
     id: "read_github_releases",
-    description: "通过 GitHub 官方 REST API 独立核实公开 Releases 集合。接受 GitHub Releases 页面 URL，或 api.github.com/repos/{owner}/{repo}/releases 精确 API URL（仅允许 per_page/page 数字分页参数）；API URL 将按原样请求，不会改写成 HTML 页面读取。返回 API 请求 URL、HTTP 状态、Content-Type、JSON 结果类型、条目数量、空数组证据和结构化结果。用户同时要求读取网页时，必须另外调用 read_public_page，不得把 API 结果称为网页正文。",
+    description: "通过 GitHub 官方 REST API 读取公开 Releases 集合；接受 Releases 页面 URL 或精确的 api.github.com/repos/{owner}/{repo}/releases URL。返回请求 URL、HTTP 状态和结构化结果；它不是网页正文，网页读取须另调 read_public_page。",
     permission: "public_read",
     trust: "untrusted_public_data",
     parameters: {
@@ -172,7 +172,7 @@ export function createResearchTools(
   if (searchProvider) {
     const searchTool: ExternalToolDefinition<SearchInput, unknown> = {
       id: "web_search",
-      description: "搜索公开互联网以发现相关来源。查询词必须最小化且不得包含个人隐私。搜索摘要仅用于发现线索，关键事实必须继续调用 read_public_page 阅读来源正文。",
+      description: "搜索公开互联网发现来源；查询不得包含个人隐私。摘要仅作线索，关键事实须继续读取来源正文。",
       permission: "public_read",
       trust: "untrusted_public_data",
       parameters: {
