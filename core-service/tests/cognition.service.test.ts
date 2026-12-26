@@ -1807,6 +1807,40 @@ describe("CognitionService", () => {
   });
 
 
+  it("keeps an exact no-tools/no-search reply as ordinary chat and does not expose research tools", async () => {
+    let captured: ModelRequest | undefined;
+    const expected = "桂芬儿\n本地模型正常\n12345";
+    const state = setup(async request => {
+      captured = request;
+      return { ...response(request), text: expected };
+    }, createReadOnlyTools());
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "plain-no-search-chat",
+      content: [
+        "请严格执行以下要求：",
+        "只输出以下三行，不得添加任何其他内容：",
+        "桂芬儿",
+        "本地模型正常",
+        "12345",
+        "不要调用工具，不要搜索，不要读取网页。"
+      ].join("\n")
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(result.assistantMessage?.content, expected);
+    assert.equal(captured?.tools, undefined, "research tools must not be exposed for an ordinary chat turn");
+    assert.equal(captured?.messages.some(message =>
+      message.role === "system" && /本轮可使用 Core 独立联网研究工具|用户要求研究但明确禁止搜索/.test(message.content)
+    ), false, "ordinary chat must not receive research-specific system instructions");
+    assert.equal(state.getCalls(), 1);
+    const executions = state.database.prepare(
+      "SELECT COUNT(*) AS count FROM research_tool_executions"
+    ).get() as { count: number };
+    assert.equal(executions.count, 0);
+    state.database.close();
+  });
+
   it("disables provider-native search when research is requested without permission to search", async () => {
     let captured: ModelRequest | undefined;
     const state = setup(async request => {
