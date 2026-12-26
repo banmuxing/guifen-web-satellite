@@ -290,7 +290,7 @@ describe("CognitionService", () => {
       "Release notes: improved compose watch reliability and fixed project lifecycle handling. " + "Additional release detail. ".repeat(12),
       "v5.8.0",
       "Release notes: added compatibility improvements and corrected configuration parsing. " + "Additional release detail. ".repeat(12)
-    ].join("\\n");
+    ].join("\n");
     const page: PublicPage = {
       requestedUrl: pageUrl, url: pageUrl, title: "Releases · docker/compose",
       contentType: "text/html", rawContentType: "text/html; charset=utf-8",
