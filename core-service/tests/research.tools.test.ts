@@ -187,7 +187,7 @@ describe("research public-page delivery ceiling", () => {
     assert.ok(typeof result.text === "string");
     assert.ok((result.text as string).length < longText.length);
     assert.equal(result.textCharacters, (result.text as string).length);
-    assert.ok(Number(result.textUtf8Bytes) <= 1_800);
+    assert.ok(Number(result.textUtf8Bytes) <= 1_200);
     assert.equal(result.contentTruncated, false);
     assert.equal(result.excerptTruncated, true);
     assert.equal(result.contentCharacters, longText.length);
