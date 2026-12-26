@@ -8,6 +8,7 @@ import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model
 const config = {
   deepseekModelId: "deepseek-flash",
   defaultTimeoutMs: 12_000,
+  researchTimeoutMs: 90_000,
   defaultMaxOutputTokens: 512,
   defaultReasoning: "disabled" as const,
   defaultTemperature: 0.3,
@@ -98,7 +99,9 @@ test("uses a larger server-owned output budget for research without changing ord
   } as never);
 
   assert.equal(captured[0]?.maxOutputTokens, 512);
+  assert.equal(captured[0]?.timeoutMs, 12_000);
   assert.equal(captured[1]?.maxOutputTokens, 8_192);
+  assert.equal(captured[1]?.timeoutMs, 90_000);
 });
 
 test("rejects invalid messages without invoking the provider", async () => {

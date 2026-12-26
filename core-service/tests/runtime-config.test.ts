@@ -16,6 +16,7 @@ test("loads safe defaults without requiring an API key", () => {
   assert.equal(config.ollamaContextSafetyMarginTokens, 384);
   assert.equal(config.ollamaMaxInputTokens, 12_288);
   assert.equal(config.defaultTimeoutMs, 30_000);
+  assert.equal(config.researchTimeoutMs, 180_000);
   assert.equal(config.defaultMaxOutputTokens, 1024);
   assert.equal(config.defaultReasoning, "disabled");
 });
@@ -25,6 +26,7 @@ test("trims secrets and loads explicit server-side model settings", () => {
     DEEPSEEK_API_KEY: "  server-secret  ",
     DEEPSEEK_MODEL: "deepseek-v4-pro",
     MODEL_DEFAULT_TIMEOUT_MS: "45000",
+    MODEL_RESEARCH_TIMEOUT_MS: "240000",
     MODEL_DEFAULT_MAX_OUTPUT_TOKENS: "2048",
     MODEL_DEFAULT_THINKING: "enabled",
     MODEL_DEFAULT_TEMPERATURE: "0.4",
@@ -35,6 +37,7 @@ test("trims secrets and loads explicit server-side model settings", () => {
   assert.equal(config.deepseekApiKey, "server-secret");
   assert.equal(config.deepseekModelId, "deepseek-v4-pro");
   assert.equal(config.defaultTimeoutMs, 45_000);
+  assert.equal(config.researchTimeoutMs, 240_000);
   assert.equal(config.defaultMaxOutputTokens, 2048);
   assert.equal(config.defaultReasoning, "enabled");
   assert.equal(config.defaultTemperature, 0.4);
@@ -50,6 +53,8 @@ test("rejects invalid server configuration", async (t) => {
     ["unapproved Ollama port", { OLLAMA_BASE_URL: "http://192.168.0.232:9999/v1" }],
     ["Ollama URL with credentials", { OLLAMA_BASE_URL: "http://user:pass@192.168.0.232:11434/v1" }],
     ["invalid timeout", { MODEL_DEFAULT_TIMEOUT_MS: "0" }],
+    ["research timeout below minimum", { MODEL_RESEARCH_TIMEOUT_MS: "9999" }],
+    ["research timeout above maximum", { MODEL_RESEARCH_TIMEOUT_MS: "600001" }],
     ["excessive output budget", { MODEL_DEFAULT_MAX_OUTPUT_TOKENS: "999999" }],
     ["invalid thinking mode", { MODEL_DEFAULT_THINKING: "automatic" }],
     ["invalid temperature", { MODEL_DEFAULT_TEMPERATURE: "2.1" }],

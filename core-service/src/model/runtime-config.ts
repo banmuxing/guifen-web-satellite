@@ -19,6 +19,8 @@ export interface ModelRuntimeConfig {
   readonly ollamaContextSafetyMarginTokens?: number;
   readonly ollamaMaxInputTokens?: number;
   readonly defaultTimeoutMs: number;
+  /** Longer per-generation deadline for evidence synthesis; independent of ordinary chat. */
+  readonly researchTimeoutMs?: number;
   readonly defaultMaxOutputTokens: number;
   readonly defaultReasoning: ModelReasoningMode;
   readonly defaultTemperature?: number;
@@ -138,6 +140,7 @@ export function loadModelRuntimeConfig(env: Environment = process.env): ModelRun
     ollamaContextSafetyMarginTokens,
     ollamaMaxInputTokens,
     defaultTimeoutMs: boundedInteger(env.MODEL_DEFAULT_TIMEOUT_MS, 30_000, "MODEL_DEFAULT_TIMEOUT_MS", 1, 600_000),
+    researchTimeoutMs: boundedInteger(env.MODEL_RESEARCH_TIMEOUT_MS, 180_000, "MODEL_RESEARCH_TIMEOUT_MS", 10_000, 600_000),
     defaultMaxOutputTokens: boundedInteger(env.MODEL_DEFAULT_MAX_OUTPUT_TOKENS, 1024, "MODEL_DEFAULT_MAX_OUTPUT_TOKENS", 1, 32_768),
     defaultReasoning: reasoningValue,
     ...(temperature === undefined ? {} : { defaultTemperature: temperature })
