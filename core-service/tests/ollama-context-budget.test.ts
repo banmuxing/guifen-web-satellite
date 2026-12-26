@@ -33,6 +33,24 @@ test("preserves tool call and result messages after the current user request", (
   assert.deepEqual(result.messages, messages);
 });
 
+test("drops optional continuity and memory before rejecting required policy and current request", () => {
+  const messages: ModelMessage[] = [
+    { role: "system", content: "safety", contextPriority: "required" },
+    { role: "system", content: "identity", contextPriority: "required" },
+    { role: "system", content: "old continuity ".repeat(1_000), contextPriority: "optional" },
+    { role: "system", content: "old memory ".repeat(1_000), contextPriority: "optional" },
+    { role: "system", content: "current research policy", contextPriority: "required" },
+    { role: "user", content: "current request", contextPriority: "required" }
+  ];
+  const result = fitOllamaContext({ messages, maxOutputTokens: 512 });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.messages.map(message => message.content), [
+    "safety", "identity", "current research policy", "current request"
+  ]);
+  assert.equal(result.droppedHistoryMessages, 2);
+  assert.ok(result.estimatedInputTokens <= result.maxInputTokens);
+});
+
 test("fails closed when mandatory context alone exceeds the budget", () => {
   const messages = [msg("system", "policy ".repeat(12_000)), msg("user", "current")];
   const result = fitOllamaContext({ messages, maxOutputTokens: 512 });
