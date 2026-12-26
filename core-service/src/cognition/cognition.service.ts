@@ -380,6 +380,123 @@ function buildResearchSourceSummary(records: readonly ResearchExecutionRecord[],
 }
 
 
+function asObject(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function truncateUtf8ForModel(value: string, maxBytes: number): string {
+  if (Buffer.byteLength(value, "utf8") <= maxBytes) return value;
+  let low = 0;
+  let high = Math.min(value.length, maxBytes);
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (Buffer.byteLength(value.slice(0, middle), "utf8") <= maxBytes) low = middle;
+    else high = middle - 1;
+  }
+  if (low > 0 && low < value.length) {
+    const previous = value.charCodeAt(low - 1);
+    const next = value.charCodeAt(low);
+    if (previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) low -= 1;
+  }
+  return value.slice(0, low);
+}
+
+function compactOllamaResearchToolResult(toolId: string, result: ExternalToolResult): ExternalToolResult {
+  if (!result.ok) return result;
+  const data = asObject(result.data);
+  if (!data) return result;
+
+  if (toolId === "read_public_page" && typeof data.text === "string") {
+    const originalText = data.text;
+    const maxBytes = /^https:\/\/github\\.com\\/[^/]+\\/[^/]+\\/releases(?:[/?#]|$)/iu.test(String(data.url ?? ""))
+      ? 400
+      : 1_200;
+    const text = truncateUtf8ForModel(originalText, maxBytes);
+    const excerptTruncated = data.excerptTruncated === true || text.length < originalText.length;
+    const excerptCharacters = Array.from(text);
+    const originalEvidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [];
+    const sourceEvidence = originalEvidence.map(item => {
+      const evidence = asObject(item);
+      if (!evidence) return null;
+      const start = typeof evidence.deliveredStartCharacter === "number" ? evidence.deliveredStartCharacter : 0;
+      const end = typeof evidence.deliveredEndCharacter === "number" ? evidence.deliveredEndCharacter : Array.from(originalText).length;
+      const deliveredStartCharacter = Math.min(start, excerptCharacters.length);
+      const deliveredEndCharacter = Math.min(end, excerptCharacters.length);
+      if (deliveredEndCharacter <= deliveredStartCharacter) return null;
+      const deliveredText = excerptCharacters.slice(deliveredStartCharacter, deliveredEndCharacter).join("");
+      return {
+        ...evidence,
+        deliveredStartCharacter,
+        deliveredEndCharacter,
+        deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
+      };
+    }).filter((item): item is Record<string, unknown> => item !== null);
+    if (sourceEvidence.length === 0) {
+      sourceEvidence.push({
+        url: data.url,
+        role: "primary-page",
+        extractedCharacters: data.contentCharacters,
+        extractedSha256: data.contentSha256,
+        deliveredStartCharacter: 0,
+        deliveredEndCharacter: excerptCharacters.length,
+        deliveredSha256: createHash("sha256").update(text, "utf8").digest("hex")
+      });
+    }
+    return {
+      ...result,
+      data: {
+        sourceType: data.sourceType,
+        requestedUrl: data.requestedUrl,
+        url: data.url,
+        redirects: data.redirects,
+        title: data.title,
+        contentType: data.contentType,
+        statusCode: data.statusCode,
+        contentCharacters: data.contentCharacters,
+        contentQuality: data.contentQuality,
+        contentSha256: data.contentSha256,
+        contentTruncated: data.contentTruncated,
+        excerptTruncated,
+        sourceEvidence,
+        textCharacters: excerptCharacters.length,
+        textUtf8Bytes: Buffer.byteLength(text, "utf8"),
+        textSha256: createHash("sha256").update(text, "utf8").digest("hex"),
+        text
+      }
+    };
+  }
+
+  if (toolId === "read_github_releases") {
+    const apiRequests = Array.isArray(data.apiRequests)
+      ? data.apiRequests.map(item => {
+          const trace = asObject(item);
+          return trace ? {
+            url: trace.url,
+            statusCode: trace.statusCode,
+            contentType: trace.contentType,
+            resultKind: trace.resultKind,
+            itemCount: trace.itemCount
+          } : null;
+        }).filter((item): item is Record<string, unknown> => item !== null)
+      : [];
+    return {
+      ...result,
+      data: {
+        url: data.url,
+        title: data.title,
+        contentType: data.contentType,
+        sourceType: data.sourceType,
+        apiRequests,
+        text: data.text
+      }
+    };
+  }
+
+  return result;
+}
+
 export class CognitionService {
   private readonly identity: IdentityService;
   private readonly dialogue: DialogueService;
@@ -635,15 +752,18 @@ export class CognitionService {
       return { result, reused: false };
     };
     const appendToolResult = (toolCallId: string, toolId: string, result: ExternalToolResult, required = false): void => {
-      const serialized = JSON.stringify(result);
+      const modelFacingResult = this.model.providerId === "ollama"
+        ? compactOllamaResearchToolResult(toolId, result)
+        : result;
+      const serialized = JSON.stringify(modelFacingResult);
       const appended = toolResultBudget.append(toolId, typeof serialized === "string" ? serialized : "{\"ok\":false,\"error\":\"TOOL_RESULT_INVALID\"}");
       if (appended.truncated) {
         toolOutputBudgetExceeded = true;
         if (required) requiredSourceBudgetExceeded = true;
       }
       if (required && toolId === "read_public_page" &&
-          typeof result.data === "object" && result.data !== null) {
-        const pageData = result.data as Record<string, unknown>;
+          typeof modelFacingResult.data === "object" && modelFacingResult.data !== null) {
+        const pageData = modelFacingResult.data as Record<string, unknown>;
         if (pageData.contentTruncated === true) {
           requiredSourceDeliveryIncomplete = true;
         }
