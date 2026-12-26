@@ -9,6 +9,7 @@ import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model
 const config = {
   deepseekModelId: "deepseek-flash",
   defaultTimeoutMs: 12_000,
+  reasoningTimeoutMs: 60_000,
   researchTimeoutMs: 90_000,
   defaultMaxOutputTokens: 512,
   defaultReasoning: "disabled" as const,
@@ -542,4 +543,33 @@ test("uses a provider-specific diagnostic when DeepSeek mandatory evidence excee
       error.diagnosticCode?.startsWith("DEEPSEEK_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_")
   );
   assert.equal(called, false);
+});
+
+test("uses a separate reasoning timeout for complex reasoning and planning in generate and stream", async () => {
+  const captured: ModelRequest[] = [];
+  const provider = fakeProvider(async request => {
+    captured.push(request);
+    return { ...response, requestId: request.requestId };
+  }, async function* (request) {
+    captured.push(request);
+    yield { type: "completed", requestId: request.requestId, provider: "fake",
+      model: request.model, providerResponseId: null, finishReason: "stop",
+      usage: response.usage, durationMs: 1 };
+  });
+  const service = new ModelService(provider, config);
+  service.setRoutingResolver(input => resolveModelRoute({ ...input, enabled: false }));
+
+  await service.generate({ requestId: "timeout-chat", messages: [{ role: "user", content: "你好" }] });
+  await service.generate({ requestId: "timeout-reasoning", messages: [{ role: "user", content: "请分析并证明多个事实之间的关系" }] });
+  await service.generatePlanning({ requestId: "timeout-planning", messages: [{ role: "user", content: "规划实施步骤" }] });
+  await service.generateResearch({ requestId: "timeout-research", messages: [{ role: "user", content: "研究多个来源" }] });
+  for await (const _event of service.stream({ requestId: "timeout-stream-chat", messages: [{ role: "user", content: "你好" }] })) { /* consume */ }
+  for await (const _event of service.stream({ requestId: "timeout-stream-reasoning", messages: [{ role: "user", content: "分析架构并比较方案" }] })) { /* consume */ }
+  for await (const _event of service.stream({ requestId: "timeout-stream-planning", messages: [{ role: "user", content: "规划任务步骤" }] })) { /* consume */ }
+  for await (const _event of service.stream({ requestId: "timeout-stream-research", messages: [{ role: "user", content: "研究多个来源" }] })) { /* consume */ }
+
+  assert.deepEqual(captured.map(request => request.timeoutMs), [
+    12_000, 60_000, 60_000, 90_000,
+    12_000, 60_000, 60_000, 90_000
+  ]);
 });
