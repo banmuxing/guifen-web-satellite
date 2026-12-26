@@ -438,8 +438,8 @@ test("uses separate bounded input budgets for DeepSeek chat and research", async
   const service = new ModelService(provider, config);
   const history = [
     { role: "system" as const, content: "Core safety policy" },
-    { role: "user" as const, content: "older context ".repeat(2_000) },
-    { role: "assistant" as const, content: "older answer ".repeat(2_000) },
+    { role: "user" as const, content: "older context ".repeat(3_500) },
+    { role: "assistant" as const, content: "older answer ".repeat(3_500) },
     { role: "user" as const, content: "当前问题" }
   ];
   await service.generate({ requestId: "deepseek-chat-input-cap", messages: history });

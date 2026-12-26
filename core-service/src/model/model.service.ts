@@ -10,7 +10,7 @@ import type { ModelRouteDecision, ModelRoutingInput, ModelTaskType } from "./mod
 // budget is separate from the normal chat default and is never caller-selectable.
 const RESEARCH_MAX_OUTPUT_TOKENS = 8_192;
 const PLANNING_MAX_OUTPUT_TOKENS = 2_048;
-const DEEPSEEK_CHAT_MAX_INPUT_TOKENS = 8_192;
+const DEEPSEEK_CHAT_MAX_INPUT_TOKENS = 20_480;
 const DEEPSEEK_RESEARCH_MAX_INPUT_TOKENS = 32_768;
 // Ollama output remains deliberately capped; its input budget is configured separately
 // and clamped against the actual server context window.
