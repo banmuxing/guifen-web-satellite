@@ -364,7 +364,10 @@ describe("CognitionService", () => {
     const fitted = fitOllamaContext({
       messages: captured[0]!.messages,
       tools: captured[0]!.tools,
-      maxOutputTokens: captured[0]!.maxOutputTokens
+      maxOutputTokens: captured[0]!.maxOutputTokens,
+      contextWindowTokens: 16_384,
+      safetyMarginTokens: 384,
+      maxInputTokens: 12_288
     });
     assert.equal(captured[0]!.maxOutputTokens, 4_096);
     assert.equal(fitted.ok, true, `estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}; messages=${JSON.stringify(captured[0]!.messages.map(message => ({ role: message.role, chars: message.content.length, priority: message.contextPriority, preview: message.content.slice(0, 36) })))}; tools=${JSON.stringify(captured[0]!.tools ?? []).length}`);
