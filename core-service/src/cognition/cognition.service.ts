@@ -589,6 +589,7 @@ export class CognitionService {
     let ignoredToolCallsAfterRoundLimit = false;
     let toolOutputBudgetExceeded = false;
     let requiredSourceDeliveryIncomplete = false;
+    let requiredSourceExcerptOnly = false;
     const researchCacheKey = (toolId: string, input: unknown): string => {
       if ((toolId === "read_public_page" || toolId === "read_github_releases") &&
           typeof input === "object" && input !== null && "url" in input && typeof input.url === "string") {
@@ -636,8 +637,11 @@ export class CognitionService {
       if (required && toolId === "read_public_page" &&
           typeof result.data === "object" && result.data !== null) {
         const pageData = result.data as Record<string, unknown>;
-        if (pageData.contentTruncated === true || pageData.excerptTruncated === true) {
+        if (pageData.contentTruncated === true) {
           requiredSourceDeliveryIncomplete = true;
+        }
+        if (pageData.excerptTruncated === true) {
+          requiredSourceExcerptOnly = true;
         }
       }
       messages.push({ role: "tool", toolCallId, content: appended.content });
@@ -1065,7 +1069,7 @@ export class CognitionService {
           ...(missingRequiredApi ? ["指定 GitHub Releases API 未成功核实"] : []),
           ...(requiredSourceCountExceeded ? ["必需来源数量超过 Core 单轮上限（" + MAX_RESEARCH_TOOL_CALLS + " 次）；为避免部分读取，本轮未执行任何指定来源"] : []),
           ...(requiredSourceBudgetExceeded && !requiredSourceCountExceeded ? ["必需来源未能完整进入本轮模型请求（工具结果预算超限）"] : []),
-          ...(requiredSourceDeliveryIncomplete ? ["指定网页正文在提取或模型交付阶段发生截断，不能按完整正文验收"] : [])
+          ...(requiredSourceDeliveryIncomplete ? ["指定网页正文在来源提取阶段发生截断，不能按完整正文验收"] : [])
         ].join("；") + "。不同证据类型不能相互替代，因此暂不提供未经完整核实的研究结论。"
       : researchIntent.required && !researchWasAttempted
         ? "这次我没有完成实际联网核查，因此不能把相关内容说成已经核实的研究结论。"
@@ -1089,9 +1093,13 @@ export class CognitionService {
       : "";
     const evidenceGateBlocksAnswer = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete ||
       researchEvidenceMissing || failedRequiredExecutions.length > 0;
+    const sourceExcerptNotice = requiredSourceExcerptOnly
+      ? "指定网页只向模型提供了带来源校验的有限摘录；可以报告摘录中明确可见的事实，但不得据此断言全文不存在某项内容，也不得把摘录描述为完整正文。"
+      : "";
     const answerText = [
       evidenceGateBlocksAnswer ? researchEvidenceGateNotice : finalResponse.text.trim(),
       !evidenceGateBlocksAnswer ? researchEvidenceGateNotice : "",
+      !evidenceGateBlocksAnswer ? sourceExcerptNotice : "",
       failedRequiredExecutionNotice,
       toolBudgetNotice,
       toolRoundLimitNotice
