@@ -149,6 +149,35 @@ describe("CognitionService", () => {
     }
   });
 
+  it("reports the actual GitHub release excerpt strategy", () => {
+    const makeResult = (text: string) => compactOllamaResearchToolResult("read_public_page", {
+      toolId: "read_public_page",
+      ok: true,
+      trust: "untrusted_public_data",
+      durationMs: 1,
+      data: {
+        url: "https://github.com/docker/compose/releases",
+        text,
+        contentCharacters: text.length,
+        contentTruncated: false,
+        excerptTruncated: false,
+        sourceEvidence: []
+      }
+    }).data as Record<string, unknown>;
+
+    const fallback = makeResult("compose release note ".repeat(100));
+    assert.equal(fallback.modelContextExcerptStrategy, "prefix");
+
+    const sections = makeResult([
+      "## v5.8.1",
+      "Fix one issue. ".repeat(30),
+      "## v5.8.0",
+      "Add another feature. ".repeat(30)
+    ].join("\n"));
+    assert.equal(sections.modelContextExcerptStrategy, "github-release-sections");
+    assert.ok((sections.modelContextDeliveredBytes as number) <= (sections.modelContextMaxBytes as number));
+  });
+
   it("keeps extraction truncation separate from Ollama model-context compaction", () => {
     const originalText = "release note evidence ".repeat(120);
     const result = compactOllamaResearchToolResult("read_public_page", {
