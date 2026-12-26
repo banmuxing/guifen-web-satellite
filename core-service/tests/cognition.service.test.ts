@@ -93,9 +93,9 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
 
 describe("CognitionService", () => {
   it("keeps routine chat on a compact baseline without injecting research policy", async () => {
-    let captured: ModelRequest | null = null;
+    const captured: ModelRequest[] = [];
     const state = setup(async request => {
-      captured = request;
+      captured.push(request);
       return response(request);
     });
     const result = await state.cognition.respond({
@@ -105,8 +105,9 @@ describe("CognitionService", () => {
       content: "叫爸爸"
     });
     assert.equal(result.status, "completed");
-    assert.ok(captured);
-    const systemMessages = captured.messages.filter(message => message.role === "system");
+    assert.equal(captured.length, 1);
+    const capturedRequest = captured[0]!;
+    const systemMessages = capturedRequest.messages.filter(message => message.role === "system");
     const systemText = systemMessages.map(message => message.content).join("\n");
     assert.ok(systemText.length < 1_800, `routine system context was ${systemText.length} characters`);
     assert.match(systemText, /不可信资料/);
@@ -128,8 +129,9 @@ describe("CognitionService", () => {
       content: "请研究 Docker Compose 官方仓库的最新版本"
     });
     assert.equal(result.status, "completed");
-    assert.ok(captured);
-    const systemText = captured.messages
+    assert.equal(captured.length, 1);
+    const capturedRequest = captured[0]!;
+    const systemText = capturedRequest.messages
       .filter(message => message.role === "system")
       .map(message => message.content)
       .join("\n");
