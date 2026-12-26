@@ -2,6 +2,32 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildResearchTaskContext, classifyResearchIntent } from "../src/model/research-policy.js";
 
+test("does not classify a plain no-tools/no-search instruction as a research request", () => {
+  const prompt = [
+    "请严格执行以下要求：",
+    "只输出以下三行，不得添加任何其他内容：",
+    "桂芬儿",
+    "本地模型正常",
+    "12345",
+    "不要调用工具，不要搜索，不要读取网页。"
+  ].join("\\n");
+  assert.deepEqual(classifyResearchIntent(prompt), {
+    required: false,
+    allowSearch: false,
+    requiredPageUrls: [],
+    requiredGitHubApiUrls: []
+  });
+  assert.equal(buildResearchTaskContext(prompt), null);
+});
+
+test("still treats a positive research request with a search prohibition as constrained research", () => {
+  const prompt = "请研究这个主题，但不要搜索，也没有提供允许读取的网页来源。";
+  const intent = classifyResearchIntent(prompt);
+  assert.equal(intent.required, true);
+  assert.equal(intent.allowSearch, false);
+  assert.equal(buildResearchTaskContext(prompt, intent), "用户要求研究但明确禁止搜索，且没有提供可读取的来源。不得调用任何搜索后备，也不得把模型记忆当作本轮研究结果；应说明缺少允许读取的来源。");
+});
+
 test("forces a direct page read and disables search when the user says not to search", () => {
   const url = "https://example.com/releases";
   const intent = classifyResearchIntent("请读取这个官方页面，只做网页读取和内容核实，不要进行搜索：" + url);
