@@ -320,7 +320,7 @@ function appendGitHubApiRequestTrace(lines: string[], data: unknown): void {
 }
 
 /** Render authoritative tool outcomes independently of model-authored prose. */
-export function buildResearchExecutionStatusSummary(records: readonly ResearchExecutionRecord[]): string {
+export function buildResearchExecutionStatusSummary(records: readonly ResearchExecutionRecord[], providerId?: string): string {
   if (records.length === 0) return "";
   const lines = [
     "",
@@ -336,6 +336,48 @@ export function buildResearchExecutionStatusSummary(records: readonly ResearchEx
     const error = record.result.ok ? "" : "；错误码 " + (typeof record.result.error === "string" ? record.result.error.replace(/[^A-Za-z0-9_.:-]/gu, "").slice(0, 120) : "UNKNOWN");
     const evidenceNote = evidenceMissing ? "；sourceEvidence 缺失或无效，不能作为可引用正文证据" : "";
     lines.push("- " + (/^[A-Za-z0-9_-]{1,80}$/u.test(record.toolId) ? record.toolId : safeResearchLabel(record.toolId, 80)) + "：" + status + reuse + error + evidenceNote + "。");
+    const data = asObject(record.result.data);
+    if (record.result.ok && record.toolId === "read_public_page" && data) {
+      const url = safeResearchUrl(data.url ?? record.requestedUrl) ?? "最终 URL 未记录";
+      const extracted = typeof data.contentCharacters === "number" && Number.isSafeInteger(data.contentCharacters)
+        ? data.contentCharacters : null;
+      const extraction = typeof data.contentTruncated === "boolean"
+        ? (data.contentTruncated ? "是" : "否") : "未知";
+      const readerExcerpt = typeof data.excerptTruncated === "boolean"
+        ? (data.excerptTruncated ? "是" : "否") : "未知";
+      lines.push("  - 网页证据范围：" + url + "；提取字符数 " + (extracted ?? "未知") +
+        "；提取阶段截断 " + extraction + "；读取器摘录截断 " + readerExcerpt + "。");
+      if (providerId === "ollama") {
+        const compacted = asObject(compactOllamaResearchToolResult(record.toolId, record.result).data);
+        if (compacted) {
+          const deliveredBytes = typeof compacted.modelContextDeliveredBytes === "number"
+            ? compacted.modelContextDeliveredBytes : null;
+          const maxBytes = typeof compacted.modelContextMaxBytes === "number"
+            ? compacted.modelContextMaxBytes : null;
+          const deliveredCharacters = typeof compacted.modelContextDeliveredCharacters === "number"
+            ? compacted.modelContextDeliveredCharacters : null;
+          const compactedFlag = typeof compacted.modelContextTruncated === "boolean"
+            ? (compacted.modelContextTruncated ? "是" : "否") : "未知";
+          const strategy = typeof compacted.modelContextExcerptStrategy === "string"
+            ? compacted.modelContextExcerptStrategy : "未知";
+          lines.push("  - Ollama 模型上下文交付：" + (deliveredCharacters ?? "未知") +
+            " 字符 / " + (deliveredBytes ?? "未知") + " 字节（上限 " + (maxBytes ?? "未知") +
+            " 字节）；模型上下文是否压缩 " + compactedFlag + "；策略 " + strategy + "。");
+        }
+      }
+    } else if (record.result.ok && record.toolId === "read_github_releases" && data) {
+      let collection: Record<string, unknown> | null = null;
+      if (typeof data.text === "string") {
+        try { collection = asObject(JSON.parse(data.text)); } catch { collection = null; }
+      }
+      if (collection?.record_type === "github_releases_api_collection") {
+        lines.push("  - GitHub Releases API 条目范围：实际响应条目 " +
+          (typeof collection.returned_count === "number" ? collection.returned_count : "未知") +
+          "；交付模型的条目 " + (typeof collection.included_count === "number" ? collection.included_count : "未知") +
+          "；条目摘要是否截断 " +
+          (typeof collection.entries_truncated === "boolean" ? (collection.entries_truncated ? "是" : "否") : "未知") + "。");
+      }
+    }
   }
   if (records.length > 8) lines.push("- 其余 " + (records.length - 8) + " 条执行记录未在此摘要中展开。");
   lines.push("以上执行状态来自 Core 工具执行记录；模型正文中的描述不能覆盖这些状态。");
@@ -1369,7 +1411,7 @@ export class CognitionService {
       ...finalResponse,
       text: answerText + researchAppendix + researchQualityNotice + engineeringQualityNotice +
         buildResearchSourceSummary(researchExecutions, finalResponse.text) +
-        buildResearchExecutionStatusSummary(researchExecutions),
+        buildResearchExecutionStatusSummary(researchExecutions, this.model.providerId),
       usage: {
         inputTokens: aggregate("inputTokens"),
         outputTokens: aggregate("outputTokens"),
