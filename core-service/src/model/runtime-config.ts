@@ -14,7 +14,7 @@ export interface ModelRuntimeConfig {
   readonly deepseekApiKey?: string;
   readonly deepseekBaseUrl: string;
   readonly deepseekModelId: string;
-  readonly ollamaBaseUrl?: string;
+  readonly ollamaBaseUrl: string;
   readonly defaultTimeoutMs: number;
   readonly defaultMaxOutputTokens: number;
   readonly defaultReasoning: ModelReasoningMode;
