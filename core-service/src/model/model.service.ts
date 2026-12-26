@@ -89,7 +89,28 @@ export class ModelService {
       ? fitOllamaContext({ messages: input.messages, ...(input.tools === undefined ? {} : { tools: input.tools }), maxOutputTokens })
       : { ok: true as const, messages: input.messages };
     if (!context.ok) {
-      throw new ModelProviderError("request_rejected", "Ollama request exceeds the safe input context budget", null, "OLLAMA_CONTEXT_BUDGET_EXCEEDED");
+      const diagnosticCode = `OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_${context.estimatedInputTokens}_MAX_INPUT_${context.maxInputTokens}`;
+      if (this.requestAuditFactory) {
+        try {
+          const auditRequest: ModelRequest = {
+            requestId: input.requestId,
+            model: routing?.selectedModelId ?? selectedModelId,
+            messages: context.messages,
+            maxOutputTokens,
+            reasoning: routing?.reasoningMode ?? this.config.defaultReasoning,
+            stream,
+            timeoutMs: this.config.defaultTimeoutMs,
+            ...(this.config.defaultTemperature === undefined ? {} : { temperature: this.config.defaultTemperature }),
+            ...(input.signal === undefined ? {} : { signal: input.signal }),
+            ...(input.tools === undefined ? {} : { tools: input.tools }),
+            ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }),
+            ...(input.allowUnexposedToolCalls === undefined ? {} : { allowUnexposedToolCalls: input.allowUnexposedToolCalls })
+          };
+          this.requestAuditFactory(auditRequest, this.provider.providerId)
+            .onFailure("request_rejected", diagnosticCode);
+        } catch { /* Preflight audit must never change the rejection decision. */ }
+      }
+      throw new ModelProviderError("request_rejected", "Ollama request exceeds the safe input context budget", null, diagnosticCode);
     }
     const validated = validateModelRequest({
       requestId: input.requestId,

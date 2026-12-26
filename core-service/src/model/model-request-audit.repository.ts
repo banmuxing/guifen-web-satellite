@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 import type { ModelRequest, ModelRequestAuditHooks, ModelResponse, ModelStreamEvent } from "./model.types.js";
+import { estimateOllamaSerializedTokens } from "./ollama-context-budget.js";
 
 type AuditRow = {
   id: string; request_id: string; attempt_no: number; provider_id: string; model_id: string;
@@ -39,23 +40,18 @@ function safeModelId(value: string): string {
   return typeof value === "string" ? value.slice(0, 128) : "unknown";
 }
 
-// A bounded, language-aware heuristic for diagnostics only. This is not the
-// provider tokenizer and must never be used as an exact context-limit check.
 function estimatePromptTokens(body: string): number {
-  let estimate = 0;
-  let asciiRun = 0;
-  const flushAscii = (): void => {
-    if (asciiRun > 0) estimate += Math.ceil(asciiRun / 3);
-    asciiRun = 0;
-  };
-  for (const character of body) {
-    if (/[A-Za-z0-9]/.test(character)) { asciiRun += 1; continue; }
-    flushAscii();
-    if (/\s/u.test(character)) continue;
-    estimate += 1;
-  }
-  flushAscii();
-  return Math.ceil(estimate * 1.15);
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (isRecord(parsed) && Array.isArray(parsed.messages)) {
+      const payload = JSON.stringify({
+        messages: parsed.messages,
+        ...(Array.isArray(parsed.tools) && parsed.tools.length ? { tools: parsed.tools } : {})
+      });
+      return estimateOllamaSerializedTokens(payload, parsed.messages.length);
+    }
+  } catch { /* Fall through to a bounded diagnostic estimate of the body. */ }
+  return estimateOllamaSerializedTokens(body);
 }
 
 export class ModelRequestAuditRepository {
@@ -323,6 +319,7 @@ export class ModelRequestAuditRepository {
       onFailure: (kind, diagnosticCode) => {
         const safeCode = typeof diagnosticCode === "string" && /^[A-Z0-9_]{1,80}$/.test(diagnosticCode)
           ? diagnosticCode : null;
+        const budgetMatch = safeCode?.match(/^OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_(\d+)_MAX_INPUT_(\d+)$/);
         this.database.prepare(`
           UPDATE model_request_audits
           SET dispatch_status = CASE
@@ -330,9 +327,17 @@ export class ModelRequestAuditRepository {
                 WHEN dispatched_at IS NOT NULL THEN 'indeterminate'
                 ELSE 'failed'
               END,
+              max_output_tokens = CASE WHEN ? IS NOT NULL THEN ? ELSE max_output_tokens END,
+              estimated_input_tokens = CASE WHEN ? IS NOT NULL THEN ? ELSE estimated_input_tokens END,
+              token_estimation_method = CASE WHEN ? IS NOT NULL THEN 'unicode_heuristic_v2_preflight' ELSE token_estimation_method END,
               error_kind = ?, error_code = ?, completed_at = ?
           WHERE id = ? AND dispatch_status <> 'completed'
-        `).run(kind.slice(0, 80), safeCode, new Date().toISOString(), id);
+        `).run(
+          budgetMatch?.[1] ?? null, budgetMatch ? request.maxOutputTokens : null,
+          budgetMatch?.[1] ?? null, budgetMatch ? Number(budgetMatch[1]) : null,
+          budgetMatch?.[1] ?? null,
+          kind.slice(0, 80), safeCode, new Date().toISOString(), id
+        );
       }
     };
   }
