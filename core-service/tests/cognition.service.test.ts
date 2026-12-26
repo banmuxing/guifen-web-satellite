@@ -2273,6 +2273,41 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("treats an audit of existing research evidence as ordinary context-only work", async () => {
+    let captured: ModelRequest | undefined;
+    let executions = 0;
+    const expected = "审计结果：API 返回 10 条，模型交付 3 条。";
+    const tools = createReadOnlyTools(() => { executions += 1; });
+    const state = setup(async request => {
+      captured = request;
+      return { ...response(request), text: expected };
+    }, tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "historical-research-evidence-audit",
+      content: [
+        "请对你刚才的 Docker Compose 研究报告进行一次证据审计纠错。",
+        "不要重新研究项目，也不要重新调用工具。",
+        "只根据本轮已经存在的工具执行记录和模型上下文交付记录回答。"
+      ].join("\n")
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(result.assistantMessage?.content, expected);
+    assert.equal(captured?.tools, undefined, "historical evidence audits must not expose live research tools");
+    assert.equal(captured?.webSearch, undefined, "historical evidence audits must not enable provider-native search");
+    assert.equal(captured?.messages.some(message =>
+      message.role === "system" && /本轮属于联网研究任务|用户要求研究但明确禁止搜索/.test(message.content)
+    ), false, "historical evidence audits must not receive live-research instructions");
+    assert.equal(state.getCalls(), 1);
+    assert.equal(executions, 0);
+    const rows = state.database.prepare(
+      "SELECT COUNT(*) AS count FROM research_tool_executions"
+    ).get() as { count: number };
+    assert.equal(rows.count, 0);
+    state.database.close();
+  });
+
   it("disables provider-native search when research is requested without permission to search", async () => {
     let captured: ModelRequest | undefined;
     const state = setup(async request => {

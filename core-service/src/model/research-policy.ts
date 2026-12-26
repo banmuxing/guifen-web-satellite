@@ -129,7 +129,32 @@ export function buildResearchAuditPolicyAnswer(userText: string): string | null 
   return null;
 }
 
+function isHistoricalResearchEvidenceAuditRequest(userText: string): boolean {
+  const asksForAudit = /(?:证据审计|审计纠错|审计核对|研究执行记录审计|工具执行记录审计|模型上下文交付审计|来源溯源审计|研究报告审计)/iu.test(userText);
+  if (!asksForAudit) return false;
+
+  // An audit of an existing trace is not a request to repeat the external research.
+  // Require an explicit historical/evidence-only scope or a prohibition on new lookups
+  // so ordinary research requests that also mention auditing remain eligible.
+  const hasTraceScope = /(?:执行记录|工具记录|模型上下文交付记录|来源记录|审计记录)/iu.test(userText);
+  const historicalScope = hasTraceScope &&
+    /(?:只根据|仅根据|只使用|仅使用|本轮已经存在|已有|现有|历史|此前|刚才|上一轮|已提供|已经执行)/iu.test(userText);
+  const prohibitsNewLookup = /(?:不要|无需|不必|禁止|不得|不重新|不要重新)[\s\S]{0,48}(?:研究|搜索|联网|调用工具|执行工具|研究工具|外部工具)|(?:研究|搜索|联网|调用工具|执行工具|研究工具|外部工具)[\s\S]{0,32}(?:不要|无需|不必|禁止|不得|不重新)/iu.test(userText);
+  const freshSearchPattern = /(?:联网搜索|网上搜索|实时搜索|实时查询|搜索最新|查找最新|检索最新|search for|look up)/giu;
+  const explicitlyRequestsFreshSearch = [...userText.matchAll(freshSearchPattern)].some(match => {
+    const start = match.index ?? 0;
+    const prefix = userText.slice(Math.max(0, start - 16), start);
+    return !/(?:不要|无需|不必|禁止|不得|不允许|不应|别|勿)[\s\S]{0,12}$/u.test(prefix);
+  });
+  return !explicitlyRequestsFreshSearch && (historicalScope || prohibitsNewLookup);
+}
+
 export function classifyResearchIntent(userText: string): ResearchIntent {
+  // Historical evidence audits must use the already available conversation/trace data.
+  // Do not classify words such as “研究” inside “不要重新研究” as a live lookup request.
+  if (isHistoricalResearchEvidenceAuditRequest(userText)) {
+    return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [] };
+  }
   // Evaluating Core's research capability is a design/test request, not a request
   // to start unrelated live research.
   const capabilityEvaluation = /(?:研究能力|研究功能|研究工具|联网研究能力)/u.test(userText) &&
