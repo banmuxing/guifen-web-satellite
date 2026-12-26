@@ -216,3 +216,22 @@ Core 是工具能力和执行事实的唯一权威。模型只负责理解用户
 - 回归覆盖结构化来源字段保真、单次重定向、缺少重定向链、读取失败，以及显式来源审计绕过模型语义误报。
 - 禁止模型自行推测免费通道、成本、缓存命中或供应商内部执行路径；只有明确的 Core 审计字段才能支持此类陈述。
 - `delivery_integrity_match=1` 证明工具结果按审计口径进入实际请求体，不等同于模型理解或遵守了结果。对可程序化核验的事实，应优先由 Core 确定性回答或校验。
+
+## 2026-12-26：区分网页提取与模型上下文交付
+
+Ollama 研究调用会对网页工具结果执行 Provider 专用压缩，以适配本地模型的上下文预算。该过程不能与网页读取器的正文提取状态混为一谈。
+
+网页工具结果保留以下独立阶段：
+
+- `contentTruncated`：网页读取器在正文提取阶段是否因提取上限而截断。
+- `excerptTruncated`：网页读取器自身生成的摘录是否截断；缺失时必须报告未知。
+- `modelContextTruncated`：Core 在组装 Ollama 模型上下文时，是否将提取文本压缩为有限摘录。
+- `modelContextDeliveredCharacters` / `modelContextDeliveredBytes`：实际提供给模型的摘录长度。
+- `modelContextMaxBytes`：该 URL 类型适用的模型上下文摘录上限。
+- `modelContextExcerptStrategy`：实际使用的摘录策略（例如 GitHub Release 分段摘录或前缀摘录）。
+
+因此，`contentTruncated=false` 不代表模型收到了完整网页；`modelContextTruncated=true` 也不代表网页读取器提取失败。研究报告必须分别描述提取完整性和模型交付覆盖范围。
+
+Core 最终研究执行附录会从执行记录确定性补充网页提取状态、Ollama 模型上下文交付长度/上限/策略，以及 GitHub Releases API 的实际响应条目数、交付模型条目数和条目摘要截断状态。模型生成的描述不能覆盖这些确定性记录。
+
+本次变更仅澄清并暴露已有压缩阶段的事实，不改变网页读取上限、Ollama 模型上下文预算、Provider 路由、生产配置或外部工具权限。
