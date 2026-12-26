@@ -1976,12 +1976,12 @@ describe("CognitionService", () => {
     assert.equal(requests[2]?.tools, undefined, "later continuation must not expose tools");
     assert.deepEqual(
       requests[2]?.messages.filter(message => message.role === "assistant" && !message.toolCalls).map(message => message.content),
-      ["第一段：结论尚未", "结束。第二段：依据"]
+      ["第一段：结论尚未结束。第二段：依据"]
     );
-    assert.equal(requests[2]?.messages.some(message =>
-      message.role === "assistant" && message.content === "第一段：结论尚未结束。第二段：依据"
-    ), false, "the accumulated answer must not be duplicated into the next request");
-    assert.match(requests[2]?.messages.at(-1)?.content ?? "", /从原文最后一个字符之后继续/);
+    assert.match(requests[2]?.messages.at(-1)?.content ?? "", /从所给 assistant 片段的末尾继续/);
+    assert.equal(requests[2]?.messages.filter(message =>
+      message.role === "system" && /上一段回答因输出长度限制/.test(message.content)
+    ).length, 1, "each continuation request must contain only one bounded continuation instruction");
     state.database.close();
   });
 
