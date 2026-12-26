@@ -2290,7 +2290,7 @@ describe("CognitionService", () => {
         "请对你刚才的 Docker Compose 研究报告进行一次证据审计纠错。",
         "不要重新研究项目，也不要重新调用工具。",
         "只根据本轮已经存在的工具执行记录和模型上下文交付记录回答。"
-      ].join("\\n")
+      ].join("\n")
     });
     assert.equal(result.status, "completed");
     assert.equal(result.assistantMessage?.content, expected);
