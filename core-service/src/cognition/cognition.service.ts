@@ -51,6 +51,105 @@ const CORE_SAFETY_CONTEXT = [
   "向外部搜索服务只发送完成任务所需的最少关键词，不发送用户个人隐私；只读取 HTTPS 公网网址，不访问 localhost、局域网、私有 IP 或内部域名。",
   "优先自然、直接地回应用户真正关心的问题；复杂任务再展开。除非用户询问或确有必要，不自动输出内部工具调用、审计字段或执行流水线。"
 ].join("\n");
+
+export interface CognitionInput {
+  principalId: string;
+  conversationId: string;
+  requestId: string;
+  content: string;
+  signal?: AbortSignal;
+}
+
+export interface CognitionResult {
+  status: DialogueTurnRecord["status"];
+  duplicate: boolean;
+  turn: DialogueTurnRecord;
+  invocation: ModelInvocationRecord | null;
+  assistantMessage: DialogueMessageRecord | null;
+}
+
+function extractExplicitWeatherLocation(text: string): string | null {
+  const chinesePatterns = [
+    /(?:在|查询|查一下|查查|看看|帮我查一下|请问|请查询|帮我查询|我想查一下|我想知道)\s*(?:(?:今天|明天|后天|现在|当前)\s*)?([\p{Script=Han}]{2,12}?(?:市|省|县|区)?)\s*[，,]?\s*(?:(?:今天|明天|后天|现在|当前)\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u,
+    /(?:今天|明天|后天|现在|当前)?\s*([\p{Script=Han}]{2,12}?(?:市|省|县|区)?)\s*(?:(?:今天|明天|后天|现在|当前)\s*)?(?:的)?(?:天气|气温|温度|降雨|下雨|下雪)/u
+  ];
+  for (const pattern of chinesePatterns) {
+    const match = text.match(pattern);
+    const candidate = match?.[1]?.trim();
+    if (candidate && !/^(今天|明天|后天|今日|现在|当前|天)的?$/u.test(candidate)) return candidate;
+  }
+  const englishMatch = text.match(/\b(?:weather|forecast|temperature|rain|snow)\s+(?:in|for)\s+([A-Za-z][A-Za-z .'-]{1,50}?)(?:\s+(?:today|tomorrow|now)|[?!.,]|$)/i);
+  return englishMatch?.[1]?.trim() ?? null;
+}
+
+function sumKnownUsage(left: number | null, right: number | null): number | null {
+  return left === null || right === null ? null : left + right;
+}
+
+function isWeatherIntentText(text: string): boolean {
+  return /天气|气温|温度|多少度|几度|降雨|下雨|下雪|天气预报|带伞|穿什么|\bweather\b|\btemperature\b|\brain\b|\bsnow\b|\bforecast\b/i.test(text);
+}
+
+function isWeatherFollowUpText(text: string): boolean {
+  return /^(?:那\s*)?(?:明天|后天|今晚|今天|周末)(?:呢|天气)?[？?。.!！]*$/u.test(text.trim());
+}
+
+function extractPreviousWeatherLocation(messages: readonly ModelMessage[]): string | null {
+  const userMessages = messages.filter(message => message.role === "user");
+  const previous = userMessages.at(-2)?.content ?? "";
+  if (!isWeatherIntentText(previous)) return null;
+  return extractExplicitWeatherLocation(previous);
+}
+
+function projectionHash(systemContext: string): string {
+  return createHash("sha256").update(systemContext, "utf8").digest("hex");
+}
+
+function buildHistory(messages: DialogueMessageRecord[]): DialogueMessageRecord[] {
+  const current = messages.at(-1);
+  if (!current || current.role !== "user") throw new Error("COGNITION_CURRENT_USER_MESSAGE_MISSING");
+  if (current.content.length > MAX_HISTORY_CHARACTERS) {
+    throw new Error("COGNITION_CURRENT_MESSAGE_EXCEEDS_CONTEXT_BUDGET");
+  }
+
+  const selected = [...messages].slice(-MAX_HISTORY_MESSAGES);
+  let characters = selected.reduce((sum, message) => sum + message.content.length, 0);
+  while (characters > MAX_HISTORY_CHARACTERS && selected.length > 1) {
+    const removed = selected.shift();
+    if (removed) characters -= removed.content.length;
+  }
+  return selected;
+}
+
+function toProjectSnapshotEntry(result: MemorySearchResult): ProjectStateSnapshotEntry | null {
+  const aggregate = result.memory;
+  const version = aggregate.currentVersion;
+  if (!version || aggregate.item.status !== "active" ||
+      (aggregate.item.memoryType !== "project" && aggregate.item.memoryType !== "commitment") ||
+      !["user_confirmed", "explicit_remember_request", "source_verified"].includes(version.confirmationState)) {
+    return null;
+  }
+  return {
+    memoryId: aggregate.item.id,
+    memoryType: aggregate.item.memoryType,
+    versionId: version.id,
+    content: version.content,
+    confirmationState: version.confirmationState as ProjectStateSnapshotEntry["confirmationState"],
+    sourceIds: aggregate.sources.map(source => source.id).sort(),
+    recordedAt: version.recordedAt,
+    validFrom: aggregate.item.validFrom,
+    validUntil: aggregate.item.validUntil,
+    expiresAt: aggregate.item.expiresAt
+  };
+}
+
+function renderProjectSnapshot(entries: readonly ProjectStateSnapshotEntry[]): string {
+  return [
+    "以下是从用户已确认的项目与承诺记忆生成的状态快照。",
+    "快照只是可重建的检索缓存；每条内容仍以对应的当前记忆版本及来源为准，不得据此推断未记录的进度或完成状态。",
+    ...entries.map(entry => "- [" + entry.memoryType + "; memory=" + entry.memoryId +
+      "; version=" + entry.versionId + "; sources=" + entry.sourceIds.length + "] " + entry.content)
+  ].join("\\n");
 }
 
 function projectSnapshotEntryIsCurrent(
