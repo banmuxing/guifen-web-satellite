@@ -90,8 +90,6 @@ export function fitModelContext(input: {
       index < firstUserIndex && message.contextPriority === "optional").length };
 }
 
-export const OLLAMA_CONTEXT_WINDOW_TOKENS = 4_096;
-export const OLLAMA_CONTEXT_SAFETY_MARGIN_TOKENS = 384;
 export const OLLAMA_MAX_INPUT_TOKENS = 12_288;
 
 /** Ollama's application input ceiling is clamped to the configured server context
