@@ -403,6 +403,66 @@ function truncateUtf8ForModel(value: string, maxBytes: number): string {
   return value.slice(0, low);
 }
 
+function compactGitHubReleaseApiEvidence(value: string): string {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    const source = asObject(parsed);
+    if (!source || source.record_type !== "github_releases_api_collection" ||
+        !Array.isArray(source.entries)) return truncateUtf8ForModel(value, 520);
+    const entries = source.entries.slice(0, 3).flatMap(item => {
+      const entry = asObject(item);
+      if (!entry) return [];
+      return [{
+        tag: typeof entry.tag_name === "string" ? entry.tag_name.slice(0, 100) : "",
+        date: typeof entry.published_at === "string" ? entry.published_at.slice(0, 40) : null,
+        pre: entry.prerelease === true,
+        draft: entry.draft === true,
+        url: typeof entry.html_url === "string" ? entry.html_url.slice(0, 300) : ""
+      }];
+    });
+    return JSON.stringify({
+      returned: typeof source.returned_count === "number" ? source.returned_count : null,
+      included: typeof source.included_count === "number" ? source.included_count : entries.length,
+      truncated: source.entries_truncated === true,
+      latestStable: typeof source.latest_stable_tag_within_response === "string"
+        ? source.latest_stable_tag_within_response : null,
+      entries
+    });
+  } catch {
+    return truncateUtf8ForModel(value, 520);
+  }
+}
+
+function extractGitHubReleaseExcerpt(value: string, maxBytes: number): {
+  text: string;
+  ranges: Array<{ start: number; end: number }>;
+} {
+  const headingPattern = /(?:^|\n)(?:#{1,6}\s*)?v?\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?[^\r\n]*/gimu;
+  const matches = [...value.matchAll(headingPattern)].filter(match => match[0].length <= 180).slice(0, 2);
+  if (matches.length === 0) {
+    const text = truncateUtf8ForModel(value, maxBytes);
+    return { text, ranges: text.length > 0 ? [{ start: 0, end: text.length }] : [] };
+  }
+  const perSectionBytes = matches.length > 1 ? Math.floor(maxBytes / 2) : maxBytes;
+  const sections: string[] = [];
+  for (let index = 0; index < matches.length; index += 1) {
+    const match = matches[index]!;
+    const start = match.index! + (value[match.index!] === "\n" ? 1 : 0);
+    const next = matches[index + 1];
+    const end = next ? next.index! : value.length;
+    const section = truncateUtf8ForModel(value.slice(start, end), perSectionBytes);
+    if (section) sections.push(section);
+  }
+  const text = sections.join("\n\n");
+  const ranges: Array<{ start: number; end: number }> = [];
+  let cursor = 0;
+  for (const section of sections) {
+    ranges.push({ start: cursor, end: cursor + section.length });
+    cursor += section.length + 2;
+  }
+  return { text, ranges };
+}
+
 function compactOllamaResearchToolResult(toolId: string, result: ExternalToolResult): ExternalToolResult {
   if (!result.ok) return result;
   const data = asObject(result.data);
@@ -413,29 +473,49 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
     const sourceUrl = String(data.url ?? "");
     const isGitHubRepositoryHome = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/iu.test(sourceUrl);
     const isGitHubReleasesPage = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(sourceUrl);
-    // Ollama receives provenance plus a deliberately small excerpt for GitHub
-    // index pages; structured release facts come from the separate GitHub API.
-    const maxBytes = isGitHubRepositoryHome ? 32 : isGitHubReleasesPage ? 64 : 1_200;
-    const text = truncateUtf8ForModel(originalText, maxBytes);
+    // Keep a short, useful release-note excerpt for synthesis. The full extracted
+    // page is used transiently; source hashes and execution metadata remain auditable.
+    const maxBytes = isGitHubRepositoryHome ? 80 : isGitHubReleasesPage ? 520 : 1_200;
+    const releaseExcerpt = isGitHubReleasesPage
+      ? extractGitHubReleaseExcerpt(originalText, maxBytes)
+      : null;
+    const text = releaseExcerpt?.text ?? truncateUtf8ForModel(originalText, maxBytes);
     const excerptTruncated = data.excerptTruncated === true || text.length < originalText.length;
     const originalTextCharacters = originalText.length;
     const originalEvidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [];
-    const sourceEvidence: Record<string, unknown>[] = originalEvidence.flatMap(item => {
-      const evidence = asObject(item);
-      if (!evidence) return [];
-      const start = typeof evidence.deliveredStartCharacter === "number" ? evidence.deliveredStartCharacter : 0;
-      const end = typeof evidence.deliveredEndCharacter === "number" ? evidence.deliveredEndCharacter : originalTextCharacters;
-      const deliveredStartCharacter = Math.min(start, text.length);
-      const deliveredEndCharacter = Math.min(end, text.length);
-      if (deliveredEndCharacter <= deliveredStartCharacter) return [];
-      const deliveredText = text.slice(deliveredStartCharacter, deliveredEndCharacter);
-      return [{
-        url: evidence.url,
-        extractedCharacters: evidence.extractedCharacters,
-        extractedSha256: evidence.extractedSha256,
-        deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
-      }];
-    });
+    const primaryEvidence = asObject(originalEvidence[0]) ?? {};
+    const sourceEvidence: Record<string, unknown>[] = releaseExcerpt
+      ? releaseExcerpt.ranges.map(range => {
+          const deliveredText = text.slice(range.start, range.end);
+          return {
+            url: primaryEvidence.url ?? data.url,
+            role: primaryEvidence.role ?? "primary-page",
+            extractedCharacters: primaryEvidence.extractedCharacters ?? data.contentCharacters,
+            extractedSha256: primaryEvidence.extractedSha256 ?? data.contentSha256,
+            deliveredStartCharacter: range.start,
+            deliveredEndCharacter: range.end,
+            deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
+          };
+        })
+      : originalEvidence.flatMap(item => {
+          const evidence = asObject(item);
+          if (!evidence) return [];
+          const start = typeof evidence.deliveredStartCharacter === "number" ? evidence.deliveredStartCharacter : 0;
+          const end = typeof evidence.deliveredEndCharacter === "number" ? evidence.deliveredEndCharacter : originalTextCharacters;
+          const deliveredStartCharacter = Math.min(start, text.length);
+          const deliveredEndCharacter = Math.min(end, text.length);
+          if (deliveredEndCharacter <= deliveredStartCharacter) return [];
+          const deliveredText = text.slice(deliveredStartCharacter, deliveredEndCharacter);
+          return [{
+            url: evidence.url,
+            role: evidence.role,
+            extractedCharacters: evidence.extractedCharacters,
+            extractedSha256: evidence.extractedSha256,
+            deliveredStartCharacter,
+            deliveredEndCharacter,
+            deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
+          }];
+        });
     if (sourceEvidence.length === 0) {
       sourceEvidence.push({
         url: data.url,
@@ -453,12 +533,12 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
         sourceType: data.sourceType,
         requestedUrl: data.requestedUrl,
         url: data.url,
-        redirects: data.redirects,
         title: data.title,
         contentType: data.contentType,
         statusCode: data.statusCode,
         contentCharacters: data.contentCharacters,
-        contentTruncated: data.contentTruncated,
+        contentUtf8Bytes: data.contentUtf8Bytes,
+        contentSha256: data.contentSha256,
         excerptTruncated,
         sourceEvidence,
         text
@@ -482,11 +562,12 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
     return {
       ...result,
       data: {
-        // The exact request URL is already present in the structured API text.
-        apiRequests: apiRequests.map(({ statusCode, resultKind, itemCount }) => ({
-          statusCode, resultKind, itemCount
-        })),
-        text: data.text
+        sourceType: data.sourceType,
+        url: data.url,
+        apiRequests,
+        text: typeof data.text === "string"
+          ? compactGitHubReleaseApiEvidence(data.text)
+          : ""
       }
     };
   }
@@ -827,20 +908,27 @@ export class CognitionService {
           role: "system", contextPriority: "required",
           content: "用户本轮明确要求读取的不同来源超过 Core 单轮最多 " + MAX_RESEARCH_TOOL_CALLS + " 次的研究工具预算。Core 未执行任何必读来源读取，也不得声称已读取其中任何来源。请明确说明本轮没有执行来源读取，并请用户拆分任务；不得以搜索摘要、模型记忆或其他端点替代。"
         });
-      } else for (const mandatory of mandatoryCalls) {
-        const toolCallId = ("core_required_" + requestId + "_" + toolCallsUsed).slice(0, 128);
-        const argumentsValue = { url: mandatory.url };
-        const executed = await executeResearchTool(mandatory.toolId, argumentsValue, toolCallsUsed);
-        researchExecutions.push({ toolId: mandatory.toolId, result: executed.result, requestedUrl: mandatory.url, reused: executed.reused });
-        messages.push({ role: "assistant", content: "", toolCalls: [{
-          id: toolCallId, name: mandatory.toolId, arguments: JSON.stringify(argumentsValue)
-        }] });
-        appendToolResult(toolCallId, mandatory.toolId, executed.result, true);
-        if (!executed.result.ok && executed.result.error === "TOOL_INPUT_INVALID") {
-          // An invalid explicit URL is not permission to let the model rewrite it.
-          definitions = definitions.filter(tool => tool.function.name !== mandatory.toolId);
+      } else {
+        for (const mandatory of mandatoryCalls) {
+          const toolCallId = ("core_required_" + requestId + "_" + toolCallsUsed).slice(0, 128);
+          const argumentsValue = { url: mandatory.url };
+          const executed = await executeResearchTool(mandatory.toolId, argumentsValue, toolCallsUsed);
+          researchExecutions.push({ toolId: mandatory.toolId, result: executed.result, requestedUrl: mandatory.url, reused: executed.reused });
+          messages.push({ role: "assistant", content: "", toolCalls: [{
+            id: toolCallId, name: mandatory.toolId, arguments: JSON.stringify(argumentsValue)
+          }] });
+          appendToolResult(toolCallId, mandatory.toolId, executed.result, true);
+          if (!executed.result.ok && executed.result.error === "TOOL_INPUT_INVALID") {
+            // An invalid explicit URL is not permission to let the model rewrite it.
+            definitions = definitions.filter(tool => tool.function.name !== mandatory.toolId);
+          }
+          toolCallsUsed += 1;
         }
-        toolCallsUsed += 1;
+        // When the user explicitly supplies a multi-source evidence set (three or
+        // more mandatory reads), Core has completed that set before synthesis. Do not
+        // spend Ollama's small input budget on duplicate-read tool schemas. Smaller
+        // explicit read tasks retain the existing bounded tool loop for follow-up evidence.
+        if (mandatoryCalls.length >= 3) definitions = [];
       }
     }
     // The per-turn tool-call ceiling includes mandatory reads. Once exhausted, remove the
