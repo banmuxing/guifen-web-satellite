@@ -882,10 +882,11 @@ export class CognitionService {
           }
           toolCallsUsed += 1;
         }
-        // The complete explicit source list has already been read by Core. Do not
-        // spend Ollama's small input budget on tool schemas or invite duplicate reads.
-        // Any explicitly extracted search query is executed by Core below as well.
-        definitions = [];
+        // When the user explicitly supplies a multi-source evidence set (three or
+        // more mandatory reads), Core has completed that set before synthesis. Do not
+        // spend Ollama's small input budget on duplicate-read tool schemas. Smaller
+        // explicit read tasks retain the existing bounded tool loop for follow-up evidence.
+        if (mandatoryCalls.length >= 3) definitions = [];
       }
     }
     // The per-turn tool-call ceiling includes mandatory reads. Once exhausted, remove the
