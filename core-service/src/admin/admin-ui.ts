@@ -433,7 +433,7 @@ tbody tr:hover td{background:#ffffff0a!important}
       <div class="actions wide"><button id="saveModelCredential" class="primary" type="submit">加密保存 Key</button><button id="deleteModelCredential" class="danger" type="button" disabled>删除已保存 Key</button></div>
       <p id="modelCredentialMessage" class="wide muted" aria-live="polite"></p>
     </form>
-    <p class="notice">当前可选：DeepSeek、OpenAI、Google Gemini。OpenAI 与 Gemini 价格暂不纳入人民币硬预算估算；若启用硬预算，未定价模型会被保护策略拒绝，避免错误估算。</p>
+    <p class="notice">当前可选：DeepSeek、OpenAI、Google Gemini 和局域网 Ollama。Ollama 无需 API Key；本地模型费用不按云端 Token 价格估算。OpenAI 与 Gemini 未纳入人民币硬预算估算。</p>
   </div>
   <div class="panel model-selection">
     <div class="row"><h2>DeepSeek 账户余额</h2><button id="refreshDeepseekBalance" type="button">刷新余额</button></div>
@@ -565,7 +565,7 @@ showPage=function(name){originalShowPage(name);if(name==='identity')loadIdentity
 
 
 resetUsageDates();
-let modelCatalogState=null,modelProviderStatuses=[];
+let modelCatalogState=null,modelProviderStatuses=[],ollamaProviderStatus=null;
 function fillModelOptions(providerId,preferredModelId){
   const select=$('modelSelection');select.innerHTML='';
   const models=(modelCatalogState?.models||[]).filter(model=>model.providerId===providerId);
@@ -602,7 +602,7 @@ $('saveModelSelection').onclick=async()=>{
   const modelId=$('modelSelection').value,providerId=$('modelProvider').value;
   if(!modelId)return;
   const providerStatus=modelProviderStatuses.find(item=>item.providerId===providerId);
-  if(providerId!=='deepseek'&&(!providerStatus?.configured||!providerStatus.credentialAccessible)){
+  if(providerId!=='deepseek'&&providerId!=='ollama'&&(!providerStatus?.configured||!providerStatus.credentialAccessible)){
     message($('modelSelectionMessage'),providerStatus?.configured?'凭据主密钥不可用，请先恢复 Core 凭据主密钥。':'请先在下方保存该供应商的 API Key，再切换模型。');
     return;
   }
@@ -616,8 +616,17 @@ $('resetModelSelection').onclick=()=>{if(modelCatalogState){$('modelProvider').v
 function renderCredentialStatus(){
   const providerId=$('modelProvider').value,provider=modelProviderStatuses.find(item=>item.providerId===providerId);
   const state=$('deepseekCredentialState'),meta=$('deepseekCredentialMeta');
-  $('modelCredentialTitle').textContent=provider?.displayName+' API Key';
+  $('modelCredentialTitle').textContent=providerId==='ollama'?'Ollama 本地连接':provider?.displayName+' API Key';
   $('modelApiKey').placeholder='粘贴 '+(provider?.displayName||'供应商')+' API Key';
+  if(providerId==='ollama'){
+    $('modelCredentialForm').hidden=true;$('modelApiKey').disabled=true;$('saveModelCredential').disabled=true;$('deleteModelCredential').disabled=true;
+    state.textContent=ollamaProviderStatus?.available?'在线 · 无需 API Key':'离线 · 无需 API Key';
+    state.className='pill '+(ollamaProviderStatus?.available?'ok':'bad');
+    meta.textContent=ollamaProviderStatus?.available?'Ollama '+ollamaProviderStatus.version+' · 已安装：'+(ollamaProviderStatus.models.join('、')||'未检测到模型'):'无法连接本地 Ollama。请检查 Windows 服务、防火墙和 Core 到 Windows 的网络连通性。';
+    return;
+  }
+  $('modelCredentialForm').hidden=false;$('modelApiKey').disabled=false;
+  $('saveModelCredential').disabled=!$('modelMasterKeyNotice').classList.contains('success');
   $('modelApiKey').value='';
   if(!provider){state.textContent='未注册';state.className='pill bad';meta.textContent='当前供应商未注册。';$('deleteModelCredential').disabled=true;return}
   if(provider.configured){state.textContent=provider.credentialAccessible?'已保存 · 可解密':'已保存 · 主密钥未加载';state.className='pill '+(provider.credentialAccessible?'ok':'bad');meta.textContent='创建：'+(provider.credentialCreatedAt?new Date(provider.credentialCreatedAt).toLocaleString():'未知')+' · 更新：'+(provider.credentialUpdatedAt?new Date(provider.credentialUpdatedAt).toLocaleString():'未知')}
@@ -628,9 +637,10 @@ async function loadModelProviders(){
   const notice=$('modelMasterKeyNotice');
   try{
     const data=await api('/model/providers');modelProviderStatuses=data.providers;
+    try{ollamaProviderStatus=await api('/model/providers/ollama/status')}catch{ollamaProviderStatus={available:false,version:null,models:[]}}
     const select=$('modelProvider'),previous=select.value;
     select.innerHTML='';
-    for(const provider of data.providers){const option=document.createElement('option');option.value=provider.providerId;option.textContent=provider.displayName+(provider.configured?' · 已配置':' · 未配置');select.append(option)}
+    for(const provider of data.providers){const option=document.createElement('option');option.value=provider.providerId;option.textContent=provider.displayName+(provider.providerId==='ollama'?' · 无需 API Key':provider.configured?' · 已配置':' · 未配置');select.append(option)}
     const desired=modelCatalogState?.selection.providerId||previous||'deepseek';
     select.value=data.providers.some(provider=>provider.providerId===desired)?desired:'deepseek';
     if(!data.masterKeyAvailable){notice.textContent='凭据主密钥尚未配置：当前不能保存或解密 API Key。不会以明文方式降级。';notice.className='notice error'}

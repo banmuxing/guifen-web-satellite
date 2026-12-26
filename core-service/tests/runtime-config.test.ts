@@ -11,6 +11,7 @@ test("loads safe defaults without requiring an API key", () => {
   assert.equal(config.deepseekApiKey, undefined);
   assert.equal(config.deepseekBaseUrl, "https://api.deepseek.com");
   assert.equal(config.deepseekModelId, "deepseek-flash");
+  assert.equal(config.ollamaBaseUrl, "http://192.168.0.232:11434/v1");
   assert.equal(config.defaultTimeoutMs, 30_000);
   assert.equal(config.defaultMaxOutputTokens, 1024);
   assert.equal(config.defaultReasoning, "disabled");
@@ -36,6 +37,9 @@ test("trims secrets and loads explicit server-side model settings", () => {
 test("rejects invalid server configuration", async (t) => {
   const cases: Array<[string, Record<string, string>]> = [
     ["non-HTTPS base URL", { DEEPSEEK_BASE_URL: "http://example.com" }],
+    ["unapproved Ollama host", { OLLAMA_BASE_URL: "http://127.0.0.1:11434/v1" }],
+    ["unapproved Ollama port", { OLLAMA_BASE_URL: "http://192.168.0.232:9999/v1" }],
+    ["Ollama URL with credentials", { OLLAMA_BASE_URL: "http://user:pass@192.168.0.232:11434/v1" }],
     ["invalid timeout", { MODEL_DEFAULT_TIMEOUT_MS: "0" }],
     ["excessive output budget", { MODEL_DEFAULT_MAX_OUTPUT_TOKENS: "999999" }],
     ["invalid thinking mode", { MODEL_DEFAULT_THINKING: "automatic" }],

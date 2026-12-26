@@ -23,7 +23,7 @@ export interface ModelInvocation {
 export class ModelService {
   private activeModelId: string;
   private routingResolver: ((input: ModelRoutingInput) => ModelRouteDecision) | null = null;
-  private preflightGuard: ((modelId: string, requestId: string) => void | Promise<void>) | null = null;
+  private preflightGuard: ((modelId: string, requestId: string, providerId: string) => void | Promise<void>) | null = null;
   private requestAuditFactory: ((request: ModelRequest, providerId: string) => ModelRequestAuditHooks) | null = null;
 
   constructor(
@@ -40,7 +40,7 @@ export class ModelService {
     this.routingResolver = resolver;
   }
 
-  setPreflightGuard(guard: ((modelId: string, requestId: string) => void | Promise<void>) | null): void {
+  setPreflightGuard(guard: ((modelId: string, requestId: string, providerId: string) => void | Promise<void>) | null): void {
     this.preflightGuard = guard;
   }
 
@@ -115,7 +115,7 @@ export class ModelService {
       }
       throw error;
     }
-    if (this.preflightGuard) await this.preflightGuard(request.model, request.requestId);
+    if (this.preflightGuard) await this.preflightGuard(request.model, request.requestId, provider.providerId);
     const auditedRequest = this.withAudit(request, provider);
     try {
       const response = await provider.generate(auditedRequest);
@@ -180,7 +180,7 @@ export class ModelService {
     }
     if (this.preflightGuard) {
       try {
-        await this.preflightGuard(request.model, request.requestId);
+        await this.preflightGuard(request.model, request.requestId, provider.providerId);
       } catch (error) {
         yield {
           type: "failed",

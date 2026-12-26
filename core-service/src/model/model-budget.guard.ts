@@ -93,7 +93,8 @@ export class ModelBudgetGuard {
     };
   }
 
-  assertAllowed(modelId: string, requestId: string): void {
+  assertAllowed(modelId: string, requestId: string, providerId = "deepseek"): void {
+    if (providerId === "ollama") return;
     const settings = this.budgets.getSettings();
     if (!settings.hardLimitEnabled) return;
     if (!isModelPricingCurrent("deepseek", modelId, this.now())) {

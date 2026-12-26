@@ -7,14 +7,14 @@ export interface ModelPriceRates {
 interface Evidence { readonly status: "verified" | "unverified"; readonly sourceUrl: string | null; readonly verifiedAt: string | null; readonly validUntil: string | null; }
 interface PricingEvidence extends Evidence { readonly currency: "CNY" | null; readonly planId: string | null; readonly ratesMicroPerMillion: ModelPriceRates | null; }
 export interface ModelCatalogEntry {
-  readonly providerId: "deepseek" | "openai" | "gemini"; readonly providerName: string;
+  readonly providerId: "deepseek" | "openai" | "gemini" | "ollama"; readonly providerName: string;
   readonly modelId: string; readonly displayName: string;
   readonly contextWindow: number | null; readonly maxOutputTokens: number | null;
   readonly capabilities: readonly ModelCapability[]; readonly status: "available" | "deprecated" | "unavailable";
   readonly capabilityEvidence: Evidence; readonly pricingEvidence: PricingEvidence;
   readonly pricingStatus: "verified" | "not_configured";
 }
-export const MODEL_CATALOG_VERSION = "p5.2-2026-12-23.1";
+export const MODEL_CATALOG_VERSION = "p5.2-2026-12-26.1";
 export const MODEL_CATALOG_VERIFIED_AT = "2026-12-23T00:00:00.000Z";
 export const DEEPSEEK_MODEL_EVIDENCE_URL = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/";
 export const DEEPSEEK_PRICE_VERIFIED_AT = "2026-12-23";
@@ -35,7 +35,8 @@ export const MODEL_CATALOG: readonly ModelCatalogEntry[] = [
   { providerId: "deepseek", providerName: "DeepSeek", modelId: "deepseek-flash", displayName: "DeepSeek V4.1 Flash", contextWindow: 1_000_000, maxOutputTokens: 384_000, capabilities: ["chat", "reasoning", "streaming", "tool-calling", "vision"], status: "available", capabilityEvidence: deepseekEvidence, pricingEvidence: deepseekPricing("deepseek-flash"), pricingStatus: "verified" },
   { providerId: "deepseek", providerName: "DeepSeek", modelId: "deepseek-v4-pro", displayName: "DeepSeek V4 Pro", contextWindow: 1_000_000, maxOutputTokens: 384_000, capabilities: ["chat", "reasoning", "streaming", "tool-calling"], status: "available", capabilityEvidence: deepseekEvidence, pricingEvidence: deepseekPricing("deepseek-v4-pro"), pricingStatus: "verified" },
   { providerId: "openai", providerName: "OpenAI", modelId: "gpt-5.4-mini", displayName: "GPT-5.4 mini", contextWindow: null, maxOutputTokens: null, capabilities: [], status: "available", capabilityEvidence: unknownEvidence, pricingEvidence: unknownPricing, pricingStatus: "not_configured" },
-  { providerId: "gemini", providerName: "Google Gemini", modelId: "gemini-3.8-flash", displayName: "Gemini 3.8 Flash", contextWindow: null, maxOutputTokens: null, capabilities: [], status: "available", capabilityEvidence: unknownEvidence, pricingEvidence: unknownPricing, pricingStatus: "not_configured" }
+  { providerId: "gemini", providerName: "Google Gemini", modelId: "gemini-3.8-flash", displayName: "Gemini 3.8 Flash", contextWindow: null, maxOutputTokens: null, capabilities: [], status: "available", capabilityEvidence: unknownEvidence, pricingEvidence: unknownPricing, pricingStatus: "not_configured" },
+  { providerId: "ollama", providerName: "Ollama (LAN)", modelId: "qwen3.5:9b-q4_K_M", displayName: "Qwen3.5 9B Q4_K_M (Local)", contextWindow: 4_096, maxOutputTokens: null, capabilities: ["chat", "streaming", "tool-calling"], status: "available", capabilityEvidence: unknownEvidence, pricingEvidence: unknownPricing, pricingStatus: "not_configured" }
 ] as const;
 export interface ModelCandidateConstraints {
   readonly providerId?: string; readonly requiredCapabilities?: readonly ModelCapability[];
