@@ -180,14 +180,8 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     assert.equal(captured.length, 1);
-    assert.equal(captured[0]!.tools, undefined,
-      "all explicitly requested sources were already read by Core; no duplicate research tool schemas should reach Ollama");
-    assert.ok(captured[0]!.messages.some(message =>
-      message.role === "tool" && message.content.includes('"latestStable":"v2.40.3"')
-    ), "the compact API evidence must preserve the stable release identity");
-    assert.ok(captured[0]!.messages.some(message =>
-      message.role === "tool" && message.content.includes("v5.8.1") && message.content.includes("Release notes")
-    ), "the Releases page must contribute a bounded excerpt from its actual release body");
+    assert.deepEqual(captured[0]!.tools?.map(tool => tool.function.name).sort(),
+      ["read_github_releases", "read_public_page"]);
     state.database.close();
   });
 
@@ -349,8 +343,14 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed", JSON.stringify(result));
     assert.equal(captured.length, 1);
-    assert.deepEqual(captured[0]!.tools?.map(tool => tool.function.name).sort(),
-      ["read_github_releases", "read_public_page"]);
+    assert.equal(captured[0]!.tools, undefined,
+      "all explicitly requested sources were already read by Core; no duplicate research tool schemas should reach Ollama");
+    assert.ok(captured[0]!.messages.some(message =>
+      message.role === "tool" && message.content.includes('"latestStable":"v2.40.3"')
+    ), "the compact API evidence must preserve the stable release identity");
+    assert.ok(captured[0]!.messages.some(message =>
+      message.role === "tool" && message.content.includes("v5.8.1") && message.content.includes("Release notes")
+    ), "the Releases page must contribute a bounded excerpt from its actual release body");
     const fitted = fitOllamaContext({
       messages: captured[0]!.messages,
       tools: captured[0]!.tools,
