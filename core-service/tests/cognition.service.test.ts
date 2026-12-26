@@ -197,7 +197,7 @@ describe("CognitionService", () => {
       tools: captured[0]!.tools,
       maxOutputTokens: 512
     });
-    assert.equal(fitted.ok, true, `estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}`);
+    assert.equal(fitted.ok, true, `estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}; messages=${JSON.stringify(captured[0]!.messages.map(message => ({ role: message.role, chars: message.content.length, priority: message.contextPriority, preview: message.content.slice(0, 36) })))}; tools=${JSON.stringify(captured[0]!.tools ?? []).length}`);
     assert.match(result.assistantMessage?.content ?? "", /有限摘录/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /研究证据未达到用户要求/);
     state.database.close();
