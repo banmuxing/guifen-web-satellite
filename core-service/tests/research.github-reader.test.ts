@@ -288,8 +288,9 @@ describe("GitHub official API research reader", () => {
     };
     assert.equal(evidence.record_type, "github_releases_api_collection");
     assert.equal(evidence.returned_count, 10);
-    assert.equal(evidence.included_count, 10);
-    assert.equal(evidence.entries.length, 10);
+    assert.equal(evidence.included_count, 5);
+    assert.equal(evidence.entries.length, 5);
+    assert.equal((evidence as typeof evidence & { entries_truncated?: boolean }).entries_truncated, true);
     for (const entry of evidence.entries) {
       assert.equal(typeof entry.tag_name, "string");
       assert.equal(typeof entry.name, "string");
@@ -299,7 +300,7 @@ describe("GitHub official API research reader", () => {
       assert.equal(typeof entry.html_url, "string");
     }
     assert.equal(evidence.entries[1]?.prerelease, true);
-    assert.equal(evidence.entries[9]?.draft, true);
+    assert.equal(evidence.entries[4]?.draft, true);
     assert.ok(page.text.length <= 2_700);
     assert.doesNotMatch(page.text, /Release notes detail/);
   });
