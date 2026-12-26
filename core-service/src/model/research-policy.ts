@@ -222,7 +222,7 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
       "自然、直接地回答核心问题，不默认输出内部证据矩阵或工具流水线。",
       ...(intent.requiredGitHubApiUrls.length > 0 ? [
         "必须读取 entries 数组并逐条报告 tag_name、name、published_at、prerelease、draft、html_url；draft=true 不算已发布，prerelease=true 是预发布，prerelease=false 且非 draft 才是正式版。",
-        "latest_*_within_response 仅代表本次 API 响应集合内的结果；网页与 API 分开核对，不得把 API 结果称为网页正文。",
+        "latest_*_within_response 仅代表本次 API 响应集合内的结果；不得声称它们超出该集合的全局最新值。网页与 API 分开核对，不得把 API 结果称为网页正文。",
         "Release notes 标记 truncated: yes 时，安全修复核查不完整；没有明确文字只能写“未发现明确说明”，不能推断完整正文没有相关内容。"
       ] : [])
     ].join("\n");
