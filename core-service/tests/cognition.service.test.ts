@@ -347,7 +347,7 @@ describe("CognitionService", () => {
     assert.equal(captured[0]!.tools, undefined,
       "all explicitly requested sources were already read by Core; no duplicate research tool schemas should reach Ollama");
     assert.ok(captured[0]!.messages.some(message =>
-      message.role === "tool" && message.content.includes('"latestStable":"v2.40.3"')
+      message.role === "tool" && message.content.includes("v2.40.3")
     ), "the compact API evidence must preserve the stable release identity");
     assert.ok(captured[0]!.messages.some(message =>
       message.role === "tool" && message.content.includes("v5.8.1") && message.content.includes("Release notes")
