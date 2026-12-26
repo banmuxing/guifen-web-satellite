@@ -13,7 +13,7 @@ import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
 import { ModelService } from "../model/model.service.js";
 import { buildResearchEvidenceAppendix } from "../model/research-evidence.js";
 import { buildEngineeringQualityNotice, buildEngineeringTaskContext, buildTechnicalPrecisionTaskContext } from "../model/engineering-quality.js";
-import { buildResearchQualityNotice, buildResearchTaskContext, buildResearchAuditPolicyAnswer, classifyResearchIntent, extractExplicitResearchUrls, isMissingExplicitPageUrlRequest, isUnderspecifiedSoftwareVersionRequest } from "../model/research-policy.js";
+import { buildResearchQualityNotice, buildResearchTaskContext, buildResearchAuditPolicyAnswer, classifyResearchIntent, extractExplicitResearchUrls, isMissingExplicitPageUrlRequest, isUnderspecifiedSoftwareVersionRequest, isExplicitGitHubApiRequest } from "../model/research-policy.js";
 import { ResearchExecutionRepository } from "./research-execution.repository.js";
 import { ModelRequestAuditRepository } from "../model/model-request-audit.repository.js";
 import { ResearchToolResultBudget } from "./research-tool-budget.js";
@@ -478,6 +478,7 @@ export class CognitionService {
     const weatherFollowUp = previousWeatherLocation !== null && isWeatherFollowUpText(latestUserText);
     const weatherIntent = isWeatherIntentText(latestUserText) || weatherFollowUp;
     const researchIntent = classifyResearchIntent(latestUserText);
+    const explicitGitHubApiIntent = isExplicitGitHubApiRequest(latestUserText);
     const suppliedUrls = extractExplicitResearchUrls(latestUserText);
     const hasBlockedUrl = suppliedUrls.some(raw => {
       try {
@@ -500,7 +501,7 @@ export class CognitionService {
         if (!researchIntent.required) return false;
         return (tool.id === "web_search" && researchIntent.allowSearch) ||
           (tool.id === "read_public_page" && (researchIntent.requiredPageUrls.length > 0 || researchIntent.allowSearch)) ||
-          (tool.id === "read_github_releases" && researchIntent.requiredGitHubApiUrls.length > 0);
+          (tool.id === "read_github_releases" && (researchIntent.requiredGitHubApiUrls.length > 0 || explicitGitHubApiIntent));
       })
       .map(tool => ({
         type: "function",
