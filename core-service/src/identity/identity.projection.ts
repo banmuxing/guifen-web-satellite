@@ -12,10 +12,6 @@ export class IdentityProjectionError extends Error {
   }
 }
 
-function renderList(title: string, items: string[]): string {
-  return items.length === 0 ? "" : `${title}\n${items.map((item) => `- ${item}`).join("\n")}`;
-}
-
 function renderDocument(document: IdentityDocument): string {
   const confirmedValues = [...document.values]
     .filter((value) => value.confirmationStatus === "confirmed")
