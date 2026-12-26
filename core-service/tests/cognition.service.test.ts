@@ -328,7 +328,8 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed", JSON.stringify(result));
     assert.equal(captured.length, 1);
-    assert.equal(captured[0]!.tools, undefined, "all explicitly requested source reads were completed before synthesis");
+    assert.deepEqual(captured[0]!.tools?.map(tool => tool.function.name).sort(),
+      ["read_github_releases", "read_public_page"]);
     const fitted = fitOllamaContext({
       messages: captured[0]!.messages,
       tools: captured[0]!.tools,
