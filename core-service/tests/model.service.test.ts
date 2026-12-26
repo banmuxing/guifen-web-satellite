@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ModelService } from "../src/model/model.service.js";
+import { resolveModelRoute } from "../src/model/model-routing.js";
 import { ModelProviderError } from "../src/model/model.error.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
@@ -368,6 +369,40 @@ test("uses task-aware Ollama output budgets while preserving cloud research budg
   assert.equal(cloudCaptured[0]?.maxOutputTokens, 8_192);
 });
 
+
+test("raises Ollama output budget for classified complex reasoning without changing ordinary chat", async () => {
+  const captured: ModelRequest[] = [];
+  const service = new ModelService(fakeProvider(async request => {
+    captured.push(request);
+    return { ...response, requestId: request.requestId, provider: "ollama" };
+  }, async function* () {}, false, "ollama"), {
+    ...config,
+    defaultMaxOutputTokens: 1_024,
+    ollamaContextWindowTokens: 16_384
+  });
+  // Match production wiring: classification remains active even when automatic
+  // model switching is disabled.
+  service.setRoutingResolver(input => resolveModelRoute({ ...input, enabled: false }));
+
+  await service.generate({
+    requestId: "ollama-default-chat-budget",
+    messages: [{ role: "user", content: "你好" }]
+  });
+  await service.generate({
+    requestId: "ollama-complex-reasoning-budget",
+    messages: [{ role: "user", content: "请回顾刚才六次测试的回答，逐一说明至少三个具体错误，并解释证据。" }]
+  });
+  await service.generatePlanning({
+    requestId: "ollama-planning-task-budget",
+    messages: [{ role: "user", content: "制定分阶段计划" }]
+  });
+  await service.generateResearch({
+    requestId: "ollama-research-task-budget",
+    messages: [{ role: "user", content: "研究并核实多个来源" }]
+  });
+
+  assert.deepEqual(captured.map(request => request.maxOutputTokens), [1_024, 2_048, 2_048, 4_096]);
+});
 
 test("fits Ollama messages before dispatch while preserving system policy and the current user request", async () => {
   let captured: ModelRequest | undefined;
