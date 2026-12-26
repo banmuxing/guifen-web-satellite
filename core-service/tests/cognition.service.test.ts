@@ -161,15 +161,13 @@ describe("CognitionService", () => {
       contentType: "application/vnd.github+json",
       text: JSON.stringify({
         repository: "docker/compose", record_type: "github_releases_api_collection",
-        requested_api_url: apiUrl, returned_count: 10, included_count: 5,
+        requested_api_url: apiUrl, returned_count: 10, included_count: 3,
         latest_stable_tag_within_response: "v2.40.3",
         latest_prerelease_tag_within_response: "v2.41.0-rc.1",
         entries_truncated: true,
         entries: [
           { tag_name: "v2.40.3", name: "v2.40.3", published_at: "2026-12-20T00:00:00Z", prerelease: false, draft: false, html_url: "https://github.com/docker/compose/releases/tag/v2.40.3" },
           { tag_name: "v2.41.0-rc.1", name: "v2.41.0-rc.1", published_at: "2026-12-21T00:00:00Z", prerelease: true, draft: false, html_url: "https://github.com/docker/compose/releases/tag/v2.41.0-rc.1" },
-          { tag_name: "v2.40.2", name: "v2.40.2", published_at: "2026-12-10T00:00:00Z", prerelease: false, draft: false, html_url: "https://github.com/docker/compose/releases/tag/v2.40.2" },
-          { tag_name: "v2.40.1", name: "v2.40.1", published_at: "2026-12-01T00:00:00Z", prerelease: false, draft: false, html_url: "https://github.com/docker/compose/releases/tag/v2.40.1" },
           { tag_name: "v2.40.0", name: "v2.40.0", published_at: "2026-11-20T00:00:00Z", prerelease: false, draft: true, html_url: "https://github.com/docker/compose/releases/tag/v2.40.0" }
         ]
       }),
