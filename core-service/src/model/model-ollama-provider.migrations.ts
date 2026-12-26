@@ -5,7 +5,7 @@ export const modelOllamaProviderMigrationV30: CoreMigration = {
   version: 30,
   name: "model_ollama_local_provider",
   up(database: CoreDatabase): void {
-    database.exec(\`
+    database.exec(`
       CREATE TABLE model_runtime_settings_v30 (
         singleton_id INTEGER PRIMARY KEY CHECK(singleton_id = 1),
         provider_id TEXT NOT NULL CHECK(provider_id IN ('deepseek', 'openai', 'gemini', 'ollama')),
@@ -34,6 +34,6 @@ export const modelOllamaProviderMigrationV30: CoreMigration = {
       DROP TABLE model_runtime_setting_audits;
       ALTER TABLE model_runtime_setting_audits_v30 RENAME TO model_runtime_setting_audits;
       CREATE INDEX model_runtime_setting_audits_created ON model_runtime_setting_audits(created_at DESC);
-    \`);
+    `);
   }
 };
