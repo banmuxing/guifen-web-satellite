@@ -89,6 +89,15 @@ test("routes historical research evidence audits to existing context without sta
   }
 });
 
+test("keeps an explicit fresh-search request live even when it also asks for an evidence audit", async () => {
+  const { classifyResearchIntent } = await import("../src/model/research-policy.js");
+  const intent = classifyResearchIntent(
+    "请对已有研究报告做证据审计，并联网搜索 Docker Compose 当前最新版本。"
+  );
+  assert.equal(intent.required, true);
+  assert.equal(intent.allowSearch, true);
+});
+
 test("keeps contextual project retrieval eligible for web research", async () => {
   const { classifyResearchIntent } = await import("../src/model/research-policy.js");
   const intent = classifyResearchIntent("检索 Docker Compose 的最新版本");
