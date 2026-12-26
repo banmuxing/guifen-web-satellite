@@ -108,7 +108,8 @@ async function readOllamaErrorCode(response: Response): Promise<string> {
     return "OLLAMA_ERROR_BODY_UNREADABLE";
   }
 }
-\nfunction classifyStatus(status: number, diagnosticCode: string): ModelProviderError {
+
+function classifyStatus(status: number, diagnosticCode: string): ModelProviderError {
   if (status === 401 || status === 403) return new ModelProviderError("authentication_error", "Ollama rejected the request", status, diagnosticCode);
   if (status === 429) return new ModelProviderError("rate_limited", "Ollama is busy", status, diagnosticCode);
   if (status >= 500) return new ModelProviderError("provider_unavailable", "Ollama is temporarily unavailable", status, diagnosticCode);
