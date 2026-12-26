@@ -51,6 +51,21 @@ test("drops optional continuity and memory before rejecting required policy and 
   assert.ok(result.estimatedInputTokens <= result.maxInputTokens);
 });
 
+test("drops optional system context after the current user while retaining required tool protocol", () => {
+  const messages: ModelMessage[] = [
+    { role: "system", content: "safety" },
+    { role: "system", content: "identity" },
+    msg("user", "current request"),
+    { role: "system", content: "optional post-user context ".repeat(2_000), contextPriority: "optional" },
+    { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "read_public_page", arguments: "{}" }] },
+    { role: "tool", toolCallId: "call-1", content: "small evidence" }
+  ];
+  const result = fitOllamaContext({ messages, maxOutputTokens: 512 });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.messages.map(message => message.role), ["system", "system", "user", "assistant", "tool"]);
+  assert.equal(result.messages[2]?.content, "current request");
+});
+
 test("fails closed when mandatory context alone exceeds the budget", () => {
   const messages = [msg("system", "policy ".repeat(12_000)), msg("user", "current")];
   const result = fitOllamaContext({ messages, maxOutputTokens: 512 });
