@@ -115,10 +115,10 @@ test("requires the model to enumerate GitHub release metadata and distinguish dr
   const intent = classifyResearchIntent("请读取网页并核实 GitHub Releases 官方 API：" + page + " " + api);
   const context = buildResearchTaskContext("请读取网页并核实 GitHub Releases 官方 API：" + page + " " + api, intent);
   assert.ok(context);
-  assert.match(context, /必须读取 entries 数组并逐条报告/);
+  assert.match(context, /逐条核对 entries 中的 tag_name、name、published_at、prerelease、draft、html_url/);
   assert.match(context, /draft=true/);
   assert.match(context, /prerelease=true/);
-  assert.match(context, /不得声称它们超出该集合的全局最新值/);
-  assert.match(context, /truncated: yes/);
-  assert.match(context, /不得因可见摘录没有安全关键词就断言完整正文没有安全修复/);
+  assert.match(context, /只对本次返回范围作结论/);
+  assert.match(context, /Release notes 截断或未提供时/);
+  assert.match(context, /不得声称已完整核查安全修复/);
 });

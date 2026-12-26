@@ -144,6 +144,47 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("exposes only request-relevant research tools and excludes unrelated registered tools", async () => {
+    const captured: ModelRequest[] = [];
+    const tools = createReadOnlyTools();
+    tools.register({
+      id: "read_github_releases", description: "Read GitHub releases", permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", required: ["url"], properties: { url: { type: "string" } } },
+      inputSchema: (value: unknown): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value &&
+        typeof (value as { url?: unknown }).url === "string",
+      execute: async input => ({ url: input.url, text: "[]" })
+    });
+    tools.register({
+      id: "unrelated_large_tool", description: "An unrelated integration with a large schema",
+      permission: "public_read", trust: "untrusted_public_data",
+      parameters: {
+        type: "object", required: ["query"],
+        properties: { query: { type: "string" }, options: { type: "array", items: { type: "string" } } }
+      },
+      inputSchema: (value: unknown): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value &&
+        typeof (value as { query?: unknown }).query === "string",
+      execute: async input => ({ query: input.query })
+    });
+    const state = setup(async request => {
+      captured.push(request);
+      return response(request);
+    }, tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-tool-schema-isolation",
+      content: "请调查 Docker Compose Releases 并核对 GitHub API"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(captured.length, 1);
+    assert.deepEqual(captured[0]!.tools?.map(tool => tool.function.name).sort(),
+      ["read_github_releases", "read_public_page"]);
+    state.database.close();
+  });
+
   it("treats a requested playful address as a preference, not an identity replacement", async () => {
     const captured: ModelRequest[] = [];
     const state = setup(async request => {
@@ -201,7 +242,41 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("preflights mandatory GitHub API input and records invalid input without executing the external reader", async () => {
+    let executions = 0;
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "read_github_releases", description: "Read GitHub releases", permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", additionalProperties: false, required: ["url"], properties: { url: { type: "string" } } },
+      inputSchema: (_value: unknown): _value is { url: string } => false,
+      execute: async () => { executions += 1; return { text: "must not execute" }; }
+    });
+    const captured: ModelRequest[] = [];
+    const state = setup(async request => {
+      captured.push(request);
+      return response(request);
+    }, tools, false, undefined, "ollama");
+    const apiUrl = "https://api.github.com/repos/docker/compose/releases?per_page=10";
+    const result = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "mandatory-api-input-preflight",
+      content: "请通过 GitHub Releases API 核对这个来源：" + apiUrl
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(executions, 0, "invalid mandatory input must not reach the external executor");
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0]!.tools, undefined, "a rejected mandatory source must not be retried by the model");
+    assert.match(result.assistantMessage?.content ?? "", /研究证据未达到用户要求/);
+    const rows = state.database.prepare(
+      "SELECT status FROM research_tool_executions ORDER BY sequence_no"
+    ).all() as Array<{ status: string }>;
+    assert.deepEqual(rows, [{ status: "failed" }]);
+    state.database.close();
+  });
+
   it("keeps explicit GitHub page and API evidence usable within the Ollama budget when the page excerpt is bounded", async () => {
+    const homeUrl = "https://github.com/docker/compose";
     const pageUrl = "https://github.com/docker/compose/releases";
     const apiUrl = "https://api.github.com/repos/docker/compose/releases?per_page=10";
     const longText = "Docker Compose release notes and version metadata. ".repeat(300);
@@ -232,14 +307,14 @@ describe("CognitionService", () => {
       apiRequests: [{ url: apiUrl, statusCode: 200, contentType: "application/json", resultKind: "array", itemCount: 10 }]
     };
     const intent = classifyResearchIntent(
-      "请调查 Docker Compose 官方 GitHub 仓库当前的最新正式 Release。要求：1. 查找官方 GitHub 仓库。2. 读取 Releases 页面。3. 通过 GitHub Releases API 交叉核对。4. 给出版本号、发布日期、是否为预发布版本和官方链接。5. 如果没有找到正式 Release，明确说明，不要把 Tag 当成 Release。6. 区分实际执行过的查询和没有执行的查询，不要编造验证结果。\n" + pageUrl + "\n" + apiUrl
+      "请调查 Docker Compose 官方 GitHub 仓库当前的最新正式 Release。要求：1. 查找官方 GitHub 仓库。2. 读取官方仓库主页和 Releases 页面。3. 通过 GitHub Releases API 交叉核对。4. 给出版本号、发布日期、是否为预发布版本和官方链接。5. 如果没有找到正式 Release，明确说明，不要把 Tag 当成 Release。6. 区分实际执行过的查询和没有执行的查询，不要编造验证结果。\n" + homeUrl + "\n" + pageUrl + "\n" + apiUrl
     );
-    assert.deepEqual(intent.requiredPageUrls, [pageUrl]);
+    assert.deepEqual(intent.requiredPageUrls, [homeUrl, pageUrl]);
     assert.deepEqual(intent.requiredGitHubApiUrls, [apiUrl]);
     const registry = new ExternalToolRegistry();
     for (const tool of createResearchTools(undefined, {
-      readPublicPage: async () => page,
-      readGitHubResource: async () => api
+      readPublicPage: async url => ({ ...page, requestedUrl: url, url }),
+      readGitHubResource: async url => ({ ...api, url, apiRequests: [{ ...api.apiRequests[0]!, url }] })
     })) registry.register(tool);
     const captured: ModelRequest[] = [];
     const state = setup(async request => {
@@ -249,10 +324,12 @@ describe("CognitionService", () => {
     const result = await state.cognition.respond({
       principalId: "principal-a", conversationId: state.conversation.id,
       requestId: "bounded-github-release-research",
-      content: "请调查 Docker Compose 官方 GitHub 仓库当前的最新正式 Release。要求：1. 查找官方 GitHub 仓库。2. 读取 Releases 页面。3. 通过 GitHub Releases API 交叉核对。4. 给出版本号、发布日期、是否为预发布版本和官方链接。5. 如果没有找到正式 Release，明确说明，不要把 Tag 当成 Release。6. 区分实际执行过的查询和没有执行的查询，不要编造验证结果。\n" + pageUrl + "\n" + apiUrl
+      content: "请调查 Docker Compose 官方 GitHub 仓库当前的最新正式 Release。要求：1. 查找官方 GitHub 仓库。2. 读取官方仓库主页和 Releases 页面。3. 通过 GitHub Releases API 交叉核对。4. 给出版本号、发布日期、是否为预发布版本和官方链接。5. 如果没有找到正式 Release，明确说明，不要把 Tag 当成 Release。6. 区分实际执行过的查询和没有执行的查询，不要编造验证结果。\n" + homeUrl + "\n" + pageUrl + "\n" + apiUrl
     });
     assert.equal(result.status, "completed", JSON.stringify(result));
     assert.equal(captured.length, 1);
+    assert.deepEqual(captured[0]!.tools?.map(tool => tool.function.name).sort(),
+      ["read_github_releases", "read_public_page"]);
     const fitted = fitOllamaContext({
       messages: captured[0]!.messages,
       tools: captured[0]!.tools,

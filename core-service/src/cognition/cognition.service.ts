@@ -410,9 +410,12 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
 
   if (toolId === "read_public_page" && typeof data.text === "string") {
     const originalText = data.text;
-    const maxBytes = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(String(data.url ?? ""))
-      ? 400
-      : 1_200;
+    const sourceUrl = String(data.url ?? "");
+    const isGitHubRepositoryHome = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/iu.test(sourceUrl);
+    const isGitHubReleasesPage = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(sourceUrl);
+    // Ollama receives provenance plus a deliberately small excerpt for GitHub
+    // index pages; structured release facts come from the separate GitHub API.
+    const maxBytes = isGitHubRepositoryHome ? 32 : isGitHubReleasesPage ? 64 : 1_200;
     const text = truncateUtf8ForModel(originalText, maxBytes);
     const excerptTruncated = data.excerptTruncated === true || text.length < originalText.length;
     const originalTextCharacters = originalText.length;
@@ -428,11 +431,8 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
       const deliveredText = text.slice(deliveredStartCharacter, deliveredEndCharacter);
       return [{
         url: evidence.url,
-        role: evidence.role,
         extractedCharacters: evidence.extractedCharacters,
         extractedSha256: evidence.extractedSha256,
-        deliveredStartCharacter,
-        deliveredEndCharacter,
         deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
       }];
     });
@@ -458,14 +458,9 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
         contentType: data.contentType,
         statusCode: data.statusCode,
         contentCharacters: data.contentCharacters,
-        contentQuality: data.contentQuality,
-        contentSha256: data.contentSha256,
         contentTruncated: data.contentTruncated,
         excerptTruncated,
         sourceEvidence,
-        textCharacters: text.length,
-        textUtf8Bytes: Buffer.byteLength(text, "utf8"),
-        textSha256: createHash("sha256").update(text, "utf8").digest("hex"),
         text
       }
     };
@@ -487,9 +482,10 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
     return {
       ...result,
       data: {
-        url: data.url,
-        sourceType: data.sourceType,
-        apiRequests,
+        // The exact request URL is already present in the structured API text.
+        apiRequests: apiRequests.map(({ statusCode, resultKind, itemCount }) => ({
+          statusCode, resultKind, itemCount
+        })),
         text: data.text
       }
     };
@@ -608,13 +604,21 @@ export class CognitionService {
       ? extractExplicitWeatherLocation(latestUserText) ?? (weatherFollowUp ? previousWeatherLocation : null)
       : null;
     let definitions: ModelToolDefinition[] = (weatherIntent || webSearch ? [] : this.tools.list())
-      .filter(tool => tool.id !== "weather_lookup")
       .filter(tool => {
-        if (!["web_search", "read_public_page", "read_github_releases"].includes(tool.id)) return true;
-        if (!researchIntent.required) return false;
-        return (tool.id === "web_search" && researchIntent.allowSearch) ||
-          (tool.id === "read_public_page" && (researchIntent.requiredPageUrls.length > 0 || researchIntent.allowSearch)) ||
-          (tool.id === "read_github_releases" && (researchIntent.requiredGitHubApiUrls.length > 0 || explicitGitHubApiIntent));
+        // Research turns must expose only the specific public-read research tools
+        // required by this request. Other registered tools (including unrelated
+        // MCP integrations) add schema tokens without helping this research task.
+        if (researchIntent.required) {
+          if (tool.id === "web_search") return researchIntent.allowSearch;
+          if (tool.id === "read_public_page") {
+            return researchIntent.requiredPageUrls.length > 0 || researchIntent.allowSearch;
+          }
+          if (tool.id === "read_github_releases") {
+            return researchIntent.requiredGitHubApiUrls.length > 0 || explicitGitHubApiIntent;
+          }
+          return false;
+        }
+        return !["weather_lookup", "web_search", "read_public_page", "read_github_releases"].includes(tool.id);
       })
       .map(tool => ({
         type: "function",
@@ -742,6 +746,19 @@ export class CognitionService {
         }
       }
       const executionId = this.researchExecutionRepository.begin(requestId, callCount, toolId, input);
+      // Validate against the registered tool contract before any execution side effect.
+      // Keep an auditable failure record, but never call the external executor for invalid input.
+      if (!this.tools.validateReadOnlyInput(toolId, input)) {
+        const invalidResult: ExternalToolResult = {
+          toolId,
+          ok: false,
+          trust: "untrusted_public_data",
+          error: "TOOL_INPUT_INVALID",
+          durationMs: 0
+        };
+        this.researchExecutionRepository.complete(executionId, invalidResult, false);
+        return { result: invalidResult, reused: false };
+      }
       const result = await this.tools.execute(
         toolId,
         input,
@@ -819,6 +836,10 @@ export class CognitionService {
           id: toolCallId, name: mandatory.toolId, arguments: JSON.stringify(argumentsValue)
         }] });
         appendToolResult(toolCallId, mandatory.toolId, executed.result, true);
+        if (!executed.result.ok && executed.result.error === "TOOL_INPUT_INVALID") {
+          // An invalid explicit URL is not permission to let the model rewrite it.
+          definitions = definitions.filter(tool => tool.function.name !== mandatory.toolId);
+        }
         toolCallsUsed += 1;
       }
     }
@@ -978,6 +999,22 @@ export class CognitionService {
               ok: false,
               trust: "untrusted_public_data",
               error: "TOOL_BUDGET_EXHAUSTED",
+              durationMs: 0
+            })
+          });
+          continue;
+        }
+        // Providers may emit stale or hallucinated tool names. Only execute tools
+        // that were actually exposed in this exact model request.
+        if (!definitions.some(tool => tool.function.name === call.name)) {
+          messages.push({
+            role: "tool",
+            toolCallId: call.id,
+            content: JSON.stringify({
+              toolId: call.name,
+              ok: false,
+              trust: "untrusted_public_data",
+              error: "TOOL_NOT_EXPOSED",
               durationMs: 0
             })
           });

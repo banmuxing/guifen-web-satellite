@@ -147,7 +147,7 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
     /^https:\/\/api\.github\.com\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases(?:\?[^#]*)?$/iu.test(url)
   );
   const pageUrls = urls.filter(url => !githubApiReleaseUrls.includes(url));
-  const explicitPageLanguage = /网页|页面|正文|网址|链接|webpage|page|URL/iu.test(userText);
+  const explicitPageLanguage = /网页|页面|主页|首页|仓库首页|仓库主页|正文|网址|链接|webpage|homepage|repository home|page|URL/iu.test(userText);
   const pageRequested = pageUrls.length > 0 && PAGE_READ_PATTERN.test(userText) &&
     (explicitPageLanguage || !API_CHECK_PATTERN.test(userText));
   const githubReleaseUrls = pageUrls.filter(url =>
@@ -215,12 +215,11 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
   }
   if (intent?.requiredPageUrls.length || intent?.requiredGitHubApiUrls.length) {
     return [
-      "只按本轮工具结果报告；失败或未执行不得称成功，链接只引用本轮返回 URL。",
-      "网页正文、API 结构化数据、搜索摘要不能互相替代；区分直接证据与交叉验证；截断摘录不能支持否定结论。",
+      "只依据本轮执行结果；失败/未执行不得称成功；链接只用实际返回 URL。",
+      "网页正文、API 结构化数据和搜索摘要不能互相替代；截断摘录不得支持否定或完整性结论。",
       ...(intent.requiredGitHubApiUrls.length > 0 ? [
-        "必须读取 entries 数组并逐条报告 tag_name、name、published_at、prerelease、draft、html_url；draft=true 不算发布，prerelease=true 为预发布，非 draft 且非预发布为正式版。",
-        "entries_truncated=true 表示 entries 为子集；latest_*_within_response 按完整本次 API 响应计算；不得声称它们超出该集合的全局最新值；API 不是网页正文。",
-        "Release notes truncated: yes 时安全修复核查不完整；不得因可见摘录没有安全关键词就断言完整正文没有安全修复；没有明确文字写“未发现明确说明”。"
+        "逐条核对 entries 中的 tag_name、name、published_at、prerelease、draft、html_url；draft=true 不算已发布，prerelease=true 不是稳定版。",
+        "entries_truncated=true 时只对本次返回范围作结论；Release notes 截断或未提供时，不得声称已完整核查安全修复。"
       ] : [])
     ].join("\n");
   }
