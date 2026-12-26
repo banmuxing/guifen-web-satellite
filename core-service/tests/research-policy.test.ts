@@ -116,7 +116,7 @@ test("keeps explicit source and GitHub Release distinctions in a compact researc
   assert.match(prompt, /published_at/);
   assert.match(prompt, /prerelease/);
   assert.match(prompt, /draft=true/);
-  assert.match(prompt, /API 结构化数据、搜索摘要不能互相替代/);
+  assert.match(prompt, /网页正文、API 结构化数据和搜索摘要不能互相替代/);
   assert.ok(prompt.length < 1_300, `explicit research context was ${prompt.length} characters`);
 });
 
