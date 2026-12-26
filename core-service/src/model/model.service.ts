@@ -12,9 +12,30 @@ const RESEARCH_MAX_OUTPUT_TOKENS = 8_192;
 const PLANNING_MAX_OUTPUT_TOKENS = 2_048;
 const DEEPSEEK_CHAT_MAX_INPUT_TOKENS = 20_480;
 const DEEPSEEK_RESEARCH_MAX_INPUT_TOKENS = 32_768;
-// Ollama output remains deliberately capped; its input budget is configured separately
-// and clamped against the actual server context window.
-const OLLAMA_MAX_OUTPUT_TOKENS = 512;
+// Ollama output budgets are task-aware. The final ceiling also reserves room for
+// mandatory input, tool schemas, and the configured safety margin in the model context.
+const OLLAMA_CHAT_MAX_OUTPUT_TOKENS = 1_024;
+const OLLAMA_PLANNING_MAX_OUTPUT_TOKENS = 2_048;
+const OLLAMA_RESEARCH_MAX_OUTPUT_TOKENS = 4_096;
+const OLLAMA_MIN_INPUT_RESERVE_TOKENS = 1_024;
+
+function ollamaOutputBudget(
+  requestedTokens: number,
+  taskType: ModelTaskType | undefined,
+  contextWindowTokens: number,
+  safetyMarginTokens: number
+): number {
+  const taskCeiling = taskType === "research"
+    ? OLLAMA_RESEARCH_MAX_OUTPUT_TOKENS
+    : taskType === "planning" || taskType === "complex_reasoning"
+      ? OLLAMA_PLANNING_MAX_OUTPUT_TOKENS
+      : OLLAMA_CHAT_MAX_OUTPUT_TOKENS;
+  const contextCeiling = Math.max(
+    256,
+    contextWindowTokens - safetyMarginTokens - OLLAMA_MIN_INPUT_RESERVE_TOKENS
+  );
+  return Math.min(requestedTokens, taskCeiling, contextCeiling);
+}
 
 export interface ModelInvocation {
   readonly requestId: string;
@@ -149,8 +170,15 @@ export class ModelService {
         ...(input.taskType === undefined ? {} : { taskType: input.taskType }),
         ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
       const routedOutputBudget = routing?.maxOutputTokens === undefined ? maxOutputTokens : Math.max(maxOutputTokens, routing.maxOutputTokens);
+      const taskType = routing?.taskType ?? input.taskType;
       const providerOutputBudget = provider.providerId === "ollama"
-        ? Math.min(routedOutputBudget, OLLAMA_MAX_OUTPUT_TOKENS) : routedOutputBudget;
+        ? ollamaOutputBudget(
+            routedOutputBudget,
+            taskType,
+            this.config.ollamaContextWindowTokens ?? 4_096,
+            this.config.ollamaContextSafetyMarginTokens ?? 384
+          )
+        : routedOutputBudget;
       request = this.createRequest(input, false, providerOutputBudget, routing, selectedModelId, maxInputTokens);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
@@ -203,8 +231,15 @@ export class ModelService {
         ...(input.taskType === undefined ? {} : { taskType: input.taskType }),
         ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
       const routedOutputBudget = routing?.maxOutputTokens === undefined ? this.config.defaultMaxOutputTokens : Math.max(this.config.defaultMaxOutputTokens, routing.maxOutputTokens);
+      const taskType = routing?.taskType ?? input.taskType;
       const providerOutputBudget = provider.providerId === "ollama"
-        ? Math.min(routedOutputBudget, OLLAMA_MAX_OUTPUT_TOKENS) : routedOutputBudget;
+        ? ollamaOutputBudget(
+            routedOutputBudget,
+            taskType,
+            this.config.ollamaContextWindowTokens ?? 4_096,
+            this.config.ollamaContextSafetyMarginTokens ?? 384
+          )
+        : routedOutputBudget;
       request = this.createRequest(input, true, providerOutputBudget, routing, selectedModelId, DEEPSEEK_CHAT_MAX_INPUT_TOKENS);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
