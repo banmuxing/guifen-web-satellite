@@ -12,8 +12,8 @@ const RESEARCH_MAX_OUTPUT_TOKENS = 8_192;
 const PLANNING_MAX_OUTPUT_TOKENS = 2_048;
 const DEEPSEEK_CHAT_MAX_INPUT_TOKENS = 8_192;
 const DEEPSEEK_RESEARCH_MAX_INPUT_TOKENS = 32_768;
-// Ollama currently runs with a 4K context on the supported LAN host. Keep a
-// conservative server-owned output ceiling until provider-side context sizing is available.
+// Ollama output remains deliberately capped; its input budget is configured separately
+// and clamped against the actual server context window.
 const OLLAMA_MAX_OUTPUT_TOKENS = 512;
 
 export interface ModelInvocation {
@@ -98,7 +98,8 @@ export class ModelService {
         ? fitModelContext({ messages: input.messages, ...(input.tools === undefined ? {} : { tools: input.tools }), maxInputTokens })
         : { ok: true as const, messages: input.messages };
     if (!context.ok) {
-      const diagnosticCode = `OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_${context.estimatedInputTokens}_MAX_INPUT_${context.maxInputTokens}`;
+      const diagnosticPrefix = this.provider.providerId === "ollama" ? "OLLAMA_CONTEXT_BUDGET" : "DEEPSEEK_CONTEXT_BUDGET";
+      const diagnosticCode = `${diagnosticPrefix}_EXCEEDED_ESTIMATED_${context.estimatedInputTokens}_MAX_INPUT_${context.maxInputTokens}`;
       if (this.requestAuditFactory) {
         try {
           const auditRequest: ModelRequest = {
@@ -119,7 +120,7 @@ export class ModelService {
             .onFailure("request_rejected", diagnosticCode);
         } catch { /* Preflight audit must never change the rejection decision. */ }
       }
-      throw new ModelProviderError("request_rejected", "Ollama request exceeds the safe input context budget", null, diagnosticCode);
+      throw new ModelProviderError("request_rejected", "Model request exceeds the safe input context budget", null, diagnosticCode);
     }
     const validated = validateModelRequest({
       requestId: input.requestId,

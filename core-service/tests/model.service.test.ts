@@ -471,3 +471,27 @@ test("applies the configured 16K Ollama window and 12K application input ceiling
   await service.generate({ requestId: "ollama-16k-input-cap", messages: history });
   assert.equal(captured[0]?.messages.some(message => message.content.includes("older context")), true);
 });
+
+test("uses a provider-specific diagnostic when DeepSeek mandatory evidence exceeds its budget", async () => {
+  let called = false;
+  const provider = fakeProvider(async () => {
+    called = true;
+    return response;
+  }, async function* () {}, false, "deepseek");
+  const service = new ModelService(provider, config);
+  await assert.rejects(
+    service.generate({
+      requestId: "deepseek-context-overflow",
+      messages: [
+        { role: "system", content: "safety", contextPriority: "required" },
+        { role: "user", content: "current", contextPriority: "required" },
+        { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "read_public_page", arguments: "{}" }] },
+        { role: "tool", toolCallId: "call-1", content: "source evidence ".repeat(5_000) }
+      ]
+    }),
+    (error: unknown) => error instanceof ModelProviderError &&
+      error.kind === "request_rejected" &&
+      error.diagnosticCode?.startsWith("DEEPSEEK_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_")
+  );
+  assert.equal(called, false);
+});
