@@ -477,12 +477,13 @@ function compactGitHubReleaseApiEvidence(value: string): string {
 function extractGitHubReleaseExcerpt(value: string, maxBytes: number): {
   text: string;
   ranges: Array<{ start: number; end: number }>;
+  strategy: "prefix" | "github-release-sections";
 } {
   const headingPattern = /(?:^|\n)(?:#{1,6}\s*)?v?\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?[^\r\n]*/gimu;
   const matches = [...value.matchAll(headingPattern)].filter(match => match[0].length <= 180).slice(0, 2);
   if (matches.length === 0) {
     const text = truncateUtf8ForModel(value, maxBytes);
-    return { text, ranges: text.length > 0 ? [{ start: 0, end: text.length }] : [] };
+    return { text, ranges: text.length > 0 ? [{ start: 0, end: text.length }] : [], strategy: "prefix" };
   }
   const separatorBytes = 2 * Math.max(0, matches.length - 1); // sections are joined with two UTF-8 newline bytes
   const perSectionBytes = matches.length > 1
@@ -504,7 +505,7 @@ function extractGitHubReleaseExcerpt(value: string, maxBytes: number): {
     ranges.push({ start: cursor, end: cursor + section.length });
     cursor += section.length + 2;
   }
-  return { text, ranges };
+  return { text, ranges, strategy: "github-release-sections" };
 }
 
 export function compactOllamaResearchToolResult(toolId: string, result: ExternalToolResult): ExternalToolResult {
@@ -527,7 +528,7 @@ export function compactOllamaResearchToolResult(toolId: string, result: External
     const modelContextTruncated = Buffer.byteLength(text, "utf8") < Buffer.byteLength(originalText, "utf8");
     const originalTextCharacters = originalText.length;
     const modelContextDeliveredBytes = Buffer.byteLength(text, "utf8");
-    const modelContextExcerptStrategy = releaseExcerpt ? "github-release-sections" : "prefix";
+    const modelContextExcerptStrategy = releaseExcerpt?.strategy ?? "prefix";
     const originalEvidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [];
     const primaryEvidence = asObject(originalEvidence[0]) ?? {};
     const sourceEvidence: Record<string, unknown>[] = releaseExcerpt
