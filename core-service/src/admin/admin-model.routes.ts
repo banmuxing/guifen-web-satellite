@@ -9,6 +9,7 @@ import type { ModelBudgetGuard } from "../model/model-budget.guard.js";
 import type { ModelRoutingRepository } from "../model/model-routing.repository.js";
 import { MODEL_ROUTING_POLICY_VERSION } from "../model/model-routing.js";
 import { MODEL_CATALOG_VERSION, isModelPricingCurrent } from "../model/model-capability-catalog.js";
+import { probeOllamaRuntime } from "../model/ollama.adapter.js";
 
 const DELETE_CONFIRMATION = "DELETE PROVIDER KEY";
 
@@ -29,14 +30,19 @@ export function registerAdminModelRoutes(
 
   app.get("/admin/api/model/providers", async () => ({
     masterKeyAvailable: credentials.masterKeyAvailable,
-    providers: credentials.listProviderStatuses()
+    providers: [...credentials.listProviderStatuses(), { providerId: "ollama", displayName: "Ollama (LAN)", configured: false, credentialAccessible: true, credentialCreatedAt: null, credentialUpdatedAt: null }]
   }));
+
+  app.get("/admin/api/model/providers/ollama/status", async () => {
+    const status = await probeOllamaRuntime(modelConfig.ollamaBaseUrl, modelFetch ?? fetch);
+    return { providerId: "ollama", ...status, selected: settings.getSelection().providerId === "ollama" };
+  });
 
   app.get("/admin/api/model/catalog", async () => ({
     catalogVersion: MODEL_CATALOG_VERSION,
     models: MODEL_CATALOG.map(model => ({
       ...model,
-      pricingStatus: isModelPricingCurrent(model.providerId, model.modelId) ? model.pricingStatus : "expired"
+      pricingStatus: model.pricingStatus !== "verified" || isModelPricingCurrent(model.providerId, model.modelId) ? model.pricingStatus : "expired"
     })),
     selection: settings.getSelection()
   }));
@@ -224,9 +230,14 @@ export function registerAdminModelRoutes(
     try {
       const candidate = MODEL_CATALOG.find(model => model.modelId === request.body.modelId);
       if (!candidate) return reply.code(400).send({ error: "CORE_MODEL_UNSUPPORTED" });
-      const savedKey = credentials.masterKeyAvailable ? credentials.getProviderSecret(candidate.providerId) : null;
+      const savedKey = candidate.providerId === "ollama" ? null : credentials.masterKeyAvailable ? credentials.getProviderSecret(candidate.providerId) : null;
       const fallbackKey = candidate.providerId === "deepseek" ? modelConfig.deepseekApiKey : undefined;
-      if (candidate.providerId !== "deepseek" && !savedKey) {
+      if (candidate.providerId === "ollama") {
+        const local = await probeOllamaRuntime(modelConfig.ollamaBaseUrl, modelFetch ?? fetch);
+        if (!local.available) return reply.code(503).send({ error: "CORE_OLLAMA_UNAVAILABLE" });
+        if (!local.models.includes(candidate.modelId)) return reply.code(409).send({ error: "CORE_OLLAMA_MODEL_NOT_INSTALLED" });
+      }
+      if (candidate.providerId !== "deepseek" && candidate.providerId !== "ollama" && !savedKey) {
         return reply.code(409).send({ error: "CORE_PROVIDER_CREDENTIAL_REQUIRED" });
       }
       const selection = settings.setSelection(candidate.modelId, "lan-admin");

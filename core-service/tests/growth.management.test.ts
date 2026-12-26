@@ -21,7 +21,7 @@ describe("Core growth provenance and frozen Identity V3", () => {
     const database = openDatabase(":memory:");
     try {
       const versions = database.prepare("SELECT MAX(version) AS version FROM schema_migrations").get() as { version: number };
-      assert.equal(versions.version, 29);
+      assert.equal(versions.version, 30);
       const columns = database.pragma("table_info(memory_sources)") as Array<{ name: string }>;
       assert.ok(columns.some(column => column.name === "source_kind"));
       assert.ok(database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='growth_events'").get());

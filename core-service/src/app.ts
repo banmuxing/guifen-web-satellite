@@ -67,9 +67,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const modelCredentialRepository = new ModelCredentialRepository(database, credentialMasterKey);
   loadedCredentialMasterKey?.fill(0);
   const modelRuntimeSelection = modelRuntimeSettings.getSelection();
-  const storedProviderKey = modelCredentialRepository.masterKeyAvailable
-    ? modelCredentialRepository.getProviderSecret(modelRuntimeSelection.providerId)
-    : null;
+  const storedProviderKey = modelRuntimeSelection.providerId === "ollama"
+    ? null
+    : modelCredentialRepository.masterKeyAvailable
+      ? modelCredentialRepository.getProviderSecret(modelRuntimeSelection.providerId)
+      : null;
   const runtimeModelConfig = modelRuntimeSelection.providerId === "deepseek" && storedProviderKey
     ? { ...modelConfig, deepseekApiKey: storedProviderKey, deepseekModelId: modelRuntimeSelection.modelId }
     : { ...modelConfig, deepseekModelId: modelRuntimeSelection.modelId };
@@ -88,10 +90,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     return decision;
   });
   modelService.setSelectedModelId(modelRuntimeSelection.modelId);
-  modelService.setPreflightGuard((modelId, requestId) => {
+  modelService.setPreflightGuard((modelId, requestId, providerId) => {
     const hardLimitEnabled = modelBudgets.getSettings().hardLimitEnabled;
     try {
-      modelBudgetGuard.assertAllowed(modelId, requestId);
+      modelBudgetGuard.assertAllowed(modelId, requestId, providerId);
       modelRoutingRepository.recordBudgetGate(requestId, hardLimitEnabled ? "allowed" : "not_enforced");
     } catch (error) {
       const diagnosticCode = typeof error === "object" && error !== null && "diagnosticCode" in error

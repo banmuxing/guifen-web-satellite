@@ -58,3 +58,8 @@ test("soft budget mode never blocks a model request", () => {
   const guard = new ModelBudgetGuard(database, repository);
   assert.doesNotThrow(() => guard.assertAllowed("deepseek-flash", "current-request"));
 });
+
+
+test("local Ollama inference bypasses cloud-token pricing gates", () => {
+  assert.doesNotThrow(() => fakeGuard([]).assertAllowed("qwen3.5:9b-q4_K_M", "local-request", "ollama"));
+});

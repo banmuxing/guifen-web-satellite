@@ -3,6 +3,7 @@ import { isAbsolute } from "node:path";
 import { ModelProviderError } from "./model.error.js";
 import { DeepSeekAdapter, type FetchLike } from "./deepseek.adapter.js";
 import { OpenAICompatibleAdapter } from "./openai-compatible.adapter.js";
+import { DEFAULT_OLLAMA_BASE_URL, OllamaAdapter } from "./ollama.adapter.js";
 import type { ModelProvider } from "./model.provider.js";
 import type { ModelReasoningMode } from "./model.types.js";
 
@@ -13,6 +14,7 @@ export interface ModelRuntimeConfig {
   readonly deepseekApiKey?: string;
   readonly deepseekBaseUrl: string;
   readonly deepseekModelId: string;
+  readonly ollamaBaseUrl?: string;
   readonly defaultTimeoutMs: number;
   readonly defaultMaxOutputTokens: number;
   readonly defaultReasoning: ModelReasoningMode;
@@ -51,6 +53,18 @@ function validateBaseUrl(value: string | undefined): string {
   }
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
     throw new ModelProviderError("configuration_error", "DEEPSEEK_BASE_URL must be HTTPS without credentials, query, or fragment");
+  }
+  return url.toString().replace(/\/$/, "");
+}
+
+function validateOllamaBaseUrl(value: string | undefined): string {
+  const candidate = optionalText(value) ?? DEFAULT_OLLAMA_BASE_URL;
+  let url: URL;
+  try { url = new URL(candidate); }
+  catch { throw new ModelProviderError("configuration_error", "OLLAMA_BASE_URL is invalid"); }
+  if (url.protocol !== "http:" || url.hostname !== "192.168.0.232" || url.port !== "11434" ||
+      url.pathname.replace(/\/$/, "") !== "/v1" || url.username || url.password || url.search || url.hash) {
+    throw new ModelProviderError("configuration_error", "OLLAMA_BASE_URL must use the approved Ollama LAN endpoint");
   }
   return url.toString().replace(/\/$/, "");
 }
@@ -109,6 +123,7 @@ export function loadModelRuntimeConfig(env: Environment = process.env): ModelRun
     ...(apiKey === undefined ? {} : { deepseekApiKey: apiKey }),
     deepseekBaseUrl: validateBaseUrl(env.DEEPSEEK_BASE_URL),
     deepseekModelId: modelId,
+    ollamaBaseUrl: validateOllamaBaseUrl(env.OLLAMA_BASE_URL),
     defaultTimeoutMs: boundedInteger(env.MODEL_DEFAULT_TIMEOUT_MS, 30_000, "MODEL_DEFAULT_TIMEOUT_MS", 1, 600_000),
     defaultMaxOutputTokens: boundedInteger(env.MODEL_DEFAULT_MAX_OUTPUT_TOKENS, 1024, "MODEL_DEFAULT_MAX_OUTPUT_TOKENS", 1, 32_768),
     defaultReasoning: reasoningValue,
@@ -119,12 +134,15 @@ export function loadModelRuntimeConfig(env: Environment = process.env): ModelRun
 export function createConfiguredModelProvider(
   config: ModelRuntimeConfig,
   fetchImpl?: FetchLike,
-  providerId: "deepseek" | "openai" | "gemini" = "deepseek",
+  providerId: "deepseek" | "openai" | "gemini" | "ollama" = "deepseek",
   modelId: string = config.deepseekModelId,
   apiKey: string | undefined = config.deepseekApiKey
 ): ModelProvider {
   if (providerId === "deepseek") {
     return new DeepSeekAdapter({ apiKey, baseUrl: config.deepseekBaseUrl, modelId }, fetchImpl);
+  }
+  if (providerId === "ollama") {
+    return new OllamaAdapter({ baseUrl: config.ollamaBaseUrl, modelId }, fetchImpl);
   }
   const baseUrl = providerId === "openai"
     ? "https://api.openai.com/v1"
