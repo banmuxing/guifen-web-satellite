@@ -180,8 +180,14 @@ describe("CognitionService", () => {
     });
     assert.equal(result.status, "completed");
     assert.equal(captured.length, 1);
-    assert.deepEqual(captured[0]!.tools?.map(tool => tool.function.name).sort(),
-      ["read_github_releases", "read_public_page"]);
+    assert.equal(captured[0]!.tools, undefined,
+      "all explicitly requested sources were already read by Core; no duplicate research tool schemas should reach Ollama");
+    assert.ok(captured[0]!.messages.some(message =>
+      message.role === "tool" && message.content.includes('"latestStable":"v2.40.3"')
+    ), "the compact API evidence must preserve the stable release identity");
+    assert.ok(captured[0]!.messages.some(message =>
+      message.role === "tool" && message.content.includes("v5.8.1") && message.content.includes("Release notes")
+    ), "the Releases page must contribute a bounded excerpt from its actual release body");
     state.database.close();
   });
 
@@ -279,7 +285,12 @@ describe("CognitionService", () => {
     const homeUrl = "https://github.com/docker/compose";
     const pageUrl = "https://github.com/docker/compose/releases";
     const apiUrl = "https://api.github.com/repos/docker/compose/releases?per_page=10";
-    const longText = "Docker Compose release notes and version metadata. ".repeat(300);
+    const longText = [
+      "v5.8.1",
+      "Release notes: improved compose watch reliability and fixed project lifecycle handling. " + "Additional release detail. ".repeat(12),
+      "v5.8.0",
+      "Release notes: added compatibility improvements and corrected configuration parsing. " + "Additional release detail. ".repeat(12)
+    ].join("\\n");
     const page: PublicPage = {
       requestedUrl: pageUrl, url: pageUrl, title: "Releases · docker/compose",
       contentType: "text/html", rawContentType: "text/html; charset=utf-8",
@@ -321,6 +332,16 @@ describe("CognitionService", () => {
       captured.push(request);
       return response(request);
     }, registry, false, undefined, "ollama");
+    // Seed a realistic conversation history so the regression covers both
+    // mandatory source evidence and optional prior dialogue in the same budget.
+    for (let index = 0; index < 4; index += 1) {
+      const historyResult = await state.cognition.respond({
+        principalId: "principal-a", conversationId: state.conversation.id,
+        requestId: "bounded-github-history-" + index,
+        content: "此前讨论的项目背景与进展：" + ("这是一段较长的历史上下文，用于验证研究任务不会被旧对话挤占输入预算。".repeat(12))
+      });
+      assert.equal(historyResult.status, "completed");
+    }
     const result = await state.cognition.respond({
       principalId: "principal-a", conversationId: state.conversation.id,
       requestId: "bounded-github-release-research",
