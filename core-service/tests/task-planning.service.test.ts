@@ -93,6 +93,16 @@ describe("TaskPlanningService", () => {
     assert.equal(state.getCalls(), 1);
     assert.equal(state.getCaptured()?.tools, undefined);
     assert.equal(state.getCaptured()?.requestId, "planner-test-request");
+    const capturedMessages = state.getCaptured()?.messages ?? [];
+    const plannerPromptIndex = capturedMessages.findIndex(message =>
+      message.role === "system" && message.content.includes("任务规划提案器")
+    );
+    const currentUserIndex = capturedMessages.findIndex(message =>
+      message.role === "user" && message.content === "帮我制定项目升级计划"
+    );
+    assert.ok(plannerPromptIndex >= 0 && plannerPromptIndex < currentUserIndex);
+    assert.match(capturedMessages[plannerPromptIndex]?.content ?? "", /web_search\(query\)/);
+    assert.doesNotMatch(capturedMessages[plannerPromptIndex]?.content ?? "", /"parameters":\{"type":"object"/);
     const replay = await state.planner.propose({
       principalId: "principal-a", conversationId: state.conversation.id,
       sourceTurnId: state.turn.id, requestId: "planner-test-request", userText: "帮我制定项目升级计划",
