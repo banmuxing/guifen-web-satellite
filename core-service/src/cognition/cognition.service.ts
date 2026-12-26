@@ -484,7 +484,10 @@ function extractGitHubReleaseExcerpt(value: string, maxBytes: number): {
     const text = truncateUtf8ForModel(value, maxBytes);
     return { text, ranges: text.length > 0 ? [{ start: 0, end: text.length }] : [] };
   }
-  const perSectionBytes = matches.length > 1 ? Math.floor(maxBytes / 2) : maxBytes;
+  const separatorBytes = 2 * Math.max(0, matches.length - 1); // sections are joined with two UTF-8 newline bytes
+  const perSectionBytes = matches.length > 1
+    ? Math.floor((maxBytes - separatorBytes) / matches.length)
+    : maxBytes;
   const sections: string[] = [];
   for (let index = 0; index < matches.length; index += 1) {
     const match = matches[index]!;
