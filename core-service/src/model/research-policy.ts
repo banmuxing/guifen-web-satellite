@@ -147,7 +147,7 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
     /^https:\/\/api\.github\.com\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases(?:\?[^#]*)?$/iu.test(url)
   );
   const pageUrls = urls.filter(url => !githubApiReleaseUrls.includes(url));
-  const explicitPageLanguage = /网页|页面|正文|网址|链接|webpage|page|URL/iu.test(userText);
+  const explicitPageLanguage = /网页|页面|主页|首页|仓库首页|仓库主页|正文|网址|链接|webpage|homepage|repository home|page|URL/iu.test(userText);
   const pageRequested = pageUrls.length > 0 && PAGE_READ_PATTERN.test(userText) &&
     (explicitPageLanguage || !API_CHECK_PATTERN.test(userText));
   const githubReleaseUrls = pageUrls.filter(url =>
