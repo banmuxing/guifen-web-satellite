@@ -433,23 +433,34 @@ function compactGitHubReleaseApiEvidence(value: string): string {
   }
 }
 
-function extractGitHubReleaseExcerpt(value: string, maxCharacters: number): string {
-  const lines = value.split(/\n+/u).map(line => line.replace(/\s+/gu, " ").trim()).filter(Boolean);
-  const versionHeading = /^(?:#{1,6}\s*)?v?\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?(?:\s|$)/iu;
-  const starts = lines.map((line, index) => versionHeading.test(line) && line.length <= 180 ? index : -1)
-    .filter(index => index >= 0).slice(0, 2);
-  let candidates: string[];
-  if (starts.length > 0) {
-    candidates = [];
-    for (let i = 0; i < starts.length; i += 1) {
-      const from = starts[i]!;
-      const to = starts[i + 1] ?? Math.min(lines.length, from + 12);
-      candidates.push(lines.slice(from, to).join("\n"));
-    }
-  } else {
-    candidates = [value];
+function extractGitHubReleaseExcerpt(value: string, maxBytes: number): {
+  text: string;
+  ranges: Array<{ start: number; end: number }>;
+} {
+  const headingPattern = /(?:^|\n)(?:#{1,6}\s*)?v?\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?[^\r\n]*/gimu;
+  const matches = [...value.matchAll(headingPattern)].filter(match => match[0].length <= 180).slice(0, 2);
+  if (matches.length === 0) {
+    const text = truncateUtf8ForModel(value, maxBytes);
+    return { text, ranges: text.length > 0 ? [{ start: 0, end: text.length }] : [] };
   }
-  return truncateUtf8ForModel(candidates.join("\n\n"), maxCharacters);
+  const perSectionBytes = matches.length > 1 ? Math.floor(maxBytes / 2) : maxBytes;
+  const sections: string[] = [];
+  for (let index = 0; index < matches.length; index += 1) {
+    const match = matches[index]!;
+    const start = match.index! + (value[match.index!] === "\n" ? 1 : 0);
+    const next = matches[index + 1];
+    const end = next ? next.index! : value.length;
+    const section = truncateUtf8ForModel(value.slice(start, end), perSectionBytes);
+    if (section) sections.push(section);
+  }
+  const text = sections.join("\n\n");
+  const ranges: Array<{ start: number; end: number }> = [];
+  let cursor = 0;
+  for (const section of sections) {
+    ranges.push({ start: cursor, end: cursor + section.length });
+    cursor += section.length + 2;
+  }
+  return { text, ranges };
 }
 
 function compactOllamaResearchToolResult(toolId: string, result: ExternalToolResult): ExternalToolResult {
@@ -465,27 +476,56 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
     // Keep a short, useful release-note excerpt for synthesis. Full extracted text,
     // hashes and source evidence remain in the immutable execution/audit records.
     const maxBytes = isGitHubRepositoryHome ? 80 : isGitHubReleasesPage ? 520 : 1_200;
-    const text = isGitHubReleasesPage
+    const releaseExcerpt = isGitHubReleasesPage
       ? extractGitHubReleaseExcerpt(originalText, maxBytes)
-      : truncateUtf8ForModel(originalText, maxBytes);
+      : null;
+    const text = releaseExcerpt?.text ?? truncateUtf8ForModel(originalText, maxBytes);
     const excerptTruncated = data.excerptTruncated === true || text.length < originalText.length;
     const originalTextCharacters = originalText.length;
     const originalEvidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [];
-    const sourceEvidence: Record<string, unknown>[] = originalEvidence.flatMap(item => {
-      const evidence = asObject(item);
-      if (!evidence) return [];
-      const start = typeof evidence.deliveredStartCharacter === "number" ? evidence.deliveredStartCharacter : 0;
-      const end = typeof evidence.deliveredEndCharacter === "number" ? evidence.deliveredEndCharacter : originalTextCharacters;
-      const deliveredStartCharacter = Math.min(start, text.length);
-      const deliveredEndCharacter = Math.min(end, text.length);
-      if (deliveredEndCharacter <= deliveredStartCharacter) return [];
-      return [{
-        url: evidence.url,
-        extractedCharacters: evidence.extractedCharacters
-      }];
-    });
+    const primaryEvidence = asObject(originalEvidence[0]) ?? {};
+    const sourceEvidence: Record<string, unknown>[] = releaseExcerpt
+      ? releaseExcerpt.ranges.map(range => {
+          const deliveredText = text.slice(range.start, range.end);
+          return {
+            url: primaryEvidence.url ?? data.url,
+            role: primaryEvidence.role ?? "primary-page",
+            extractedCharacters: primaryEvidence.extractedCharacters ?? data.contentCharacters,
+            extractedSha256: primaryEvidence.extractedSha256 ?? data.contentSha256,
+            deliveredStartCharacter: range.start,
+            deliveredEndCharacter: range.end,
+            deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
+          };
+        })
+      : originalEvidence.flatMap(item => {
+          const evidence = asObject(item);
+          if (!evidence) return [];
+          const start = typeof evidence.deliveredStartCharacter === "number" ? evidence.deliveredStartCharacter : 0;
+          const end = typeof evidence.deliveredEndCharacter === "number" ? evidence.deliveredEndCharacter : originalTextCharacters;
+          const deliveredStartCharacter = Math.min(start, text.length);
+          const deliveredEndCharacter = Math.min(end, text.length);
+          if (deliveredEndCharacter <= deliveredStartCharacter) return [];
+          const deliveredText = text.slice(deliveredStartCharacter, deliveredEndCharacter);
+          return [{
+            url: evidence.url,
+            role: evidence.role,
+            extractedCharacters: evidence.extractedCharacters,
+            extractedSha256: evidence.extractedSha256,
+            deliveredStartCharacter,
+            deliveredEndCharacter,
+            deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
+          }];
+        });
     if (sourceEvidence.length === 0) {
-      sourceEvidence.push({ url: data.url, extractedCharacters: data.contentCharacters });
+      sourceEvidence.push({
+        url: data.url,
+        role: "primary-page",
+        extractedCharacters: data.contentCharacters,
+        extractedSha256: data.contentSha256,
+        deliveredStartCharacter: 0,
+        deliveredEndCharacter: text.length,
+        deliveredSha256: createHash("sha256").update(text, "utf8").digest("hex")
+      });
     }
     return {
       ...result,
@@ -497,6 +537,8 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
         contentType: data.contentType,
         statusCode: data.statusCode,
         contentCharacters: data.contentCharacters,
+        contentUtf8Bytes: data.contentUtf8Bytes,
+        contentSha256: data.contentSha256,
         excerptTruncated,
         sourceEvidence,
         text
