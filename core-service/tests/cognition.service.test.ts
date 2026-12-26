@@ -974,7 +974,7 @@ describe("CognitionService", () => {
   it("adds a deterministic warning when a recent OpenAI release list lacks the official release index", async () => {
     let captured: ModelRequest | undefined;
     const state = setup(async request => {
-      captured.push(request);
+      captured = request;
       return {
         ...response(request),
         text: "OpenAI 最近发布的产品包括 GPT 系列。",
@@ -1011,7 +1011,7 @@ describe("CognitionService", () => {
   it("does not send private or local URLs to provider-managed web reading", async () => {
     let captured: ModelRequest | undefined;
     const state = setup(async request => {
-      captured.push(request);
+      captured = request;
       return response(request);
     }, undefined, true);
 
@@ -1050,7 +1050,7 @@ describe("CognitionService", () => {
     });
     let captured: ModelRequest | undefined;
     const state = setup(async request => {
-      captured.push(request);
+      captured = request;
       return response(request);
     }, tools);
     const urls = [
@@ -1642,7 +1642,7 @@ describe("CognitionService", () => {
     });
     let captured: ModelRequest | undefined;
     const state = setup(async request => {
-      captured.push(request);
+      captured = request;
       return response(request);
     }, tools);
     const url = "https://example.com/persisted-audit";
@@ -1736,7 +1736,7 @@ describe("CognitionService", () => {
       }
     });
     const state = setup(async request => {
-      captured.push(request);
+      captured = request;
       return response(request);
     }, tools);
     const url = "https://example.com/releases";
@@ -1858,7 +1858,7 @@ describe("CognitionService", () => {
     let captured: ModelRequest | undefined;
     const expected = "桂芬儿\n本地模型正常\n12345";
     const state = setup(async request => {
-      captured.push(request);
+      captured = request;
       return { ...response(request), text: expected };
     }, createReadOnlyTools());
     const result = await state.cognition.respond({
@@ -1891,7 +1891,7 @@ describe("CognitionService", () => {
   it("disables provider-native search when research is requested without permission to search", async () => {
     let captured: ModelRequest | undefined;
     const state = setup(async request => {
-      captured.push(request);
+      captured = request;
       return response(request);
     }, undefined, true);
     const result = await state.cognition.respond({
@@ -1912,7 +1912,7 @@ describe("CognitionService", () => {
     const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
     const captured: ModelRequest[] = [];
     const state = setup(async request => {
-      captured.push(request);
+      captured = request;
       if (captured.length === 1) await firstGate;
       return { ...response(request), text: captured.length === 1 ? "第一轮已完成" : "第二轮基于第一轮继续" };
     });
@@ -1960,7 +1960,7 @@ describe("CognitionService", () => {
   it("does not claim a research tool was attempted when no tool execution or provider-native call occurred", async () => {
     let captured: ModelRequest | undefined;
     const state = setup(async request => {
-      captured.push(request);
+      captured = request;
       return response(request);
     });
     const result = await state.cognition.respond({
@@ -2201,7 +2201,7 @@ describe("CognitionService", () => {
   it("treats unknown-timeout recovery as a design task and supplies a no-blind-retry rule", async () => {
     let captured: ModelRequest | undefined;
     const state = setup(async request => {
-      captured.push(request);
+      captured = request;
       return response(request);
     });
     const result = await state.cognition.respond({
