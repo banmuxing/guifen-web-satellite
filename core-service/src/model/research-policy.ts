@@ -130,6 +130,14 @@ export function buildResearchAuditPolicyAnswer(userText: string): string | null 
 }
 
 export function classifyResearchIntent(userText: string): ResearchIntent {
+  // Evaluating Core's research capability is a design/test request, not a request
+  // to start unrelated live research.
+  const capabilityEvaluation = /(?:研究能力|研究功能|研究工具|联网研究能力)/u.test(userText) &&
+    /(?:测试|检查|评估|验收|怎么|如何|应该)/u.test(userText);
+  const explicitExternalLookup = /(?:调查|联网搜索|网上搜索|查找资料|检索资料|查询最新|核实版本|查证来源|search for|look up)/iu.test(userText);
+  if (capabilityEvaluation && !explicitExternalLookup && extractExplicitResearchUrls(userText).length === 0) {
+    return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [] };
+  }
   if (MEMORY_LOOKUP_PATTERN.test(userText) || isUnderspecifiedSoftwareVersionRequest(userText)) {
     return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [] };
   }
