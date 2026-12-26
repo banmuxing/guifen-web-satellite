@@ -12,7 +12,7 @@
 
 ## Ollama（Windows LAN）
 
-Windows Ollama 桌面应用的 Settings → Context Length 必须与 Core 的 OLLAMA_CONTEXT_WINDOW_TOKENS 保持一致。当前用户已通过 ollama ps 确认 qwen3.5:9b-q4_K_M 实际运行上下文为 16384。
+Windows Ollama 桌面应用的 Settings → Context Length 必须与 Core 的 OLLAMA_CONTEXT_WINDOW_TOKENS 保持一致。该模型的本地 Ollama 元数据显示其模型声明上限为 262144（256K）；这只是该模型的上限，不是开源模型的统一最大值。当前用户已通过 ollama ps 确认实际运行上下文为 16384。Core 模型目录将模型声明上限与运行时窗口分开记录，且该本地能力证据仍标记为未验证。
 
 建议生产配置：
 

@@ -25,3 +25,9 @@ test("candidate selection enforces capability, context and worst-case price cons
   assert.deepEqual(selectModelCandidates({ requiredCapabilities: ["vision", "tool-calling"], now: beforeExpiry }).map(model => model.modelId), ["deepseek-flash"]);
   assert.deepEqual(selectModelCandidates({ requiredCapabilities: ["vision", "tool-calling"], maximumOutputCostMicrosCny: 1, now: beforeExpiry }), []);
 });
+
+test("records the Ollama model-declared maximum separately from the configured runtime window", () => {
+  const local = MODEL_CATALOG.find(model => model.providerId === "ollama" && model.modelId === "qwen3.5:9b-q4_K_M")!;
+  assert.equal(local.contextWindow, 262_144);
+  assert.equal(local.capabilityEvidence.status, "unverified");
+});
