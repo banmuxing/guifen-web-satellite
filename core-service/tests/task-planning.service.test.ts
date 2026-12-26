@@ -11,6 +11,7 @@ import { ExternalToolRegistry } from "../src/external-tools/external-tool.regist
 import { ModelService } from "../src/model/model.service.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
+import { fitOllamaContext } from "../src/model/ollama-context-budget.js";
 
 const directories: string[] = [];
 const config = { deepseekModelId: "deepseek-flash", defaultTimeoutMs: 10_000, defaultMaxOutputTokens: 256, defaultReasoning: "disabled" as const };
@@ -110,6 +111,33 @@ describe("TaskPlanningService", () => {
     });
     assert.equal(replay.plan?.id, plan.id);
     assert.equal(state.getCalls(), 1);
+    state.database.close();
+  });
+
+  it("fits a planning request with long prior history inside the Ollama input budget", async () => {
+    const state = setup();
+    const current = "帮我制定项目升级计划";
+    const history = [
+      { role: "system" as const, content: "safety", contextPriority: "required" as const },
+      { role: "system" as const, content: "identity", contextPriority: "required" as const },
+      ...Array.from({ length: 8 }, (_, index) => [
+        { role: "user" as const, content: "旧问题 " + index + "。" + "背景资料".repeat(250), contextPriority: "optional" as const },
+        { role: "assistant" as const, content: "旧回答 " + index + "。" + "解释内容".repeat(250), contextPriority: "optional" as const }
+      ]).flat(),
+      { role: "user" as const, content: current, contextPriority: "required" as const }
+    ];
+    await state.planner.propose({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      sourceTurnId: state.turn.id, requestId: "planner-budget-test", userText: current,
+      contextMessages: history
+    });
+    const captured = state.getCaptured();
+    assert.ok(captured);
+    const fitted = fitOllamaContext({ messages: captured.messages, maxOutputTokens: 512 });
+    assert.equal(fitted.ok, true, `estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}`);
+    assert.ok(fitted.messages.some(message => message.role === "system" && message.content.includes("任务规划提案器")));
+    assert.ok(fitted.messages.some(message => message.role === "user" && message.content === current));
+    assert.equal(fitted.messages.some(message => message.content.includes("旧问题 0")), false);
     state.database.close();
   });
 
