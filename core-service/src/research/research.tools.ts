@@ -86,7 +86,29 @@ export function createResearchTools(
     maxOutputCharacters: 400_000,
     execute: async (input, context) => {
       const page = await readPage(input.url, context.signal);
-      const deliveredText = truncateUtf8(page.text, 384_000);
+      const isGitHubReleasesPage = /^https:\/\/github\\.com\\/[^/]+\\/[^/]+\\/releases(?:[/?#]|$)/iu.test(input.url);
+      // Release pages are often very long. The separate GitHub API tool carries
+      // the structured release collection; keep a bounded page excerpt here so
+      // the HTML evidence can be cross-checked without exhausting a small model
+      // context. The excerpt is explicitly marked and never treated as complete.
+      const deliveryLimitBytes = isGitHubReleasesPage ? 1_800 : 384_000;
+      const deliveredText = truncateUtf8(page.text, deliveryLimitBytes);
+      const excerptTruncated = deliveredText.length < page.text.length;
+      const sourceEvidence = page.sourceEvidence ?? [{
+        url: page.url, role: "primary-page", extractedCharacters: page.contentCharacters,
+        extractedUtf8Bytes: Buffer.byteLength(page.text, "utf8"),
+        extractedSha256: createHash("sha256").update(page.text, "utf8").digest("hex"),
+        deliveredStartCharacter: 0, deliveredEndCharacter: deliveredText.length,
+        deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
+      }];
+      const deliveredSourceEvidence = isGitHubReleasesPage && sourceEvidence.length === 1
+        ? [{
+            ...sourceEvidence[0],
+            deliveredStartCharacter: 0,
+            deliveredEndCharacter: deliveredText.length,
+            deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
+          }]
+        : sourceEvidence;
       return {
         ok: true,
         trust: "untrusted_public_data",
@@ -104,17 +126,11 @@ export function createResearchTools(
         contentCharacters: page.contentCharacters,
         contentQuality: page.contentQuality ?? "substantive",
         contentQualityReasons: page.contentQualityReasons ?? [],
-        sourceEvidence: page.sourceEvidence ?? [{
-          url: page.url, role: "primary-page", extractedCharacters: page.contentCharacters,
-          extractedUtf8Bytes: Buffer.byteLength(page.text, "utf8"),
-          extractedSha256: createHash("sha256").update(page.text, "utf8").digest("hex"),
-          deliveredStartCharacter: 0, deliveredEndCharacter: deliveredText.length,
-          deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
-        }],
+        sourceEvidence: deliveredSourceEvidence,
         contentUtf8Bytes: Buffer.byteLength(page.text, "utf8"),
         contentSha256: createHash("sha256").update(page.text, "utf8").digest("hex"),
         contentTruncated: page.contentTruncated,
-        excerptTruncated: Buffer.byteLength(page.text, "utf8") > 384_000,
+        excerptTruncated,
         extractionMethod: page.extractionMethod,
         ...(page.linkedContentSource ? { linkedContentSource: page.linkedContentSource } : {}),
         textCharacters: deliveredText.length,
