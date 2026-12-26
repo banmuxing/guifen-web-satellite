@@ -91,7 +91,7 @@ export function createResearchTools(
       // the structured release collection; keep a bounded page excerpt here so
       // the HTML evidence can be cross-checked without exhausting a small model
       // context. The excerpt is explicitly marked and never treated as complete.
-      const deliveryLimitBytes = isGitHubReleasesPage ? 1_800 : 384_000;
+      const deliveryLimitBytes = isGitHubReleasesPage ? 1_200 : 384_000;
       const deliveredText = truncateUtf8(page.text, deliveryLimitBytes);
       const excerptTruncated = deliveredText.length < page.text.length;
       const sourceEvidence = page.sourceEvidence ?? [{
