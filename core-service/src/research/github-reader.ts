@@ -311,7 +311,7 @@ async function readExactGitHubReleasesApiUrl(
 ): Promise<GitHubPage> {
   const value = await requestJson(parsed.url.toString(), signal, request, apiRequests);
   if (!Array.isArray(value)) throw new Error("GITHUB_API_RESPONSE_INVALID");
-  const entries = value.slice(0, 10).map(item => {
+  const allEntries = value.map(item => {
     if (!isRecord(item) || typeof item.draft !== "boolean" || typeof item.prerelease !== "boolean") {
       throw new Error("GITHUB_API_RESPONSE_INVALID");
     }
@@ -329,8 +329,9 @@ async function readExactGitHubReleasesApiUrl(
     return { tag_name: tagName, name, published_at: publishedAt,
       prerelease: item.prerelease, draft: item.draft, html_url: parsedUrl.toString() };
   });
-  const newestByDate = (predicate: (entry: typeof entries[number]) => boolean): string | null =>
-    [...entries].filter(entry => !entry.draft && predicate(entry) && entry.published_at !== null)
+  const entries = allEntries.slice(0, 5);
+  const newestByDate = (predicate: (entry: typeof allEntries[number]) => boolean): string | null =>
+    [...allEntries].filter(entry => !entry.draft && predicate(entry) && entry.published_at !== null)
       .sort((left, right) => Date.parse(right.published_at!) - Date.parse(left.published_at!))[0]?.tag_name ?? null;
   const evidence = {
     repository: `${parsed.owner}/${parsed.repo}`,
@@ -338,6 +339,7 @@ async function readExactGitHubReleasesApiUrl(
     requested_api_url: parsed.url.toString(),
     returned_count: value.length,
     included_count: entries.length,
+    entries_truncated: value.length > entries.length,
     latest_stable_tag_within_response: newestByDate(entry => !entry.prerelease),
     latest_prerelease_tag_within_response: newestByDate(entry => entry.prerelease),
     entries
