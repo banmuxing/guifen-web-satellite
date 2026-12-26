@@ -117,7 +117,7 @@ describe("CognitionService", () => {
   });
 
   it("adds research policy only when the current request requires research", async () => {
-    let captured: ModelRequest | null = null;
+    const captured: ModelRequest[] = [];
     const state = setup(async request => {
       captured = request;
       return response(request);
