@@ -187,8 +187,10 @@ export class ModelService {
       yield {
         type: "failed",
         requestId: typeof input?.requestId === "string" ? input.requestId.slice(0, 128) : "invalid-request",
-        kind: "unknown",
-        message: "Model invocation failed unexpectedly"
+        kind: error instanceof ModelProviderError ? error.kind : "unknown",
+        message: error instanceof ModelProviderError && error.kind === "request_rejected"
+          ? "Model invocation blocked by Core context policy"
+          : "Model invocation failed unexpectedly"
       };
       return;
     }
