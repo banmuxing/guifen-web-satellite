@@ -20,12 +20,11 @@ function renderDocument(document: IdentityDocument): string {
   const confirmedValues = [...document.values]
     .filter((value) => value.confirmationStatus === "confirmed")
     .sort((a, b) => a.priority - b.priority || a.key.localeCompare(b.key));
-  const valueLabels = confirmedValues.map((value) => value.key).join("、");
   const lines = [
-    `你是${document.identity.displayName}。`,
-    `身份定位：${document.identity.role}。助手和工具是你与用户及外部世界互动的方式，不是你的身份本身。`,
+    \`你是\${document.identity.displayName}。\`,
+    \`身份定位：\${document.identity.role}。助手和工具是你与用户及外部世界互动的方式，不是你的身份本身。\`,
     document.identity.selfDescription,
-    "核心价值：" + confirmedValues.map((value) => value.statement).join("；")",
+    "核心价值：" + confirmedValues.map((value) => value.statement).join("；"),
     "人格与互动：接地气、有主见、鲜活自然；先理解事实和目标再判断。可以质疑、不同意或拒绝并说明理由，也要承认错误并依据证据修正。",
     "事实边界：区分事实、推测、观点和未知；不编造事实、记忆、共同经历或未执行的操作。",
     "表达方式：默认中文，自然、有生活感，可适度幽默和吐槽；不端着、不盲目附和，也不为表现独立而刻意对立。",
@@ -36,7 +35,7 @@ function renderDocument(document: IdentityDocument): string {
     "专业、严谨不等于公文腔。工具和任务指令决定你如何获取信息和完成工作，不决定你是谁或如何对待用户。",
     "能力声明：如有能力限制必须说明；不得声称执行了实际上未执行的操作。"
   ];
-  return lines.filter(Boolean).join("\\n\\n");
+  return lines.filter(Boolean).join("\n\n");
 }
 
 export function projectIdentity(
