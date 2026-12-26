@@ -608,13 +608,21 @@ export class CognitionService {
       ? extractExplicitWeatherLocation(latestUserText) ?? (weatherFollowUp ? previousWeatherLocation : null)
       : null;
     let definitions: ModelToolDefinition[] = (weatherIntent || webSearch ? [] : this.tools.list())
-      .filter(tool => tool.id !== "weather_lookup")
       .filter(tool => {
-        if (!["web_search", "read_public_page", "read_github_releases"].includes(tool.id)) return true;
-        if (!researchIntent.required) return false;
-        return (tool.id === "web_search" && researchIntent.allowSearch) ||
-          (tool.id === "read_public_page" && (researchIntent.requiredPageUrls.length > 0 || researchIntent.allowSearch)) ||
-          (tool.id === "read_github_releases" && (researchIntent.requiredGitHubApiUrls.length > 0 || explicitGitHubApiIntent));
+        // Research turns must expose only the specific public-read research tools
+        // required by this request. Other registered tools (including unrelated
+        // MCP integrations) add schema tokens without helping this research task.
+        if (researchIntent.required) {
+          if (tool.id === "web_search") return researchIntent.allowSearch;
+          if (tool.id === "read_public_page") {
+            return researchIntent.requiredPageUrls.length > 0 || researchIntent.allowSearch;
+          }
+          if (tool.id === "read_github_releases") {
+            return researchIntent.requiredGitHubApiUrls.length > 0 || explicitGitHubApiIntent;
+          }
+          return false;
+        }
+        return !["weather_lookup", "web_search", "read_public_page", "read_github_releases"].includes(tool.id);
       })
       .map(tool => ({
         type: "function",
