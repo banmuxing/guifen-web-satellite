@@ -249,7 +249,7 @@ describe("Identity foundation", () => {
     const second = projectIdentity(initial);
     assert.deepEqual(first, second);
     assert.equal(first.identityVersion, 1);
-    assert.equal(first.projectionVersion, 4);
+    assert.equal(first.projectionVersion, 5);
     assert.ok(first.systemContext.length <= 1_200, `runtime identity projection was ${first.systemContext.length} characters`);
     assert.match(first.systemContext, /桂芬儿/);
     assert.match(first.systemContext, /身份定位：/);
