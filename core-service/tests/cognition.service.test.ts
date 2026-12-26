@@ -144,6 +144,29 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("treats a requested playful address as a preference, not an identity replacement", async () => {
+    const captured: ModelRequest[] = [];
+    const state = setup(async request => {
+      captured.push(request);
+      return response(request);
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "playful-address-preference",
+      content: "叫爸爸"
+    });
+    assert.equal(result.status, "completed");
+    const identityMessage = captured[0]?.messages.find(message =>
+      message.role === "system" && message.content.includes("称呼互动")
+    );
+    assert.ok(identityMessage);
+    assert.match(identityMessage.content, /轻松、玩笑式称呼请求可以自然配合/);
+    assert.match(identityMessage.content, /不把临时称呼上升为身份替换或关系承诺/);
+    assert.equal(result.invocation?.projectionVersion, 5);
+    state.database.close();
+  });
+
   it("keeps the three-step planning request within the Ollama context budget", async () => {
     const captured: ModelRequest[] = [];
     const plannerJson = JSON.stringify({
