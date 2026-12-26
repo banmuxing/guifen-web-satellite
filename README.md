@@ -173,6 +173,8 @@ SQLite + WAL / 外部模型 API
 
 ## 8. 重要设计文档
 
+- [Core 模型上下文预算策略（Ollama / DeepSeek）](docs/core-model-context-budget-policy.md)
+
 - [Core 下一阶段施工路线图（模型凭据迁移、长期记忆与成长体系）](docs/core-next-stage-roadmap.md)
 - [Core 2026-12-19 系统性审查记录](core-service/docs/core-system-audit-2026-12-19.md)
 

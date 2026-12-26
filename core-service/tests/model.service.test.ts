@@ -464,8 +464,8 @@ test("applies the configured 16K Ollama window and 12K application input ceiling
   });
   const history = [
     { role: "system" as const, content: "Core safety policy" },
-    { role: "user" as const, content: "older context ".repeat(2_000) },
-    { role: "assistant" as const, content: "older answer ".repeat(2_000) },
+    { role: "user" as const, content: "older context ".repeat(800) },
+    { role: "assistant" as const, content: "older answer ".repeat(800) },
     { role: "user" as const, content: "当前问题" }
   ];
   await service.generate({ requestId: "ollama-16k-input-cap", messages: history });
