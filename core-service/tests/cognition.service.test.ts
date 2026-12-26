@@ -16,6 +16,10 @@ import { TaskPlanRepository } from "../src/planning/task-plan.repository.js";
 import { ResearchExecutionRepository } from "../src/cognition/research-execution.repository.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
+import { createResearchTools } from "../src/research/research.tools.js";
+import type { PublicPage } from "../src/research/page-reader.js";
+import type { GitHubPage } from "../src/research/github-reader.js";
+import { fitOllamaContext } from "../src/model/ollama-context-budget.js";
 
 const directories: string[] = [];
 function openTestDatabase() {
@@ -136,6 +140,62 @@ describe("CognitionService", () => {
       .map(message => message.content)
       .join("\n");
     assert.match(systemText, /本轮属于联网研究任务/);
+    state.database.close();
+  });
+
+  it("keeps explicit GitHub page and API evidence usable within the Ollama budget when the page excerpt is bounded", async () => {
+    const pageUrl = "https://github.com/docker/compose/releases";
+    const apiUrl = "https://api.github.com/repos/docker/compose/releases?per_page=10";
+    const longText = "Docker Compose release notes and version metadata. ".repeat(300);
+    const page: PublicPage = {
+      requestedUrl: pageUrl, url: pageUrl, title: "Releases · docker/compose",
+      contentType: "text/html", rawContentType: "text/html; charset=utf-8",
+      sourceType: "html", statusCode: 200, responseBytes: Buffer.byteLength(longText, "utf8"),
+      candidateCharacters: { main: longText.length, article: longText.length, document: longText.length },
+      text: longText, contentCharacters: longText.length, contentTruncated: false,
+      extractionMethod: "main", fetchedAt: "2026-12-26T00:00:00.000Z"
+    };
+    const api: GitHubPage = {
+      url: apiUrl, title: "docker/compose · exact GitHub Releases API response",
+      contentType: "application/vnd.github+json",
+      text: JSON.stringify({
+        repository: "docker/compose", record_type: "github_releases_api_collection",
+        requested_api_url: apiUrl, returned_count: 10, included_count: 2,
+        latest_stable_tag_within_response: "v2.40.3",
+        latest_prerelease_tag_within_response: "v2.41.0-rc.1",
+        entries: [
+          { tag_name: "v2.40.3", name: "v2.40.3", published_at: "2026-12-20T00:00:00Z", prerelease: false, draft: false, html_url: "https://github.com/docker/compose/releases/tag/v2.40.3" },
+          { tag_name: "v2.41.0-rc.1", name: "v2.41.0-rc.1", published_at: "2026-12-21T00:00:00Z", prerelease: true, draft: false, html_url: "https://github.com/docker/compose/releases/tag/v2.41.0-rc.1" }
+        ]
+      }),
+      fetchedAt: "2026-12-26T00:00:00.000Z", sourceType: "github_api",
+      apiRequests: [{ url: apiUrl, statusCode: 200, contentType: "application/json", resultKind: "array", itemCount: 10 }]
+    };
+    const registry = new ExternalToolRegistry();
+    for (const tool of createResearchTools(undefined, {
+      readPublicPage: async () => page,
+      readGitHubResource: async () => api
+    })) registry.register(tool);
+    const captured: ModelRequest[] = [];
+    const state = setup(async request => {
+      captured.push(request);
+      return response(request);
+    }, registry);
+    const result = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "bounded-github-release-research",
+      content: "请读取并核实以下 Docker Compose 官方来源，给出最新正式 Release，并区分预发布版本：\n" + pageUrl + "\n" + apiUrl
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(captured.length, 1);
+    const fitted = fitOllamaContext({
+      messages: captured[0]!.messages,
+      tools: captured[0]!.tools,
+      maxOutputTokens: 512
+    });
+    assert.equal(fitted.ok, true, `estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}`);
+    assert.match(result.assistantMessage?.content ?? "", /有限摘录/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /研究证据未达到用户要求/);
     state.database.close();
   });
 
