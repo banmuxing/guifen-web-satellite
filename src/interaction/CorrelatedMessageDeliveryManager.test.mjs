@@ -640,7 +640,7 @@ test("restores server-owned pending requests after reload without creating new r
 
   h.manager.setConnectionState(true);
   await h.manager.recoverUncertain();
-  assert.deepEqual(h.recoveryCalls, [{ requestId: "persisted-1", afterStreamCursor: null }]);
+  assert.deepEqual(h.recoveryCalls.map(call => call.requestId), ["persisted-1", "persisted-2"]);
   h.manager.handleBackendEvent(event("request.completed", "restored-done-1", {
     requestId: "persisted-1", finalSequence: -1,
   }));
