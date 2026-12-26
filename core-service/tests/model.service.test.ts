@@ -394,3 +394,34 @@ test("rejects Ollama dispatch when mandatory context alone exceeds the safe budg
   );
   assert.equal(called, false);
 });
+
+
+test("records an auditable preflight rejection before any Ollama dispatch", async () => {
+  let called = false;
+  let failureCode: string | undefined;
+  let auditedRequest: ModelRequest | undefined;
+  const service = new ModelService(fakeProvider(async () => {
+    called = true;
+    return response;
+  }, async function* () {}, false, "ollama"), config);
+  service.setRequestAuditFactory(request => {
+    auditedRequest = request;
+    return {
+      onDispatch: () => undefined,
+      onHttpResponse: () => undefined,
+      onComplete: () => undefined,
+      onFailure: (_kind, code) => { failureCode = code; }
+    };
+  });
+  await assert.rejects(service.generate({
+    requestId: "ollama-context-preflight-audit",
+    messages: [
+      { role: "system", content: "不可裁剪的安全规则 ".repeat(5_000), contextPriority: "required" },
+      { role: "user", content: "当前请求", contextPriority: "required" }
+    ]
+  }), (error: unknown) => error instanceof ModelProviderError &&
+    error.kind === "request_rejected" && error.diagnosticCode?.startsWith("OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_"));
+  assert.equal(called, false);
+  assert.equal(auditedRequest?.requestId, "ollama-context-preflight-audit");
+  assert.match(failureCode ?? "", /^OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_\\d+_MAX_INPUT_\\d+$/);
+});
