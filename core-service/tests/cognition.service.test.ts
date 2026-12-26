@@ -358,6 +358,13 @@ describe("CognitionService", () => {
       maxOutputTokens: 512
     });
     assert.equal(fitted.ok, true, `estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}; messages=${JSON.stringify(captured[0]!.messages.map(message => ({ role: message.role, chars: message.content.length, priority: message.contextPriority, preview: message.content.slice(0, 36) })))}; tools=${JSON.stringify(captured[0]!.tools ?? []).length}`);
+    const audit = state.database.prepare(
+      "SELECT public_page_count, public_page_source_hashes_json FROM model_request_audits WHERE request_id = ?"
+    ).get(result.invocation!.id) as { public_page_count: number; public_page_source_hashes_json: string };
+    assert.equal(audit.public_page_count, 2);
+    const sourceHashes = JSON.parse(audit.public_page_source_hashes_json) as Array<{ deliveredHashVerified: boolean | null }>;
+    assert.ok(sourceHashes.length >= 2 && sourceHashes.every(source => source.deliveredHashVerified === true),
+      "the compact excerpts must retain verifiable delivery hashes in the model-request audit");
     assert.match(result.assistantMessage?.content ?? "", /有限摘录/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /研究证据未达到用户要求/);
     state.database.close();
