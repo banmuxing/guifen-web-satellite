@@ -107,7 +107,7 @@ describe("CognitionService", () => {
     assert.equal(result.status, "completed");
     assert.ok(captured);
     const systemMessages = captured.messages.filter(message => message.role === "system");
-    const systemText = systemMessages.map(message => message.content).join("\\n");
+    const systemText = systemMessages.map(message => message.content).join("\n");
     assert.ok(systemText.length < 1_800, `routine system context was ${systemText.length} characters`);
     assert.match(systemText, /不可信资料/);
     assert.match(systemText, /桂芬儿/);
