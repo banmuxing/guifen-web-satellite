@@ -62,7 +62,7 @@ export class ModelService {
     private provider: ModelProvider,
     private readonly config: Pick<
       ModelRuntimeConfig,
-      "deepseekModelId" | "defaultTimeoutMs" | "researchTimeoutMs" | "defaultMaxOutputTokens" | "defaultReasoning" | "defaultTemperature" | "ollamaContextWindowTokens" | "ollamaContextSafetyMarginTokens" | "ollamaMaxInputTokens"
+      "deepseekModelId" | "defaultTimeoutMs" | "reasoningTimeoutMs" | "researchTimeoutMs" | "defaultMaxOutputTokens" | "defaultReasoning" | "defaultTemperature" | "ollamaContextWindowTokens" | "ollamaContextSafetyMarginTokens" | "ollamaMaxInputTokens"
     >
   ) {
     this.activeModelId = config.deepseekModelId;
@@ -178,7 +178,9 @@ export class ModelService {
       const taskType = routing?.taskType ?? input.taskType;
       const timeoutMs = taskType === "research"
         ? (this.config.researchTimeoutMs ?? Math.max(this.config.defaultTimeoutMs, 180_000))
-        : this.config.defaultTimeoutMs;
+        : taskType === "planning" || taskType === "complex_reasoning"
+          ? (this.config.reasoningTimeoutMs ?? Math.max(this.config.defaultTimeoutMs, 120_000))
+          : this.config.defaultTimeoutMs;
       const providerOutputBudget = provider.providerId === "ollama"
         ? ollamaOutputBudget(
             routedOutputBudget,
@@ -242,7 +244,9 @@ export class ModelService {
       const taskType = routing?.taskType ?? input.taskType;
       const timeoutMs = taskType === "research"
         ? (this.config.researchTimeoutMs ?? Math.max(this.config.defaultTimeoutMs, 180_000))
-        : this.config.defaultTimeoutMs;
+        : taskType === "planning" || taskType === "complex_reasoning"
+          ? (this.config.reasoningTimeoutMs ?? Math.max(this.config.defaultTimeoutMs, 120_000))
+          : this.config.defaultTimeoutMs;
       const providerOutputBudget = provider.providerId === "ollama"
         ? ollamaOutputBudget(
             routedOutputBudget,
