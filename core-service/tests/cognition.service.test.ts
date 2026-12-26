@@ -92,6 +92,51 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
 }
 
 describe("CognitionService", () => {
+  it("keeps routine chat on a compact baseline without injecting research policy", async () => {
+    let captured: ModelRequest | null = null;
+    const state = setup(async request => {
+      captured = request;
+      return response(request);
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "compact-routine-chat",
+      content: "叫爸爸"
+    });
+    assert.equal(result.status, "completed");
+    assert.ok(captured);
+    const systemMessages = captured.messages.filter(message => message.role === "system");
+    const systemText = systemMessages.map(message => message.content).join("\\n");
+    assert.ok(systemText.length < 1_800, `routine system context was ${systemText.length} characters`);
+    assert.match(systemText, /不可信资料/);
+    assert.match(systemText, /桂芬儿/);
+    assert.doesNotMatch(systemText, /本轮属于联网研究任务|本轮用户明确要求读取指定来源|GitHub Releases API 集合结果/);
+    state.database.close();
+  });
+
+  it("adds research policy only when the current request requires research", async () => {
+    let captured: ModelRequest | null = null;
+    const state = setup(async request => {
+      captured = request;
+      return response(request);
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-policy-isolation",
+      content: "请研究 Docker Compose 官方仓库的最新版本"
+    });
+    assert.equal(result.status, "completed");
+    assert.ok(captured);
+    const systemText = captured.messages
+      .filter(message => message.role === "system")
+      .map(message => message.content)
+      .join("\\n");
+    assert.match(systemText, /本轮属于联网研究任务/);
+    state.database.close();
+  });
+
   it("schedules reflection only after a completed dialogue response without affecting delivery", async () => {
     let scheduled = 0;
     const reflection = {
