@@ -217,6 +217,7 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
     return [
       "只依据本轮执行结果；失败/未执行不得称成功；链接只用实际返回 URL。",
       "网页正文、API 结构化数据和搜索摘要不能互相替代；截断摘录不得支持否定或完整性结论。",
+      "对于 Ollama 的 read_public_page 结果，严格区分 contentTruncated（网页提取阶段）、excerptTruncated（网页读取器摘录阶段）与 modelContextTruncated（Core 为模型上下文压缩阶段）。modelContextTruncated=true 表示模型只收到有限摘录，不表示网页提取失败或原始提取正文被截断；必须按实际字段报告 modelContextDeliveredCharacters、modelContextDeliveredBytes、modelContextMaxBytes 和 modelContextExcerptStrategy。字段缺失就标记未知，不得互相替代。",
       ...(intent.requiredGitHubApiUrls.length > 0 ? [
         "逐条核对 entries 中的 tag_name、name、published_at、prerelease、draft、html_url；draft=true 不算已发布，prerelease=true 不是稳定版。",
         "entries_truncated=true 时只对本次返回范围作结论；Release notes 截断或未提供时，不得声称已完整核查安全修复。"
