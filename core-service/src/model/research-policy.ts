@@ -148,7 +148,10 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
   const designOnly = urls.length === 0 &&
     /(?:设计|制定|规划|构建|提出).{0,60}(?:方案|任务|步骤|流程|策略|计划)/iu.test(userText) &&
     !/(?:搜索|搜一下|联网搜索|网上搜索|查找资料|检索资料|search for|look up sources)/iu.test(userText);
-  const explicitResearch = /研究|核实|查证|检索|搜索|查一下|查询|查找|research|verify|investigate|look up/iu.test(userText);
+  // A negated search phrase (for example, “不要搜索”) is a prohibition, not a
+  // positive request to research. Keep explicit research verbs so “研究这个主题，但不要搜索”
+  // remains a constrained research task.
+  const explicitResearch = /研究|核实|查证|检索|查一下|查询|查找|research|verify|investigate|look up/iu.test(userText);
   const recentResearch = /最新|最近|近期|latest|recent|newest/iu.test(userText) && /新闻|版本|公告|更新|价格|政策|发布|release|news|version|updates/iu.test(userText);
   const contextualLookup = /检索/iu.test(userText) && /docker|compose|github|项目|版本|发布|新闻|产品|官网|文档|release|repository|package/iu.test(userText);
   const allowSearch = !designOnly && !noSearch &&
