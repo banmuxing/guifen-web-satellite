@@ -42,6 +42,9 @@ export class CorrelatedMessageDeliveryManager {
   private failedMessageId: string | null = null;
   private timeoutHandle: unknown | null = null;
   private recoveryPromise: Promise<void> | null = null;
+  private readonly recoveryQueue: string[] = [];
+  private readonly queuedRecoveryMessageIds = new Set<string>();
+  private readonly recoveryInFlightMessageIds = new Set<string>();
   private disposed = false;
   private dispatching = false;
   private recoveryIncomplete = false;
@@ -306,35 +309,46 @@ export class CorrelatedMessageDeliveryManager {
   }
 
   /**
-   * Recover the one uncertain request without resubmitting it. A query/replay
-   * adapter must return canonical events carrying the original requestId.
+   * Reconcile every uncertain request independently. Each original requestId
+   * is queried at most once per recovery pass; unresolved requests remain
+   * uncertain and are retried only on a later explicit/reconnect recovery pass.
    */
   async recoverUncertain(): Promise<void> {
-    if (this.disposed || !this.connected || !this.blockedMessageId) return;
+    if (this.disposed || !this.connected) return;
+    for (const message of this.messages) {
+      if (message.state !== "uncertain" || !message.requestId) continue;
+      if (this.queuedRecoveryMessageIds.has(message.messageId)
+        || this.recoveryInFlightMessageIds.has(message.messageId)) continue;
+      this.recoveryQueue.push(message.messageId);
+      this.queuedRecoveryMessageIds.add(message.messageId);
+    }
     if (this.recoveryPromise) return this.recoveryPromise;
 
-    const messageId = this.blockedMessageId;
-    const message = this.find(messageId);
-    const requestId = message?.requestId;
-    if (!requestId) {
-      this.reportFault({ code: "delivery.recovery-missing-request-id", message: "不确定消息缺少 requestId" });
-      return;
-    }
-
-    const task = this.performRecovery(requestId, messageId);
+    const task = this.drainRecoveryQueue();
     this.recoveryPromise = task;
     try { await task; }
     finally {
       if (this.recoveryPromise === task) this.recoveryPromise = null;
-      // Continue with the next restored server-owned request only after the
-      // previous one reached a terminal state. An unresolved request is never
-      // polled in a tight loop and continues to block the FIFO.
-      if (this.connected && this.blockedMessageId && this.blockedMessageId !== messageId) {
-        void this.recoverUncertain();
-      }
-      // An unresolved historical request is not a conversation-wide send lock.
-      // Core serializes model execution and preserves conversation history order.
+      // A request may become uncertain while the previous query is in flight.
+      // Drain it once without polling unresolved requests repeatedly.
+      if (this.connected && this.recoveryQueue.length > 0) void this.recoverUncertain();
       this.pump();
+    }
+  }
+
+  private async drainRecoveryQueue(): Promise<void> {
+    while (!this.disposed && this.connected && this.recoveryQueue.length > 0) {
+      const messageId = this.recoveryQueue.shift()!;
+      this.queuedRecoveryMessageIds.delete(messageId);
+      const message = this.find(messageId);
+      const requestId = message?.requestId;
+      if (!message || message.state !== "uncertain" || !requestId) continue;
+      this.recoveryInFlightMessageIds.add(messageId);
+      try {
+        await this.performRecovery(requestId, messageId);
+      } finally {
+        this.recoveryInFlightMessageIds.delete(messageId);
+      }
     }
   }
 
@@ -345,7 +359,9 @@ export class CorrelatedMessageDeliveryManager {
         this.reportFault({ code: "delivery.recovery-invalid-result", message: "后台恢复接口未返回事件数组", requestId });
         return;
       }
-      if (this.disposed || !this.connected || this.blockedMessageId !== messageId) return;
+      const current = this.find(messageId);
+      if (this.disposed || !this.connected || current?.state !== "uncertain"
+        || this.requestToMessage.get(requestId) !== messageId) return;
 
       for (const event of events) {
         if (!isBackendEvent(event)) {
@@ -354,13 +370,14 @@ export class CorrelatedMessageDeliveryManager {
         }
         // Event-resume may return a shared ordered stream containing several
         // requestIds. The tracker advances its global cursor for unrelated
-        // requests but never assigns their events to this active message.
+        // requests but never assigns their events to this request.
         this.handleBackendEvent(event);
-        if (this.disposed || !this.connected || this.blockedMessageId !== messageId) break;
+        const latest = this.find(messageId);
+        if (this.disposed || !this.connected || latest?.state !== "uncertain"
+          || this.requestToMessage.get(requestId) !== messageId) break;
       }
       // No event, or only request.accepted/output deltas, deliberately leaves
-      // the request uncertain and the FIFO blocked. A later reconnect/manual
-      // recovery can query again; this method never retries request.submit.
+      // this request uncertain. Other uncertain requestIds are still reconciled.
     } catch (error) {
       this.reportFault({
         code: "delivery.recovery-failed",
