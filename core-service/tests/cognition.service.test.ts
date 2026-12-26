@@ -160,7 +160,7 @@ describe("CognitionService", () => {
       contentType: "application/vnd.github+json",
       text: JSON.stringify({
         repository: "docker/compose", record_type: "github_releases_api_collection",
-        requested_api_url: apiUrl, returned_count: 10, included_count: 2,
+        requested_api_url: apiUrl, returned_count: 10, included_count: 5,
         latest_stable_tag_within_response: "v2.40.3",
         latest_prerelease_tag_within_response: "v2.41.0-rc.1",
         entries_truncated: true,
