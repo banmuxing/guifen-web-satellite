@@ -73,6 +73,22 @@ test("does not invoke web research when the user is only evaluating Core researc
   }
 });
 
+test("routes historical research evidence audits to existing context without starting new research", async () => {
+  const { classifyResearchIntent, buildResearchTaskContext } = await import("../src/model/research-policy.js");
+  const prompts = [
+    "请对你刚才的 Docker Compose 研究报告进行一次证据审计纠错。不要重新研究项目，也不要重新调用工具。只根据本轮已经存在的工具执行记录和模型上下文交付记录回答。",
+    "请做一次研究执行记录审计，只根据上一轮已有的工具记录核对结论，不要联网搜索。",
+    "对已有研究报告做证据审计，依据已提供的执行记录，不要重复调用研究工具。"
+  ];
+  for (const prompt of prompts) {
+    const intent = classifyResearchIntent(prompt);
+    assert.deepEqual(intent, {
+      required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: []
+    });
+    assert.equal(buildResearchTaskContext(prompt, intent), null);
+  }
+});
+
 test("keeps contextual project retrieval eligible for web research", async () => {
   const { classifyResearchIntent } = await import("../src/model/research-policy.js");
   const intent = classifyResearchIntent("检索 Docker Compose 的最新版本");
