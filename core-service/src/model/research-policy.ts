@@ -215,7 +215,7 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
   }
   if (intent?.requiredPageUrls.length || intent?.requiredGitHubApiUrls.length) {
     return [
-      "只依据本轮工具执行结果；失败或未执行不得称成功，来源链接只引用本轮实际返回 URL。",
+      "只依据本轮执行结果；失败/未执行不得称成功；链接只用实际返回 URL。",
       "网页正文、API 结构化数据和搜索摘要不能互相替代；截断摘录不得支持否定或完整性结论。",
       ...(intent.requiredGitHubApiUrls.length > 0 ? [
         "逐条核对 entries 中的 tag_name、name、published_at、prerelease、draft、html_url；draft=true 不算已发布，prerelease=true 不是稳定版。",
