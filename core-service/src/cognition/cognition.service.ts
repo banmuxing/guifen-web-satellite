@@ -473,8 +473,8 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
     const sourceUrl = String(data.url ?? "");
     const isGitHubRepositoryHome = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/iu.test(sourceUrl);
     const isGitHubReleasesPage = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(sourceUrl);
-    // Keep a short, useful release-note excerpt for synthesis. Full extracted text,
-    // hashes and source evidence remain in the immutable execution/audit records.
+    // Keep a short, useful release-note excerpt for synthesis. The full extracted
+    // page is used transiently; source hashes and execution metadata remain auditable.
     const maxBytes = isGitHubRepositoryHome ? 80 : isGitHubReleasesPage ? 520 : 1_200;
     const releaseExcerpt = isGitHubReleasesPage
       ? extractGitHubReleaseExcerpt(originalText, maxBytes)
