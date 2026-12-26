@@ -514,8 +514,11 @@ export class CognitionService {
     const researchTaskContext = buildResearchTaskContext(latestUserText, researchIntent);
     if (researchTaskContext) {
       const scopedResearchContext = [
-        "研究证据：网页正文、GitHub API 结构化数据和搜索摘要不可互相替代；来源归属以实际 URL 与 sourceEvidence 为准。",
-        "只依据本轮读取结果；截断摘录可支持其中直接可见的事实，不可支持否定或完整性结论；证据不足标记“未核实”。",
+        "研究专用证据规则：网页正文、GitHub API 结构化数据和搜索摘要不可互相替代；来源归属以实际 URL 与 sourceEvidence 为准。",
+        "搜索结果标题和摘要只能用于发现线索；优先读取官方或一手来源正文。",
+        "涉及最新信息时，区分产品发布日期、事件发生日期、媒体报道日期和网页更新时间。",
+        "证据不足时明确标注“未核实”；没有可用来源时，坦诚说明无法核实。",
+        "未采信来源和明确排除的来源不得出现在参考来源列表中；截断摘录不能支持否定或完整性结论。",
         researchTaskContext
       ].join("\n\n");
       const insertionIndex = Math.max(0, messages.length - 1);
