@@ -266,11 +266,11 @@ describe("GitHub official API research reader", () => {
     assert.equal(page.apiRequests[0]?.url, exactUrl);
   });
 
-  it("preserves all six required fields for all ten releases without copying huge release bodies", async () => {
+  it("bounds API evidence to five entries while preserving release metadata", async () => {
     let requestedMaxBytes = 0;
     const releases = Array.from({ length: 10 }, (_, index) => ({
       tag_name: "v" + (10 - index) + ".0.0", name: "Release " + index,
-      published_at: "2026-12-19T00:00:00Z", prerelease: index === 1, draft: index === 9,
+      published_at: "2026-12-19T00:00:00Z", prerelease: index === 1, draft: index === 4 || index === 9,
       html_url: "https://github.com/example/project/releases/tag/v" + (10 - index) + ".0.0",
       body: "Release notes detail. ".repeat(3_500)
     }));
