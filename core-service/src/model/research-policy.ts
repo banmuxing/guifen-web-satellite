@@ -222,7 +222,7 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
         "entries_truncated=true 表示 entries 为子集；latest_*_within_response 按完整本次 API 响应计算；不得声称它们超出该集合的全局最新值；API 不是网页正文。",
         "Release notes truncated: yes 时安全修复核查不完整；不得因可见摘录没有安全关键词就断言完整正文没有安全修复；没有明确文字写“未发现明确说明”。"
       ] : [])
-    ].join("\\n");
+    ].join("\n");
   }
   if (intent?.required && intent.allowSearch && !isRecentReleaseRequest(userText)) {
     return [
