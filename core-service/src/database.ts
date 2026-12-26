@@ -27,6 +27,7 @@ import { taskPlanReadOnlyExecutionMigrationV26 } from "./planning/task-plan-exec
 import { memoryReflectionMigrationV27 } from "./memory/memory-reflection.migrations.js";
 import { modelRoutingMigrationV28, modelRoutingBudgetGateMigrationV29 } from "./model/model-routing.migrations.js";
 import { modelOllamaProviderMigrationV30 } from "./model/model-ollama-provider.migrations.js";
+import { modelTokenBudgetAuditMigrationV31 } from "./model/model-token-budget-audit.migrations.js";
 
 export const coreMigrations: CoreMigration[] = [
   identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4,
@@ -42,7 +43,8 @@ export const coreMigrations: CoreMigration[] = [
   memoryReflectionMigrationV27,
   modelRoutingMigrationV28,
   modelRoutingBudgetGateMigrationV29,
-  modelOllamaProviderMigrationV30
+  modelOllamaProviderMigrationV30,
+  modelTokenBudgetAuditMigrationV31
 ];
 
 export type CoreDatabase = InstanceType<typeof Database>;
