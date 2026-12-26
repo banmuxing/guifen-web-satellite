@@ -4,7 +4,8 @@ import type { ModelRequest, ModelRequestAuditHooks, ModelResponse, ModelStreamEv
 
 type AuditRow = {
   id: string; request_id: string; attempt_no: number; provider_id: string; model_id: string;
-  stream: number; message_count: number; message_characters: number; message_utf8_bytes: number;
+  stream: number; max_output_tokens: number | null; estimated_input_tokens: number | null; token_estimation_method: string | null;
+  message_count: number; message_characters: number; message_utf8_bytes: number;
   tool_message_count: number; tool_message_characters: number; tool_message_utf8_bytes: number;
   public_page_count: number; public_page_extracted_characters: number; public_page_extracted_utf8_bytes: number | null;
   public_page_extracted_sha256: string | null; public_page_source_hashes_json: string; public_page_delivered_characters: number;
@@ -36,6 +37,25 @@ function safeProviderId(value: string): string {
 }
 function safeModelId(value: string): string {
   return typeof value === "string" ? value.slice(0, 128) : "unknown";
+}
+
+// A bounded, language-aware heuristic for diagnostics only. This is not the
+// provider tokenizer and must never be used as an exact context-limit check.
+function estimatePromptTokens(body: string): number {
+  let estimate = 0;
+  let asciiRun = 0;
+  const flushAscii = (): void => {
+    if (asciiRun > 0) estimate += Math.ceil(asciiRun / 3);
+    asciiRun = 0;
+  };
+  for (const character of body) {
+    if (/[A-Za-z0-9]/.test(character)) { asciiRun += 1; continue; }
+    flushAscii();
+    if (/\s/u.test(character)) continue;
+    estimate += 1;
+  }
+  flushAscii();
+  return Math.ceil(estimate * 1.15);
 }
 
 export class ModelRequestAuditRepository {
@@ -233,7 +253,8 @@ export class ModelRequestAuditRepository {
         this.database.prepare(`
           UPDATE model_request_audits
           SET dispatch_status = 'dispatch_attempted', request_body_bytes = ?,
-              request_body_sha256 = ?, wire_message_count = ?, wire_tool_message_count = ?,
+              request_body_sha256 = ?, max_output_tokens = ?, estimated_input_tokens = ?, token_estimation_method = ?,
+        wire_message_count = ?, wire_tool_message_count = ?,
               wire_tool_message_characters = ?, wire_tool_message_utf8_bytes = ?,
               wire_public_page_count = ?, wire_public_page_delivered_characters = ?,
               wire_public_page_delivered_utf8_bytes = ?, wire_public_page_delivered_sha256 = ?,
@@ -241,7 +262,10 @@ export class ModelRequestAuditRepository {
               wire_tool_names_json = ?, wire_native_web_search_enabled = ?, wire_tool_choice = ?, dispatched_at = ?
           WHERE id = ? AND dispatch_status = 'prepared'
         `).run(
-          Buffer.byteLength(body, "utf8"), sha256(body), wireMessageCount, wireToolMessageCount,
+          Buffer.byteLength(body, "utf8"), sha256(body), request.maxOutputTokens,
+          providerId === "ollama" ? estimatePromptTokens(body) : null,
+          providerId === "ollama" ? "unicode_heuristic_v1" : null,
+          wireMessageCount, wireToolMessageCount,
           wireToolMessageCharacters, wireToolMessageBytes, wirePageCount, wirePageCharacters,
           wirePageBytes, wirePageSha256, JSON.stringify(wireSourceHashRecords), deliveryIntegrityMatch ? 1 : 0,
           JSON.stringify(wireToolNames), wireNativeWebSearchEnabled, wireToolChoice, new Date().toISOString(), id
@@ -368,6 +392,12 @@ export class ModelRequestAuditRepository {
             String(call.status ?? "unknown") + "（来源 " + Number(call.sourceCount ?? 0) + "）"
           ).join("；") + "。");
         }
+      }
+      if (row.provider_id === "ollama") {
+        lines.push("  - Token 预算诊断：max_output_tokens=" + (row.max_output_tokens ?? "未知") +
+          "；estimated_input_tokens=" + (row.estimated_input_tokens ?? "未知") +
+          "；估算方法=" + (row.token_estimation_method ?? "未知") +
+          "（启发式估算，不是供应商 tokenizer 的精确计数）。");
       }
       if (row.error_code) lines.push("  - 安全诊断码：" + row.error_code + "。");
       lines.push(
