@@ -177,7 +177,7 @@ describe("CognitionService", () => {
       apiRequests: [{ url: apiUrl, statusCode: 200, contentType: "application/json", resultKind: "array", itemCount: 10 }]
     };
     const intent = classifyResearchIntent(
-      "请读取并核实以下 Docker Compose 官方来源，给出最新正式 Release，并区分预发布版本：\\n" + pageUrl + "\\n" + apiUrl
+      "请读取并核实以下 Docker Compose 官方来源，给出最新正式 Release，并区分预发布版本：\n" + pageUrl + "\n" + apiUrl
     );
     assert.deepEqual(intent.requiredPageUrls, [pageUrl]);
     assert.deepEqual(intent.requiredGitHubApiUrls, [apiUrl]);
