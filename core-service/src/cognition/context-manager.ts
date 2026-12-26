@@ -70,8 +70,8 @@ export function assembleContext(input: ContextAssemblyInput): ContextAssemblyRes
     return { ok: false, policyVersion: CONTEXT_POLICY_VERSION, errorCode: "CONTEXT_CURRENT_USER_MESSAGE_MISSING" };
   }
 
-  const safety: ModelMessage = { role: "system", content: input.safetyContext };
-  const identity: ModelMessage = { role: "system", content: input.identityContext };
+  const safety: ModelMessage = { role: "system", content: input.safetyContext, contextPriority: "required" };
+  const identity: ModelMessage = { role: "system", content: input.identityContext, contextPriority: "required" };
   const requiredMessages = [safety, identity, current];
   let usedCharacters = requiredMessages.reduce((sum, message) => sum + messageCharacters(message), 0);
   if (usedCharacters > maxCharacters) {
@@ -104,14 +104,14 @@ export function assembleContext(input: ContextAssemblyInput): ContextAssemblyRes
     selectedGroups.push(group);
     usedCharacters += groupCharacters;
   }
-  const retainedHistory = selectedGroups.reverse().flat();
+  const retainedHistory = selectedGroups.reverse().flat().map(message => ({ ...message, contextPriority: "optional" as const }));
   const messages: ModelMessage[] = [
     safety,
     identity,
-    ...(continuityIncluded && input.continuityMessage ? [input.continuityMessage] : []),
-    ...(memoryIncluded && input.memoryMessage ? [input.memoryMessage] : []),
+    ...(continuityIncluded && input.continuityMessage ? [{ ...input.continuityMessage, contextPriority: "optional" as const }] : []),
+    ...(memoryIncluded && input.memoryMessage ? [{ ...input.memoryMessage, contextPriority: "optional" as const }] : []),
     ...retainedHistory,
-    current
+    { ...current, contextPriority: "required" },
   ];
   return {
     ok: true,
