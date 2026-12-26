@@ -1912,7 +1912,7 @@ describe("CognitionService", () => {
     const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
     const captured: ModelRequest[] = [];
     const state = setup(async request => {
-      captured = request;
+      captured.push(request);
       if (captured.length === 1) await firstGate;
       return { ...response(request), text: captured.length === 1 ? "第一轮已完成" : "第二轮基于第一轮继续" };
     });
