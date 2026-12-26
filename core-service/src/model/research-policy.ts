@@ -140,7 +140,12 @@ function isHistoricalResearchEvidenceAuditRequest(userText: string): boolean {
   const historicalScope = hasTraceScope &&
     /(?:只根据|仅根据|只使用|仅使用|本轮已经存在|已有|现有|历史|此前|刚才|上一轮|已提供|已经执行)/iu.test(userText);
   const prohibitsNewLookup = /(?:不要|无需|不必|禁止|不得|不重新|不要重新)[\s\S]{0,48}(?:研究|搜索|联网|调用工具|执行工具|研究工具|外部工具)|(?:研究|搜索|联网|调用工具|执行工具|研究工具|外部工具)[\s\S]{0,32}(?:不要|无需|不必|禁止|不得|不重新)/iu.test(userText);
-  const explicitlyRequestsFreshSearch = /(?:联网搜索|网上搜索|实时搜索|实时查询|搜索最新|查找最新|检索最新|search for|look up)/iu.test(userText);
+  const freshSearchPattern = /(?:联网搜索|网上搜索|实时搜索|实时查询|搜索最新|查找最新|检索最新|search for|look up)/giu;
+  const explicitlyRequestsFreshSearch = [...userText.matchAll(freshSearchPattern)].some(match => {
+    const start = match.index ?? 0;
+    const prefix = userText.slice(Math.max(0, start - 16), start);
+    return !/(?:不要|无需|不必|禁止|不得|不允许|不应|别|勿)[\s\S]{0,12}$/u.test(prefix);
+  });
   return !explicitlyRequestsFreshSearch && (historicalScope || prohibitsNewLookup);
 }
 
