@@ -415,17 +415,17 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
       : 1_200;
     const text = truncateUtf8ForModel(originalText, maxBytes);
     const excerptTruncated = data.excerptTruncated === true || text.length < originalText.length;
-    const excerptCharacters = Array.from(text);
+    const originalTextCharacters = originalText.length;
     const originalEvidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [];
     const sourceEvidence = originalEvidence.map(item => {
       const evidence = asObject(item);
       if (!evidence) return null;
       const start = typeof evidence.deliveredStartCharacter === "number" ? evidence.deliveredStartCharacter : 0;
-      const end = typeof evidence.deliveredEndCharacter === "number" ? evidence.deliveredEndCharacter : Array.from(originalText).length;
-      const deliveredStartCharacter = Math.min(start, excerptCharacters.length);
-      const deliveredEndCharacter = Math.min(end, excerptCharacters.length);
+      const end = typeof evidence.deliveredEndCharacter === "number" ? evidence.deliveredEndCharacter : originalTextCharacters;
+      const deliveredStartCharacter = Math.min(start, text.length);
+      const deliveredEndCharacter = Math.min(end, text.length);
       if (deliveredEndCharacter <= deliveredStartCharacter) return null;
-      const deliveredText = excerptCharacters.slice(deliveredStartCharacter, deliveredEndCharacter).join("");
+      const deliveredText = text.slice(deliveredStartCharacter, deliveredEndCharacter);
       return {
         ...evidence,
         deliveredStartCharacter,
@@ -440,7 +440,7 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
         extractedCharacters: data.contentCharacters,
         extractedSha256: data.contentSha256,
         deliveredStartCharacter: 0,
-        deliveredEndCharacter: excerptCharacters.length,
+        deliveredEndCharacter: text.length,
         deliveredSha256: createHash("sha256").update(text, "utf8").digest("hex")
       });
     }
@@ -460,7 +460,7 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
         contentTruncated: data.contentTruncated,
         excerptTruncated,
         sourceEvidence,
-        textCharacters: excerptCharacters.length,
+        textCharacters: text.length,
         textUtf8Bytes: Buffer.byteLength(text, "utf8"),
         textSha256: createHash("sha256").update(text, "utf8").digest("hex"),
         text
