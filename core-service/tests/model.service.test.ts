@@ -390,7 +390,7 @@ test("rejects Ollama dispatch when mandatory context alone exceeds the safe budg
       ]
     }),
     (error: unknown) => error instanceof ModelProviderError &&
-      error.kind === "request_rejected" && error.diagnosticCode === "OLLAMA_CONTEXT_BUDGET_EXCEEDED"
+      error.kind === "request_rejected" && error.diagnosticCode?.startsWith("OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_")
   );
   assert.equal(called, false);
 });
@@ -423,5 +423,5 @@ test("records an auditable preflight rejection before any Ollama dispatch", asyn
     error.kind === "request_rejected" && error.diagnosticCode?.startsWith("OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_"));
   assert.equal(called, false);
   assert.equal(auditedRequest?.requestId, "ollama-context-preflight-audit");
-  assert.match(failureCode ?? "", /^OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_\\d+_MAX_INPUT_\\d+$/);
+  assert.match(failureCode ?? "", /^OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_\d+_MAX_INPUT_\d+$/);
 });
