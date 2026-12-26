@@ -132,7 +132,7 @@ describe("CognitionService", () => {
     const systemText = captured.messages
       .filter(message => message.role === "system")
       .map(message => message.content)
-      .join("\\n");
+      .join("\n");
     assert.match(systemText, /本轮属于联网研究任务/);
     state.database.close();
   });
