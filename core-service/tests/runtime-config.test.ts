@@ -12,6 +12,9 @@ test("loads safe defaults without requiring an API key", () => {
   assert.equal(config.deepseekBaseUrl, "https://api.deepseek.com");
   assert.equal(config.deepseekModelId, "deepseek-flash");
   assert.equal(config.ollamaBaseUrl, "http://192.168.0.232:11434/v1");
+  assert.equal(config.ollamaContextWindowTokens, 4_096);
+  assert.equal(config.ollamaContextSafetyMarginTokens, 384);
+  assert.equal(config.ollamaMaxInputTokens, 12_288);
   assert.equal(config.defaultTimeoutMs, 30_000);
   assert.equal(config.defaultMaxOutputTokens, 1024);
   assert.equal(config.defaultReasoning, "disabled");
@@ -24,7 +27,10 @@ test("trims secrets and loads explicit server-side model settings", () => {
     MODEL_DEFAULT_TIMEOUT_MS: "45000",
     MODEL_DEFAULT_MAX_OUTPUT_TOKENS: "2048",
     MODEL_DEFAULT_THINKING: "enabled",
-    MODEL_DEFAULT_TEMPERATURE: "0.4"
+    MODEL_DEFAULT_TEMPERATURE: "0.4",
+    OLLAMA_CONTEXT_WINDOW_TOKENS: "16384",
+    OLLAMA_CONTEXT_SAFETY_MARGIN_TOKENS: "512",
+    OLLAMA_MAX_INPUT_TOKENS: "12288"
   });
   assert.equal(config.deepseekApiKey, "server-secret");
   assert.equal(config.deepseekModelId, "deepseek-v4-pro");
@@ -32,6 +38,9 @@ test("trims secrets and loads explicit server-side model settings", () => {
   assert.equal(config.defaultMaxOutputTokens, 2048);
   assert.equal(config.defaultReasoning, "enabled");
   assert.equal(config.defaultTemperature, 0.4);
+  assert.equal(config.ollamaContextWindowTokens, 16_384);
+  assert.equal(config.ollamaContextSafetyMarginTokens, 512);
+  assert.equal(config.ollamaMaxInputTokens, 12_288);
 });
 
 test("rejects invalid server configuration", async (t) => {
@@ -43,7 +52,11 @@ test("rejects invalid server configuration", async (t) => {
     ["invalid timeout", { MODEL_DEFAULT_TIMEOUT_MS: "0" }],
     ["excessive output budget", { MODEL_DEFAULT_MAX_OUTPUT_TOKENS: "999999" }],
     ["invalid thinking mode", { MODEL_DEFAULT_THINKING: "automatic" }],
-    ["invalid temperature", { MODEL_DEFAULT_TEMPERATURE: "2.1" }]
+    ["invalid temperature", { MODEL_DEFAULT_TEMPERATURE: "2.1" }],
+    ["Ollama context window below minimum", { OLLAMA_CONTEXT_WINDOW_TOKENS: "512" }],
+    ["Ollama context window above maximum", { OLLAMA_CONTEXT_WINDOW_TOKENS: "262145" }],
+    ["Ollama safety margin must be smaller than window", { OLLAMA_CONTEXT_WINDOW_TOKENS: "4096", OLLAMA_CONTEXT_SAFETY_MARGIN_TOKENS: "4096" }],
+    ["Ollama input ceiling below minimum", { OLLAMA_MAX_INPUT_TOKENS: "512" }]
   ];
   for (const [label, env] of cases) {
     await t.test(label, () => {

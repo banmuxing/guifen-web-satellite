@@ -4,7 +4,7 @@ import { MODEL_CATALOG, MODEL_CATALOG_VERSION, isModelPricingCurrent, selectMode
 const beforeExpiry = new Date("2026-12-24T00:00:00.000Z");
 const afterExpiry = new Date("2027-01-01T00:00:00.000Z");
 test("catalog exposes source-backed versioned DeepSeek capability and price evidence", () => {
-  assert.equal(MODEL_CATALOG_VERSION, "p5.2-2026-12-26.1");
+  assert.equal(MODEL_CATALOG_VERSION, "p5.2-2026-12-26.2");
   const flash = MODEL_CATALOG.find(model => model.modelId === "deepseek-flash")!;
   assert.equal(flash.contextWindow, 1_000_000); assert.equal(flash.maxOutputTokens, 384_000);
   assert.ok(flash.capabilities.includes("tool-calling")); assert.ok(flash.capabilities.includes("vision"));
@@ -24,4 +24,10 @@ test("candidate selection enforces capability, context and worst-case price cons
   assert.deepEqual(candidates.map(model => model.modelId), ["deepseek-flash"]);
   assert.deepEqual(selectModelCandidates({ requiredCapabilities: ["vision", "tool-calling"], now: beforeExpiry }).map(model => model.modelId), ["deepseek-flash"]);
   assert.deepEqual(selectModelCandidates({ requiredCapabilities: ["vision", "tool-calling"], maximumOutputCostMicrosCny: 1, now: beforeExpiry }), []);
+});
+
+test("records the Ollama model-declared maximum separately from the configured runtime window", () => {
+  const local = MODEL_CATALOG.find(model => model.providerId === "ollama" && model.modelId === "qwen3.5:9b-q4_K_M")!;
+  assert.equal(local.contextWindow, 262_144);
+  assert.equal(local.capabilityEvidence.status, "unverified");
 });

@@ -3,15 +3,17 @@ import type { ModelProvider } from "./model.provider.js";
 import { ModelRequestValidationError, validateModelRequest } from "./model.validation.js";
 import type { ModelMessage, ModelRequest, ModelRequestAuditHooks, ModelResponse, ModelStreamEvent, ModelToolDefinition } from "./model.types.js";
 import type { ModelRuntimeConfig } from "./runtime-config.js";
-import { fitOllamaContext } from "./ollama-context-budget.js";
+import { fitModelContext, fitOllamaContext } from "./ollama-context-budget.js";
 import type { ModelRouteDecision, ModelRoutingInput, ModelTaskType } from "./model-routing.js";
 
 // Research answers need room to synthesize multi-source evidence. This server-owned
 // budget is separate from the normal chat default and is never caller-selectable.
 const RESEARCH_MAX_OUTPUT_TOKENS = 8_192;
 const PLANNING_MAX_OUTPUT_TOKENS = 2_048;
-// Ollama currently runs with a 4K context on the supported LAN host. Keep a
-// conservative server-owned output ceiling until provider-side context sizing is available.
+const DEEPSEEK_CHAT_MAX_INPUT_TOKENS = 20_480;
+const DEEPSEEK_RESEARCH_MAX_INPUT_TOKENS = 32_768;
+// Ollama output remains deliberately capped; its input budget is configured separately
+// and clamped against the actual server context window.
 const OLLAMA_MAX_OUTPUT_TOKENS = 512;
 
 export interface ModelInvocation {
@@ -34,7 +36,7 @@ export class ModelService {
     private provider: ModelProvider,
     private readonly config: Pick<
       ModelRuntimeConfig,
-      "deepseekModelId" | "defaultTimeoutMs" | "defaultMaxOutputTokens" | "defaultReasoning" | "defaultTemperature"
+      "deepseekModelId" | "defaultTimeoutMs" | "defaultMaxOutputTokens" | "defaultReasoning" | "defaultTemperature" | "ollamaContextWindowTokens" | "ollamaContextSafetyMarginTokens" | "ollamaMaxInputTokens"
     >
   ) {
     this.activeModelId = config.deepseekModelId;
@@ -84,12 +86,20 @@ export class ModelService {
     this.activeModelId = modelId;
   }
 
-  private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens, routing?: ModelRouteDecision, selectedModelId = this.activeModelId) {
+  private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens, routing?: ModelRouteDecision, selectedModelId = this.activeModelId, maxInputTokens = DEEPSEEK_CHAT_MAX_INPUT_TOKENS) {
     const context = this.provider.providerId === "ollama"
-      ? fitOllamaContext({ messages: input.messages, ...(input.tools === undefined ? {} : { tools: input.tools }), maxOutputTokens })
-      : { ok: true as const, messages: input.messages };
+      ? fitOllamaContext({
+          messages: input.messages, ...(input.tools === undefined ? {} : { tools: input.tools }), maxOutputTokens,
+          contextWindowTokens: this.config.ollamaContextWindowTokens,
+          safetyMarginTokens: this.config.ollamaContextSafetyMarginTokens,
+          maxInputTokens: this.config.ollamaMaxInputTokens
+        })
+      : this.provider.providerId === "deepseek"
+        ? fitModelContext({ messages: input.messages, ...(input.tools === undefined ? {} : { tools: input.tools }), maxInputTokens })
+        : { ok: true as const, messages: input.messages };
     if (!context.ok) {
-      const diagnosticCode = `OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_${context.estimatedInputTokens}_MAX_INPUT_${context.maxInputTokens}`;
+      const diagnosticPrefix = this.provider.providerId === "ollama" ? "OLLAMA_CONTEXT_BUDGET" : "DEEPSEEK_CONTEXT_BUDGET";
+      const diagnosticCode = `${diagnosticPrefix}_EXCEEDED_ESTIMATED_${context.estimatedInputTokens}_MAX_INPUT_${context.maxInputTokens}`;
       if (this.requestAuditFactory) {
         try {
           const auditRequest: ModelRequest = {
@@ -110,7 +120,7 @@ export class ModelService {
             .onFailure("request_rejected", diagnosticCode);
         } catch { /* Preflight audit must never change the rejection decision. */ }
       }
-      throw new ModelProviderError("request_rejected", "Ollama request exceeds the safe input context budget", null, diagnosticCode);
+      throw new ModelProviderError("request_rejected", "Model request exceeds the safe input context budget", null, diagnosticCode);
     }
     const validated = validateModelRequest({
       requestId: input.requestId,
@@ -129,7 +139,7 @@ export class ModelService {
     return routing === undefined ? validated : { ...validated, routing };
   }
 
-  private async generateWithOutputBudget(input: ModelInvocation, maxOutputTokens: number): Promise<ModelResponse> {
+  private async generateWithOutputBudget(input: ModelInvocation, maxOutputTokens: number, maxInputTokens = DEEPSEEK_CHAT_MAX_INPUT_TOKENS): Promise<ModelResponse> {
     const provider = this.provider;
     const selectedModelId = this.activeModelId;
     let request;
@@ -141,7 +151,7 @@ export class ModelService {
       const routedOutputBudget = routing?.maxOutputTokens === undefined ? maxOutputTokens : Math.max(maxOutputTokens, routing.maxOutputTokens);
       const providerOutputBudget = provider.providerId === "ollama"
         ? Math.min(routedOutputBudget, OLLAMA_MAX_OUTPUT_TOKENS) : routedOutputBudget;
-      request = this.createRequest(input, false, providerOutputBudget, routing, selectedModelId);
+      request = this.createRequest(input, false, providerOutputBudget, routing, selectedModelId, maxInputTokens);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         throw new ModelProviderError("request_rejected", "Model invocation was invalid");
@@ -178,7 +188,8 @@ export class ModelService {
   async generateResearch(input: ModelInvocation): Promise<ModelResponse> {
     return this.generateWithOutputBudget(
       { ...input, taskType: input.taskType ?? "research" },
-      Math.max(this.config.defaultMaxOutputTokens, RESEARCH_MAX_OUTPUT_TOKENS)
+      Math.max(this.config.defaultMaxOutputTokens, RESEARCH_MAX_OUTPUT_TOKENS),
+      DEEPSEEK_RESEARCH_MAX_INPUT_TOKENS
     );
   }
 
@@ -194,7 +205,7 @@ export class ModelService {
       const routedOutputBudget = routing?.maxOutputTokens === undefined ? this.config.defaultMaxOutputTokens : Math.max(this.config.defaultMaxOutputTokens, routing.maxOutputTokens);
       const providerOutputBudget = provider.providerId === "ollama"
         ? Math.min(routedOutputBudget, OLLAMA_MAX_OUTPUT_TOKENS) : routedOutputBudget;
-      request = this.createRequest(input, true, providerOutputBudget, routing, selectedModelId);
+      request = this.createRequest(input, true, providerOutputBudget, routing, selectedModelId, DEEPSEEK_CHAT_MAX_INPUT_TOKENS);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         yield {

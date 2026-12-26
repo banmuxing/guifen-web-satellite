@@ -507,3 +507,8 @@ CognitionService 负责将 active Identity、Dialogue turn、受授权 Memory �
 - 回归测试覆盖超过旧 40,000 字符上限的页面、完整交付，以及审计留存在数据库但不进入模型上下文或用户回复。
 
 **验收边界：**自动化测试与 CI 通过只能证明代码行为；生产 DeepSeek 对长网页的语义理解、研究结论质量和真实 Satellite 消息交付仍需在部署后进行端到端验收。若来源正文仍超过新上限或单轮预算，Core 必须如实标记不完整，不得声称完整读取。
+
+
+## Core 模型上下文预算（2026-12-26）
+
+上下文窗口、任务输出预留与输入预算由 Core 分层控制。生产 Ollama 16K 对齐要求及 DeepSeek 8K/32K 任务预算见 [Core 模型上下文预算策略](../docs/core-model-context-budget-policy.md)。默认环境值保持兼容旧 4K 部署；生产配置必须显式与 Windows Ollama 桌面 Context Length 对齐。

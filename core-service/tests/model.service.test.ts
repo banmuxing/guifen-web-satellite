@@ -10,7 +10,10 @@ const config = {
   defaultTimeoutMs: 12_000,
   defaultMaxOutputTokens: 512,
   defaultReasoning: "disabled" as const,
-  defaultTemperature: 0.3
+  defaultTemperature: 0.3,
+  ollamaContextWindowTokens: 4_096,
+  ollamaContextSafetyMarginTokens: 384,
+  ollamaMaxInputTokens: 12_288
 };
 
 function fakeProvider(onGenerate: (request: ModelRequest) => Promise<ModelResponse>, onStream: (request: ModelRequest) => AsyncIterable<ModelStreamEvent>, supportsNativeWebSearch = false, providerId?: string): ModelProvider {
@@ -424,4 +427,71 @@ test("records an auditable preflight rejection before any Ollama dispatch", asyn
   assert.equal(called, false);
   assert.equal(auditedRequest?.requestId, "ollama-context-preflight-audit");
   assert.match(failureCode ?? "", /^OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_\d+_MAX_INPUT_\d+$/);
+});
+
+test("uses separate bounded input budgets for DeepSeek chat and research", async () => {
+  const captured: ModelRequest[] = [];
+  const provider = fakeProvider(async request => {
+    captured.push(request);
+    return { ...response, requestId: request.requestId, provider: "deepseek" };
+  }, async function* () {}, false, "deepseek");
+  const service = new ModelService(provider, config);
+  const history = [
+    { role: "system" as const, content: "Core safety policy" },
+    { role: "user" as const, content: "older context ".repeat(3_500) },
+    { role: "assistant" as const, content: "older answer ".repeat(3_500) },
+    { role: "user" as const, content: "当前问题" }
+  ];
+  await service.generate({ requestId: "deepseek-chat-input-cap", messages: history });
+  await service.generateResearch({ requestId: "deepseek-research-input-cap", messages: history });
+  assert.equal(captured[0]?.messages.some(message => message.content.includes("older context")), false);
+  assert.equal(captured[1]?.messages.some(message => message.content.includes("older context")), true);
+  assert.equal(captured[0]?.maxOutputTokens, 512);
+  assert.equal(captured[1]?.maxOutputTokens, 8_192);
+});
+
+test("applies the configured 16K Ollama window and 12K application input ceiling", async () => {
+  const captured: ModelRequest[] = [];
+  const provider = fakeProvider(async request => {
+    captured.push(request);
+    return { ...response, requestId: request.requestId, provider: "ollama" };
+  }, async function* () {}, false, "ollama");
+  const service = new ModelService(provider, {
+    ...config,
+    ollamaContextWindowTokens: 16_384,
+    ollamaContextSafetyMarginTokens: 384,
+    ollamaMaxInputTokens: 12_288
+  });
+  const history = [
+    { role: "system" as const, content: "Core safety policy" },
+    { role: "user" as const, content: "older context ".repeat(800) },
+    { role: "assistant" as const, content: "older answer ".repeat(800) },
+    { role: "user" as const, content: "当前问题" }
+  ];
+  await service.generate({ requestId: "ollama-16k-input-cap", messages: history });
+  assert.equal(captured[0]?.messages.some(message => message.content.includes("older context")), true);
+});
+
+test("uses a provider-specific diagnostic when DeepSeek mandatory evidence exceeds its budget", async () => {
+  let called = false;
+  const provider = fakeProvider(async () => {
+    called = true;
+    return response;
+  }, async function* () {}, false, "deepseek");
+  const service = new ModelService(provider, config);
+  await assert.rejects(
+    service.generate({
+      requestId: "deepseek-context-overflow",
+      messages: [
+        { role: "system", content: "safety", contextPriority: "required" },
+        { role: "user", content: "current", contextPriority: "required" },
+        { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "read_public_page", arguments: "{}" }] },
+        { role: "tool", toolCallId: "call-1", content: "source evidence ".repeat(5_000) }
+      ]
+    }),
+    (error: unknown) => error instanceof ModelProviderError &&
+      error.kind === "request_rejected" &&
+      error.diagnosticCode?.startsWith("DEEPSEEK_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_")
+  );
+  assert.equal(called, false);
 });

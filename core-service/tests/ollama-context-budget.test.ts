@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fitOllamaContext } from "../src/model/ollama-context-budget.js";
+import { fitModelContext, fitOllamaContext } from "../src/model/ollama-context-budget.js";
 import type { ModelMessage } from "../src/model/model.types.js";
 
 const msg = (role: ModelMessage["role"], content: string): ModelMessage => ({ role, content });
@@ -71,4 +71,35 @@ test("fails closed when mandatory context alone exceeds the budget", () => {
   const result = fitOllamaContext({ messages, maxOutputTokens: 512 });
   assert.equal(result.ok, false);
   assert.equal(result.messages.at(-1)?.content, "current");
+});
+
+test("clamps Ollama input to the configured window, output reserve, and application ceiling", () => {
+  const result = fitOllamaContext({
+    messages: [msg("system", "policy"), msg("user", "request")],
+    maxOutputTokens: 512,
+    contextWindowTokens: 16_384,
+    safetyMarginTokens: 384,
+    maxInputTokens: 12_288
+  });
+  assert.equal(result.maxInputTokens, 12_288);
+  const smallerWindow = fitOllamaContext({
+    messages: [msg("system", "policy"), msg("user", "request")],
+    maxOutputTokens: 512,
+    contextWindowTokens: 8_192,
+    safetyMarginTokens: 384,
+    maxInputTokens: 12_288
+  });
+  assert.equal(smallerWindow.maxInputTokens, 7_296);
+});
+
+test("provider-neutral fitter enforces the DeepSeek task input ceiling without dropping mandatory evidence", () => {
+  const messages: ModelMessage[] = [
+    { role: "system", content: "safety", contextPriority: "required" },
+    { role: "user", content: "current", contextPriority: "required" },
+    { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "read_public_page", arguments: "{}" }] },
+    { role: "tool", toolCallId: "call-1", content: "source evidence ".repeat(5_000) }
+  ];
+  const result = fitModelContext({ messages, maxInputTokens: 8_192 });
+  assert.equal(result.ok, false);
+  assert.equal(result.messages.at(-1)?.role, "tool");
 });
