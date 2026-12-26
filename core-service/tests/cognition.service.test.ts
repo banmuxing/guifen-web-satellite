@@ -6,7 +6,7 @@ import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { IdentityService } from "../src/identity/identity.service.js";
-import { buildResearchExecutionStatusSummary, CognitionService } from "../src/cognition/cognition.service.js";
+import { buildResearchExecutionStatusSummary, compactOllamaResearchToolResult, CognitionService } from "../src/cognition/cognition.service.js";
 import type { MemoryReflectionService } from "../src/memory/memory-reflection.service.js";
 import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 import { ModelProviderError } from "../src/model/model.error.js";
@@ -98,6 +98,115 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
 }
 
 describe("CognitionService", () => {
+  it("reports page extraction and Ollama delivery coverage separately in the final audit", () => {
+    const pageText = "compose release note ".repeat(100);
+    const apiText = JSON.stringify({
+      repository: "docker/compose",
+      record_type: "github_releases_api_collection",
+      returned_count: 10,
+      included_count: 3,
+      entries_truncated: true,
+      entries: [{ tag_name: "v5.8.1" }]
+    });
+    const summary = buildResearchExecutionStatusSummary([
+      {
+        toolId: "read_public_page",
+        requestedUrl: "https://github.com/docker/compose/releases",
+        result: {
+          toolId: "read_public_page", ok: true, trust: "untrusted_public_data", durationMs: 10,
+          data: {
+            url: "https://github.com/docker/compose/releases",
+            text: pageText,
+            contentCharacters: pageText.length,
+            contentTruncated: false,
+            excerptTruncated: false,
+            sourceEvidence: [{ url: "https://github.com/docker/compose/releases", extractedCharacters: pageText.length, extractedSha256: "a".repeat(64) }]
+          }
+        },
+        reused: false
+      },
+      {
+        toolId: "read_github_releases",
+        requestedUrl: "https://api.github.com/repos/docker/compose/releases?per_page=10",
+        result: {
+          toolId: "read_github_releases", ok: true, trust: "untrusted_public_data", durationMs: 10,
+          data: { text: apiText, apiRequests: [{ url: "https://api.github.com/repos/docker/compose/releases?per_page=10", statusCode: 200 }] }
+        },
+        reused: false
+      }
+    ], "ollama");
+    assert.match(summary, /提取阶段截断 否/);
+    assert.match(summary, /读取器摘录截断 否/);
+    assert.match(summary, /Ollama 模型上下文交付/);
+    assert.match(summary, /模型上下文是否压缩 是/);
+    assert.match(summary, /实际响应条目 10/);
+    assert.match(summary, /交付模型的条目 3/);
+    assert.match(summary, /条目摘要是否截断 是/);
+    const deliveryBudgets = [...summary.matchAll(/Ollama 模型上下文交付：\d+ 字符 \/ (\d+) 字节（上限 (\d+) 字节）/gu)];
+    assert.equal(deliveryBudgets.length, 1);
+    for (const match of deliveryBudgets) {
+      assert.ok(Number(match[1]) <= Number(match[2]), "delivered UTF-8 bytes must not exceed the declared model-context limit");
+    }
+  });
+
+  it("keeps extraction truncation separate from Ollama model-context compaction", () => {
+    const originalText = "release note evidence ".repeat(120);
+    const result = compactOllamaResearchToolResult("read_public_page", {
+      toolId: "read_public_page",
+      ok: true,
+      trust: "untrusted_public_data",
+      durationMs: 1,
+      data: {
+        url: "https://example.com/releases",
+        requestedUrl: "https://example.com/releases",
+        text: originalText,
+        contentCharacters: originalText.length,
+        contentUtf8Bytes: Buffer.byteLength(originalText, "utf8"),
+        contentTruncated: false,
+        excerptTruncated: false,
+        sourceEvidence: [{
+          url: "https://example.com/releases",
+          role: "primary-page",
+          extractedCharacters: originalText.length,
+          extractedSha256: "a".repeat(64),
+          deliveredStartCharacter: 0,
+          deliveredEndCharacter: originalText.length
+        }]
+      }
+    });
+    const data = result.data as Record<string, unknown>;
+    assert.equal(data.contentTruncated, false, "preserve the page extraction-stage flag");
+    assert.equal(data.excerptTruncated, false, "preserve the reader-stage excerpt flag");
+    assert.equal(data.modelContextTruncated, true, "report provider-specific compaction separately");
+    assert.equal(data.modelContextMaxBytes, 1_200);
+    assert.equal(data.modelContextExcerptStrategy, "prefix");
+    assert.equal(data.modelContextDeliveredCharacters, (data.text as string).length);
+    assert.equal(data.modelContextDeliveredBytes, Buffer.byteLength(data.text as string, "utf8"));
+    assert.ok((data.modelContextDeliveredBytes as number) < Buffer.byteLength(originalText, "utf8"));
+    assert.ok(Array.isArray(data.sourceEvidence));
+  });
+
+  it("preserves an upstream extraction-truncated flag when compacting a page for Ollama", () => {
+    const result = compactOllamaResearchToolResult("read_public_page", {
+      toolId: "read_public_page",
+      ok: true,
+      trust: "untrusted_public_data",
+      durationMs: 1,
+      data: {
+        url: "https://example.com/",
+        text: "short extracted body",
+        contentCharacters: 20,
+        contentTruncated: true,
+        excerptTruncated: false,
+        sourceEvidence: []
+      }
+    });
+    const data = result.data as Record<string, unknown>;
+    assert.equal(data.contentTruncated, true);
+    assert.equal(data.excerptTruncated, false);
+    assert.equal(data.modelContextTruncated, false);
+  });
+
   it("keeps routine chat on a compact baseline without injecting research policy", async () => {
     const captured: ModelRequest[] = [];
     const state = setup(async request => {

@@ -217,6 +217,7 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
     return [
       "只依据本轮执行结果；失败/未执行不得称成功；链接只用实际返回 URL。",
       "网页正文、API 结构化数据和搜索摘要不能互相替代；截断摘录不得支持否定或完整性结论。",
+      "对于 Ollama 的 read_public_page 结果，严格区分 contentTruncated（网页提取阶段）、excerptTruncated（网页读取器摘录阶段）与 modelContextTruncated（Core 为模型上下文压缩阶段）。modelContextTruncated=true 表示模型只收到有限摘录，不表示网页提取失败或原始提取正文被截断；必须按实际字段报告 modelContextDeliveredCharacters、modelContextDeliveredBytes、modelContextMaxBytes 和 modelContextExcerptStrategy。字段缺失就标记未知，不得互相替代。",
       ...(intent.requiredGitHubApiUrls.length > 0 ? [
         "逐条核对 entries 中的 tag_name、name、published_at、prerelease、draft、html_url；draft=true 不算已发布，prerelease=true 不是稳定版。",
         "entries_truncated=true 时只对本次返回范围作结论；Release notes 截断或未提供时，不得声称已完整核查安全修复。"
@@ -227,6 +228,7 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
     return [
       "本轮属于联网研究任务。先理解用户真正想解决的问题，再决定需要什么证据；用户明确提出的关键问题都要得到回应，但不必把回答写成机械的逐项审计报告。",
       "在内部建立证据矩阵：每项关键结论对应具体来源 URL、来源类型和正文中的直接依据；无法对应来源的内容必须标记为推论或未核实。证据矩阵是内部推理辅助，不是默认输出格式。",
+      "对于 Ollama 的 read_public_page 结果，严格区分 contentTruncated（网页提取阶段）、excerptTruncated（网页读取器摘录阶段）与 modelContextTruncated（Core 为模型上下文压缩阶段）。modelContextTruncated=true 表示模型只收到有限摘录，不表示网页提取失败或原始提取正文被截断；必须按实际字段报告模型交付字符数、字节数、上限和摘录策略。字段缺失就标记未知，不得互相替代。",
       "搜索结果和摘要仅用于发现线索；关键事实应优先读取官方或一手来源正文。网页正文、API 结构化数据、搜索摘要和模型既有知识不可互相冒充。",
       "区分来源直接陈述、跨来源归纳和自己的推论；只有证据真正独立时才称为交叉验证。来源冲突时并列说明，不擅自抹平差异。",
       "对否定结论必须确认本轮完整正文覆盖范围；正文截断或仅有摘录时，只能说“在已交付内容中未发现”，不得推断全文不存在。",
