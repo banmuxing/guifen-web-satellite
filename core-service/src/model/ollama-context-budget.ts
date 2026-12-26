@@ -19,7 +19,7 @@ export function estimateOllamaSerializedTokens(value: string, messageCount = 0):
   return Math.ceil(estimate * 1.15) + messageCount * 4;
 }
 
-export interface OllamaContextBudgetResult {
+export interface ModelContextBudgetResult {
   readonly ok: boolean;
   readonly messages: readonly ModelMessage[];
   readonly estimatedInputTokens: number;
@@ -28,13 +28,15 @@ export interface OllamaContextBudgetResult {
   readonly retainedOptionalContextMessages: number;
 }
 
-/** Provider-boundary context guard. Counts serialized messages and tool schemas. */
-export function fitOllamaContext(input: {
+/** Provider-neutral input fitter. It preserves mandatory policy, the latest user turn,
+ * tool protocol/evidence, and removes optional context/history from oldest to newest.
+ * The estimate is a heuristic, not a substitute for the provider tokenizer. */
+export function fitModelContext(input: {
   readonly messages: readonly ModelMessage[];
   readonly tools?: readonly ModelToolDefinition[];
-  readonly maxOutputTokens: number;
-}): OllamaContextBudgetResult {
-  const maxInputTokens = OLLAMA_CONTEXT_WINDOW_TOKENS - input.maxOutputTokens - OLLAMA_CONTEXT_SAFETY_MARGIN_TOKENS;
+  readonly maxInputTokens: number;
+}): ModelContextBudgetResult {
+  const maxInputTokens = input.maxInputTokens;
   const latestUserIndex = input.messages.map(message => message.role).lastIndexOf("user");
   const estimate = (messages: readonly ModelMessage[]): number => {
     const payload = JSON.stringify({
@@ -48,8 +50,6 @@ export function fitOllamaContext(input: {
   }
   const selected = new Set<number>();
   input.messages.forEach((message, index) => {
-    // The first two system messages are safety and identity for legacy callers.
-    // The current user message and tool-protocol messages are always mandatory.
     const required = message.contextPriority === "required" || (message.role === "system" && index < 2) ||
       index === latestUserIndex || message.role === "tool" ||
       (message.role === "assistant" && (message.toolCalls?.length ?? 0) > 0);
@@ -88,4 +88,29 @@ export function fitOllamaContext(input: {
     droppedHistoryMessages: input.messages.length - messages.length,
     retainedOptionalContextMessages: messages.filter((message, index) =>
       index < firstUserIndex && message.contextPriority === "optional").length };
+}
+
+export const OLLAMA_CONTEXT_WINDOW_TOKENS = 4_096;
+export const OLLAMA_CONTEXT_SAFETY_MARGIN_TOKENS = 384;
+export const OLLAMA_MAX_INPUT_TOKENS = 12_288;
+
+/** Ollama's application input ceiling is clamped to the configured server context
+ * after reserving the requested output and a safety margin. */
+export function fitOllamaContext(input: {
+  readonly messages: readonly ModelMessage[];
+  readonly tools?: readonly ModelToolDefinition[];
+  readonly maxOutputTokens: number;
+  readonly contextWindowTokens?: number;
+  readonly safetyMarginTokens?: number;
+  readonly maxInputTokens?: number;
+}): ModelContextBudgetResult {
+  const windowTokens = input.contextWindowTokens ?? OLLAMA_CONTEXT_WINDOW_TOKENS;
+  const safetyMarginTokens = input.safetyMarginTokens ?? OLLAMA_CONTEXT_SAFETY_MARGIN_TOKENS;
+  const applicationInputCeiling = input.maxInputTokens ?? OLLAMA_MAX_INPUT_TOKENS;
+  const providerInputLimit = windowTokens - input.maxOutputTokens - safetyMarginTokens;
+  return fitModelContext({
+    messages: input.messages,
+    ...(input.tools === undefined ? {} : { tools: input.tools }),
+    maxInputTokens: Math.min(applicationInputCeiling, providerInputLimit)
+  });
 }

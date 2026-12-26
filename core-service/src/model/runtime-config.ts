@@ -15,6 +15,9 @@ export interface ModelRuntimeConfig {
   readonly deepseekBaseUrl: string;
   readonly deepseekModelId: string;
   readonly ollamaBaseUrl?: string;
+  readonly ollamaContextWindowTokens?: number;
+  readonly ollamaContextSafetyMarginTokens?: number;
+  readonly ollamaMaxInputTokens?: number;
   readonly defaultTimeoutMs: number;
   readonly defaultMaxOutputTokens: number;
   readonly defaultReasoning: ModelReasoningMode;
@@ -100,6 +103,13 @@ export function loadModelRuntimeConfig(env: Environment = process.env): ModelRun
     throw new ModelProviderError("configuration_error", "DEEPSEEK_API_KEY is too long");
   }
 
+  const ollamaContextWindowTokens = boundedInteger(env.OLLAMA_CONTEXT_WINDOW_TOKENS, 4_096, "OLLAMA_CONTEXT_WINDOW_TOKENS", 1_024, 262_144);
+  const ollamaContextSafetyMarginTokens = boundedInteger(env.OLLAMA_CONTEXT_SAFETY_MARGIN_TOKENS, 384, "OLLAMA_CONTEXT_SAFETY_MARGIN_TOKENS", 128, 32_768);
+  if (ollamaContextSafetyMarginTokens >= ollamaContextWindowTokens) {
+    throw new ModelProviderError("configuration_error", "OLLAMA_CONTEXT_SAFETY_MARGIN_TOKENS must be smaller than OLLAMA_CONTEXT_WINDOW_TOKENS");
+  }
+  const ollamaMaxInputTokens = boundedInteger(env.OLLAMA_MAX_INPUT_TOKENS, 12_288, "OLLAMA_MAX_INPUT_TOKENS", 1_024, 131_072);
+
   const modelId = optionalText(env.DEEPSEEK_MODEL) ?? DEFAULT_MODEL_ID;
   if (modelId.length > 128) {
     throw new ModelProviderError("configuration_error", "DEEPSEEK_MODEL must be at most 128 characters");
@@ -124,6 +134,9 @@ export function loadModelRuntimeConfig(env: Environment = process.env): ModelRun
     deepseekBaseUrl: validateBaseUrl(env.DEEPSEEK_BASE_URL),
     deepseekModelId: modelId,
     ollamaBaseUrl: validateOllamaBaseUrl(env.OLLAMA_BASE_URL),
+    ollamaContextWindowTokens,
+    ollamaContextSafetyMarginTokens,
+    ollamaMaxInputTokens,
     defaultTimeoutMs: boundedInteger(env.MODEL_DEFAULT_TIMEOUT_MS, 30_000, "MODEL_DEFAULT_TIMEOUT_MS", 1, 600_000),
     defaultMaxOutputTokens: boundedInteger(env.MODEL_DEFAULT_MAX_OUTPUT_TOKENS, 1024, "MODEL_DEFAULT_MAX_OUTPUT_TOKENS", 1, 32_768),
     defaultReasoning: reasoningValue,
