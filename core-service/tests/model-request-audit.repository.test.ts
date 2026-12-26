@@ -72,6 +72,9 @@ test("audits actual provider body digest and page-text delivery without storing 
   assert.equal(row.delivery_integrity_match, 1);
   assert.equal(row.provider_response_id, "provider-response-1");
   assert.equal(row.input_tokens, 20);
+  assert.equal(row.max_output_tokens, 256);
+  assert.equal(row.estimated_input_tokens, null);
+  assert.equal(row.token_estimation_method, null);
 
   const stored = JSON.stringify(row);
   assert.equal(stored.includes(pageText), false);
@@ -246,5 +249,43 @@ test("records offered function tools, provider-native mode and normalized respon
   assert.match(report, /finish_reason=tool_calls/);
   assert.match(report, /deepseek_web_search\/search\/completed/);
   assert.equal(JSON.stringify(row).includes("https://example.com"), false);
+  database.close();
+});
+
+
+test("records only a heuristic token estimate and output budget for Ollama without storing prompt text", () => {
+  const database = openDatabase(":memory:");
+  const repository = new ModelRequestAuditRepository(database);
+  const request: ModelRequest = {
+    requestId: "request-ollama-token-audit",
+    model: "qwen3.5:9b-q4_K_M",
+    messages: [{ role: "user", content: "请分析 Docker Compose 的上下文预算" }],
+    maxOutputTokens: 512,
+    reasoning: "disabled",
+    stream: false,
+    timeoutMs: 1000
+  };
+  const hooks = repository.begin(request, "ollama");
+  const body = JSON.stringify({
+    model: request.model,
+    messages: request.messages,
+    max_tokens: request.maxOutputTokens,
+    stream: false
+  });
+  hooks.onDispatch(body);
+  const row = database.prepare("SELECT * FROM model_request_audits WHERE request_id = ?")
+    .get(request.requestId) as Record<string, unknown>;
+
+  assert.equal(row.max_output_tokens, 512);
+  assert.equal(typeof row.estimated_input_tokens, "number");
+  assert.ok(Number(row.estimated_input_tokens) > 0);
+  assert.equal(row.token_estimation_method, "unicode_heuristic_v1");
+  const stored = JSON.stringify(row);
+  assert.equal(stored.includes("请分析 Docker Compose"), false);
+  const report = repository.formatForRequest(request.requestId);
+  assert.match(report, /max_output_tokens=512/);
+  assert.match(report, /estimated_input_tokens=/);
+  assert.match(report, /不是供应商 tokenizer 的精确计数/);
+  assert.equal(report.includes("请分析 Docker Compose"), false);
   database.close();
 });

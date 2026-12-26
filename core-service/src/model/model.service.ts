@@ -9,6 +9,9 @@ import type { ModelRouteDecision, ModelRoutingInput, ModelTaskType } from "./mod
 // budget is separate from the normal chat default and is never caller-selectable.
 const RESEARCH_MAX_OUTPUT_TOKENS = 8_192;
 const PLANNING_MAX_OUTPUT_TOKENS = 2_048;
+// Ollama currently runs with a 4K context on the supported LAN host. Keep a
+// conservative server-owned output ceiling until provider-side context sizing is available.
+const OLLAMA_MAX_OUTPUT_TOKENS = 512;
 
 export interface ModelInvocation {
   readonly requestId: string;
@@ -108,7 +111,9 @@ export class ModelService {
         ...(input.taskType === undefined ? {} : { taskType: input.taskType }),
         ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
       const routedOutputBudget = routing?.maxOutputTokens === undefined ? maxOutputTokens : Math.max(maxOutputTokens, routing.maxOutputTokens);
-      request = this.createRequest(input, false, routedOutputBudget, routing, selectedModelId);
+      const providerOutputBudget = provider.providerId === "ollama"
+        ? Math.min(routedOutputBudget, OLLAMA_MAX_OUTPUT_TOKENS) : routedOutputBudget;
+      request = this.createRequest(input, false, providerOutputBudget, routing, selectedModelId);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         throw new ModelProviderError("request_rejected", "Model invocation was invalid");
@@ -159,7 +164,9 @@ export class ModelService {
         ...(input.taskType === undefined ? {} : { taskType: input.taskType }),
         ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
       const routedOutputBudget = routing?.maxOutputTokens === undefined ? this.config.defaultMaxOutputTokens : Math.max(this.config.defaultMaxOutputTokens, routing.maxOutputTokens);
-      request = this.createRequest(input, true, routedOutputBudget, routing, selectedModelId);
+      const providerOutputBudget = provider.providerId === "ollama"
+        ? Math.min(routedOutputBudget, OLLAMA_MAX_OUTPUT_TOKENS) : routedOutputBudget;
+      request = this.createRequest(input, true, providerOutputBudget, routing, selectedModelId);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         yield {

@@ -13,9 +13,9 @@ const config = {
   defaultTemperature: 0.3
 };
 
-function fakeProvider(onGenerate: (request: ModelRequest) => Promise<ModelResponse>, onStream: (request: ModelRequest) => AsyncIterable<ModelStreamEvent>, supportsNativeWebSearch = false): ModelProvider {
+function fakeProvider(onGenerate: (request: ModelRequest) => Promise<ModelResponse>, onStream: (request: ModelRequest) => AsyncIterable<ModelStreamEvent>, supportsNativeWebSearch = false, providerId?: string): ModelProvider {
   return {
-    providerId: supportsNativeWebSearch ? "deepseek" : "fake",
+    providerId: providerId ?? (supportsNativeWebSearch ? "deepseek" : "fake"),
     ...(supportsNativeWebSearch ? { supportsNativeWebSearch: true } : {}),
     generate: onGenerate,
     stream: onStream
@@ -321,4 +321,33 @@ test("uses request-scoped routing model without mutating the active model", asyn
   assert.deepEqual(captured.map(request => request.model).sort(), ["deepseek-flash", "deepseek-v4-pro"]);
   assert.equal(service.selectedModelId, "deepseek-flash");
   assert.ok(captured.every(request => request.routing?.policyVersion === "p5.1"));
+});
+
+
+test("caps all Ollama task output budgets at the safe local ceiling without changing cloud budgets", async () => {
+  const captured: ModelRequest[] = [];
+  const ollama = new ModelService(fakeProvider(async request => {
+    captured.push(request);
+    return { ...response, requestId: request.requestId, provider: "ollama" };
+  }, async function* (request) {
+    captured.push(request);
+    yield { type: "completed", requestId: request.requestId, provider: "ollama",
+      model: request.model, providerResponseId: null, finishReason: "stop",
+      usage: response.usage, durationMs: 1 };
+  }, false, "ollama"), config);
+
+  await ollama.generate({ requestId: "ollama-chat-budget", messages: [{ role: "user", content: "你好" }] });
+  await ollama.generatePlanning({ requestId: "ollama-planning-budget", messages: [{ role: "user", content: "规划" }] });
+  await ollama.generateResearch({ requestId: "ollama-research-budget", messages: [{ role: "user", content: "研究" }] });
+  for await (const _event of ollama.stream({ requestId: "ollama-stream-budget", messages: [{ role: "user", content: "流式" }] })) { /* consume */ }
+
+  assert.deepEqual(captured.map(request => request.maxOutputTokens), [512, 512, 512, 512]);
+
+  const cloudCaptured: ModelRequest[] = [];
+  const cloud = new ModelService(fakeProvider(async request => {
+    cloudCaptured.push(request);
+    return response;
+  }, async function* () {}, true), config);
+  await cloud.generateResearch({ requestId: "cloud-research-budget", messages: [{ role: "user", content: "研究" }] });
+  assert.equal(cloudCaptured[0]?.maxOutputTokens, 8_192);
 });
