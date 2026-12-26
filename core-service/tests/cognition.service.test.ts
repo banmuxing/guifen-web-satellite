@@ -20,6 +20,7 @@ import { createResearchTools } from "../src/research/research.tools.js";
 import type { PublicPage } from "../src/research/page-reader.js";
 import type { GitHubPage } from "../src/research/github-reader.js";
 import { fitOllamaContext } from "../src/model/ollama-context-budget.js";
+import { classifyResearchIntent } from "../src/model/research-policy.js";
 
 const directories: string[] = [];
 function openTestDatabase() {
@@ -175,6 +176,11 @@ describe("CognitionService", () => {
       fetchedAt: "2026-12-26T00:00:00.000Z", sourceType: "github_api",
       apiRequests: [{ url: apiUrl, statusCode: 200, contentType: "application/json", resultKind: "array", itemCount: 10 }]
     };
+    const intent = classifyResearchIntent(
+      "请读取并核实以下 Docker Compose 官方来源，给出最新正式 Release，并区分预发布版本：\\n" + pageUrl + "\\n" + apiUrl
+    );
+    assert.deepEqual(intent.requiredPageUrls, [pageUrl]);
+    assert.deepEqual(intent.requiredGitHubApiUrls, [apiUrl]);
     const registry = new ExternalToolRegistry();
     for (const tool of createResearchTools(undefined, {
       readPublicPage: async () => page,
