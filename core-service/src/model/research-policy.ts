@@ -225,7 +225,7 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
         "latest_*_within_response 仅代表本次 API 响应集合内的结果；网页与 API 分开核对，不得把 API 结果称为网页正文。",
         "Release notes 标记 truncated: yes 时，安全修复核查不完整；没有明确文字只能写“未发现明确说明”，不能推断完整正文没有相关内容。"
       ] : [])
-    ].join("\\n");
+    ].join("\n");
   }
   if (intent?.required && intent.allowSearch && !isRecentReleaseRequest(userText)) {
     return [
