@@ -215,14 +215,14 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
   }
   if (intent?.requiredPageUrls.length || intent?.requiredGitHubApiUrls.length) {
     return [
-      "Core 已在模型生成前执行用户指定的来源读取；失败或未执行不得描述为成功；引用只用本轮实际返回 URL。",
-      "网页正文、API 结构化数据、搜索摘要不能互相替代；区分直接证据、独立交叉验证和推论；截断摘录不能支持否定结论。",
+      "只按本轮工具结果报告；失败或未执行不得称成功，链接只引用本轮返回 URL。",
+      "网页正文、API 结构化数据、搜索摘要不能互相替代；区分直接证据与交叉验证；截断摘录不能支持否定结论。",
       ...(intent.requiredGitHubApiUrls.length > 0 ? [
-        "必须读取 entries 数组并逐条报告 tag_name、name、published_at、prerelease、draft、html_url；draft=true 不算发布，prerelease=true 为预发布，非 draft 且非预发布才是正式版。",
-        "entries_truncated=true 表示 entries 是子集；latest_*_within_response 按本次完整 API 响应计算；不得声称它们超出该集合的全局最新值，API 结果不是网页正文。",
-        "Release notes 标记 truncated: yes 时安全修复核查不完整；不得因可见摘录没有安全关键词就断言完整正文没有安全修复；没有明确文字只能写“未发现明确说明”。"
+        "必须读取 entries 数组并逐条报告 tag_name、name、published_at、prerelease、draft、html_url；draft=true 不算发布，prerelease=true 为预发布，非 draft 且非预发布为正式版。",
+        "entries_truncated=true 表示 entries 为子集；latest_*_within_response 按完整本次 API 响应计算；不得声称它们超出该集合的全局最新值；API 不是网页正文。",
+        "Release notes truncated: yes 时安全修复核查不完整；不得因可见摘录没有安全关键词就断言完整正文没有安全修复；没有明确文字写“未发现明确说明”。"
       ] : [])
-    ].join("\n");
+    ].join("\\n");
   }
   if (intent?.required && intent.allowSearch && !isRecentReleaseRequest(userText)) {
     return [
