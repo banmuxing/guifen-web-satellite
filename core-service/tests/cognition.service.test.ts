@@ -194,7 +194,7 @@ describe("CognitionService", () => {
     const result = await state.cognition.respond({
       principalId: "principal-a", conversationId: state.conversation.id,
       requestId: "bounded-github-release-research",
-      content: "请读取并核实以下 Docker Compose 官方来源，给出最新正式 Release，并区分预发布版本：\n" + pageUrl + "\n" + apiUrl
+      content: "请调查 Docker Compose 官方 GitHub 仓库当前的最新正式 Release。要求：1. 查找官方 GitHub 仓库。2. 读取 Releases 页面。3. 通过 GitHub Releases API 交叉核对。4. 给出版本号、发布日期、是否为预发布版本和官方链接。5. 如果没有找到正式 Release，明确说明，不要把 Tag 当成 Release。6. 区分实际执行过的查询和没有执行的查询，不要编造验证结果。\n" + pageUrl + "\n" + apiUrl
     });
     assert.equal(result.status, "completed");
     assert.equal(captured.length, 1);
