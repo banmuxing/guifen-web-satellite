@@ -142,7 +142,7 @@ describe("CognitionService", () => {
     assert.match(summary, /实际响应条目 10/);
     assert.match(summary, /交付模型的条目 3/);
     assert.match(summary, /条目摘要是否截断 是/);
-    const deliveryBudgets = [...summary.matchAll(/Ollama 模型上下文交付：\\d+ 字符 \/ (\\d+) 字节（上限 (\\d+) 字节）/gu)];
+    const deliveryBudgets = [...summary.matchAll(/Ollama 模型上下文交付：\d+ 字符 \/ (\d+) 字节（上限 (\d+) 字节）/gu)];
     assert.equal(deliveryBudgets.length, 2);
     for (const match of deliveryBudgets) {
       assert.ok(Number(match[1]) <= Number(match[2]), "delivered UTF-8 bytes must not exceed the declared model-context limit");
