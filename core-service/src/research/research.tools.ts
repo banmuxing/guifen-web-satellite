@@ -83,15 +83,13 @@ export function createResearchTools(
     },
     inputSchema: isReadInput,
     timeoutMs: 15_000,
-    maxOutputCharacters: 400_000,
+    maxOutputCharacters: 160_000,
     execute: async (input, context) => {
       const page = await readPage(input.url, context.signal);
       const isGitHubReleasesPage = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(input.url);
-      // Release pages are often very long. The separate GitHub API tool carries
-      // the structured release collection; keep a bounded page excerpt here so
-      // the HTML evidence can be cross-checked without exhausting a small model
-      // context. The excerpt is explicitly marked and never treated as complete.
-      const deliveryLimitBytes = isGitHubReleasesPage ? 400 : 384_000;
+      // Provider-specific context compaction happens in CognitionService so
+      // larger-context providers can receive the complete extracted page.
+      const deliveryLimitBytes = 384_000;
       const deliveredText = truncateUtf8(page.text, deliveryLimitBytes);
       const excerptTruncated = deliveredText.length < page.text.length;
       const sourceEvidence = page.sourceEvidence ?? [{
