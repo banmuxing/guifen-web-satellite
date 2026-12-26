@@ -63,12 +63,58 @@ async function readBoundedText(response: Response, limit: number): Promise<strin
   for (const chunk of chunks) { joined.set(chunk, offset); offset += chunk.byteLength; }
   return new TextDecoder().decode(joined);
 }
-function classifyStatus(status: number): ModelProviderError {
-  if (status === 401 || status === 403) return new ModelProviderError("authentication_error", "Ollama rejected the request", status);
-  if (status === 429) return new ModelProviderError("rate_limited", "Ollama is busy", status);
-  if (status >= 500) return new ModelProviderError("provider_unavailable", "Ollama is temporarily unavailable", status);
-  if (status >= 400) return new ModelProviderError("request_rejected", "Ollama rejected the request", status);
-  return new ModelProviderError("unknown", "Ollama returned an unexpected HTTP status", status);
+
+const MAX_ERROR_BODY_BYTES = 4 * 1024;
+
+function diagnosticText(body: string): string {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (isRecord(parsed)) {
+      const parts: string[] = [];
+      const add = (value: unknown): void => {
+        if (typeof value === "string") parts.push(value.slice(0, 1_024));
+      };
+      add(parsed.message); add(parsed.code); add(parsed.type);
+      if (typeof parsed.error === "string") add(parsed.error);
+      else if (isRecord(parsed.error)) {
+        add(parsed.error.message); add(parsed.error.code); add(parsed.error.type);
+      }
+      if (parts.length) return parts.join(" ").toLowerCase();
+    }
+  } catch { /* Some Ollama-compatible servers return plain text errors. */ }
+  return body.slice(0, 2_048).toLowerCase();
+}
+
+function classifyErrorBody(status: number, body: string): string {
+  const value = diagnosticText(body);
+  let category = "UNCLASSIFIED";
+  if (!value.trim()) category = "EMPTY";
+  else if (/(context.{0,40}(length|window|size|limit)|n_ctx|maximum.{0,20}(context|token)|prompt.{0,30}(too long|exceed)|input.{0,30}(too long|exceed))/.test(value)) {
+    category = "CONTEXT_LENGTH";
+  } else if (/(tool|function).{0,100}(schema|parameter|definition|unsupported|invalid|validat)|(schema|parameter).{0,100}(tool|function)/.test(value)) {
+    category = "TOOL_SCHEMA";
+  } else if (/(template|chat.?template|renderer)/.test(value)) category = "TEMPLATE";
+  else if (/(model).{0,50}(not found|does not exist|unknown)/.test(value)) category = "MODEL_NOT_FOUND";
+  else if (/(out of memory|insufficient memory|cuda out of memory|resource exhausted)/.test(value)) category = "RESOURCE_LIMIT";
+  else if (/(invalid request|unknown field|unsupported parameter|invalid parameter|bad request)/.test(value)) category = "INVALID_REQUEST";
+  return `OLLAMA_HTTP_${status}_${category}`;
+}
+
+async function readOllamaErrorCode(response: Response): Promise<string> {
+  try {
+    const body = await readBoundedText(response, MAX_ERROR_BODY_BYTES);
+    return classifyErrorBody(response.status, body);
+  } catch {
+    return "OLLAMA_ERROR_BODY_UNREADABLE";
+  }
+}
+
+function classifyStatus(status: number, diagnosticCode: string): ModelProviderError {
+  if (status === 401 || status === 403) return new ModelProviderError("authentication_error", "Ollama rejected the request", status, diagnosticCode);
+  if (status === 429) return new ModelProviderError("rate_limited", "Ollama is busy", status, diagnosticCode);
+  if (status >= 500) return new ModelProviderError("provider_unavailable", "Ollama is temporarily unavailable", status, diagnosticCode);
+  if (status >= 400) return new ModelProviderError("request_rejected", "Ollama rejected the request", status, diagnosticCode);
+  return new ModelProviderError("unknown", "Ollama returned an unexpected HTTP status", status, diagnosticCode);
 }
 function validateModelId(modelId: string): void {
   if (typeof modelId !== "string" || modelId.length < 1 || modelId.length > 128 ||
@@ -152,7 +198,7 @@ export class OllamaAdapter implements ModelProvider {
         throw new ModelProviderError("provider_unavailable", "Unable to reach the configured Ollama host");
       }
       try { request.audit?.onHttpResponse(response.status); } catch { /* best effort */ }
-      if (!response.ok) { await response.body?.cancel().catch(() => undefined); throw classifyStatus(response.status); }
+      if (!response.ok) { throw classifyStatus(response.status, await readOllamaErrorCode(response)); }
       let payload: unknown;
       try { payload = JSON.parse(await readBoundedText(response, MAX_RESPONSE_BYTES)); }
       catch (error) {
@@ -253,8 +299,8 @@ export class OllamaAdapter implements ModelProvider {
       }
       try { request.audit?.onHttpResponse(response.status); } catch { /* best effort */ }
       if (!response.ok) {
-        await response.body?.cancel().catch(() => undefined);
-        const error = classifyStatus(response.status);
+        const error = classifyStatus(response.status, await readOllamaErrorCode(response));
+        try { request.audit?.onFailure(error.kind, error.diagnosticCode ?? undefined); } catch { /* best effort */ }
         yield { type: "failed", requestId: request.requestId, kind: error.kind, message: error.message };
         return;
       }

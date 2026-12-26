@@ -83,10 +83,26 @@ test("Ollama probe returns version and installed model names without exposing ar
   assert.deepEqual(result, { available: true, version: "0.40.26", models: ["qwen3.5:9b-q4_K_M", "other-model"] });
 });
 
-test("Ollama HTTP failures are mapped to provider errors", async () => {
-  const adapter = new OllamaAdapter({ modelId: baseRequest.model }, (async () => json({ error: "busy" }, 503)) as FetchLike);
+test("Ollama HTTP failures retain only a bounded diagnostic category", async () => {
+  let failure: { kind: string; code?: string } | undefined;
+  const adapter = new OllamaAdapter({ modelId: baseRequest.model }, (async () =>
+    json({ error: "requested context length exceeds the available context window; private-prompt-fragment" }, 400)) as FetchLike);
+  await assert.rejects(adapter.generate({
+    ...baseRequest,
+    audit: { onDispatch() {}, onHttpResponse() {}, onComplete() {}, onFailure(kind, code) { failure = { kind, code }; } }
+  }), (error: unknown) => error instanceof ModelProviderError &&
+    error.kind === "request_rejected" &&
+    error.diagnosticCode === "OLLAMA_HTTP_400_CONTEXT_LENGTH" &&
+    !error.message.includes("private-prompt-fragment"));
+  assert.deepEqual(failure, { kind: "request_rejected", code: "OLLAMA_HTTP_400_CONTEXT_LENGTH" });
+});
+
+test("Ollama HTTP error bodies that exceed the diagnostic cap are not retained", async () => {
+  const oversized = "x".repeat(5 * 1024);
+  const adapter = new OllamaAdapter({ modelId: baseRequest.model }, (async () =>
+    new Response(oversized, { status: 400 })) as FetchLike);
   await assert.rejects(adapter.generate(baseRequest), (error: unknown) =>
-    error instanceof ModelProviderError && error.kind === "provider_unavailable");
+    error instanceof ModelProviderError && error.diagnosticCode === "OLLAMA_ERROR_BODY_UNREADABLE");
 });
 
 
