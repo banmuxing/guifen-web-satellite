@@ -640,7 +640,7 @@ test("restores server-owned pending requests after reload without creating new r
 
   h.manager.setConnectionState(true);
   await h.manager.recoverUncertain();
-  assert.deepEqual(h.recoveryCalls, [{ requestId: "persisted-1", afterStreamCursor: null }]);
+  assert.deepEqual(h.recoveryCalls.map(call => call.requestId), ["persisted-1", "persisted-2"]);
   h.manager.handleBackendEvent(event("request.completed", "restored-done-1", {
     requestId: "persisted-1", finalSequence: -1,
   }));
@@ -819,5 +819,53 @@ test("the 129th Core recovery request fails closed without partial restore or di
   assert.equal(h.faults.some(fault => fault.code === "delivery.pending-recovery-capacity"), true);
   assert.equal(h.manager.enqueue({ source: "user-text", text: "恢复不完整时的新消息" }), null);
   assert.equal(h.submitted.length, 0, "neither restore nor a later enqueue may dispatch");
+  h.manager.dispose();
+});
+
+
+test("reconciles a newer uncertain request even while an older restored request remains indeterminate", async () => {
+  let resolveOlderRecovery;
+  const olderRecovery = new Promise(resolve => { resolveOlderRecovery = resolve; });
+  const recoveryCalls = [];
+  const h = createHarness({
+    recoverRequest: async (requestId) => {
+      recoveryCalls.push(requestId);
+      if (requestId === "persisted-old-request") return olderRecovery;
+      return [];
+    },
+  });
+
+  h.manager.restorePending([{
+    requestId: "persisted-old-request",
+    text: "页面重载前的旧请求",
+    status: "indeterminate",
+  }]);
+  h.manager.setConnectionState(true);
+  assert.deepEqual(recoveryCalls, ["persisted-old-request"]);
+
+  const newerMessageId = h.manager.enqueue({
+    source: "user-text",
+    text: "旧请求仍未知时提交的新请求",
+  });
+  assert.ok(newerMessageId);
+  assert.equal(h.submitted.length, 1);
+  const newerRequestId = h.submitted[0].requestId;
+
+  // The newer request times out while the older request's status query is pending.
+  h.clock.advanceBy(500);
+  assert.equal(
+    h.manager.getSnapshot().messages.find(message => message.messageId === newerMessageId).state,
+    "uncertain",
+  );
+
+  resolveOlderRecovery([]);
+  await h.manager.recoverUncertain();
+
+  assert.deepEqual(recoveryCalls, ["persisted-old-request", newerRequestId]);
+  const snapshot = h.manager.getSnapshot();
+  assert.equal(snapshot.messages.find(message => message.requestId === "persisted-old-request").state, "uncertain");
+  assert.equal(snapshot.messages.find(message => message.requestId === newerRequestId).state, "uncertain");
+  assert.equal(snapshot.blockedByUncertainMessageId, snapshot.messages[0].messageId);
+  assert.equal(h.submitted.length, 1, "recovery must query original requestIds and never resubmit either message");
   h.manager.dispose();
 });
