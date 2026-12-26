@@ -390,7 +390,7 @@ test("raises Ollama output budget for classified complex reasoning without chang
   });
   await service.generate({
     requestId: "ollama-complex-reasoning-budget",
-    messages: [{ role: "user", content: "请回顾刚才六次测试的回答，逐一说明至少三个具体错误，并解释证据。" }]
+    messages: [{ role: "user", content: "请回顾刚才六次测试的回答，逐一说明至少三个具体错误，并指出当前对话中哪些事实能够证明这些错误。" }]
   });
   await service.generatePlanning({
     requestId: "ollama-planning-task-budget",
