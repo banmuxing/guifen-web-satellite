@@ -184,11 +184,16 @@ describe("research public-page delivery ceiling", () => {
     const readTool = tools.find(tool => tool.id === "read_public_page");
     assert.ok(readTool);
     const result = await readTool.execute({ url: page.url }, context) as Record<string, unknown>;
-    assert.equal(result.text, longText);
-    assert.equal(result.textCharacters, longText.length);
-    assert.equal(result.textUtf8Bytes, Buffer.byteLength(longText, "utf8"));
+    assert.ok(typeof result.text === "string");
+    assert.ok((result.text as string).length < longText.length);
+    assert.equal(result.textCharacters, (result.text as string).length);
+    assert.ok(Number(result.textUtf8Bytes) <= 1_800);
     assert.equal(result.contentTruncated, false);
-    assert.equal(result.excerptTruncated, false);
+    assert.equal(result.excerptTruncated, true);
+    assert.equal(result.contentCharacters, longText.length);
+    assert.equal(result.contentSha256, (await import("node:crypto")).createHash("sha256").update(longText, "utf8").digest("hex"));
+    const evidence = result.sourceEvidence as Array<Record<string, unknown>>;
+    assert.equal(evidence[0]?.deliveredEndCharacter, (result.text as string).length);
   });
 });
 
