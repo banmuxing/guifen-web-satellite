@@ -86,7 +86,7 @@ export function createResearchTools(
     maxOutputCharacters: 400_000,
     execute: async (input, context) => {
       const page = await readPage(input.url, context.signal);
-      const isGitHubReleasesPage = /^https:\/\/github\\.com\\/[^/]+\\/[^/]+\\/releases(?:[/?#]|$)/iu.test(input.url);
+      const isGitHubReleasesPage = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(input.url);
       // Release pages are often very long. The separate GitHub API tool carries
       // the structured release collection; keep a bounded page excerpt here so
       // the HTML evidence can be cross-checked without exhausting a small model
