@@ -16,6 +16,7 @@ import { TaskPlanRepository } from "../src/planning/task-plan.repository.js";
 import { ResearchExecutionRepository } from "../src/cognition/research-execution.repository.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
+import type { ModelRuntimeConfig } from "../src/model/runtime-config.js";
 import { createResearchTools } from "../src/research/research.tools.js";
 import type { PublicPage } from "../src/research/page-reader.js";
 import type { GitHubPage } from "../src/research/github-reader.js";
@@ -70,7 +71,7 @@ function createReadOnlyTools(onExecute: () => void = () => undefined) {
   return tools;
 }
 
-function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false, memoryReflection?: MemoryReflectionService, providerIdOverride?: string) {
+function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false, memoryReflection?: MemoryReflectionService, providerIdOverride?: string, runtimeOverrides: Partial<Pick<ModelRuntimeConfig, "ollamaContextWindowTokens" | "ollamaContextSafetyMarginTokens" | "ollamaMaxInputTokens">> = {}) {
   const { databasePath } = openTestDatabase();
   const database = openDatabase(databasePath);
   const identity = new IdentityService(database);
@@ -89,7 +90,7 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
     },
     stream: async function* (): AsyncIterable<ModelStreamEvent> {}
   };
-  const model = new ModelService(provider, config);
+  const model = new ModelService(provider, { ...config, ...runtimeOverrides });
   const modelRequestAudits = new ModelRequestAuditRepository(database);
   model.setRequestAuditFactory((request, providerId) => modelRequestAudits.begin(request, providerId));
   const cognition = new CognitionService(database, model, undefined, tools, undefined, undefined, memoryReflection);
@@ -256,7 +257,11 @@ describe("CognitionService", () => {
     const state = setup(async request => {
       captured.push(request);
       return response(request);
-    }, tools, false, undefined, "ollama");
+    }, tools, false, undefined, "ollama", {
+      ollamaContextWindowTokens: 16_384,
+      ollamaContextSafetyMarginTokens: 384,
+      ollamaMaxInputTokens: 12_288
+    });
     const apiUrl = "https://api.github.com/repos/docker/compose/releases?per_page=10";
     const result = await state.cognition.respond({
       principalId: "principal-a", conversationId: state.conversation.id,
@@ -325,7 +330,11 @@ describe("CognitionService", () => {
     const state = setup(async request => {
       captured.push(request);
       return response(request);
-    }, registry, false, undefined, "ollama");
+    }, registry, false, undefined, "ollama", {
+      ollamaContextWindowTokens: 16_384,
+      ollamaContextSafetyMarginTokens: 384,
+      ollamaMaxInputTokens: 12_288
+    });
     // Seed a realistic conversation history so the regression covers both
     // mandatory source evidence and optional prior dialogue in the same budget.
     for (let index = 0; index < 4; index += 1) {
@@ -355,8 +364,9 @@ describe("CognitionService", () => {
     const fitted = fitOllamaContext({
       messages: captured[0]!.messages,
       tools: captured[0]!.tools,
-      maxOutputTokens: 512
+      maxOutputTokens: captured[0]!.maxOutputTokens
     });
+    assert.equal(captured[0]!.maxOutputTokens, 4_096);
     assert.equal(fitted.ok, true, `estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}; messages=${JSON.stringify(captured[0]!.messages.map(message => ({ role: message.role, chars: message.content.length, priority: message.contextPriority, preview: message.content.slice(0, 36) })))}; tools=${JSON.stringify(captured[0]!.tools ?? []).length}`);
     const audit = state.database.prepare(
       "SELECT public_page_count, public_page_source_hashes_json FROM model_request_audits WHERE request_id = ?"
