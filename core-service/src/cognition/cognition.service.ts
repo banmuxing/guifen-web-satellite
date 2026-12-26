@@ -434,8 +434,8 @@ function compactGitHubReleaseApiEvidence(value: string): string {
 }
 
 function extractGitHubReleaseExcerpt(value: string, maxCharacters: number): string {
-  const lines = value.split(/\\n+/u).map(line => line.replace(/\\s+/gu, " ").trim()).filter(Boolean);
-  const versionHeading = /^(?:#{1,6}\\s*)?v?\\d+\\.\\d+\\.\\d+(?:[-+][A-Za-z0-9.-]+)?(?:\\s|$)/iu;
+  const lines = value.split(/\n+/u).map(line => line.replace(/\s+/gu, " ").trim()).filter(Boolean);
+  const versionHeading = /^(?:#{1,6}\s*)?v?\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?(?:\s|$)/iu;
   const starts = lines.map((line, index) => versionHeading.test(line) && line.length <= 180 ? index : -1)
     .filter(index => index >= 0).slice(0, 2);
   let candidates: string[];
@@ -444,12 +444,12 @@ function extractGitHubReleaseExcerpt(value: string, maxCharacters: number): stri
     for (let i = 0; i < starts.length; i += 1) {
       const from = starts[i]!;
       const to = starts[i + 1] ?? Math.min(lines.length, from + 12);
-      candidates.push(lines.slice(from, to).join("\\n"));
+      candidates.push(lines.slice(from, to).join("\n"));
     }
   } else {
     candidates = [value];
   }
-  return truncateUtf8ForModel(candidates.join("\\n\\n"), maxCharacters);
+  return truncateUtf8ForModel(candidates.join("\n\n"), maxCharacters);
 }
 
 function compactOllamaResearchToolResult(toolId: string, result: ExternalToolResult): ExternalToolResult {
@@ -460,8 +460,8 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
   if (toolId === "read_public_page" && typeof data.text === "string") {
     const originalText = data.text;
     const sourceUrl = String(data.url ?? "");
-    const isGitHubRepositoryHome = /^https:\\/\\/github\\.com\\/[^/]+\\/[^/]+\\/?$/iu.test(sourceUrl);
-    const isGitHubReleasesPage = /^https:\\/\\/github\\.com\\/[^/]+\\/[^/]+\\/releases(?:[/?#]|$)/iu.test(sourceUrl);
+    const isGitHubRepositoryHome = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/iu.test(sourceUrl);
+    const isGitHubReleasesPage = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(sourceUrl);
     // Keep a short, useful release-note excerpt for synthesis. Full extracted text,
     // hashes and source evidence remain in the immutable execution/audit records.
     const maxBytes = isGitHubRepositoryHome ? 80 : isGitHubReleasesPage ? 520 : 1_200;
