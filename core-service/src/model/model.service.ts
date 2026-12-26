@@ -57,7 +57,7 @@ export class ModelService {
     private provider: ModelProvider,
     private readonly config: Pick<
       ModelRuntimeConfig,
-      "deepseekModelId" | "defaultTimeoutMs" | "defaultMaxOutputTokens" | "defaultReasoning" | "defaultTemperature" | "ollamaContextWindowTokens" | "ollamaContextSafetyMarginTokens" | "ollamaMaxInputTokens"
+      "deepseekModelId" | "defaultTimeoutMs" | "researchTimeoutMs" | "defaultMaxOutputTokens" | "defaultReasoning" | "defaultTemperature" | "ollamaContextWindowTokens" | "ollamaContextSafetyMarginTokens" | "ollamaMaxInputTokens"
     >
   ) {
     this.activeModelId = config.deepseekModelId;
@@ -107,7 +107,7 @@ export class ModelService {
     this.activeModelId = modelId;
   }
 
-  private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens, routing?: ModelRouteDecision, selectedModelId = this.activeModelId, maxInputTokens = DEEPSEEK_CHAT_MAX_INPUT_TOKENS) {
+  private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens, routing?: ModelRouteDecision, selectedModelId = this.activeModelId, maxInputTokens = DEEPSEEK_CHAT_MAX_INPUT_TOKENS, timeoutMs = this.config.defaultTimeoutMs) {
     const context = this.provider.providerId === "ollama"
       ? fitOllamaContext({
           messages: input.messages, ...(input.tools === undefined ? {} : { tools: input.tools }), maxOutputTokens,
@@ -130,7 +130,7 @@ export class ModelService {
             maxOutputTokens,
             reasoning: routing?.reasoningMode ?? this.config.defaultReasoning,
             stream,
-            timeoutMs: this.config.defaultTimeoutMs,
+            timeoutMs,
             ...(this.config.defaultTemperature === undefined ? {} : { temperature: this.config.defaultTemperature }),
             ...(input.signal === undefined ? {} : { signal: input.signal }),
             ...(input.tools === undefined ? {} : { tools: input.tools }),
@@ -150,7 +150,7 @@ export class ModelService {
       maxOutputTokens,
       reasoning: routing?.reasoningMode ?? this.config.defaultReasoning,
       stream,
-      timeoutMs: this.config.defaultTimeoutMs,
+      timeoutMs,
       ...(this.config.defaultTemperature === undefined ? {} : { temperature: this.config.defaultTemperature }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
       ...(input.tools === undefined ? {} : { tools: input.tools }),
@@ -171,6 +171,9 @@ export class ModelService {
         ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
       const routedOutputBudget = routing?.maxOutputTokens === undefined ? maxOutputTokens : Math.max(maxOutputTokens, routing.maxOutputTokens);
       const taskType = routing?.taskType ?? input.taskType;
+      const timeoutMs = taskType === "research"
+        ? (this.config.researchTimeoutMs ?? Math.max(this.config.defaultTimeoutMs, 180_000))
+        : this.config.defaultTimeoutMs;
       const providerOutputBudget = provider.providerId === "ollama"
         ? ollamaOutputBudget(
             routedOutputBudget,
@@ -179,7 +182,7 @@ export class ModelService {
             this.config.ollamaContextSafetyMarginTokens ?? 384
           )
         : routedOutputBudget;
-      request = this.createRequest(input, false, providerOutputBudget, routing, selectedModelId, maxInputTokens);
+      request = this.createRequest(input, false, providerOutputBudget, routing, selectedModelId, maxInputTokens, timeoutMs);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         throw new ModelProviderError("request_rejected", "Model invocation was invalid");
@@ -232,6 +235,9 @@ export class ModelService {
         ...(input.tools === undefined ? {} : { tools: input.tools }), ...(input.webSearch === undefined ? {} : { webSearch: input.webSearch }) });
       const routedOutputBudget = routing?.maxOutputTokens === undefined ? this.config.defaultMaxOutputTokens : Math.max(this.config.defaultMaxOutputTokens, routing.maxOutputTokens);
       const taskType = routing?.taskType ?? input.taskType;
+      const timeoutMs = taskType === "research"
+        ? (this.config.researchTimeoutMs ?? Math.max(this.config.defaultTimeoutMs, 180_000))
+        : this.config.defaultTimeoutMs;
       const providerOutputBudget = provider.providerId === "ollama"
         ? ollamaOutputBudget(
             routedOutputBudget,
@@ -240,7 +246,7 @@ export class ModelService {
             this.config.ollamaContextSafetyMarginTokens ?? 384
           )
         : routedOutputBudget;
-      request = this.createRequest(input, true, providerOutputBudget, routing, selectedModelId, DEEPSEEK_CHAT_MAX_INPUT_TOKENS);
+      request = this.createRequest(input, true, providerOutputBudget, routing, selectedModelId, DEEPSEEK_CHAT_MAX_INPUT_TOKENS, timeoutMs);
     } catch (error) {
       if (error instanceof ModelRequestValidationError) {
         yield {
