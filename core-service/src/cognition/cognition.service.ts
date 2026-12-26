@@ -427,7 +427,10 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
       if (deliveredEndCharacter <= deliveredStartCharacter) return [];
       const deliveredText = text.slice(deliveredStartCharacter, deliveredEndCharacter);
       return [{
-        ...evidence,
+        url: evidence.url,
+        role: evidence.role,
+        extractedCharacters: evidence.extractedCharacters,
+        extractedSha256: evidence.extractedSha256,
         deliveredStartCharacter,
         deliveredEndCharacter,
         deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
@@ -485,8 +488,6 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
       ...result,
       data: {
         url: data.url,
-        title: data.title,
-        contentType: data.contentType,
         sourceType: data.sourceType,
         apiRequests,
         text: data.text
