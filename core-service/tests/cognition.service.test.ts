@@ -336,6 +336,7 @@ describe("CognitionService", () => {
       });
       assert.equal(historyResult.status, "completed");
     }
+    captured.length = 0;
     const result = await state.cognition.respond({
       principalId: "principal-a", conversationId: state.conversation.id,
       requestId: "bounded-github-release-research",
