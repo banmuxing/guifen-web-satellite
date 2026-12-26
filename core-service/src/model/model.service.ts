@@ -34,7 +34,12 @@ function ollamaOutputBudget(
     256,
     contextWindowTokens - safetyMarginTokens - OLLAMA_MIN_INPUT_RESERVE_TOKENS
   );
-  return Math.min(requestedTokens, taskCeiling, contextCeiling);
+  // High-complexity tasks must be able to rise above the ordinary chat default.
+  // The task ceiling remains a hard cap, and the context ceiling always wins.
+  const taskMinimum = taskType === "research" || taskType === "planning" || taskType === "complex_reasoning"
+    ? taskCeiling
+    : 0;
+  return Math.min(Math.max(requestedTokens, taskMinimum), taskCeiling, contextCeiling);
 }
 
 export interface ModelInvocation {
