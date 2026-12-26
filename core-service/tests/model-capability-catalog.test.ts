@@ -4,7 +4,7 @@ import { MODEL_CATALOG, MODEL_CATALOG_VERSION, isModelPricingCurrent, selectMode
 const beforeExpiry = new Date("2026-12-24T00:00:00.000Z");
 const afterExpiry = new Date("2027-01-01T00:00:00.000Z");
 test("catalog exposes source-backed versioned DeepSeek capability and price evidence", () => {
-  assert.equal(MODEL_CATALOG_VERSION, "p5.2-2026-12-26.1");
+  assert.equal(MODEL_CATALOG_VERSION, "p5.2-2026-12-26.2");
   const flash = MODEL_CATALOG.find(model => model.modelId === "deepseek-flash")!;
   assert.equal(flash.contextWindow, 1_000_000); assert.equal(flash.maxOutputTokens, 384_000);
   assert.ok(flash.capabilities.includes("tool-calling")); assert.ok(flash.capabilities.includes("vision"));
