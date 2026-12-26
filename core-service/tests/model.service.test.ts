@@ -327,7 +327,7 @@ test("uses request-scoped routing model without mutating the active model", asyn
 });
 
 
-test("caps all Ollama task output budgets at the safe local ceiling without changing cloud budgets", async () => {
+test("uses task-aware Ollama output budgets while preserving cloud research budgets", async () => {
   const captured: ModelRequest[] = [];
   const ollama = new ModelService(fakeProvider(async request => {
     captured.push(request);
@@ -337,14 +337,24 @@ test("caps all Ollama task output budgets at the safe local ceiling without chan
     yield { type: "completed", requestId: request.requestId, provider: "ollama",
       model: request.model, providerResponseId: null, finishReason: "stop",
       usage: response.usage, durationMs: 1 };
-  }, false, "ollama"), config);
+  }, false, "ollama"), { ...config, ollamaContextWindowTokens: 16_384 });
 
   await ollama.generate({ requestId: "ollama-chat-budget", messages: [{ role: "user", content: "你好" }] });
   await ollama.generatePlanning({ requestId: "ollama-planning-budget", messages: [{ role: "user", content: "规划" }] });
   await ollama.generateResearch({ requestId: "ollama-research-budget", messages: [{ role: "user", content: "研究" }] });
   for await (const _event of ollama.stream({ requestId: "ollama-stream-budget", messages: [{ role: "user", content: "流式" }] })) { /* consume */ }
 
-  assert.deepEqual(captured.map(request => request.maxOutputTokens), [512, 512, 512, 512]);
+  assert.deepEqual(captured.map(request => request.maxOutputTokens), [512, 2_048, 4_096, 512]);
+
+  const compactContext = new ModelService(fakeProvider(async request => {
+    captured.push(request);
+    return { ...response, requestId: request.requestId, provider: "ollama" };
+  }, async function* () {}, false, "ollama"), config);
+  await compactContext.generateResearch({
+    requestId: "ollama-research-compact-context",
+    messages: [{ role: "user", content: "小上下文研究" }]
+  });
+  assert.equal(captured.at(-1)?.maxOutputTokens, 2_688);
 
   const cloudCaptured: ModelRequest[] = [];
   const cloud = new ModelService(fakeProvider(async request => {
