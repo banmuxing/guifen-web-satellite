@@ -403,6 +403,55 @@ function truncateUtf8ForModel(value: string, maxBytes: number): string {
   return value.slice(0, low);
 }
 
+function compactGitHubReleaseApiEvidence(value: string): string {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    const source = asObject(parsed);
+    if (!source || source.record_type !== "github_releases_api_collection" ||
+        !Array.isArray(source.entries)) return truncateUtf8ForModel(value, 520);
+    const entries = source.entries.slice(0, 3).flatMap(item => {
+      const entry = asObject(item);
+      if (!entry) return [];
+      return [{
+        tag: typeof entry.tag_name === "string" ? entry.tag_name.slice(0, 100) : "",
+        date: typeof entry.published_at === "string" ? entry.published_at.slice(0, 40) : null,
+        pre: entry.prerelease === true,
+        draft: entry.draft === true,
+        url: typeof entry.html_url === "string" ? entry.html_url.slice(0, 300) : ""
+      }];
+    });
+    return JSON.stringify({
+      returned: typeof source.returned_count === "number" ? source.returned_count : null,
+      included: typeof source.included_count === "number" ? source.included_count : entries.length,
+      truncated: source.entries_truncated === true,
+      latestStable: typeof source.latest_stable_tag_within_response === "string"
+        ? source.latest_stable_tag_within_response : null,
+      entries
+    });
+  } catch {
+    return truncateUtf8ForModel(value, 520);
+  }
+}
+
+function extractGitHubReleaseExcerpt(value: string, maxCharacters: number): string {
+  const lines = value.split(/\\n+/u).map(line => line.replace(/\\s+/gu, " ").trim()).filter(Boolean);
+  const versionHeading = /^(?:#{1,6}\\s*)?v?\\d+\\.\\d+\\.\\d+(?:[-+][A-Za-z0-9.-]+)?(?:\\s|$)/iu;
+  const starts = lines.map((line, index) => versionHeading.test(line) && line.length <= 180 ? index : -1)
+    .filter(index => index >= 0).slice(0, 2);
+  let candidates: string[];
+  if (starts.length > 0) {
+    candidates = [];
+    for (let i = 0; i < starts.length; i += 1) {
+      const from = starts[i]!;
+      const to = starts[i + 1] ?? Math.min(lines.length, from + 12);
+      candidates.push(lines.slice(from, to).join("\\n"));
+    }
+  } else {
+    candidates = [value];
+  }
+  return truncateUtf8ForModel(candidates.join("\\n\\n"), maxCharacters);
+}
+
 function compactOllamaResearchToolResult(toolId: string, result: ExternalToolResult): ExternalToolResult {
   if (!result.ok) return result;
   const data = asObject(result.data);
@@ -411,12 +460,14 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
   if (toolId === "read_public_page" && typeof data.text === "string") {
     const originalText = data.text;
     const sourceUrl = String(data.url ?? "");
-    const isGitHubRepositoryHome = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/iu.test(sourceUrl);
-    const isGitHubReleasesPage = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(sourceUrl);
-    // Ollama receives provenance plus a deliberately small excerpt for GitHub
-    // index pages; structured release facts come from the separate GitHub API.
-    const maxBytes = isGitHubRepositoryHome ? 32 : isGitHubReleasesPage ? 64 : 1_200;
-    const text = truncateUtf8ForModel(originalText, maxBytes);
+    const isGitHubRepositoryHome = /^https:\\/\\/github\\.com\\/[^/]+\\/[^/]+\\/?$/iu.test(sourceUrl);
+    const isGitHubReleasesPage = /^https:\\/\\/github\\.com\\/[^/]+\\/[^/]+\\/releases(?:[/?#]|$)/iu.test(sourceUrl);
+    // Keep a short, useful release-note excerpt for synthesis. Full extracted text,
+    // hashes and source evidence remain in the immutable execution/audit records.
+    const maxBytes = isGitHubRepositoryHome ? 80 : isGitHubReleasesPage ? 520 : 1_200;
+    const text = isGitHubReleasesPage
+      ? extractGitHubReleaseExcerpt(originalText, maxBytes)
+      : truncateUtf8ForModel(originalText, maxBytes);
     const excerptTruncated = data.excerptTruncated === true || text.length < originalText.length;
     const originalTextCharacters = originalText.length;
     const originalEvidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [];
@@ -428,24 +479,13 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
       const deliveredStartCharacter = Math.min(start, text.length);
       const deliveredEndCharacter = Math.min(end, text.length);
       if (deliveredEndCharacter <= deliveredStartCharacter) return [];
-      const deliveredText = text.slice(deliveredStartCharacter, deliveredEndCharacter);
       return [{
         url: evidence.url,
-        extractedCharacters: evidence.extractedCharacters,
-        extractedSha256: evidence.extractedSha256,
-        deliveredSha256: createHash("sha256").update(deliveredText, "utf8").digest("hex")
+        extractedCharacters: evidence.extractedCharacters
       }];
     });
     if (sourceEvidence.length === 0) {
-      sourceEvidence.push({
-        url: data.url,
-        role: "primary-page",
-        extractedCharacters: data.contentCharacters,
-        extractedSha256: data.contentSha256,
-        deliveredStartCharacter: 0,
-        deliveredEndCharacter: text.length,
-        deliveredSha256: createHash("sha256").update(text, "utf8").digest("hex")
-      });
+      sourceEvidence.push({ url: data.url, extractedCharacters: data.contentCharacters });
     }
     return {
       ...result,
@@ -453,12 +493,10 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
         sourceType: data.sourceType,
         requestedUrl: data.requestedUrl,
         url: data.url,
-        redirects: data.redirects,
         title: data.title,
         contentType: data.contentType,
         statusCode: data.statusCode,
         contentCharacters: data.contentCharacters,
-        contentTruncated: data.contentTruncated,
         excerptTruncated,
         sourceEvidence,
         text
@@ -482,11 +520,12 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
     return {
       ...result,
       data: {
-        // The exact request URL is already present in the structured API text.
-        apiRequests: apiRequests.map(({ statusCode, resultKind, itemCount }) => ({
-          statusCode, resultKind, itemCount
-        })),
-        text: data.text
+        sourceType: data.sourceType,
+        url: data.url,
+        apiRequests,
+        text: typeof data.text === "string"
+          ? compactGitHubReleaseApiEvidence(data.text)
+          : ""
       }
     };
   }
@@ -827,20 +866,26 @@ export class CognitionService {
           role: "system", contextPriority: "required",
           content: "用户本轮明确要求读取的不同来源超过 Core 单轮最多 " + MAX_RESEARCH_TOOL_CALLS + " 次的研究工具预算。Core 未执行任何必读来源读取，也不得声称已读取其中任何来源。请明确说明本轮没有执行来源读取，并请用户拆分任务；不得以搜索摘要、模型记忆或其他端点替代。"
         });
-      } else for (const mandatory of mandatoryCalls) {
-        const toolCallId = ("core_required_" + requestId + "_" + toolCallsUsed).slice(0, 128);
-        const argumentsValue = { url: mandatory.url };
-        const executed = await executeResearchTool(mandatory.toolId, argumentsValue, toolCallsUsed);
-        researchExecutions.push({ toolId: mandatory.toolId, result: executed.result, requestedUrl: mandatory.url, reused: executed.reused });
-        messages.push({ role: "assistant", content: "", toolCalls: [{
-          id: toolCallId, name: mandatory.toolId, arguments: JSON.stringify(argumentsValue)
-        }] });
-        appendToolResult(toolCallId, mandatory.toolId, executed.result, true);
-        if (!executed.result.ok && executed.result.error === "TOOL_INPUT_INVALID") {
-          // An invalid explicit URL is not permission to let the model rewrite it.
-          definitions = definitions.filter(tool => tool.function.name !== mandatory.toolId);
+      } else {
+        for (const mandatory of mandatoryCalls) {
+          const toolCallId = ("core_required_" + requestId + "_" + toolCallsUsed).slice(0, 128);
+          const argumentsValue = { url: mandatory.url };
+          const executed = await executeResearchTool(mandatory.toolId, argumentsValue, toolCallsUsed);
+          researchExecutions.push({ toolId: mandatory.toolId, result: executed.result, requestedUrl: mandatory.url, reused: executed.reused });
+          messages.push({ role: "assistant", content: "", toolCalls: [{
+            id: toolCallId, name: mandatory.toolId, arguments: JSON.stringify(argumentsValue)
+          }] });
+          appendToolResult(toolCallId, mandatory.toolId, executed.result, true);
+          if (!executed.result.ok && executed.result.error === "TOOL_INPUT_INVALID") {
+            // An invalid explicit URL is not permission to let the model rewrite it.
+            definitions = definitions.filter(tool => tool.function.name !== mandatory.toolId);
+          }
+          toolCallsUsed += 1;
         }
-        toolCallsUsed += 1;
+        // The complete explicit source list has already been read by Core. Do not
+        // spend Ollama's small input budget on tool schemas or invite duplicate reads.
+        // Any explicitly extracted search query is executed by Core below as well.
+        definitions = [];
       }
     }
     // The per-turn tool-call ceiling includes mandatory reads. Once exhausted, remove the
