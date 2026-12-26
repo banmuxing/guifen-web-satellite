@@ -526,7 +526,7 @@ export class CognitionService {
       const explicitSourceContext = researchIntent.requiredPageUrls.length > 0 ||
         researchIntent.requiredGitHubApiUrls.length > 0;
       const scopedResearchContext = explicitSourceContext
-        ? "研究专用证据规则：网页正文、GitHub API 结构化数据和搜索摘要不可互相替代；只引用本轮实际读取的来源；截断摘录不能支持否定结论。\\n\\n" + researchTaskContext
+        ? "研究专用证据规则：网页正文、GitHub API 结构化数据和搜索摘要不可互相替代；只引用本轮实际读取的来源；截断摘录不能支持否定结论。\n\n" + researchTaskContext
         : [
             "研究专用证据规则：网页正文、GitHub API 结构化数据和搜索摘要不可互相替代；来源归属以实际 URL 与 sourceEvidence 为准。",
             "搜索结果标题和摘要只能用于发现线索；优先读取官方或一手来源正文。",
