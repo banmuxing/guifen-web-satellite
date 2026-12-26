@@ -39,13 +39,13 @@ const config = {
   defaultReasoning: "disabled" as const
 };
 
-function response(request: ModelRequest): ModelResponse {
+function response(request: ModelRequest, text = "你好，我是桂芬儿。"): ModelResponse {
   return {
     requestId: request.requestId,
     provider: "fake",
     model: "fake-model",
     providerResponseId: "fake-response",
-    text: "你好，我是桂芬儿。",
+    text,
     finishReason: "stop",
     usage: {
       inputTokens: 18, outputTokens: 9, totalTokens: 27,
@@ -141,6 +141,40 @@ describe("CognitionService", () => {
       .map(message => message.content)
       .join("\n");
     assert.match(systemText, /本轮属于联网研究任务/);
+    state.database.close();
+  });
+
+  it("keeps the three-step planning request within the Ollama context budget", async () => {
+    const captured: ModelRequest[] = [];
+    const plannerJson = JSON.stringify({
+      goal: "按顺序检查桂芬儿的普通聊天、研究能力和记忆能力",
+      steps: [
+        { title: "普通聊天测试", description: "检查日常互动、意图理解和表达自然度。", dependencies: [], verificationCriteria: ["能够自然回应用户意图。"], requiredCapability: "reasoning", riskLevel: "read_only" },
+        { title: "研究能力测试", description: "检查来源发现、网页读取和 API 交叉核验。", dependencies: [1], verificationCriteria: ["区分实际执行与未执行的查询。"], requiredCapability: "reasoning", riskLevel: "read_only" },
+        { title: "记忆能力测试", description: "检查跨轮次上下文保持和任务顺序回忆。", dependencies: [2], verificationCriteria: ["准确复述尚未完成的任务。"], requiredCapability: "reasoning", riskLevel: "read_only" }
+      ]
+    });
+    const state = setup(async request => {
+      captured.push(request);
+      const plannerRequest = request.messages.some(message => message.content.includes("任务规划提案器"));
+      return response(request, plannerRequest ? plannerJson : "可以，我们按这个顺序逐项检查。");
+    }, undefined, false, undefined, "ollama");
+    const result = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "ollama-three-step-planning-budget",
+      content: "我们今天要做一个小计划：先检查桂芬儿的普通聊天，再检查她的研究能力，最后检查记忆能力。你先记住这个顺序。"
+    });
+    assert.equal(result.status, "completed", JSON.stringify(result));
+    assert.ok(captured.length >= 2);
+    for (const request of captured) {
+      const fitted = fitOllamaContext({
+        messages: request.messages,
+        tools: request.tools,
+        maxOutputTokens: request.maxOutputTokens
+      });
+      assert.equal(fitted.ok, true, `planning request estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}`);
+    }
+    assert.equal(result.invocation?.projectionVersion, 5);
     state.database.close();
   });
 
