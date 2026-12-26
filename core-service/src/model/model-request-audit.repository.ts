@@ -319,7 +319,7 @@ export class ModelRequestAuditRepository {
       onFailure: (kind, diagnosticCode) => {
         const safeCode = typeof diagnosticCode === "string" && /^[A-Z0-9_]{1,80}$/.test(diagnosticCode)
           ? diagnosticCode : null;
-        const budgetMatch = safeCode?.match(/^OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_(\\d+)_MAX_INPUT_(\\d+)$/);
+        const budgetMatch = safeCode?.match(/^OLLAMA_CONTEXT_BUDGET_EXCEEDED_ESTIMATED_(\d+)_MAX_INPUT_(\d+)$/);
         this.database.prepare(`
           UPDATE model_request_audits
           SET dispatch_status = CASE
