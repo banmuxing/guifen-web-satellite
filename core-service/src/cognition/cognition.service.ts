@@ -410,7 +410,7 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
 
   if (toolId === "read_public_page" && typeof data.text === "string") {
     const originalText = data.text;
-    const maxBytes = /^https:\/\/github\\.com\\/[^/]+\\/[^/]+\\/releases(?:[/?#]|$)/iu.test(String(data.url ?? ""))
+    const maxBytes = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(String(data.url ?? ""))
       ? 400
       : 1_200;
     const text = truncateUtf8ForModel(originalText, maxBytes);
