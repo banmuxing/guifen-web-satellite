@@ -596,11 +596,10 @@ export class CorrelatedMessageDeliveryManager {
     this.tracker.releaseRequest(requestId);
     this.pruneTerminalHistory();
     if (!this.persistOutbox()) return;
-    if (this.blockedMessageId && this.connected && !this.recoveryPromise) {
-      void this.recoverUncertain();
-    }
-    // An older uncertain request is not a global FIFO lock. Always continue
-    // with queued independent requestIds after this request reaches terminal state.
+    // Every uncertain request is queued independently when it becomes
+    // uncertain or when the connection is restored. Do not immediately repeat
+    // a status query merely because an older request reached a terminal state.
+    // An older uncertain request is not a global FIFO lock.
     if (!this.dispatching) this.pump();
   }
 
