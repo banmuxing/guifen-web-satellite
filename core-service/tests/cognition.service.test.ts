@@ -1809,7 +1809,7 @@ describe("CognitionService", () => {
 
   it("keeps an exact no-tools/no-search reply as ordinary chat and does not expose research tools", async () => {
     let captured: ModelRequest | undefined;
-    const expected = "桂芬儿\\n本地模型正常\\n12345";
+    const expected = "桂芬儿\n本地模型正常\n12345";
     const state = setup(async request => {
       captured = request;
       return { ...response(request), text: expected };
@@ -1825,7 +1825,7 @@ describe("CognitionService", () => {
         "本地模型正常",
         "12345",
         "不要调用工具，不要搜索，不要读取网页。"
-      ].join("\\n")
+      ].join("\n")
     });
     assert.equal(result.status, "completed");
     assert.equal(result.assistantMessage?.content, expected);
