@@ -463,7 +463,7 @@ function extractGitHubReleaseExcerpt(value: string, maxBytes: number): {
   return { text, ranges };
 }
 
-function compactOllamaResearchToolResult(toolId: string, result: ExternalToolResult): ExternalToolResult {
+export function compactOllamaResearchToolResult(toolId: string, result: ExternalToolResult): ExternalToolResult {
   if (!result.ok) return result;
   const data = asObject(result.data);
   if (!data) return result;
@@ -480,8 +480,10 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
       ? extractGitHubReleaseExcerpt(originalText, maxBytes)
       : null;
     const text = releaseExcerpt?.text ?? truncateUtf8ForModel(originalText, maxBytes);
-    const excerptTruncated = data.excerptTruncated === true || text.length < originalText.length;
+    const modelContextTruncated = Buffer.byteLength(text, "utf8") < Buffer.byteLength(originalText, "utf8");
     const originalTextCharacters = originalText.length;
+    const modelContextDeliveredBytes = Buffer.byteLength(text, "utf8");
+    const modelContextExcerptStrategy = releaseExcerpt ? "github-release-sections" : "prefix";
     const originalEvidence = Array.isArray(data.sourceEvidence) ? data.sourceEvidence : [];
     const primaryEvidence = asObject(originalEvidence[0]) ?? {};
     const sourceEvidence: Record<string, unknown>[] = releaseExcerpt
@@ -539,7 +541,13 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
         contentCharacters: data.contentCharacters,
         contentUtf8Bytes: data.contentUtf8Bytes,
         contentSha256: data.contentSha256,
-        excerptTruncated,
+        ...(typeof data.contentTruncated === "boolean" ? { contentTruncated: data.contentTruncated } : {}),
+        ...(typeof data.excerptTruncated === "boolean" ? { excerptTruncated: data.excerptTruncated } : {}),
+        modelContextTruncated,
+        modelContextDeliveredCharacters: text.length,
+        modelContextDeliveredBytes,
+        modelContextMaxBytes: maxBytes,
+        modelContextExcerptStrategy,
         sourceEvidence,
         text
       }
