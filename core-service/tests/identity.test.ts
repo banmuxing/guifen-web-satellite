@@ -76,8 +76,11 @@ describe("Identity foundation", () => {
     const full = projectIdentity(initial);
     const compact = projectIdentity(initial, { compact: true });
     assert.equal(compact.identityVersion, full.identityVersion);
-    assert.equal(compact.projectionVersion, 5);
+    assert.equal(full.projectionVersion, 5);
+    assert.equal(compact.projectionVersion, 6);
     assert.ok(compact.systemContext.length < full.systemContext.length);
+    assert.match(full.systemContext, /轻松、玩笑式称呼请求可以自然配合/);
+    assert.match(compact.systemContext, /轻松玩笑式称呼可自然配合/);
     assert.match(compact.systemContext, /跨任务人格连续性/);
     assert.match(compact.systemContext, /不编造事实、记忆/);
     assert.match(compact.systemContext, /关系亲近不代表工具权限/);
