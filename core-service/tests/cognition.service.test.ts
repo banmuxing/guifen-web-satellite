@@ -16,6 +16,11 @@ import { TaskPlanRepository } from "../src/planning/task-plan.repository.js";
 import { ResearchExecutionRepository } from "../src/cognition/research-execution.repository.js";
 import type { ModelProvider } from "../src/model/model.provider.js";
 import type { ModelRequest, ModelResponse, ModelStreamEvent } from "../src/model/model.types.js";
+import { createResearchTools } from "../src/research/research.tools.js";
+import type { PublicPage } from "../src/research/page-reader.js";
+import type { GitHubPage } from "../src/research/github-reader.js";
+import { fitOllamaContext } from "../src/model/ollama-context-budget.js";
+import { classifyResearchIntent } from "../src/model/research-policy.js";
 
 const directories: string[] = [];
 function openTestDatabase() {
@@ -34,13 +39,13 @@ const config = {
   defaultReasoning: "disabled" as const
 };
 
-function response(request: ModelRequest): ModelResponse {
+function response(request: ModelRequest, text = "你好，我是桂芬儿。"): ModelResponse {
   return {
     requestId: request.requestId,
     provider: "fake",
     model: "fake-model",
     providerResponseId: "fake-response",
-    text: "你好，我是桂芬儿。",
+    text,
     finishReason: "stop",
     usage: {
       inputTokens: 18, outputTokens: 9, totalTokens: 27,
@@ -65,7 +70,7 @@ function createReadOnlyTools(onExecute: () => void = () => undefined) {
   return tools;
 }
 
-function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false, memoryReflection?: MemoryReflectionService) {
+function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false, memoryReflection?: MemoryReflectionService, providerIdOverride?: string) {
   const { databasePath } = openTestDatabase();
   const database = openDatabase(databasePath);
   const identity = new IdentityService(database);
@@ -76,7 +81,7 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
   const conversation = dialogue.createConversation("principal-a");
   let calls = 0;
   const provider: ModelProvider = {
-    providerId: supportsNativeWebSearch ? "deepseek" : "fake",
+    providerId: providerIdOverride ?? (supportsNativeWebSearch ? "deepseek" : "fake"),
     ...(supportsNativeWebSearch ? { supportsNativeWebSearch: true } : {}),
     generate: async request => {
       calls += 1;
@@ -136,6 +141,103 @@ describe("CognitionService", () => {
       .map(message => message.content)
       .join("\n");
     assert.match(systemText, /本轮属于联网研究任务/);
+    state.database.close();
+  });
+
+  it("keeps the three-step planning request within the Ollama context budget", async () => {
+    const captured: ModelRequest[] = [];
+    const plannerJson = JSON.stringify({
+      goal: "按顺序检查桂芬儿的普通聊天、研究能力和记忆能力",
+      steps: [
+        { title: "普通聊天测试", description: "检查日常互动、意图理解和表达自然度。", dependencies: [], verificationCriteria: ["能够自然回应用户意图。"], requiredCapability: "reasoning", riskLevel: "read_only" },
+        { title: "研究能力测试", description: "检查来源发现、网页读取和 API 交叉核验。", dependencies: [1], verificationCriteria: ["区分实际执行与未执行的查询。"], requiredCapability: "reasoning", riskLevel: "read_only" },
+        { title: "记忆能力测试", description: "检查跨轮次上下文保持和任务顺序回忆。", dependencies: [2], verificationCriteria: ["准确复述尚未完成的任务。"], requiredCapability: "reasoning", riskLevel: "read_only" }
+      ]
+    });
+    const state = setup(async request => {
+      captured.push(request);
+      const plannerRequest = request.messages.some(message => message.content.includes("任务规划提案器"));
+      return response(request, plannerRequest ? plannerJson : "可以，我们按这个顺序逐项检查。");
+    }, undefined, false, undefined, "ollama");
+    const result = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "ollama-three-step-planning-budget",
+      content: "我们今天要做一个小计划：先检查桂芬儿的普通聊天，再检查她的研究能力，最后检查记忆能力。你先记住这个顺序。"
+    });
+    assert.equal(result.status, "completed", JSON.stringify(result));
+    assert.ok(captured.length >= 2);
+    for (const request of captured) {
+      const fitted = fitOllamaContext({
+        messages: request.messages,
+        tools: request.tools,
+        maxOutputTokens: request.maxOutputTokens
+      });
+      assert.equal(fitted.ok, true, `planning request estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}`);
+    }
+    assert.equal(result.invocation?.projectionVersion, 5);
+    state.database.close();
+  });
+
+  it("keeps explicit GitHub page and API evidence usable within the Ollama budget when the page excerpt is bounded", async () => {
+    const pageUrl = "https://github.com/docker/compose/releases";
+    const apiUrl = "https://api.github.com/repos/docker/compose/releases?per_page=10";
+    const longText = "Docker Compose release notes and version metadata. ".repeat(300);
+    const page: PublicPage = {
+      requestedUrl: pageUrl, url: pageUrl, title: "Releases · docker/compose",
+      contentType: "text/html", rawContentType: "text/html; charset=utf-8",
+      sourceType: "html", statusCode: 200, responseBytes: Buffer.byteLength(longText, "utf8"),
+      candidateCharacters: { main: longText.length, article: longText.length, document: longText.length },
+      text: longText, contentCharacters: longText.length, contentTruncated: false,
+      extractionMethod: "main", fetchedAt: "2026-12-26T00:00:00.000Z"
+    };
+    const api: GitHubPage = {
+      url: apiUrl, title: "docker/compose · exact GitHub Releases API response",
+      contentType: "application/vnd.github+json",
+      text: JSON.stringify({
+        repository: "docker/compose", record_type: "github_releases_api_collection",
+        requested_api_url: apiUrl, returned_count: 10, included_count: 3,
+        latest_stable_tag_within_response: "v2.40.3",
+        latest_prerelease_tag_within_response: "v2.41.0-rc.1",
+        entries_truncated: true,
+        entries: [
+          { tag_name: "v2.40.3", name: "v2.40.3", published_at: "2026-12-20T00:00:00Z", prerelease: false, draft: false, html_url: "https://github.com/docker/compose/releases/tag/v2.40.3" },
+          { tag_name: "v2.41.0-rc.1", name: "v2.41.0-rc.1", published_at: "2026-12-21T00:00:00Z", prerelease: true, draft: false, html_url: "https://github.com/docker/compose/releases/tag/v2.41.0-rc.1" },
+          { tag_name: "v2.40.0", name: "v2.40.0", published_at: "2026-11-20T00:00:00Z", prerelease: false, draft: true, html_url: "https://github.com/docker/compose/releases/tag/v2.40.0" }
+        ]
+      }),
+      fetchedAt: "2026-12-26T00:00:00.000Z", sourceType: "github_api",
+      apiRequests: [{ url: apiUrl, statusCode: 200, contentType: "application/json", resultKind: "array", itemCount: 10 }]
+    };
+    const intent = classifyResearchIntent(
+      "请调查 Docker Compose 官方 GitHub 仓库当前的最新正式 Release。要求：1. 查找官方 GitHub 仓库。2. 读取 Releases 页面。3. 通过 GitHub Releases API 交叉核对。4. 给出版本号、发布日期、是否为预发布版本和官方链接。5. 如果没有找到正式 Release，明确说明，不要把 Tag 当成 Release。6. 区分实际执行过的查询和没有执行的查询，不要编造验证结果。\n" + pageUrl + "\n" + apiUrl
+    );
+    assert.deepEqual(intent.requiredPageUrls, [pageUrl]);
+    assert.deepEqual(intent.requiredGitHubApiUrls, [apiUrl]);
+    const registry = new ExternalToolRegistry();
+    for (const tool of createResearchTools(undefined, {
+      readPublicPage: async () => page,
+      readGitHubResource: async () => api
+    })) registry.register(tool);
+    const captured: ModelRequest[] = [];
+    const state = setup(async request => {
+      captured.push(request);
+      return response(request);
+    }, registry, false, undefined, "ollama");
+    const result = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "bounded-github-release-research",
+      content: "请调查 Docker Compose 官方 GitHub 仓库当前的最新正式 Release。要求：1. 查找官方 GitHub 仓库。2. 读取 Releases 页面。3. 通过 GitHub Releases API 交叉核对。4. 给出版本号、发布日期、是否为预发布版本和官方链接。5. 如果没有找到正式 Release，明确说明，不要把 Tag 当成 Release。6. 区分实际执行过的查询和没有执行的查询，不要编造验证结果。\n" + pageUrl + "\n" + apiUrl
+    });
+    assert.equal(result.status, "completed", JSON.stringify(result));
+    assert.equal(captured.length, 1);
+    const fitted = fitOllamaContext({
+      messages: captured[0]!.messages,
+      tools: captured[0]!.tools,
+      maxOutputTokens: 512
+    });
+    assert.equal(fitted.ok, true, `estimated ${fitted.estimatedInputTokens}/${fitted.maxInputTokens}; messages=${JSON.stringify(captured[0]!.messages.map(message => ({ role: message.role, chars: message.content.length, priority: message.contextPriority, preview: message.content.slice(0, 36) })))}; tools=${JSON.stringify(captured[0]!.tools ?? []).length}`);
+    assert.match(result.assistantMessage?.content ?? "", /有限摘录/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /研究证据未达到用户要求/);
     state.database.close();
   });
 

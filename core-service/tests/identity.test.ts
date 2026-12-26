@@ -68,6 +68,22 @@ describe("Identity foundation", () => {
     database.close();
   });
 
+  it("uses a shorter versioned identity projection for bounded task contexts", () => {
+    const database = openTestDatabase();
+    const service = new IdentityService(database);
+    const initial = service.getVersion(1);
+    assert.ok(initial);
+    const full = projectIdentity(initial);
+    const compact = projectIdentity(initial, { compact: true });
+    assert.equal(compact.identityVersion, full.identityVersion);
+    assert.equal(compact.projectionVersion, 5);
+    assert.ok(compact.systemContext.length < full.systemContext.length);
+    assert.match(compact.systemContext, /跨任务人格连续性/);
+    assert.match(compact.systemContext, /不编造事实、记忆/);
+    assert.match(compact.systemContext, /关系亲近不代表工具权限/);
+    database.close();
+  });
+
   it("rejects missing audit actors before changing identity state", () => {
     const database = openTestDatabase();
     const service = new IdentityService(database);

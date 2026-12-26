@@ -49,32 +49,27 @@ export function fitOllamaContext(input: {
   const selected = new Set<number>();
   input.messages.forEach((message, index) => {
     // The first two system messages are safety and identity for legacy callers.
-    // New callers mark all other required policy messages explicitly.
-    const required = message.contextPriority === "required" || (message.role === "system" && index < 2);
-    if (index < latestUserIndex && required) selected.add(index);
-    if (index >= latestUserIndex) selected.add(index);
+    // The current user message and tool-protocol messages are always mandatory.
+    const required = message.contextPriority === "required" || (message.role === "system" && index < 2) ||
+      index === latestUserIndex || message.role === "tool" ||
+      (message.role === "assistant" && (message.toolCalls?.length ?? 0) > 0);
+    if (required) selected.add(index);
   });
   const compose = (): ModelMessage[] => input.messages.filter((_message, index) => selected.has(index));
   let messages = compose();
   let estimatedInputTokens = estimate(messages);
   const optional = input.messages.map((message, index) => ({ message, index }))
     .filter(item => item.index < latestUserIndex && !selected.has(item.index));
-  const hasToolProtocol = optional.some(item => item.message.role === "tool" ||
-    (item.message.role === "assistant" && !!item.message.toolCalls?.length));
   const groups: number[][] = [];
-  if (hasToolProtocol) {
-    if (optional.length) groups.push(optional.map(item => item.index));
-  } else {
-    let cursor = optional.length - 1;
-    while (cursor >= 0) {
-      const item = optional[cursor]!;
-      if (item.message.role === "assistant" && cursor > 0 && optional[cursor - 1]!.message.role === "user") {
-        groups.push([optional[cursor - 1]!.index, item.index]);
-        cursor -= 2;
-      } else {
-        groups.push([item.index]);
-        cursor -= 1;
-      }
+  let cursor = optional.length - 1;
+  while (cursor >= 0) {
+    const item = optional[cursor]!;
+    if (item.message.role === "assistant" && cursor > 0 && optional[cursor - 1]!.message.role === "user") {
+      groups.push([optional[cursor - 1]!.index, item.index]);
+      cursor -= 2;
+    } else {
+      groups.push([item.index]);
+      cursor -= 1;
     }
   }
   for (const group of groups) {

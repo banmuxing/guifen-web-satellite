@@ -266,11 +266,11 @@ describe("GitHub official API research reader", () => {
     assert.equal(page.apiRequests[0]?.url, exactUrl);
   });
 
-  it("preserves all six required fields for all ten releases without copying huge release bodies", async () => {
+  it("bounds API evidence to three entries while preserving release metadata", async () => {
     let requestedMaxBytes = 0;
     const releases = Array.from({ length: 10 }, (_, index) => ({
       tag_name: "v" + (10 - index) + ".0.0", name: "Release " + index,
-      published_at: "2026-12-19T00:00:00Z", prerelease: index === 1, draft: index === 9,
+      published_at: "2026-12-19T00:00:00Z", prerelease: index === 1, draft: index === 2 || index === 9,
       html_url: "https://github.com/example/project/releases/tag/v" + (10 - index) + ".0.0",
       body: "Release notes detail. ".repeat(3_500)
     }));
@@ -288,8 +288,9 @@ describe("GitHub official API research reader", () => {
     };
     assert.equal(evidence.record_type, "github_releases_api_collection");
     assert.equal(evidence.returned_count, 10);
-    assert.equal(evidence.included_count, 10);
-    assert.equal(evidence.entries.length, 10);
+    assert.equal(evidence.included_count, 3);
+    assert.equal(evidence.entries.length, 3);
+    assert.equal((evidence as typeof evidence & { entries_truncated?: boolean }).entries_truncated, true);
     for (const entry of evidence.entries) {
       assert.equal(typeof entry.tag_name, "string");
       assert.equal(typeof entry.name, "string");
@@ -299,7 +300,7 @@ describe("GitHub official API research reader", () => {
       assert.equal(typeof entry.html_url, "string");
     }
     assert.equal(evidence.entries[1]?.prerelease, true);
-    assert.equal(evidence.entries[9]?.draft, true);
+    assert.equal(evidence.entries[2]?.draft, true);
     assert.ok(page.text.length <= 2_700);
     assert.doesNotMatch(page.text, /Release notes detail/);
   });

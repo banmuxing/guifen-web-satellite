@@ -60,6 +60,19 @@ test("routes explicit long-term-memory lookup to local Memory, not Research", as
     assert.equal(buildResearchTaskContext(prompt, intent), null);
   }
 });
+test("does not invoke web research when the user is only evaluating Core research capability", async () => {
+  const { classifyResearchIntent } = await import("../src/model/research-policy.js");
+  for (const prompt of [
+    "先检查桂芬儿的普通聊天，再检查她的研究能力，最后检查记忆能力。",
+    "我暂时只想先检查研究能力。你觉得应该怎么测试？",
+    "请评估桂芬儿的研究工具是否正常，给我一套测试方法。"
+  ]) {
+    assert.deepEqual(classifyResearchIntent(prompt), {
+      required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: []
+    });
+  }
+});
+
 test("keeps contextual project retrieval eligible for web research", async () => {
   const { classifyResearchIntent } = await import("../src/model/research-policy.js");
   const intent = classifyResearchIntent("检索 Docker Compose 的最新版本");
@@ -91,6 +104,22 @@ test("treats explicit instructions not to call web tools as a hard search prohib
     });
   }
 });
+test("keeps explicit source and GitHub Release distinctions in a compact research context", async () => {
+  const { buildResearchTaskContext } = await import("../src/model/research-policy.js");
+  const prompt = buildResearchTaskContext("请读取网页并核实 GitHub Releases API", {
+    required: true, allowSearch: false,
+    requiredPageUrls: ["https://github.com/docker/compose/releases"],
+    requiredGitHubApiUrls: ["https://api.github.com/repos/docker/compose/releases?per_page=10"]
+  });
+  assert.ok(prompt);
+  assert.match(prompt, /entries/);
+  assert.match(prompt, /published_at/);
+  assert.match(prompt, /prerelease/);
+  assert.match(prompt, /draft=true/);
+  assert.match(prompt, /API 结构化数据、搜索摘要不能互相替代/);
+  assert.ok(prompt.length < 1_300, `explicit research context was ${prompt.length} characters`);
+});
+
 test("adds claim-to-evidence discipline to general web research tasks", () => {
   const prompt = buildResearchTaskContext("请联网研究 Docker Compose 生产部署的最佳实践", {
     required: true,

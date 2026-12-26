@@ -54,6 +54,8 @@ describe("research tools keep page and GitHub API sources separate", () => {
     const apiTool = tools.find(tool => tool.id === "read_github_releases");
     assert.ok(pageTool);
     assert.ok(apiTool);
+    assert.ok(pageTool.description.length < 220);
+    assert.ok(apiTool.description.length < 220);
     assert.equal(pageTool.inputSchema({ url: "https://github.com/example/project/releases" }), true);
     const result = await pageTool.execute({ url: "https://github.com/example/project/releases" }, context) as Record<string, unknown>;
 
@@ -187,6 +189,10 @@ describe("research public-page delivery ceiling", () => {
     assert.equal(result.textUtf8Bytes, Buffer.byteLength(longText, "utf8"));
     assert.equal(result.contentTruncated, false);
     assert.equal(result.excerptTruncated, false);
+    assert.equal(result.contentCharacters, longText.length);
+    assert.equal(result.contentSha256, (await import("node:crypto")).createHash("sha256").update(longText, "utf8").digest("hex"));
+    const evidence = result.sourceEvidence as Array<Record<string, unknown>>;
+    assert.equal(evidence[0]?.deliveredEndCharacter, longText.length);
   });
 });
 
