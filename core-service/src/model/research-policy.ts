@@ -215,23 +215,17 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
   }
   if (intent?.requiredPageUrls.length || intent?.requiredGitHubApiUrls.length) {
     return [
-      "本轮用户明确要求读取指定来源。Core 已在模型生成前独立执行必需读取；不得将未成功的读取描述为成功。",
-      "在内部把用户问题拆成需要回答的要点，并为关键结论建立“结论—来源 URL—正文依据—证据状态”对应关系；这份证据矩阵用于保证准确，不要把内部工作表原样输出成报告。",
-      "明确区分来源直接陈述、跨来源归纳和工程推论；只有不同来源确实提供独立证据时才称为交叉验证。",
-      "对“没有出现”“不包含”“没有发布”等否定结论，必须检查本轮完整交付正文；若正文被截断、只提供摘录或无法确认覆盖范围，只能说“在已交付内容中未发现”，不得断言来源全文不存在。",
-      "用户明确禁止搜索时，不得要求搜索、不得调用供应商联网搜索，也不得使用搜索后备。",
-      "网页正文、GitHub Releases API 结构化结果和搜索摘要是不同证据类型，不能互相替代。",
-      "只依据本轮工具执行结果陈述读取状态；失败时说明失败，不得使用模型记忆填补。",
-      "用自然、直接、有人格的方式与用户交流：先回答最重要的问题和结论，再解释关键依据与限制；不要默认使用“背景/方法/逐项分析/总结”等固定报告模板，也不要复述 Core 内部工具执行过程。",
-      "来源链接放在相关结论附近或简洁的参考来源部分即可；不要为了展示来源数量而重复列出搜索摘要、读取状态、正文长度、哈希或其他内部审计元数据。",
+      "Core 已在模型生成前执行用户指定的来源读取；失败或未执行的来源不得描述为成功。",
+      "结论区分来源直接陈述、独立来源交叉验证和工程推论；网页正文、GitHub API 结构化数据、搜索摘要不能互相替代。",
+      "否定结论必须基于完整交付正文；正文截断或仅有摘录时，只能说“在已交付内容中未发现”。",
+      "只依据本轮工具结果报告执行状态；来源链接只使用本轮实际读取并支持结论的 URL。",
+      "自然、直接地回答核心问题，不默认输出内部证据矩阵或工具流水线。",
       ...(intent.requiredGitHubApiUrls.length > 0 ? [
-        "GitHub Releases API 集合结果若包含 record_type=github_releases_api_collection，必须读取 entries 数组并逐条报告 tag_name、name、published_at、prerelease、draft、html_url；不得只报告 returned_count。",
-        "区分 draft=true（草稿，不是已发布 Release）、prerelease=true（已发布预发布版）和 prerelease=false 且 draft=false（正式版）。",
-        "latest_stable_tag_within_response 与 latest_prerelease_tag_within_response 只表示本次 API 返回集合内按 published_at 判断的最新记录；不得声称它们超出该集合的全局最新值。",
-        "用户同时要求网页和 API 时，分别比较网页正文与 API 记录；API 记录不是网页正文。检查正式版安全修复时，只检查正式版 Release notes 的明确文字，没有明确提及就写未发现明确安全修复说明。",
-        "正式 Release 正文若标记 truncated: yes，必须说明安全修复核查不完整，不得因可见摘录没有安全关键词就断言完整正文没有安全修复；只有 truncated: no 才能把该正文视为完整读取。"
+        "读取 API 的 entries 并逐条核对 tag_name、name、published_at、prerelease、draft、html_url；draft=true 不算已发布，prerelease=true 是预发布，prerelease=false 且非 draft 才是正式版。",
+        "latest_*_within_response 仅代表本次 API 响应集合内的结果；网页与 API 分开核对，不得把 API 结果称为网页正文。",
+        "Release notes 标记 truncated: yes 时，安全修复核查不完整；没有明确文字只能写“未发现明确说明”，不能推断完整正文没有相关内容。"
       ] : [])
-    ].join("\n");
+    ].join("\\n");
   }
   if (intent?.required && intent.allowSearch && !isRecentReleaseRequest(userText)) {
     return [
