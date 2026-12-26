@@ -415,7 +415,7 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
     const isGitHubReleasesPage = /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/iu.test(sourceUrl);
     // Ollama receives provenance plus a deliberately small excerpt for GitHub
     // index pages; structured release facts come from the separate GitHub API.
-    const maxBytes = isGitHubRepositoryHome ? 80 : isGitHubReleasesPage ? 160 : 1_200;
+    const maxBytes = isGitHubRepositoryHome ? 32 : isGitHubReleasesPage ? 64 : 1_200;
     const text = truncateUtf8ForModel(originalText, maxBytes);
     const excerptTruncated = data.excerptTruncated === true || text.length < originalText.length;
     const originalTextCharacters = originalText.length;
@@ -483,8 +483,8 @@ function compactOllamaResearchToolResult(toolId: string, result: ExternalToolRes
       ...result,
       data: {
         // The exact request URL is already present in the structured API text.
-        apiRequests: apiRequests.map(({ statusCode, contentType, resultKind, itemCount }) => ({
-          statusCode, contentType, resultKind, itemCount
+        apiRequests: apiRequests.map(({ statusCode, resultKind, itemCount }) => ({
+          statusCode, resultKind, itemCount
         })),
         text: data.text
       }
