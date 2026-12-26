@@ -42,6 +42,8 @@ export interface ModelToolCall {
 
 export interface ModelMessage {
   readonly role: ModelRole;
+  /** Internal context-retention hint; never serialized to a model provider. */
+  readonly contextPriority?: "required" | "optional";
   readonly content: string;
   readonly toolCallId?: string;
   readonly toolCalls?: readonly ModelToolCall[];
