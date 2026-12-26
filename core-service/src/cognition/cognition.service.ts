@@ -414,8 +414,15 @@ export class CognitionService {
     }
     const researchTaskContext = buildResearchTaskContext(latestUserText, researchIntent);
     if (researchTaskContext) {
+      const scopedResearchContext = [
+        "研究专用证据规则：网页读取必须区分最初请求地址 requestedUrl、逐跳 redirects 与最终响应 url；正文和 sourceEvidence 只能归属于实际最终来源。",
+        "参考来源只列本轮实际读取或获得有效引用、且确实用于支撑结论的来源；搜索摘要只用于发现线索，不能单独作为正文证据。",
+        "涉及最新或近期信息时，区分产品发布日期、事件发生日期、报道日期和网页更新时间；型号、功能、价格及性能数字必须逐项核对一手来源。",
+        "来源互相矛盾时说明差异；回答前复核关键结论、日期和引用。来源链接只能使用本轮实际返回的 URL。",
+        researchTaskContext
+      ].join("\n\n");
       const insertionIndex = Math.max(0, messages.length - 1);
-      messages.splice(insertionIndex, 0, { role: "system", contextPriority: "required", content: researchTaskContext });
+      messages.splice(insertionIndex, 0, { role: "system", contextPriority: "required", content: scopedResearchContext });
     }
     const engineeringTaskContext = buildEngineeringTaskContext(latestUserText);
     if (engineeringTaskContext) {
