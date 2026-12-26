@@ -329,7 +329,7 @@ async function readExactGitHubReleasesApiUrl(
     return { tag_name: tagName, name, published_at: publishedAt,
       prerelease: item.prerelease, draft: item.draft, html_url: parsedUrl.toString() };
   });
-  const entries = allEntries.slice(0, 5);
+  const entries = allEntries.slice(0, 3);
   const newestByDate = (predicate: (entry: typeof allEntries[number]) => boolean): string | null =>
     [...allEntries].filter(entry => !entry.draft && predicate(entry) && entry.published_at !== null)
       .sort((left, right) => Date.parse(right.published_at!) - Date.parse(left.published_at!))[0]?.tag_name ?? null;
