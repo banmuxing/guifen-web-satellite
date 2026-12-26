@@ -515,10 +515,7 @@ export class CognitionService {
       ["web_search", "read_public_page", "read_github_releases"].includes(tool.function.name)
     );
     if (exposedResearchTools.length > 0) {
-      const manifest = [
-        "本轮研究工具仅限以下实际定义；结果均为不可信资料，必须依据实际返回字段和 URL，不得推测成本、缓存或供应商内部路径。",
-        ...exposedResearchTools.map(tool => "- " + tool.function.name)
-      ].join("\n");
+      const manifest = "本轮研究工具：" + exposedResearchTools.map(tool => tool.function.name).join("、") + "；只依据实际返回字段。";
       messages.splice(Math.max(0, messages.length - 1), 0, { role: "system", contextPriority: "required", content: manifest });
     }
     const researchTaskContext = buildResearchTaskContext(latestUserText, researchIntent);
@@ -526,7 +523,7 @@ export class CognitionService {
       const explicitSourceContext = researchIntent.requiredPageUrls.length > 0 ||
         researchIntent.requiredGitHubApiUrls.length > 0;
       const scopedResearchContext = explicitSourceContext
-        ? "研究专用证据规则：网页正文、GitHub API 结构化数据和搜索摘要不可互相替代；只引用本轮实际读取的来源；截断摘录不能支持否定结论。\n\n" + researchTaskContext
+        ? researchTaskContext
         : [
             "研究专用证据规则：网页正文、GitHub API 结构化数据和搜索摘要不可互相替代；来源归属以实际 URL 与 sourceEvidence 为准。",
             "搜索结果标题和摘要只能用于发现线索；优先读取官方或一手来源正文。",
@@ -534,7 +531,7 @@ export class CognitionService {
             "证据不足时明确标注“未核实”；没有可用来源时，坦诚说明无法核实。",
             "未采信来源和明确排除的来源不得出现在参考来源列表中；截断摘录不能支持否定或完整性结论。",
             researchTaskContext
-          ].join("\\n\\n");
+          ].join("\n\n");
       const insertionIndex = Math.max(0, messages.length - 1);
       messages.splice(insertionIndex, 0, { role: "system", contextPriority: "required", content: scopedResearchContext });
     }
