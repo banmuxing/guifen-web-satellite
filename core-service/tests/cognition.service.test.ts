@@ -144,6 +144,47 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("exposes only request-relevant research tools and excludes unrelated registered tools", async () => {
+    const captured: ModelRequest[] = [];
+    const tools = createReadOnlyTools();
+    tools.register({
+      id: "read_github_releases", description: "Read GitHub releases", permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", required: ["url"], properties: { url: { type: "string" } } },
+      inputSchema: (value: unknown): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value &&
+        typeof (value as { url?: unknown }).url === "string",
+      execute: async input => ({ url: input.url, text: "[]" })
+    });
+    tools.register({
+      id: "unrelated_large_tool", description: "An unrelated integration with a large schema",
+      permission: "public_read", trust: "untrusted_public_data",
+      parameters: {
+        type: "object", required: ["query"],
+        properties: { query: { type: "string" }, options: { type: "array", items: { type: "string" } } }
+      },
+      inputSchema: (value: unknown): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value &&
+        typeof (value as { query?: unknown }).query === "string",
+      execute: async input => ({ query: input.query })
+    });
+    const state = setup(async request => {
+      captured.push(request);
+      return response(request);
+    }, tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-tool-schema-isolation",
+      content: "请读取 https://github.com/docker/compose/releases 和 https://api.github.com/repos/docker/compose/releases?per_page=10"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(captured.length, 1);
+    assert.deepEqual(captured[0]!.tools?.map(tool => tool.function.name).sort(),
+      ["read_github_releases", "read_public_page"]);
+    state.database.close();
+  });
+
   it("treats a requested playful address as a preference, not an identity replacement", async () => {
     const captured: ModelRequest[] = [];
     const state = setup(async request => {
