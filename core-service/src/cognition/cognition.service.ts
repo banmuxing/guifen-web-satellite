@@ -961,8 +961,9 @@ export class CognitionService {
     // Continue only plain assistant text, with no tools exposed, and keep the already
     // executed tool results in context. This never replays a settled external action.
     let continuationCount = 0;
-    // Each continuation response is appended as its own assistant message. Re-appending
-    // the accumulated answer duplicates earlier chunks in the next provider request.
+    // Keep the research/tool transcript immutable. Each continuation receives
+    // only a bounded tail of the accumulated answer; prior continuation prompts
+    // are not appended to the shared transcript.
     let continuationChunk = finalResponse.text;
     while (finalResponse.finishReason === "length" &&
            !(finalResponse.toolCalls?.length) &&
@@ -971,14 +972,14 @@ export class CognitionService {
         throw new ModelProviderError("response_invalid", "Model response was truncated before producing usable assistant text", null, "MODEL_RESPONSE_TRUNCATED");
       }
       const previousText: string = finalResponse.text;
-      messages.push({ role: "assistant", content: continuationChunk });
-      messages.push({
-        role: "system",
-        content: "上一条 assistant 正文因输出长度限制被截断。请从原文最后一个字符之后继续写完，不要复述、重写或总结已经输出的内容；保持原有语言、结构和事实边界。当前续写阶段不允许调用任何工具，只能完成文字回答。如果已经自然结束，请只简短说明已完成。"
-      });
+      const continuationContext: ModelMessage[] = [
+        ...messages,
+        { role: "assistant", content: Array.from(previousText).slice(-1_200).join("") },
+        { role: "system", content: "上一段回答因输出长度限制被截断。请从所给 assistant 片段的末尾继续，不要复述片段内容；保持原有语言、结构和事实边界。当前阶段禁止调用任何工具，只能完成文字回答。" }
+      ];
       const continuation = await generateModelResponse({
         requestId,
-        messages,
+        messages: continuationContext,
         ...(signal === undefined ? {} : { signal })
       });
       responses.push(continuation);

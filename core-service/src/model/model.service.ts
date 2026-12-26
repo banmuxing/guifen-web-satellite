@@ -3,6 +3,7 @@ import type { ModelProvider } from "./model.provider.js";
 import { ModelRequestValidationError, validateModelRequest } from "./model.validation.js";
 import type { ModelMessage, ModelRequest, ModelRequestAuditHooks, ModelResponse, ModelStreamEvent, ModelToolDefinition } from "./model.types.js";
 import type { ModelRuntimeConfig } from "./runtime-config.js";
+import { fitOllamaContext } from "./ollama-context-budget.js";
 import type { ModelRouteDecision, ModelRoutingInput, ModelTaskType } from "./model-routing.js";
 
 // Research answers need room to synthesize multi-source evidence. This server-owned
@@ -84,10 +85,16 @@ export class ModelService {
   }
 
   private createRequest(input: ModelInvocation, stream: boolean, maxOutputTokens = this.config.defaultMaxOutputTokens, routing?: ModelRouteDecision, selectedModelId = this.activeModelId) {
+    const context = this.provider.providerId === "ollama"
+      ? fitOllamaContext({ messages: input.messages, ...(input.tools === undefined ? {} : { tools: input.tools }), maxOutputTokens })
+      : { ok: true as const, messages: input.messages };
+    if (!context.ok) {
+      throw new ModelProviderError("request_rejected", "Ollama request exceeds the safe input context budget", null, "OLLAMA_CONTEXT_BUDGET_EXCEEDED");
+    }
     const validated = validateModelRequest({
       requestId: input.requestId,
       model: routing?.selectedModelId ?? selectedModelId,
-      messages: input.messages,
+      messages: context.messages,
       maxOutputTokens,
       reasoning: routing?.reasoningMode ?? this.config.defaultReasoning,
       stream,
