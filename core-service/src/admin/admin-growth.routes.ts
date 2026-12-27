@@ -424,7 +424,7 @@ export function registerAdminGrowthRoutes(
     if (request.query.verificationStatus) { clauses.push("verification_status = ?"); args.push(request.query.verificationStatus); }
     if (request.query.eventType) { clauses.push("event_type = ?"); args.push(request.query.eventType); }
     const where = clauses.length ? " WHERE " + clauses.join(" AND ") : "";
-    const rows = database.prepare("SELECT id, principal_id AS principalId, event_type AS eventType, subject, summary, details_json AS detailsJson, evidence_kind AS evidenceKind, evidence_ref AS evidenceRef, evidence_locator AS evidenceLocator, verification_status AS verificationStatus, verified_by AS verifiedBy, verified_at AS verifiedAt, actor_type AS actorType, actor_id AS actorId, occurred_at AS occurredAt, recorded_at AS recordedAt FROM growth_events" + where + " ORDER BY occurred_at DESC, id DESC LIMIT ?").all(...args, limit);
+    const rows = database.prepare("SELECT id, principal_id AS principalId, event_type AS eventType, subject, summary, details_json AS detailsJson, evidence_kind AS evidenceKind, evidence_ref AS evidenceRef, evidence_locator AS evidenceLocator, verification_status AS verificationStatus, verified_by AS verifiedBy, verified_at AS verifiedAt, actor_type AS actorType, actor_id AS actorId, occurred_at AS occurredAt, recorded_at AS recordedAt, origin FROM growth_events" + where + " ORDER BY occurred_at DESC, id DESC LIMIT ?").all(...args, limit);
     return { events: rows, count: rows.length };
   });
 
@@ -519,6 +519,10 @@ export function registerAdminGrowthRoutes(
     } }
   }, async (request, reply) => {
     const { principalId, memoryType, content, importance, confirmation } = request.body;
+    if (typeof principalId !== "string" || typeof memoryType !== "string" ||
+        typeof content !== "string" || typeof importance !== "number") {
+      return reply.code(400).send({ error: "GROWTH_MEMORY_PROPOSAL_INVALID" });
+    }
     const event = database.prepare(`
       SELECT id, principal_id, event_type, occurred_at, verification_status
       FROM growth_events WHERE id = ? AND principal_id = ?
