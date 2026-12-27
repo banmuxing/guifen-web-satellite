@@ -1615,15 +1615,15 @@ export class CognitionService {
       try {
         const recallPlan = buildMemoryRecallPlan(memoryQuery);
         const found = new Map<string, ReturnType<MemoryService["search"]>[number]>();
-        // For explicit continuity requests, search confirmed project/commitment
-        // memories first; then broaden to the normal memory set without duplicates.
+        // For explicit continuity or preference requests, search the matching confirmed
+        // memory types first; then broaden to the normal memory set without duplicates.
         for (const memoryTypes of [
           ...(recallPlan.priorityMemoryTypes.length > 0 ? [recallPlan.priorityMemoryTypes] : []),
           []
         ]) {
-          // A continuity request must still recover the user's active project/commitment
-          // memories when the wording does not lexically overlap the stored facts.
-          // Empty-query listing is bounded by the same principal, validity, confirmation,
+          // A targeted recall intent must still recover its priority memory types when the
+          // wording does not lexically overlap the stored facts. Empty-query listing
+          // is bounded by the same principal, validity, confirmation,
           // deletion-suppression and result-count rules in MemoryRepository.
           const queries = memoryTypes.length > 0
             ? [...recallPlan.queries, ""]
