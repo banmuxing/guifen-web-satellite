@@ -115,7 +115,8 @@ Memory context 投影包含对应的 memory ID，以便最终请求审计能把 
 
 ### A2：上下文交付证据
 - 已选中的已确认长期记忆在 Context Manager、Ollama 和 DeepSeek 预算裁剪中均为 required；连续性摘要和普通历史可裁剪。
-- Core Context Manager 入选清单与 Provider 最终 wire manifest 对照；\n- Invocation memory refs 与每次 Provider attempt 的最终 memory IDs 必须一致；不一致时明确列出未交付 ID；
+- Core Context Manager 入选清单与 Provider 最终 wire manifest 对照；
+- Invocation memory refs 与每次 Provider attempt 的最终 memory IDs 必须一致；不一致时明确列出未交付 ID；
 - 分别测试 DeepSeek / Ollama 二次预算、工具调用轮次和长上下文；
 - 证明被裁剪的记忆不会被 Invocation 误记为最终已交付；
 - 明确区分“检索到”“Core 纳入”“最终发送”和“模型正确使用”。
@@ -134,4 +135,4 @@ Memory context 投影包含对应的 memory ID，以便最终请求审计能把 
 
 ## 6. 状态边界
 
-本文件记录的首个实现切片（PR #325）已合并并发布；最终交付记忆 ID 对照（PR #328）已合并并发布镜像 `ghcr.io/banmuxing/guifen-core:sha-5e70e00964744108496aa54d08be8f1eb1e3f9ae`（Digest `sha256:820f5b647e73a5205f81e88071742e35ca38fb6cb6ffe3fe5f5c00e85a554614`）。记忆 required 优先级（PR #329）已合并并发布镜像 `ghcr.io/banmuxing/guifen-core:sha-2453ce3eea435930d9407134760ea7e013b3246e`（Digest `sha256:96c0f27736102d30003ef7f3ea6446310b454c2e60f5ae15cf7863a4efc1ac70`）。镜像：`ghcr.io/banmuxing/guifen-core:sha-6211f2b2755f47179a60153ec41706234377f1a1`；Digest：`sha256:704524f0f5ed17a584e196a72f19f00fc2c23234347f93db3adda15c309a929e`。生产容器尚未更新；首次部署该版本时，Core 启动迁移会应用 v32，部署前必须备份整个 Core 数据目录及 Memory deletion ledger，并在部署后核验 schema、完整性与真实对话。CI 和镜像发布不代表生产已迁移或真实对话已验收。
+本文件记录的首个实现切片（PR #325）已合并并发布；最终交付记忆 ID 对照（PR #328）已合并并发布镜像 `ghcr.io/banmuxing/guifen-core:sha-5e70e00964744108496aa54d08be8f1eb1e3f9ae`（Digest `sha256:820f5b647e73a5205f81e88071742e35ca38fb6cb6ffe3fe5f5c00e85a554614`）。记忆 required 优先级（PR #329）已合并并发布镜像 `ghcr.io/banmuxing/guifen-core:sha-2453ce3eea435930d9407134760ea7e013b3246e`（Digest `sha256:96c0f27736102d30003ef7f3ea6446310b454c2e60f5ae15cf7863a4efc1ac70`）。偏好与结构化编号召回（PR #330）已合并并发布镜像 `ghcr.io/banmuxing/guifen-core:sha-f6a12edf2a46ecc92119b77481b2ef2d8157811a`（Digest `sha256:eddf54d9291db6861d3c3bfc9607cb9c33156f2a40fc0560f7f03ba4348227bd`）。镜像：`ghcr.io/banmuxing/guifen-core:sha-6211f2b2755f47179a60153ec41706234377f1a1`；Digest：`sha256:704524f0f5ed17a584e196a72f19f00fc2c23234347f93db3adda15c309a929e`。生产容器尚未更新；首次部署该版本时，Core 启动迁移会应用 v32，部署前必须备份整个 Core 数据目录及 Memory deletion ledger，并在部署后核验 schema、完整性与真实对话。CI 和镜像发布不代表生产已迁移或真实对话已验收。
