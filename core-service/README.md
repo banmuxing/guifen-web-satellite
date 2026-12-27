@@ -513,7 +513,7 @@ CognitionService 负责将 active Identity、Dialogue turn、受授权 Memory �
 
 上下文窗口、任务输出预留与输入预算由 Core 分层控制。生产 Ollama 16K 对齐要求及 DeepSeek 8K/32K 任务预算见 [Core 模型上下文预算策略](../docs/core-model-context-budget-policy.md)。默认环境值保持兼容旧 4K 部署；生产配置必须显式与 Windows Ollama 桌面 Context Length 对齐。
 
-## 2026-12-27：研究工具真实性 P0（开发中）
+## 2026-12-27：研究工具真实性 P0（已合并并发布，生产验收待进行）
 
 本轮生产审计发现一次明确研究请求被 research-policy.ts 误分类为能力测试，导致 Cognition 没有向模型提供研究工具；该轮没有模型工具调用、没有 Core 研究执行记录、没有网页读取记录，但模型生成了声称已研究的报告。
 
@@ -535,5 +535,5 @@ P0 不新增 schema。现有迁移已具备：
 
 完整设计与借鉴依据见 [Core Agent 架构调研与升级方案](docs/core-agent-architecture-benchmark-2026-12-18.md) 和 [Core 独立联网研究模块](docs/independent-web-research.md)。
 
-**状态边界：** 当前为 P0 修复分支；CI、合并、镜像发布和生产部署尚未由本节声明完成。不得把代码提交或 CI 通过说成生产已修复。
+**交付状态（2026-12-27）：** PR #344 已合并到 core/main，合并 Revision 为 a996108df7399014fd616b63853fd8e081f49901。Core Service CI 全量测试、Docker 构建、持久化数据卷冒烟测试均通过；Core 镜像发布工作流成功，已发布 ghcr.io/banmuxing/guifen-core:sha-a996108df7399014fd616b63853fd8e081f49901，镜像摘要 sha256:b9a1e671e25ae50f3269913c658f664229773605c2bf77d3ea96c8fcec978f1b。生产 Unraid 尚未更新，因此仍需用户更新镜像并完成真实研究请求验收；不得把 CI/镜像发布说成生产已修复。
 
