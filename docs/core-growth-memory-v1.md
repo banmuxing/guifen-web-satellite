@@ -22,10 +22,11 @@ v1 不自动生成“桂芬儿人格结论”，不自动覆盖 Identity，不�
 - **模型调用失败或不确定**：`failed` / `indeterminate` invocation；Core 重启恢复的 pending invocation 也会记录为 indeterminate。
 - **只读研究工具失败或不确定**：`failed` / `indeterminate` research execution；重启恢复的 pending execution 也会记录为 indeterminate。
 - **用户纠正已保存记忆**：从 `memory_events.corrected` 记录纠正反馈，不复制记忆正文或用户输入。
+- **用户逐步验收完成的 Core 任务计划**：只有计划所有步骤均完成、每一步均有证据引用且通过用户明确验收时，才记录 `activity_completed`；跳过步骤、仅达到终态或部分完成不会形成成功经历。只保存计划 ID/hash 与验收步骤数量，不复制目标原文、步骤内容或结果摘要。
 
 自动事件使用唯一的 (principal, evidence kind, evidence ref, event type) 来源约束，重复调用幂等。自动事件与其来源记录在同一个 SQLite 事务中写入。系统验证表示记录存在、归属匹配、状态匹配，不代表模型从事件中推导出的任何经验结论都正确。
 
-成功模型调用和成功工具执行暂不逐条生成 Growth 事件，避免把高频遥测噪声伪装成成长经历。后续可基于任务完成、用户验收和重复结果设计更高层的成功经验采集。
+成功模型调用和成功工具执行暂不逐条生成 Growth 事件，避免把高频遥测噪声伪装成成长经历。当前只采集 Core 任务计划中所有步骤均经用户验收的完整完成结果；它证明的是计划步骤通过验收，不等于长期目标或现实效果已经达成。后续仍需独立记录随访结果、效果归因和反复验证。
 
 ## 3. 证据核验
 
