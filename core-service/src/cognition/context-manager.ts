@@ -72,7 +72,10 @@ export function assembleContext(input: ContextAssemblyInput): ContextAssemblyRes
 
   const safety: ModelMessage = { role: "system", content: input.safetyContext, contextPriority: "required" };
   const identity: ModelMessage = { role: "system", content: input.identityContext, contextPriority: "required" };
-  const requiredMessages = [safety, identity, current];
+  const memory = input.memoryMessage
+    ? { ...input.memoryMessage, contextPriority: "required" as const }
+    : null;
+  const requiredMessages = [safety, identity, ...(memory ? [memory] : []), current];
   let usedCharacters = requiredMessages.reduce((sum, message) => sum + messageCharacters(message), 0);
   if (usedCharacters > maxCharacters) {
     return { ok: false, policyVersion: CONTEXT_POLICY_VERSION, errorCode: "CONTEXT_REQUIRED_SECTIONS_EXCEED_BUDGET" };
@@ -87,14 +90,7 @@ export function assembleContext(input: ContextAssemblyInput): ContextAssemblyRes
     }
   }
 
-  let memoryIncluded = false;
-  if (input.memoryMessage) {
-    const memoryCharacters = messageCharacters(input.memoryMessage);
-    if (usedCharacters + memoryCharacters <= maxCharacters) {
-      usedCharacters += memoryCharacters;
-      memoryIncluded = true;
-    }
-  }
+  const memoryIncluded = memory !== null;
 
   const selectedGroups: ModelMessage[][] = [];
   const previousHistory = input.history.slice(0, -1);
@@ -108,8 +104,8 @@ export function assembleContext(input: ContextAssemblyInput): ContextAssemblyRes
   const messages: ModelMessage[] = [
     safety,
     identity,
+    ...(memory ? [memory] : []),
     ...(continuityIncluded && input.continuityMessage ? [{ ...input.continuityMessage, contextPriority: "optional" as const }] : []),
-    ...(memoryIncluded && input.memoryMessage ? [{ ...input.memoryMessage, contextPriority: "optional" as const }] : []),
     ...retainedHistory,
     { ...current, contextPriority: "required" },
   ];
