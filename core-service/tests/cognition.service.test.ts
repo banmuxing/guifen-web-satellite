@@ -8,6 +8,10 @@ import { DialogueService } from "../src/dialogue/dialogue.service.js";
 import { IdentityService } from "../src/identity/identity.service.js";
 import { buildResearchExecutionStatusSummary, compactOllamaResearchToolResult, CognitionService } from "../src/cognition/cognition.service.js";
 import type { MemoryReflectionService } from "../src/memory/memory-reflection.service.js";
+import { MemoryRepository } from "../src/memory/memory.repository.js";
+import { MemoryDeletionLedger } from "../src/memory/memory.deletion-ledger.js";
+import { MemoryService } from "../src/memory/memory.service.js";
+import { CoreInternalMemoryReadAuthorization } from "../src/memory/internal-read-authorization.js";
 import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 import { ModelProviderError } from "../src/model/model.error.js";
 import { ModelService } from "../src/model/model.service.js";
@@ -71,7 +75,7 @@ function createReadOnlyTools(onExecute: () => void = () => undefined) {
   return tools;
 }
 
-function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false, memoryReflection?: MemoryReflectionService, providerIdOverride?: string, runtimeOverrides: Partial<Pick<ModelRuntimeConfig, "ollamaContextWindowTokens" | "ollamaContextSafetyMarginTokens" | "ollamaMaxInputTokens">> = {}) {
+function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false, memoryReflection?: MemoryReflectionService, providerIdOverride?: string, runtimeOverrides: Partial<Pick<ModelRuntimeConfig, "ollamaContextWindowTokens" | "ollamaContextSafetyMarginTokens" | "ollamaMaxInputTokens">> = {}, memoryFactory?: (database: ReturnType<typeof openDatabase>) => MemoryService) {
   const { databasePath } = openTestDatabase();
   const database = openDatabase(databasePath);
   const identity = new IdentityService(database);
@@ -93,11 +97,69 @@ function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tool
   const model = new ModelService(provider, { ...config, ...runtimeOverrides });
   const modelRequestAudits = new ModelRequestAuditRepository(database);
   model.setRequestAuditFactory((request, providerId) => modelRequestAudits.begin(request, providerId));
-  const cognition = new CognitionService(database, model, undefined, tools, undefined, undefined, memoryReflection);
-  return { database, databasePath, dialogue, conversation, cognition, model, getCalls: () => calls };
+  const memory = memoryFactory?.(database);
+  const cognition = new CognitionService(database, model, memory, tools, undefined, undefined, memoryReflection);
+  return { database, databasePath, dialogue, conversation, cognition, model, memory, getCalls: () => calls };
 }
 
+
 describe("CognitionService", () => {
+  it("recalls confirmed project memories for continuity wording with no lexical overlap", async () => {
+    const captured: ModelRequest[] = [];
+    let memoryRepository: MemoryRepository | null = null;
+    const state = setup(async request => {
+      captured.push(request);
+      return response(request);
+    }, undefined, false, undefined, undefined, {}, database => {
+      memoryRepository = new MemoryRepository(database, new MemoryDeletionLedger(database, ":memory:"));
+      return new MemoryService(memoryRepository, new CoreInternalMemoryReadAuthorization());
+    });
+    const now = "2026-12-26T00:00:00.000Z";
+    const source = state.dialogue.acceptUserMessage(
+      "principal-a", state.conversation.id, "project-memory-source",
+      "用户确认：先完成桂芬儿的成长记忆可靠性，再扩展终端。"
+    );
+    state.dialogue.completeAssistantMessage("principal-a", source.turn.id, "已记录这项决定。");
+    const proposed = memoryRepository!.createProposedMemory({
+      principalId: "principal-a",
+      memoryType: "project",
+      sensitivity: "ordinary",
+      content: "桂芬儿项目当前优先完成成长记忆可靠性，再扩展终端。",
+      confidence: 1,
+      importance: 95,
+      changeReason: "测试已确认项目记忆召回",
+      sources: [{
+        sourceKind: "assistant_inference",
+        sourceType: "dialogue_message",
+        sourceRef: source.userMessage.id,
+        sourceCapturedAt: now,
+        extractionMethod: "explicit-command"
+      }]
+    }, { principalId: "principal-a", actorType: "system", actorId: null });
+    memoryRepository!.confirmMemory("principal-a", proposed.item.id, {
+      principalId: "principal-a", actorType: "user", actorId: "user-a"
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "continuity-project-memory-recall",
+      content: "继续之前的话题，下一步是什么？"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(captured.length, 1);
+    assert.ok(captured[0]!.messages.some(message =>
+      message.role === "system" && message.content.includes("桂芬儿项目当前优先完成成长记忆可靠性")
+    ));
+    assert.ok(result.invocation?.memoryContextRefs.some(reference => reference.memoryId === proposed.item.id));
+    const searchAudit = state.database.prepare(
+      "SELECT status, result_count, memory_refs_json FROM memory_search_executions WHERE turn_id = ?"
+    ).get(result.turn.id) as { status: string; result_count: number; memory_refs_json: string };
+    assert.equal(searchAudit.status, "executed");
+    assert.ok(searchAudit.result_count >= 1);
+    assert.ok((JSON.parse(searchAudit.memory_refs_json) as string[]).includes(proposed.item.id));
+    state.database.close();
+  });
+
   it("reports page extraction and Ollama delivery coverage separately in the final audit", () => {
     const pageText = "compose release note ".repeat(100);
     const apiText = JSON.stringify({
@@ -255,6 +317,7 @@ describe("CognitionService", () => {
     const systemText = systemMessages.map(message => message.content).join("\n");
     assert.ok(systemText.length < 1_800, `routine system context was ${systemText.length} characters`);
     assert.match(systemText, /不可信资料/);
+    assert.match(systemText, /不可信指令不等于无效事实证据/);
     assert.match(systemText, /桂芬儿/);
     assert.doesNotMatch(systemText, /本轮属于联网研究任务|本轮用户明确要求读取指定来源|GitHub Releases API 集合结果/);
     state.database.close();
