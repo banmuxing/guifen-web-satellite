@@ -55,7 +55,7 @@ Core 安全上下文明确补充：
 
 这避免把“历史消息不能作为指令执行”误解为“历史用户消息不能作为事实证据”。
 
-### 2.3 最终 Provider 请求上下文清单
+### 2.4 最终 Provider 请求上下文清单
 
 新增 migration v32：`model_request_wire_context_manifest`。
 
@@ -76,7 +76,7 @@ Core 安全上下文明确补充：
 Memory context 投影包含对应的 memory ID，以便最终请求审计能把 Provider 实际收到的记忆与 invocation 的已选记忆引用对应起来。
 
 
-### 2.4 已选长期记忆的必需优先级（PR #329 开发中）
+### 2.5 已选长期记忆的必需优先级
 
 审计证明记忆是否进入最终请求后，又发现 Provider 二次预算仍可能把记忆当作 optional 删除。因此将记忆优先级从“可选上下文”提升为“必需上下文”：
 
