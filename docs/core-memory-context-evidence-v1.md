@@ -64,11 +64,25 @@ Core 安全上下文明确补充：
 
 Memory context 投影包含对应的 memory ID，以便最终请求审计能把 Provider 实际收到的记忆与 invocation 的已选记忆引用对应起来。
 
+
+### 2.4 已选长期记忆的必需优先级（PR #329 开发中）
+
+审计证明记忆是否进入最终请求后，又发现 Provider 二次预算仍可能把记忆当作 optional 删除。因此将记忆优先级从“可选上下文”提升为“必需上下文”：
+
+- 必须保留：安全规则、Identity、Core 已选中的已确认长期记忆、当前用户请求、工具调用协议和工具结果。
+- 可裁剪：连续性摘要和普通历史对话。
+- Core Context Manager 字符预算与 Ollama / DeepSeek Provider Token 预算使用相同的 required 语义。
+- 若必需记忆无法与安全规则、Identity、当前请求共同容纳，则在模型网络请求前 fail-closed，并保留预检审计；不能静默丢弃记忆后继续回答。
+- Context Policy 与 Memory Context Policy 升至 v2，避免新旧优先级语义混淆。
+
+这不代表将所有记忆注入模型。只有经过现有 principal、确认状态、有效期、敏感级别、来源和删除抑制检查后被 Core 选中的有限记忆，才具有 required 优先级。
+
 ## 3. 新增回归测试
 
 - 通用连续性措辞在没有词法重合时，仍能召回已确认项目记忆。
 - 召回结果同时出现在 ModelRequest、Invocation 记忆引用和 Memory Search 审计中。
 - 最终 wire manifest 能区分安全、Identity、记忆、连续性和当前用户消息。\n- 对照 Invocation 已选记忆与 Provider 最终交付记忆；覆盖匹配和模拟被裁剪两种情况。
+- 已选记忆在 Context Manager 与 Provider 二次预算中保持 required；预算不足时 fail-closed。
 - 审计只保存哈希和元数据，不保存记忆或用户消息正文。
 - Core 安全上下文明确区分历史事实证据与不可信指令。
 
@@ -89,6 +103,7 @@ Memory context 投影包含对应的 memory ID，以便最终请求审计能把 
 - 未确认、已撤回、已删除、过期、跨 principal 记忆不得进入结果。
 
 ### A2：上下文交付证据
+- 已选中的已确认长期记忆在 Context Manager、Ollama 和 DeepSeek 预算裁剪中均为 required；连续性摘要和普通历史可裁剪。
 - Core Context Manager 入选清单与 Provider 最终 wire manifest 对照；\n- Invocation memory refs 与每次 Provider attempt 的最终 memory IDs 必须一致；不一致时明确列出未交付 ID；
 - 分别测试 DeepSeek / Ollama 二次预算、工具调用轮次和长上下文；
 - 证明被裁剪的记忆不会被 Invocation 误记为最终已交付；
@@ -108,4 +123,4 @@ Memory context 投影包含对应的 memory ID，以便最终请求审计能把 
 
 ## 6. 状态边界
 
-本文件记录的首个实现切片已合并并发布。镜像：`ghcr.io/banmuxing/guifen-core:sha-6211f2b2755f47179a60153ec41706234377f1a1`；Digest：`sha256:704524f0f5ed17a584e196a72f19f00fc2c23234347f93db3adda15c309a929e`。生产容器尚未更新；首次部署该版本时，Core 启动迁移会应用 v32，部署前必须备份整个 Core 数据目录及 Memory deletion ledger，并在部署后核验 schema、完整性与真实对话。CI 和镜像发布不代表生产已迁移或真实对话已验收。
+本文件记录的首个实现切片（PR #325）已合并并发布；最终交付记忆 ID 对照（PR #328）已合并。记忆 required 优先级（PR #329）正在开发和 CI 验收。镜像：`ghcr.io/banmuxing/guifen-core:sha-6211f2b2755f47179a60153ec41706234377f1a1`；Digest：`sha256:704524f0f5ed17a584e196a72f19f00fc2c23234347f93db3adda15c309a929e`。生产容器尚未更新；首次部署该版本时，Core 启动迁移会应用 v32，部署前必须备份整个 Core 数据目录及 Memory deletion ledger，并在部署后核验 schema、完整性与真实对话。CI 和镜像发布不代表生产已迁移或真实对话已验收。
