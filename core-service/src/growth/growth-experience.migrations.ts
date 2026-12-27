@@ -79,7 +79,7 @@ export const growthExperienceLedgerMigrationV33: CoreMigration = {
         principal_id TEXT NOT NULL,
         action TEXT NOT NULL CHECK(action IN (
           'created', 'verified', 'memory_proposed', 'memory_confirmed',
-          'memory_retracted', 'memory_deleted'
+          'memory_retracted', 'memory_deleted', 'evidence_invalidated'
         )),
         actor_type TEXT NOT NULL CHECK(actor_type IN ('user', 'agent', 'system')),
         actor_id TEXT,
