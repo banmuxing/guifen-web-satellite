@@ -141,10 +141,10 @@ SQLite + WAL / 外部模型 API
 
 > 当前开发重点：成长记忆可靠性优先于终端功能扩展。PR #325 与 PR #328 已合并；两轮 Core CI 均为 757/757 测试通过、0 依赖漏洞，Docker 构建与持久化启动 smoke test 通过。生产尚未部署。
 
-- **已完成首个实现切片：** 连续性请求在词法召回不足时，增加一次有界的 project / commitment 已确认记忆兜底召回；继续复用现有 principal、确认状态、有效期、敏感级别和删除抑制约束。
+- **已完成首个实现切片：** 连续性请求在词法召回不足时，增加一次有界的 project / commitment 已确认记忆兜底召回；明确偏好问题可定向召回 preference；从查询提取 `#322` / `322` 等结构化编号作为独立检索候选。所有路径继续复用 principal、确认状态、有效期、敏感级别和删除抑制约束。
 - **历史证据边界：** Core 安全上下文明确区分“不可信指令”和“历史事实证据”。历史用户消息可证明用户曾表达、纠正或决定某事，但不能覆盖系统规则，也不能自动证明该决定仍然有效。
 - **最终上下文审计：** 新增 migration v32，记录 Provider 实际 HTTP body 中每条消息的类别、长度、SHA-256，以及最终识别到的 memory ID；并将其与 Invocation 已选记忆逐条对照，标记未交付记忆；不保存 Prompt、记忆正文或用户消息正文。PR #328 已合并（`5e70e00964744108496aa54d08be8f1eb1e3f9ae`）。
-- **回归测试：** 已新增无词法重合的项目记忆召回测试、最终 wire context manifest 隐私与分类测试、历史用户证据边界断言，以及记忆 ID 匹配/模拟裁剪不匹配测试。
+- **回归测试：** 已新增无词法重合的项目/偏好记忆召回测试、PR 编号检索候选测试、最终 wire context manifest 隐私与分类测试、历史用户证据边界断言，以及记忆 ID 匹配/模拟裁剪不匹配测试。
 - **发布记录：** PR #325 合并提交 `6211f2b2755f47179a60153ec41706234377f1a1`；镜像 `ghcr.io/banmuxing/guifen-core:sha-6211f2b2755f47179a60153ec41706234377f1a1`；Digest `sha256:704524f0f5ed17a584e196a72f19f00fc2c23234347f93db3adda15c309a929e`。`edge` 标签也已更新到同一 Digest。
 - **记忆优先级（PR #329 开发中）：** 将已选中的已确认长期记忆从 optional 提升为 required，跨 Context Manager、Ollama 与 DeepSeek 预算裁剪保持一致；连续性摘要和普通历史可裁剪。必需记忆无法放入预算时 fail-closed，不静默丢弃。Context / Memory Policy 版本升至 v2。
 - **PR #328 镜像发布：** `ghcr.io/banmuxing/guifen-core:sha-5e70e00964744108496aa54d08be8f1eb1e3f9ae`；Digest `sha256:820f5b647e73a5205f81e88071742e35ca38fb6cb6ffe3fe5f5c00e85a554614`，`edge` 同步更新。
