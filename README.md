@@ -566,7 +566,7 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - 证据核验修复：对话来源必须是已完成 turn 的原始 user 消息；模型/研究工具失败经验必须与真实失败或 indeterminate 状态匹配；设备和外部来源不把“记录存在”夸大为“语义已验证”。
 - 已验证成长事件可以通过 Admin API 显式生成 `proposed/unconfirmed` Memory；用户仍须通过现有确认接口激活。确认、撤回、删除会更新 Growth 关联状态；删除纠正证据来源时，会使关联成长事件失效并撤回其派生记忆。
 - 详细边界与验收清单见 [Growth Memory v1](docs/core-growth-memory-v1.md)。
-- **重要边界：** 这是自动经历采集 + 人工审核式记忆提案的首个纵向切片，不是自动自我反思、自动偏好更新或完整成长闭环；模型生成经验提案、成功经验归纳和效果评估仍是后续阶段。
+- **重要边界：** 这是自动经历采集 + 人工审核式记忆提案的首个纵向切片，不是自动人格演化或完整成长闭环；当前已记录失败/不确定经历、用户纠正和所有步骤均经用户验收的完整任务计划，但尚未覆盖无计划成功任务、长期效果归因和固定评测。
 - **代码与验收：** PR [#332](https://github.com/banmuxing/guifen-web-satellite/pull/332) 已合并，merge commit `5918c6561ee02fc761a4681cc4f24907be92a051`；PR CI #52056954384 与合并后 Core CI #52057127578 均通过；镜像发布 #52057127666 成功。
 - **镜像：** `ghcr.io/banmuxing/guifen-core:sha-5918c6561ee02fc761a4681cc4f24907be92a051`；Digest `sha256:a2f73bea107560c869f1450e2910dd8d019382789fa729622d0ef985e34725de`。
 - **生产验收（2026-12-27）：** 用户已在 Unraid 部署 Growth Memory v1；Core v34 容器 `ghcr.io/banmuxing/guifen-core:sha-1221692658a7863e8bf4ddf1f2f7b64c4d5b954a` 正在运行且 Docker health 为 `healthy`。生产数据库已连续应用 v32、v33、v34；`PRAGMA integrity_check` 为 `ok`，`foreign_key_check` 无异常。Growth 自动采集代码已进入生产，但尚无部署后真实经历完成端到端采集验收。
