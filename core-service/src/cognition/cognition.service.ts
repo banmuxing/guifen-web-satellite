@@ -1621,7 +1621,14 @@ export class CognitionService {
           ...(recallPlan.priorityMemoryTypes.length > 0 ? [recallPlan.priorityMemoryTypes] : []),
           []
         ]) {
-          for (const query of recallPlan.queries) {
+          // A continuity request must still recover the user's active project/commitment
+          // memories when the wording does not lexically overlap the stored facts.
+          // Empty-query listing is bounded by the same principal, validity, confirmation,
+          // deletion-suppression and result-count rules in MemoryRepository.
+          const queries = memoryTypes.length > 0
+            ? [...recallPlan.queries, ""]
+            : recallPlan.queries;
+          for (const query of queries) {
             for (const result of this.memory.search(input.principalId, query, {
               limit: 5,
               ...(memoryTypes.length > 0 ? { memoryTypes: [...memoryTypes] } : {})
