@@ -587,3 +587,22 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - **代码与验收：** PR [#333](https://github.com/banmuxing/guifen-web-satellite/pull/333) 已合并，merge commit `1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`；PR CI #52058015576 与合并后 Core CI #52058171715 均通过；镜像发布 #52058171809 成功。
 - **镜像：** `ghcr.io/banmuxing/guifen-core:sha-1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`；Digest `sha256:1abfffa52ef32723475e78c80545ca2e7a8e1932762521fc75a2a69cb83c81f4`。
 - **生产验收（2026-12-27）：** 用户已在 Unraid 部署上述 v34 镜像；生产数据库已应用 v33 与 v34，六张 Growth/Reflection 表均存在，SQLite 完整性检查通过。当前 Growth 相关表仍为空；已核对的历史模型/研究失败均发生在 Growth v1 部署前，不能回填为部署后的采集验收。Reflection 尚未运行、没有触发模型调用，因为当前没有两条符合条件的新经历。下一步等待真实事件并验证自动采集，不手工伪造记录。
+
+---
+
+## 2026-12-27：研究工具真实性 P0
+
+生产请求 65271346-451d-43cb-b040-335314363111 的审计已确认：Core 没有提供研究工具，模型没有发起工具调用，Core 没有执行研究工具，也没有读取公开网页；但模型生成了声称已完成研究的报告。该轮没有任务计划记录，不能归因于用户未接受计划。delivery_integrity_match=1 不能证明工具执行，只证明模型请求按审计口径完整交付。
+
+源码复审定位到 research-policy.ts 的能力评估优先分支：原有操作关键词未覆盖“必须实际调用只读研究工具”“至少检索公开仓库 README”等混合表达，提前返回 required=false，从而触发 Cognition 的研究工具过滤逻辑。
+
+P0 修复采用最小方案：
+
+- 明确实际调用/执行/检索/读取 README、仓库、源码和官方文档的请求，优先于泛化的研究能力测试分类。
+- 增加 requirePageRead，明确要求页面正文时至少要有一项成功的实际页面读取；搜索摘要不能冒充 README 正文。
+- 复用现有研究执行账本和模型请求交付审计；本轮不增加数据库迁移、不引入 LangGraph/OpenHands/Graphiti Runtime。
+- 在 core-service/docs/core-agent-architecture-benchmark-2026-12-18.md 中补充行为证据、知识证据和 Claim-Evidence Contract 架构原则。
+
+**当前状态：** P0 代码与回归正在独立分支实施；CI、PR 合并、镜像发布和生产部署须分别核实。生产 Core 尚未因本分支代码自动更新。  
+**设计文档：** [Core Agent 架构调研与升级方案](core-service/docs/core-agent-architecture-benchmark-2026-12-18.md)；[Core 独立联网研究模块](core-service/docs/independent-web-research.md)。
+
