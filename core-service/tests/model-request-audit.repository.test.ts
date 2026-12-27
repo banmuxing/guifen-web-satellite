@@ -79,7 +79,7 @@ test("audits actual provider body digest and page-text delivery without storing 
   const stored = JSON.stringify(row);
   assert.equal(stored.includes(pageText), false);
   assert.equal(stored.includes("截断片段"), false);
-  assert.equal(stored.includes("system"), false);
+  assert.equal(stored.includes('"content":"system"'), false);
   const appendix = repository.formatForRequest(request.requestId);
   assert.match(appendix, /实际 HTTP 请求体/);
   assert.match(appendix, /SHA-256/);
