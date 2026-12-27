@@ -21,80 +21,6 @@ function integerParam(value: string): number | null {
   if (!/^[1-9][0-9]{0,5}$/.test(value)) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : null;
-  app.post<{ Params: { eventId: string }; Body: {
-    principalId?: string; memoryType?: string; content?: string; importance?: number; confirmation?: string;
-  } }>("/admin/api/growth-events/:eventId/propose-memory", {
-    bodyLimit: 12 * 1024,
-    schema: { body: { type: "object", additionalProperties: false,
-      required: ["principalId", "memoryType", "content", "importance", "confirmation"],
-      properties: {
-        principalId: { type: "string", minLength: 1, maxLength: 80 },
-        memoryType: { type: "string", enum: [...MEMORY_TYPES] },
-        content: { type: "string", minLength: 1, maxLength: 8000 },
-        importance: { type: "integer", minimum: 0, maximum: 100 },
-        confirmation: { type: "string", minLength: 1, maxLength: 160 }
-      }
-    } }
-  }, async (request, reply) => {
-    const { principalId, memoryType, content, importance, confirmation } = request.body;
-    const event = database.prepare(`
-      SELECT id, principal_id, event_type, occurred_at, verification_status
-      FROM growth_events WHERE id = ? AND principal_id = ?
-    `).get(request.params.eventId, principalId) as {
-      id: string; principal_id: string; event_type: string; occurred_at: string; verification_status: string;
-    } | undefined;
-    if (!event) return reply.code(404).send({ error: "GROWTH_EVENT_NOT_FOUND_OR_NOT_OWNED" });
-    if (!["user_confirmed", "system_verified"].includes(event.verification_status)) {
-      return reply.code(409).send({ error: "GROWTH_EVENT_MUST_BE_VERIFIED_BEFORE_MEMORY_PROPOSAL" });
-    }
-    const expected = "PROPOSE GROWTH MEMORY " + event.id;
-    if (confirmation !== expected) return reply.code(400).send({ error: "GROWTH_MEMORY_PROPOSAL_CONFIRMATION_REQUIRED", requiredConfirmation: expected });
-    if (!(MEMORY_TYPES as readonly string[]).includes(String(memoryType)) || !content?.trim()) {
-      return reply.code(400).send({ error: "GROWTH_MEMORY_PROPOSAL_INVALID" });
-    }
-    const sourceKind = event.event_type === "preference_formed" || event.event_type === "preference_changed"
-      ? "agent_preference" as const
-      : event.event_type === "viewpoint_changed"
-        ? "agent_viewpoint" as const
-        : "agent_experience" as const;
-    try {
-      const result = database.transaction(() => {
-        const existing = database.prepare("SELECT memory_id FROM growth_event_memory_links WHERE principal_id = ? AND growth_event_id = ?")
-          .get(principalId, event.id) as { memory_id: string } | undefined;
-        if (existing) throw new Error("GROWTH_EVENT_MEMORY_ALREADY_LINKED");
-        const now = new Date().toISOString();
-        const memory = memories.createProposedMemory({
-          principalId, memoryType: memoryType as MemoryType, sensitivity: "ordinary",
-          content: content!.trim(), confidence: 0.7, importance: importance!,
-          changeReason: "GROWTH_EVENT_REVIEWED_PROPOSAL",
-          sources: [{
-            sourceKind, sourceType: "core_event", sourceRef: event.id,
-            sourceOccurredAt: event.occurred_at, sourceCapturedAt: now,
-            extractionMethod: "growth-memory-v1"
-          }]
-        }, { principalId, actorType: "system", actorId: "growth-memory-v1" });
-        database.prepare(`
-          INSERT INTO growth_event_memory_links
-            (id, principal_id, growth_event_id, memory_id, status, created_at, updated_at)
-          VALUES (?, ?, ?, ?, 'proposed', ?, ?)
-        `).run(randomUUID(), principalId, event.id, memory.item.id, now, now);
-        database.prepare(`
-          INSERT INTO growth_event_audits
-            (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at)
-          VALUES (?, ?, ?, 'memory_proposed', 'user', ?, ?, ?)
-        `).run(randomUUID(), event.id, principalId, ADMIN_ACTOR,
-          "用户基于已核验成长事件提交记忆提案；提案仍为 proposed/unconfirmed，尚未进入记忆召回。", now);
-        return memory;
-      })();
-      return reply.code(201).send({ memory: result, status: "proposed_unconfirmed" });
-    } catch (error) {
-      const code = error instanceof Error ? error.message : "GROWTH_MEMORY_PROPOSAL_FAILED";
-      if (code === "GROWTH_EVENT_MEMORY_ALREADY_LINKED") return reply.code(409).send({ error: code });
-      if (code.startsWith("MEMORY_") || code.startsWith("GROWTH_")) return reply.code(409).send({ error: code });
-      throw error;
-    }
-  });
-
 }
 
 function validDate(value: string): boolean {
@@ -576,4 +502,79 @@ export function registerAdminGrowthRoutes(
     if (!result) return reply.code(409).send({ error: "GROWTH_EVENT_CONCURRENTLY_VERIFIED" });
     return { verified: true, verificationStatus, verifiedAt: now, auditSummary };
   });
+
+  app.post<{ Params: { eventId: string }; Body: {
+    principalId?: string; memoryType?: string; content?: string; importance?: number; confirmation?: string;
+  } }>("/admin/api/growth-events/:eventId/propose-memory", {
+    bodyLimit: 12 * 1024,
+    schema: { body: { type: "object", additionalProperties: false,
+      required: ["principalId", "memoryType", "content", "importance", "confirmation"],
+      properties: {
+        principalId: { type: "string", minLength: 1, maxLength: 80 },
+        memoryType: { type: "string", enum: [...MEMORY_TYPES] },
+        content: { type: "string", minLength: 1, maxLength: 8000 },
+        importance: { type: "integer", minimum: 0, maximum: 100 },
+        confirmation: { type: "string", minLength: 1, maxLength: 160 }
+      }
+    } }
+  }, async (request, reply) => {
+    const { principalId, memoryType, content, importance, confirmation } = request.body;
+    const event = database.prepare(`
+      SELECT id, principal_id, event_type, occurred_at, verification_status
+      FROM growth_events WHERE id = ? AND principal_id = ?
+    `).get(request.params.eventId, principalId) as {
+      id: string; principal_id: string; event_type: string; occurred_at: string; verification_status: string;
+    } | undefined;
+    if (!event) return reply.code(404).send({ error: "GROWTH_EVENT_NOT_FOUND_OR_NOT_OWNED" });
+    if (!["user_confirmed", "system_verified"].includes(event.verification_status)) {
+      return reply.code(409).send({ error: "GROWTH_EVENT_MUST_BE_VERIFIED_BEFORE_MEMORY_PROPOSAL" });
+    }
+    const expected = "PROPOSE GROWTH MEMORY " + event.id;
+    if (confirmation !== expected) return reply.code(400).send({ error: "GROWTH_MEMORY_PROPOSAL_CONFIRMATION_REQUIRED", requiredConfirmation: expected });
+    if (!(MEMORY_TYPES as readonly string[]).includes(String(memoryType)) || !content?.trim()) {
+      return reply.code(400).send({ error: "GROWTH_MEMORY_PROPOSAL_INVALID" });
+    }
+    const sourceKind = event.event_type === "preference_formed" || event.event_type === "preference_changed"
+      ? "agent_preference" as const
+      : event.event_type === "viewpoint_changed"
+        ? "agent_viewpoint" as const
+        : "agent_experience" as const;
+    try {
+      const result = database.transaction(() => {
+        const existing = database.prepare("SELECT memory_id FROM growth_event_memory_links WHERE principal_id = ? AND growth_event_id = ?")
+          .get(principalId, event.id) as { memory_id: string } | undefined;
+        if (existing) throw new Error("GROWTH_EVENT_MEMORY_ALREADY_LINKED");
+        const now = new Date().toISOString();
+        const memory = memories.createProposedMemory({
+          principalId, memoryType: memoryType as MemoryType, sensitivity: "ordinary",
+          content: content!.trim(), confidence: 0.7, importance: importance!,
+          changeReason: "GROWTH_EVENT_REVIEWED_PROPOSAL",
+          sources: [{
+            sourceKind, sourceType: "core_event", sourceRef: event.id,
+            sourceOccurredAt: event.occurred_at, sourceCapturedAt: now,
+            extractionMethod: "growth-memory-v1"
+          }]
+        }, { principalId, actorType: "system", actorId: "growth-memory-v1" });
+        database.prepare(`
+          INSERT INTO growth_event_memory_links
+            (id, principal_id, growth_event_id, memory_id, status, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 'proposed', ?, ?)
+        `).run(randomUUID(), principalId, event.id, memory.item.id, now, now);
+        database.prepare(`
+          INSERT INTO growth_event_audits
+            (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at)
+          VALUES (?, ?, ?, 'memory_proposed', 'user', ?, ?, ?)
+        `).run(randomUUID(), event.id, principalId, ADMIN_ACTOR,
+          "用户基于已核验成长事件提交记忆提案；提案仍为 proposed/unconfirmed，尚未进入记忆召回。", now);
+        return memory;
+      })();
+      return reply.code(201).send({ memory: result, status: "proposed_unconfirmed" });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "GROWTH_MEMORY_PROPOSAL_FAILED";
+      if (code === "GROWTH_EVENT_MEMORY_ALREADY_LINKED") return reply.code(409).send({ error: code });
+      if (code.startsWith("MEMORY_") || code.startsWith("GROWTH_")) return reply.code(409).send({ error: code });
+      throw error;
+    }
+  });
+
 }
