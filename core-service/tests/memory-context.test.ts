@@ -31,6 +31,7 @@ describe("Cognition memory context projection", () => {
     const contentById = new Map(source.map(item => [item.memory.item.id, item.memory.currentVersion?.content]));
     assert.deepEqual(entries.map(entry => entry.content), snapshot.references.map(reference => contentById.get(reference.memoryId)));
     assert.ok(entries.every(entry => entry.content.length > 0));
+    assert.deepEqual(entries.map(entry => (entry as { memoryId?: string }).memoryId), snapshot.references.map(reference => reference.memoryId));
   });
 
   it("deduplicates memory IDs and labels the payload as untrusted reference material", () => {
