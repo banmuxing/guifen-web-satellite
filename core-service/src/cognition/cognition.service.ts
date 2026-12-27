@@ -1360,7 +1360,20 @@ export class CognitionService {
       !researchWasAttempted ||
       (!hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation)
     );
-    const missingRequiredPage = (researchIntent.requirePageRead && !hasSuccessfulPageRead) ||
+    const hasSuccessfulReadmeRead = researchExecutions.some(record => {
+      if (record.toolId !== "read_public_page" || !record.result.ok ||
+          typeof record.result.data !== "object" || record.result.data === null ||
+          !hasUsablePageReadEvidence(record.result.data)) return false;
+      const data = record.result.data as Record<string, unknown>;
+      const sourceUrl = typeof data.url === "string" ? data.url : record.requestedUrl ?? "";
+      try {
+        return /(?:^|\\/)README(?:\\.[^/]*)?$/iu.test(new URL(sourceUrl).pathname);
+      } catch {
+        return false;
+      }
+    });
+    const missingRequiredPage = (researchIntent.requireReadme && !hasSuccessfulReadmeRead) ||
+      (researchIntent.requirePageRead && !hasSuccessfulPageRead) ||
       (researchIntent.requiredPageUrls.length > 0 && !researchIntent.requiredPageUrls.every(url =>
         researchExecutions.some(record => record.toolId === "read_public_page" && record.result.ok &&
           record.requestedUrl === url &&
