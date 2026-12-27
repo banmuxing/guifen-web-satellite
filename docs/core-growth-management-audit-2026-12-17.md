@@ -1,5 +1,7 @@
 # Core 内部能力审查：Identity / Memory / 成长数据 / 时间线 / 权限管理
 
+> **历史审查记录（2026-12-17），不是当前能力清单。** 后续 Core 已增加 Growth evidence verification、自动经历采集、Growth Memory v1（PR #332）和手动 Growth Reflection v1（PR #333）。本文关于缺少 Growth API、事件来源与管理入口的结论仅适用于当时审查基线。当前实现和限制以 [Growth Memory v1](core-growth-memory-v1.md)、[Growth Reflection v1](core-growth-reflection-v1.md) 及当前 Core README 为准。生产数据库/容器状态不由 GitHub 源码推断。
+
 > 审查日期：2026-12-17
 > 审查基线：`core/main`，V3 文档合并提交 `45f6e01e482190dcc3dfdbfad6b10803e2bc2aa2`
 > 审查方式：GitHub 源码与迁移只读审查；运行时证据仅采用用户在 Unraid 执行并提供的只读 CLI 输出。
