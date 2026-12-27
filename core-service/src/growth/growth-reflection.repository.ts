@@ -62,7 +62,7 @@ function mapRun(row: Record<string, unknown>): GrowthReflectionRun {
 export class GrowthReflectionRepository {
   constructor(private readonly database: CoreDatabase) {}
 
-  reserveRun(principalId: string, actorId: string, maxEvents = 20): {
+  reserveRun(principalId: string, actorId: string, maxEvents = 20, maxSourceChars = 6_000): {
     run: GrowthReflectionRun; events: GrowthReflectionEvent[];
   } {
     const reserve = this.database.transaction(() => {
@@ -91,10 +91,19 @@ export class GrowthReflectionRepository {
         id: string; event_type: string; subject: string; summary: string; occurred_at: string;
       }>;
       if (events.length < 2) throw new Error("GROWTH_REFLECTION_NOT_ENOUGH_NEW_EXPERIENCES");
-      const mapped: GrowthReflectionEvent[] = events.map(event => ({
-        id: event.id, eventType: event.event_type, subject: event.subject,
-        summary: event.summary, occurredAt: event.occurred_at
-      }));
+      const mapped: GrowthReflectionEvent[] = [];
+      let sourceChars = 0;
+      for (const event of events) {
+        const candidate: GrowthReflectionEvent = {
+          id: event.id, eventType: event.event_type, subject: event.subject,
+          summary: event.summary, occurredAt: event.occurred_at
+        };
+        const cost = JSON.stringify(candidate).length;
+        if (sourceChars + cost > maxSourceChars) break;
+        mapped.push(candidate);
+        sourceChars += cost;
+      }
+      if (mapped.length < 2) throw new Error("GROWTH_REFLECTION_NOT_ENOUGH_NEW_EXPERIENCES");
       const sourceHash = createHash("sha256").update(JSON.stringify(mapped), "utf8").digest("hex");
       const now = new Date().toISOString();
       const id = randomUUID();
