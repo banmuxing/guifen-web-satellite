@@ -56,7 +56,7 @@ test("routes explicit long-term-memory lookup to local Memory, not Research", as
   const { classifyResearchIntent, buildResearchTaskContext } = await import("../src/model/research-policy.js");
   for (const prompt of ["请检索一下我们之前讨论过的紫色星云-8526", "请查看已保存的长期记忆，告诉我以前说过什么", "不要联网，只从长期记忆里查找我之前提到的项目"]) {
     const intent = classifyResearchIntent(prompt);
-    assert.deepEqual(intent, { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false });
+    assert.deepEqual(intent, { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false, requireReadme: false });
     assert.equal(buildResearchTaskContext(prompt, intent), null);
   }
 });
@@ -68,7 +68,7 @@ test("does not invoke web research when the user is only evaluating Core researc
     "请评估桂芬儿的研究工具是否正常，给我一套测试方法。"
   ]) {
     assert.deepEqual(classifyResearchIntent(prompt), {
-      required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false
+      required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false, requireReadme: false
     });
   }
 });
@@ -83,7 +83,7 @@ test("routes historical research evidence audits to existing context without sta
   for (const prompt of prompts) {
     const intent = classifyResearchIntent(prompt);
     assert.deepEqual(intent, {
-      required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false
+      required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false, requireReadme: false
     });
     assert.equal(buildResearchTaskContext(prompt, intent), null);
   }
@@ -126,7 +126,7 @@ test("treats explicit instructions not to call web tools as a hard search prohib
       allowSearch: false,
       requiredPageUrls: [],
       requiredGitHubApiUrls: [],
-      requirePageRead: false
+      requirePageRead: false, requireReadme: false
     });
   }
 });
@@ -136,7 +136,7 @@ test("keeps explicit source and GitHub Release distinctions in a compact researc
     required: true, allowSearch: false,
     requiredPageUrls: ["https://github.com/docker/compose/releases"],
     requiredGitHubApiUrls: ["https://api.github.com/repos/docker/compose/releases?per_page=10"],
-    requirePageRead: false
+    requirePageRead: false, requireReadme: false
   });
   assert.ok(prompt);
   assert.match(prompt, /entries/);
@@ -153,7 +153,7 @@ test("adds claim-to-evidence discipline to general web research tasks", () => {
     allowSearch: true,
     requiredPageUrls: [],
     requiredGitHubApiUrls: [],
-    requirePageRead: false
+    requirePageRead: false, requireReadme: false
   });
   assert.ok(prompt);
   assert.match(prompt, /证据矩阵/);
@@ -175,7 +175,7 @@ test("does not mistake research-task design for a request to perform live resear
       allowSearch: false,
       requiredPageUrls: [],
       requiredGitHubApiUrls: [],
-      requirePageRead: false
+      requirePageRead: false, requireReadme: false
     });
   }
 });
