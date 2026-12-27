@@ -84,7 +84,7 @@ function classifyWireContextMessage(message: Record<string, unknown>, index: num
 }
 
 function parseMemoryRefsFromWireContent(content: string): string[] {
-  const marker = content.indexOf("\\n[");
+  const marker = content.indexOf("\n[");
   if (marker < 0) return [];
   try {
     const entries: unknown = JSON.parse(content.slice(marker + 1));
