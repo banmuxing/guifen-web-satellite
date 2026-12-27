@@ -9,10 +9,10 @@ export function normalizeGrowthCode(value: unknown): string {
 
 type AutomaticExperienceInput = {
   principalId: string;
-  eventType?: "experience_recorded";
+  eventType?: "experience_recorded" | "activity_completed";
   subject: string;
   summary: string;
-  evidenceKind: "model_invocation" | "research_tool_execution" | "memory_event";
+  evidenceKind: "model_invocation" | "research_tool_execution" | "memory_event" | "user_confirmation";
   evidenceRef: string;
   evidenceLocator?: string | null;
   details?: Record<string, unknown>;
@@ -37,6 +37,7 @@ export function recordAutomaticGrowthExperience(
     throw new Error("GROWTH_AUTOMATIC_EVENT_INPUT_INVALID");
   }
   const now = new Date().toISOString();
+  const eventType = input.eventType ?? "experience_recorded";
   const verificationStatus = input.verificationStatus ?? "system_verified";
   const actorType = input.actorType ?? "system";
   const actorId = input.actorId ?? (actorType === "system" ? "guifen-core" : null);
@@ -48,8 +49,8 @@ export function recordAutomaticGrowthExperience(
   const existing = database.prepare(`
     SELECT id FROM growth_events
     WHERE principal_id = ? AND evidence_kind = ? AND evidence_ref = ?
-      AND event_type = 'experience_recorded' AND origin = 'automatic'
-  `).get(input.principalId, input.evidenceKind, input.evidenceRef) as { id: string } | undefined;
+      AND event_type = ? AND origin = 'automatic'
+  `).get(input.principalId, input.evidenceKind, input.evidenceRef, eventType) as { id: string } | undefined;
   if (existing) return existing.id;
 
   const id = randomUUID();
@@ -60,17 +61,17 @@ export function recordAutomaticGrowthExperience(
       id, principal_id, event_type, subject, summary, details_json,
       evidence_kind, evidence_ref, evidence_locator, verification_status,
       verified_by, verified_at, actor_type, actor_id, occurred_at, recorded_at, origin
-    ) VALUES (?, ?, 'experience_recorded', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'automatic')
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'automatic')
   `).run(
-    id, input.principalId, input.subject.slice(0, 200), input.summary.slice(0, 2000),
+    id, input.principalId, eventType, input.subject.slice(0, 200), input.summary.slice(0, 2000),
     details, input.evidenceKind, input.evidenceRef, input.evidenceLocator ?? null,
     verificationStatus, verifiedBy, now, actorType, actorId, occurredAt, now
   );
   const row = database.prepare(`
     SELECT id FROM growth_events
     WHERE principal_id = ? AND evidence_kind = ? AND evidence_ref = ?
-      AND event_type = 'experience_recorded' AND origin = 'automatic'
-  `).get(input.principalId, input.evidenceKind, input.evidenceRef) as { id: string } | undefined;
+      AND event_type = ? AND origin = 'automatic'
+  `).get(input.principalId, input.evidenceKind, input.evidenceRef, eventType) as { id: string } | undefined;
   if (!row) throw new Error("GROWTH_AUTOMATIC_EVENT_WRITE_FAILED");
   if (inserted.changes === 1) {
     database.prepare(`
