@@ -24,7 +24,7 @@ describe("Core Context Manager v1", () => {
     assert.equal(result.policyVersion, 1);
   });
 
-  it("includes verified continuity context before memory and history when it fits", () => {
+  it("prioritizes confirmed memory before continuity and history when it fits", () => {
     const result = assembleContext({
       safetyContext: "S",
       identityContext: "I",
@@ -35,10 +35,11 @@ describe("Core Context Manager v1", () => {
     assert.equal(result.ok, true);
     if (!result.ok) return;
     assert.deepEqual(result.messages.map(message => message.content), [
-      "S", "I", "历史摘要", "长期记忆", "当前问题"
+      "S", "I", "长期记忆", "历史摘要", "当前问题"
     ]);
     assert.equal(result.continuityIncluded, true);
     assert.equal(result.memoryIncluded, true);
+    assert.equal(result.messages[2]?.contextPriority, "required");
   });
 
   it("drops optional continuity before it can displace mandatory current content", () => {
@@ -70,7 +71,7 @@ describe("Core Context Manager v1", () => {
     assert.equal(result.droppedHistoryMessages, 2);
   });
 
-  it("treats memory as optional and never drops mandatory current content", () => {
+  it("fails closed when required memory cannot fit with safety, identity and current content", () => {
     const result = assembleContext({
       safetyContext: "S",
       identityContext: "I",
@@ -78,11 +79,27 @@ describe("Core Context Manager v1", () => {
       maxCharacters: 10,
       history: [user("now")]
     });
+    assert.deepEqual(result, {
+      ok: false,
+      policyVersion: 1,
+      errorCode: "CONTEXT_REQUIRED_SECTIONS_EXCEED_BUDGET"
+    });
+  });
+
+  it("drops optional continuity rather than displacing required memory", () => {
+    const result = assembleContext({
+      safetyContext: "S",
+      identityContext: "I",
+      memoryMessage: { role: "system", content: "M" },
+      continuityMessage: { role: "system", content: "C".repeat(50) },
+      maxCharacters: 6,
+      history: [user("now")]
+    });
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.equal(result.memoryIncluded, false);
-    assert.equal(result.messages.at(-1)?.content, "now");
-    assert.ok(result.characterCount <= 10);
+    assert.equal(result.memoryIncluded, true);
+    assert.equal(result.continuityIncluded, false);
+    assert.ok(result.messages.some(message => message.content === "M" && message.contextPriority === "required"));
   });
 
   it("rejects a request when mandatory context exceeds the budget", () => {
