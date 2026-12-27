@@ -123,7 +123,7 @@ export class GrowthReflectionRepository {
   getRunEvents(principalId: string, runId: string): GrowthReflectionEvent[] {
     const rows = this.database.prepare(`
       SELECT event.id, event.event_type, event.subject, event.summary, event.occurred_at,
-             event.verification_status, event.origin
+             event.verification_status, event.origin, used.event_hash
       FROM growth_reflection_run_events AS used
       INNER JOIN growth_events AS event
         ON event.principal_id = used.principal_id AND event.id = used.growth_event_id
@@ -131,14 +131,21 @@ export class GrowthReflectionRepository {
       ORDER BY event.occurred_at ASC, event.id ASC
     `).all(principalId, runId) as Array<{
       id: string; event_type: string; subject: string; summary: string; occurred_at: string;
-      verification_status: string; origin: string;
+      verification_status: string; origin: string; event_hash: string;
     }>;
-    return rows.filter(row => row.origin === "automatic" &&
+    const events = rows.filter(row => row.origin === "automatic" &&
       (row.verification_status === "user_confirmed" || row.verification_status === "system_verified"))
       .map(row => ({
         id: row.id, eventType: row.event_type, subject: row.subject,
         summary: row.summary, occurredAt: row.occurred_at
       }));
+    for (let index = 0; index < events.length; index += 1) {
+      const event = events[index]!;
+      const row = rows.find(item => item.id === event.id)!;
+      const eventHash = createHash("sha256").update(JSON.stringify(event), "utf8").digest("hex");
+      if (eventHash !== row.event_hash) throw new Error("GROWTH_REFLECTION_EVENT_HASH_MISMATCH");
+    }
+    return events;
   }
 
   recordItem(input: {
