@@ -1360,10 +1360,11 @@ export class CognitionService {
       !researchWasAttempted ||
       (!hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation)
     );
-    const missingRequiredPage = researchIntent.requiredPageUrls.length > 0 && !researchIntent.requiredPageUrls.every(url =>
-      researchExecutions.some(record => record.toolId === "read_public_page" && record.result.ok &&
-        record.requestedUrl === url &&
-        hasUsablePageReadEvidence(record.result.data)));
+    const missingRequiredPage = (researchIntent.requirePageRead && !hasSuccessfulPageRead) ||
+      (researchIntent.requiredPageUrls.length > 0 && !researchIntent.requiredPageUrls.every(url =>
+        researchExecutions.some(record => record.toolId === "read_public_page" && record.result.ok &&
+          record.requestedUrl === url &&
+          hasUsablePageReadEvidence(record.result.data))));
     const missingRequiredApi = researchIntent.requiredGitHubApiUrls.length > 0 && !researchIntent.requiredGitHubApiUrls.every(url =>
       researchExecutions.some(record => record.toolId === "read_github_releases" && record.result.ok &&
         typeof record.result.data === "object" && record.result.data !== null &&
