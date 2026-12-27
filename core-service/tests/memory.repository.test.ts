@@ -330,4 +330,30 @@ describe("MemoryRepository", () => {
     ).get("principal-a", newer.item.id) as { supersedes_memory_id: string | null };
     assert.equal(row.supersedes_memory_id, null);
   });
+  it("records user memory corrections as verified Growth experiences without copying memory content", () => {
+    const { database, repository } = createRepository();
+    const remembered = repository.createRememberedMemory(memoryInput(), {
+      principalId: "principal-a", actorType: "user", actorId: "user-a"
+    });
+    const corrected = repository.correctMemory({
+      principalId: "principal-a", memoryId: remembered.item.id,
+      content: "用户更正后的偏好内容。",
+      changeReason: "用户明确纠正",
+      sources: [{
+        sourceKind: "user_correction", sourceType: "core_event",
+        sourceRef: "correction-request-1", sourceCapturedAt: new Date().toISOString(),
+        extractionMethod: "user-correction"
+      }]
+    }, { principalId: "principal-a", actorType: "user", actorId: "user-a" });
+    assert.equal(corrected.currentVersion?.content, "用户更正后的偏好内容。");
+    const event = database.prepare("SELECT verification_status, verified_by, evidence_kind, origin, summary FROM growth_events WHERE evidence_kind = 'memory_event'")
+      .get() as { verification_status: string; verified_by: string; evidence_kind: string; origin: string; summary: string };
+    assert.equal(event.verification_status, "user_confirmed");
+    assert.equal(event.verified_by, "user-a");
+    assert.equal(event.evidence_kind, "memory_event");
+    assert.equal(event.origin, "automatic");
+    assert.equal(event.summary.includes("用户更正后的偏好内容"), false);
+    assert.equal((database.prepare("SELECT COUNT(*) AS count FROM growth_event_audits WHERE action = 'created' AND growth_event_id = (SELECT id FROM growth_events WHERE evidence_kind = 'memory_event')").get() as {count:number}).count, 1);
+  });
+
 });
