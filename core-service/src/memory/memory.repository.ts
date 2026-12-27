@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
+import { recordAutomaticGrowthExperience } from "../growth/growth-event.repository.js";
 import { validateCorrectMemoryInput, validateCreateMemoryInput } from "./memory.validation.js";
 import { MemorySourceResolver } from "./memory.source-resolver.js";
 import { MemoryDeletionLedger } from "./memory.deletion-ledger.js";
@@ -433,8 +434,19 @@ export class MemoryRepository {
       this.database.prepare("UPDATE memory_items SET current_version_id = ?, updated_at = ?, last_verified_at = ? WHERE principal_id = ? AND id = ?")
         .run(versionId, now, now, input.principalId, input.memoryId);
       this.syncSearchIndex(input.principalId, input.memoryId, input.content);
+      const correctionEventId = randomUUID();
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'corrected', ?, ?, 'USER_CORRECTED_MEMORY', '{}', ?)")
-        .run(randomUUID(), input.principalId, input.memoryId, actor.actorType, actor.actorId, now);
+        .run(correctionEventId, input.principalId, input.memoryId, actor.actorType, actor.actorId, now);
+      recordAutomaticGrowthExperience(this.database, {
+        principalId: input.principalId,
+        subject: "用户纠正反馈",
+        summary: "用户纠正了一条已保存记忆；本事件仅记录纠正行为，不复制记忆正文或用户输入。",
+        evidenceKind: "memory_event", evidenceRef: correctionEventId,
+        evidenceLocator: "memory:" + input.memoryId,
+        actorType: "user", actorId: actor.actorId,
+        verificationStatus: "user_confirmed", verifiedBy: actor.actorId,
+        occurredAt: now
+      });
     });
     correct();
     const result = this.getMemory(input.principalId, input.memoryId);
