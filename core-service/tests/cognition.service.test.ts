@@ -2841,7 +2841,7 @@ describe("CognitionService", () => {
 
 
 
-  it("blocks fabricated research claims when an explicit read-only research test produces no execution evidence", async () => {
+  it("blocks fabricated README claims when search ran but the required README was not read", async () => {
     const captured: ModelRequest[] = [];
     const tools = new ExternalToolRegistry();
     tools.register({
@@ -2944,6 +2944,56 @@ describe("CognitionService", () => {
     assert.deepEqual(rows, [{
       tool_id: "read_public_page", status: "succeeded", target_url: "https://example.com/project/overview"
     }]);
+    state.database.close();
+  });
+
+
+
+  it("prioritizes and reads a README result before accepting an explicit README research answer", async () => {
+    const tools = new ExternalToolRegistry();
+    const readUrls: string[] = [];
+    tools.register({
+      id: "web_search", description: "Search public web sources", permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", required: ["query"], properties: { query: { type: "string" } } },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => ({
+        results: [
+          { url: "https://example.com/project/overview", title: "Project overview" },
+          { url: "https://github.com/banmuxing/guifen-web-satellite/blob/core/main/README.md", title: "README" }
+        ]
+      })
+    });
+    tools.register({
+      id: "read_public_page", description: "Read a public page", permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", required: ["url"], properties: { url: { type: "string" } } },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value &&
+        typeof value.url === "string" && value.url.startsWith("https://"),
+      execute: async input => {
+        readUrls.push(input.url);
+        return {
+          url: input.url, title: "README", sourceType: "markdown",
+          contentCharacters: 48, text: "README describes the Core project architecture.",
+          sourceEvidence: [{
+            url: input.url, extractedCharacters: 48, extractedSha256: "b".repeat(64)
+          }]
+        };
+      }
+    });
+    const state = setup(async request => response(request, "已读取公开仓库 README，下面是基于正文的架构分析。"), tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "explicit-readme-prioritized-success",
+      content: "请进行真实研究，至少检索并读取桂芬儿 Core 项目公开仓库 README，再说明项目架构。"
+    });
+    assert.equal(result.status, "completed");
+    assert.ok(readUrls.length >= 1);
+    assert.equal(readUrls[0], "https://github.com/banmuxing/guifen-web-satellite/blob/core/main/README.md");
+    assert.match(result.assistantMessage?.content ?? "", /已读取公开仓库 README/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /用户要求的 README 文件未成功读取/);
     state.database.close();
   });
 
