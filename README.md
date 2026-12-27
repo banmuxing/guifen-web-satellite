@@ -563,6 +563,7 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 
 - 新增 migration v33：扩展成长事件证据类型，区分 manual/automatic 来源，并建立成长事件到记忆的生命周期关联。
 - Core 自动采集模型调用失败/不确定、只读研究工具失败/不确定，以及用户纠正已保存记忆等确定性经历；只保存状态、摘要和来源引用，不复制 Prompt、用户消息、工具参数或网页正文。
+- 现扩展为：Core 任务计划的所有步骤均有证据引用并经用户逐项验收后，自动记录 `activity_completed` 成长经历；只保存计划 ID/hash 和验收步骤数量，不复制目标、步骤或结果正文。普通成功模型调用/工具调用仍不逐条记录。
 - 证据核验修复：对话来源必须是已完成 turn 的原始 user 消息；模型/研究工具失败经验必须与真实失败或 indeterminate 状态匹配；设备和外部来源不把“记录存在”夸大为“语义已验证”。
 - 已验证成长事件可以通过 Admin API 显式生成 `proposed/unconfirmed` Memory；用户仍须通过现有确认接口激活。确认、撤回、删除会更新 Growth 关联状态；删除纠正证据来源时，会使关联成长事件失效并撤回其派生记忆。
 - 详细边界与验收清单见 [Growth Memory v1](docs/core-growth-memory-v1.md)。
@@ -581,7 +582,7 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - run 在模型调用前持久化；Core 重启将 running 标记为 indeterminate，不自动重跑。
 - 多事件来源的 Memory 在确认、撤回、删除和证据失效时同步更新全部来源链接。
 - 详细边界见 [Growth Reflection v1](docs/core-growth-reflection-v1.md)。
-- **边界：** 当前为管理员手动触发，不是持续后台自主学习；尚未采集成功任务经验，也没有自动效果归因或长期评测。
+- **边界：** 当前为管理员手动触发，不是持续后台自主学习；Reflection 可分析用户逐项验收完成的计划经历，但尚未采集无计划成功任务、长期效果归因或固定评测结果。
 - **代码与验收：** PR [#333](https://github.com/banmuxing/guifen-web-satellite/pull/333) 已合并，merge commit `1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`；PR CI #52058015576 与合并后 Core CI #52058171715 均通过；镜像发布 #52058171809 成功。
 - **镜像：** `ghcr.io/banmuxing/guifen-core:sha-1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`；Digest `sha256:1abfffa52ef32723475e78c80545ca2e7a8e1932762521fc75a2a69cb83c81f4`。
 - **生产验收（2026-12-27）：** 用户已在 Unraid 部署上述 v34 镜像；生产数据库已应用 v33 与 v34，六张 Growth/Reflection 表均存在，SQLite 完整性检查通过。当前 Growth 相关表仍为空；已核对的历史模型/研究失败均发生在 Growth v1 部署前，不能回填为部署后的采集验收。Reflection 尚未运行、没有触发模型调用，因为当前没有两条符合条件的新经历。下一步等待真实事件并验证自动采集，不手工伪造记录。
