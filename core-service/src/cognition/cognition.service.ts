@@ -244,6 +244,15 @@ function safeResearchUrl(value: unknown): string {
     return "";
   }
 }
+function isReadmeFileUrl(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  try {
+    return /(?:^|\/)README(?:\.[^/]*)?$/iu.test(new URL(value).pathname);
+  } catch {
+    return false;
+  }
+}
+
 function hasUsablePageReadEvidence(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
   const data = value as Record<string, unknown>;
@@ -1027,12 +1036,19 @@ export class CognitionService {
         ? (toolResult.data as { results?: unknown }).results
         : undefined;
       const remainingPageReadBudget = Math.max(0, MAX_RESEARCH_TOOL_CALLS - toolCallsUsed);
-      const pageUrls = Array.isArray(searchData)
+      const discoveredPageUrls = Array.isArray(searchData)
         ? [...new Set(searchData.flatMap(item => typeof item === "object" && item !== null &&
             typeof (item as { url?: unknown }).url === "string"
             ? [(item as { url: string }).url]
-            : []))].slice(0, Math.min(2, remainingPageReadBudget))
+            : []))]
         : [];
+      const prioritizedPageUrls = researchIntent.requireReadme
+        ? [
+            ...discoveredPageUrls.filter(isReadmeFileUrl),
+            ...discoveredPageUrls.filter(url => !isReadmeFileUrl(url))
+          ]
+        : discoveredPageUrls;
+      const pageUrls = prioritizedPageUrls.slice(0, Math.min(2, remainingPageReadBudget));
       for (const [index, url] of pageUrls.entries()) {
         const readToolCallId = ("core_read_page_" + requestId + "_" + index).slice(0, 128);
         const readArguments = { url };
@@ -1360,10 +1376,20 @@ export class CognitionService {
       !researchWasAttempted ||
       (!hasSuccessfulPageRead && !hasSuccessfulGitHubApiRead && !hasProviderCitation)
     );
-    const missingRequiredPage = researchIntent.requiredPageUrls.length > 0 && !researchIntent.requiredPageUrls.every(url =>
-      researchExecutions.some(record => record.toolId === "read_public_page" && record.result.ok &&
-        record.requestedUrl === url &&
-        hasUsablePageReadEvidence(record.result.data)));
+    const hasSuccessfulReadmeRead = researchExecutions.some(record => {
+      if (record.toolId !== "read_public_page" || !record.result.ok ||
+          typeof record.result.data !== "object" || record.result.data === null ||
+          !hasUsablePageReadEvidence(record.result.data)) return false;
+      const data = record.result.data as Record<string, unknown>;
+      const sourceUrl = typeof data.url === "string" ? data.url : record.requestedUrl ?? "";
+      return isReadmeFileUrl(sourceUrl);
+    });
+    const missingRequiredPage = (researchIntent.requireReadme && !hasSuccessfulReadmeRead) ||
+      (researchIntent.requirePageRead && !hasSuccessfulPageRead) ||
+      (researchIntent.requiredPageUrls.length > 0 && !researchIntent.requiredPageUrls.every(url =>
+        researchExecutions.some(record => record.toolId === "read_public_page" && record.result.ok &&
+          record.requestedUrl === url &&
+          hasUsablePageReadEvidence(record.result.data))));
     const missingRequiredApi = researchIntent.requiredGitHubApiUrls.length > 0 && !researchIntent.requiredGitHubApiUrls.every(url =>
       researchExecutions.some(record => record.toolId === "read_github_releases" && record.result.ok &&
         typeof record.result.data === "object" && record.result.data !== null &&
@@ -1373,7 +1399,9 @@ export class CognitionService {
         ((record.result.data as Record<string, unknown>).apiRequests as unknown[]).length > 0));
     const researchEvidenceGateNotice = missingRequiredPage || missingRequiredApi || requiredSourceBudgetExceeded || requiredSourceDeliveryIncomplete
       ? "本轮研究证据未达到用户要求：" + [
-          ...(missingRequiredPage ? ["指定网页正文未成功读取（读取失败或缺少有效 sourceEvidence 来源归属）"] : []),
+          ...(missingRequiredPage ? [researchIntent.requireReadme
+            ? "用户要求的 README 文件未成功读取（没有找到 URL 路径匹配 README 且具有有效 sourceEvidence 的页面）"
+            : "指定网页正文未成功读取（读取失败或缺少有效 sourceEvidence 来源归属）"] : []),
           ...(missingRequiredApi ? ["指定 GitHub Releases API 未成功核实"] : []),
           ...(requiredSourceCountExceeded ? ["必需来源数量超过 Core 单轮上限（" + MAX_RESEARCH_TOOL_CALLS + " 次）；为避免部分读取，本轮未执行任何指定来源"] : []),
           ...(requiredSourceBudgetExceeded && !requiredSourceCountExceeded ? ["必需来源未能完整进入本轮模型请求（工具结果预算超限）"] : []),

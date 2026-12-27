@@ -313,3 +313,116 @@ Satellite / Web / future devices
 - OpenHands Agent Canvas：<https://docs.openhands.dev/openhands/usage/agent-canvas/overview>
 - DeepSeek Chat Completions API：<https://api-docs.deepseek.com/api/create-chat-completion/>
 - DeepSeek Web Tools：<https://api-docs.deepseek.com/guides/web_tools/>
+
+## 10. 2026-12-27：行为证据、知识来源与回答主张契约
+
+本节将近期对 OpenAI Agents SDK、Anthropic Tool Use、Google Gemini Function Calling、Microsoft Semantic Kernel、LangGraph、OpenHands、n8n、Graphiti、Home Assistant 等方案的复核结果转化为 Core 自己的架构原则。只吸收成熟机制，不引入第二套 Agent Runtime。
+
+### 10.1 必须分离的五种事实
+
+Core 必须严格区分：
+
+1. **意图（Intent）**：用户希望完成什么。
+2. **主张/提议（Proposal）**：模型建议调用哪个工具、执行什么参数。
+3. **授权与派发（Authorization / Dispatch）**：Core 是否允许，以及是否真正向执行器派发。
+4. **执行观察（Execution Observation）**：执行器实际返回成功、失败或未知。
+5. **效果验证（Effect Verification）**：外部世界是否达到预期状态。
+
+模型只能提出 Proposal；授权、派发、执行状态和效果验证必须来自 Core 或可信执行环境。tool_call、function_call、tool_use 本身不证明执行成功。HTTP 200 也不自动证明内容完整、来源正确或语义结论成立。
+
+### 10.2 两类互相关联、但不能混为一谈的证据
+
+**行为证据（Behavior Evidence）**回答“本轮实际做了什么”：
+
+- invocation / turn / request 关联；
+- 工具 ID、调用序号和调用 ID；
+- 参数摘要或哈希、经过校验的目标 URL；
+- pending / succeeded / failed / indeterminate；
+- 是否复用缓存、开始/完成时间、耗时；
+- 结果哈希和隐私保护后的诊断摘要；
+- 必要时关联任务计划步骤。
+
+**知识证据（Knowledge Evidence / Provenance）**回答“结论依据是什么”：
+
+- 来源 URL、来源类型和发布主体；
+- 实际读取时间、HTTP 状态、Content-Type；
+- 最终响应 URL 与重定向链；
+- 正文提取范围、内容哈希和截断状态；
+- 实际交付给模型的摘录范围/哈希；
+- 文档描述、代码实现、外部事实和推断之间的区分。
+
+搜索摘要是发现线索，不等同于网页正文；工具执行成功不等同于来源支持某个结论；来源存在也不等同于语义核验通过。
+
+### 10.3 Claim-Evidence Contract（主张—证据契约）
+
+最终回答中的重要主张应按类型接受不同证据标准：
+
+| 主张类型 | 最低验证依据 |
+|---|---|
+| 行为主张（“我搜索了/读取了/执行了”） | 本轮对应工具执行记录；仅有模型 tool call 不够 |
+| 来源主张（“我读取了 README”） | 成功页面读取记录、实际最终 URL 和可用来源归属 |
+| 实现主张（“代码使用了某机制”） | 对应提交版本的源码读取证据 |
+| 当前状态主张（“生产正在运行某版本”） | 有时间戳的生产环境检查结果 |
+| 外部事实主张 | 可追溯来源内容；搜索摘要不能冒充正文 |
+| 推断主张 | 明确标为推断，并说明推理依据 |
+
+不要求每句自然语言都附数据库 ID；要求每个关键主张在 Core 内部能够追溯到匹配的证据类型。主张缺少证据时，应删除、降级为“未核实/推断”，或阻止作为已完成事实交付。
+
+### 10.4 回答交付门：程序判定优先，模型辅助不能越权
+
+- **确定性校验**：工具是否提供、调用是否派发、执行是否成功、目标 URL 是否匹配、是否有正文和 sourceEvidence、是否发生截断、来源是否属于本轮。
+- **语义校验**：来源是否真正支持结论、是否把推断说成事实、是否把搜索摘要说成正文。模型可以辅助分析，但不能覆盖确定性执行账本。
+- **交付约束**：缺少必要行为证据时，不得保留“已执行/已读取/已验证”等成功主张；部分成功只能交付部分结论；indeterminate 不能被改写成成功或失败。
+
+不得只靠另一个 LLM 作为真实性裁判，也不得只靠字符串匹配“我搜索了”。Core 必须结合本轮请求意图、结构化执行记录、来源记录和输出边界执行校验。
+
+### 10.5 对成熟方案的具体吸收
+
+- **OpenAI Agents SDK Tracing / Guardrails**：借鉴按一次 Agent 运行关联模型调用、工具调用和验证步骤；在工具前后执行确定性校验。
+- **Anthropic Tool Use / Google Function Calling**：借鉴调用请求与工具结果的协议分离、调用 ID 关联和显式错误结果。
+- **Microsoft Semantic Kernel Filters**：借鉴统一的函数调用前后过滤器，避免每个工具重复实现审计和校验。
+- **LangGraph Persistence**：借鉴可恢复步骤状态与 checkpoint；当前继续使用 Core SQLite 和 CognitionService，不引入 LangGraph Runtime。
+- **OpenHands Event Stream**：借鉴追加式事件中 Action 与 Observation 分离；模型动作提议不能伪装成执行环境观察。
+- **n8n Executions**：借鉴执行元数据与节点输出分离、按一次运行聚合步骤。
+- **Graphiti**：借鉴事实与来源、有效时间和历史变化关联；不把记忆图谱当成行为执行账本。
+- **Home Assistant**：借鉴服务调用与实体实际状态分离；未来设备命令只有在读取到目标状态后才能声称效果已确认。
+- **Mem0 / Letta**：借鉴记忆提取、版本化和审查；记忆只消费经验证的经历，不代替原始执行证据。
+
+### 10.6 当前 Core 数据结构审查与 P0 决策
+
+已审查当前 Core 主线的迁移与 Repository：
+
+- **schema v18 research_tool_executions**：记录 invocation_id、序号、工具 ID、输入 SHA-256、目标 URL、执行状态、缓存复用标记、时间、耗时、错误码、结果 SHA-256 和受限摘要；不保存完整网页正文或搜索原文。
+- **schema v20 model_request_audits**：记录模型请求消息/工具消息统计、实际 HTTP body 哈希、网页内容交付统计和 delivery_integrity_match。
+- **schema v22**：扩展 offered/wire tool names、native web search、模型返回工具调用名称与数量、供应商原生工具调用等审计字段。
+- **schema v26**：为研究执行记录增加 task_plan_step_id，关联持久化任务计划步骤。
+- model_invocations 是模型调用权威记录；研究执行记录与模型请求审计均以 invocation ID 关联。当前 v18 的 invocation_id 和 v20 的 request_id 主要由 Repository/应用层关联，迁移本身没有为所有关联字段建立外键；这属于后续完整性强化候选，不是本次 P0 的必要条件。
+
+**P0 决策：不新增数据库表、不改生产 SQLite schema。** 现有执行账本和请求交付审计足以阻止本次“工具未提供/未执行却声称已研究”的故障。先修正意图分类和交付门，并用完整原始请求建立回归。只有当后续需要持久化逐条 Claim 与 Evidence 的关系、跨进程恢复长研究任务时，才评估新增 schema；不能为了架构图好看提前迁移。
+
+### 10.7 当前实施边界
+
+P0 只处理：
+1. 研究能力测试与实际研究请求的意图分类边界；
+2. 明确要求 README/仓库/源码/官方文档时，至少要求一项成功的实际页面读取；若用户点名 README，成功页面的最终 URL 路径必须指向 README 文件，任意项目介绍页不能替代。对于明确要求实际搜索的混合表达，Core 从研究问题中提取最小化查询并确定性执行 web_search，搜索结果中优先读取 README URL；若未找到/未成功读取 README，证据门阻止模型声称已完成；
+3. 无执行证据时，Core 阻止模型声称完成搜索或读取；
+4. 保持非研究对话的最小工具暴露；
+5. 增加原始故障请求的策略和 Cognition 集成回归。
+
+不引入 LangGraph、OpenHands、Graphiti、Mem0 等整套运行时；不改变 Satellite、Provider 凭据、工具权限、生产部署和数据库 schema。CI、镜像发布、生产部署、真实端到端验收分别记录，不得互相替代。
+
+### 10.8 官方参考
+
+- OpenAI Agents SDK Tracing：https://openai.github.io/openai-agents-python/tracing/
+- OpenAI Agents SDK：https://openai.github.io/openai-agents-python/
+- Anthropic Tool Use：https://docs.anthropic.com/en/docs/agents-and-tools/tool-use/overview
+- Google Gemini Function Calling：https://ai.google.dev/gemini-api/docs/function-calling
+- Microsoft Semantic Kernel Filters：https://learn.microsoft.com/en-us/semantic-kernel/concepts/enterprise-readiness/filters
+- LangGraph Persistence：https://docs.langchain.com/oss/python/langgraph/persistence
+- OpenHands：https://github.com/All-Hands-AI/OpenHands
+- n8n Executions：https://docs.n8n.io/workflows/executions/
+- Graphiti：https://github.com/getzep/graphiti
+- Home Assistant Developer Documentation：https://developers.home-assistant.io/docs/
+- Mem0：https://github.com/mem0ai/mem0
+- Letta：https://github.com/letta-ai/letta
+

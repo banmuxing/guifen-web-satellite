@@ -15,7 +15,9 @@ test("P5.5 fail-01: pure reasoning and design questions do not require live rese
     required: false,
     allowSearch: false,
     requiredPageUrls: [],
-    requiredGitHubApiUrls: []
+    requiredGitHubApiUrls: [],
+    requirePageRead: false,
+    requireReadme: false
   });
   assert.equal(buildResearchTaskContext(prompt), null);
 });
@@ -26,7 +28,9 @@ test("P5.5 fail-02: unknown-timeout recovery design forbids blind resubmission w
     required: false,
     allowSearch: false,
     requiredPageUrls: [],
-    requiredGitHubApiUrls: []
+    requiredGitHubApiUrls: [],
+    requirePageRead: false,
+    requireReadme: false
   });
   const context = buildTechnicalPrecisionTaskContext("工具参数 Schema 校验失败时，如何判断工具是否执行？");
   assert.match(context ?? "", /执行器调用前/);
@@ -41,7 +45,9 @@ test("P5.5 fail-03: an unnamed software is clarified before version research", (
     required: false,
     allowSearch: false,
     requiredPageUrls: [],
-    requiredGitHubApiUrls: []
+    requiredGitHubApiUrls: [],
+    requirePageRead: false,
+    requireReadme: false
   });
 });
 

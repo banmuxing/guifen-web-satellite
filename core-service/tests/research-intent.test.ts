@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildResearchTaskContext, classifyResearchIntent } from "../src/model/research-policy.js";
+import { extractExplicitSearchQuery } from "../src/research/research-query.js";
 
 test("does not classify a plain no-tools/no-search instruction as a research request", () => {
   const prompt = [
@@ -15,7 +16,9 @@ test("does not classify a plain no-tools/no-search instruction as a research req
     required: false,
     allowSearch: false,
     requiredPageUrls: [],
-    requiredGitHubApiUrls: []
+    requiredGitHubApiUrls: [],
+    requirePageRead: false,
+    requireReadme: false
   });
   assert.equal(buildResearchTaskContext(prompt), null);
 });
@@ -121,4 +124,33 @@ test("requires the model to enumerate GitHub release metadata and distinguish dr
   assert.match(context, /只对本次返回范围作结论/);
   assert.match(context, /Release notes 截断或未提供时/);
   assert.match(context, /不得声称已完整核查安全修复/);
+});
+
+test("treats an explicit real read-only research test as live research, not capability discussion", () => {
+  const prompt = [
+    "现在进行一次真实的只读研究测试。",
+    "研究问题：桂芬儿 Core 项目采用了什么架构？Core、Satellite、记忆系统和研究工具分别承担什么职责？它们之间如何协作？",
+    "要求：",
+    "1. 必须实际调用你当前可用的只读研究工具，不允许只凭已有上下文回答。",
+    "2. 至少检索项目公开仓库的 README；如果可以访问代码，再核对相关目录或实现。",
+    "3. 每一项重要结论都要给出对应的原始来源 URL。",
+    "4. 明确区分 README 文档描述、实际代码实现、推断；工具失败应如实报告。"
+  ].join("\n");
+  const intent = classifyResearchIntent(prompt);
+  assert.equal(intent.required, true);
+  assert.equal(intent.allowSearch, true);
+  assert.equal(intent.requirePageRead, true);
+  assert.equal(intent.requireReadme, true);
+  assert.match(extractExplicitSearchQuery(prompt) ?? "", /桂芬儿 Core 项目采用了什么架构 README/u);
+  assert.deepEqual(intent.requiredPageUrls, []);
+  assert.match(buildResearchTaskContext(prompt, intent) ?? "", /至少需要一项成功的实际网页正文读取/);
+});
+
+test("keeps a research-tool capability discussion from triggering external research", () => {
+  const prompt = "研究工具应该如何测试和评估？请设计一套不联网的测试方案。";
+  const intent = classifyResearchIntent(prompt);
+  assert.equal(intent.required, false);
+  assert.equal(intent.allowSearch, false);
+  assert.equal(intent.requirePageRead, false);
+  assert.equal(intent.requireReadme, false);
 });
