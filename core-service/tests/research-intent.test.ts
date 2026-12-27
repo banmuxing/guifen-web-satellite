@@ -133,7 +133,7 @@ test("treats an explicit real read-only research test as live research, not capa
     "2. 至少检索项目公开仓库的 README；如果可以访问代码，再核对相关目录或实现。",
     "3. 每一项重要结论都要给出对应的原始来源 URL。",
     "4. 明确区分 README 文档描述、实际代码实现、推断；工具失败应如实报告。"
-  ].join("\\n");
+  ].join("\n");
   const intent = classifyResearchIntent(prompt);
   assert.equal(intent.required, true);
   assert.equal(intent.allowSearch, true);
