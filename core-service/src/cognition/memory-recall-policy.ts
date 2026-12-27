@@ -5,7 +5,9 @@ export interface MemoryRecallPlan {
 }
 
 const CONTINUITY_INTENT = /(?:继续|接着|上次|之前|我们(?:的)?项目|项目(?:进度|状态|计划|决定)|做到哪|进展|待办|阻塞|遗留|已经决定|之前讨论|历史决定)/u;
-const PREFERENCE_INTENT = /(?:我(?:平时的)?(?:偏好|习惯)|偏好是什么|我喜欢什么|我更喜欢什么|我有什么习惯|我希望你(?:以后|今后|始终)|我不喜欢什么)/u;\nconst STRUCTURED_REFERENCE_INTENT = /(?:#\\s*\\d{2,}|\\b(?:pr|commit|issue|sha|tag|version|release)\\b|版本|提交|编号)/iu;\nconst LONG_HASH_REFERENCE = /\\b[a-f0-9]{7,}\\b/iu;
+const PREFERENCE_INTENT = /(?:我(?:平时的)?(?:偏好|习惯)|偏好是什么|我喜欢什么|我更喜欢什么|我有什么习惯|我希望你(?:以后|今后|始终)|我不喜欢什么)/u;
+const STRUCTURED_REFERENCE_INTENT = /(?:#\s*\d{2,}|\b(?:pr|commit|issue|sha|tag|version|release)\b|版本|提交|编号)/iu;
+const LONG_HASH_REFERENCE = /\b[a-f0-9]{7,}\b/iu;
 
 function identifierCandidates(value: string): string[] {
   const matches = value.match(/(?:#\s*)?\d{2,}|[A-Za-z][A-Za-z0-9._/-]{2,}/gu) ?? [];
@@ -34,9 +36,12 @@ export function buildMemoryRecallPlan(rawQuery: string): MemoryRecallPlan {
     : Array.from({ length: Math.min(8, Math.ceil(points.length / 180)) }, (_, index) =>
         points.slice(index * 180, index * 180 + 200).join("").trim()
       );
+  const structuredIdentifiers = STRUCTURED_REFERENCE_INTENT.test(normalized) || LONG_HASH_REFERENCE.test(normalized)
+    ? identifierCandidates(normalized)
+    : [];
   const candidates = [
     phraseCandidates[0] ?? normalized,
-    ...(STRUCTURED_REFERENCE_INTENT.test(normalized) || LONG_HASH_REFERENCE.test(normalized)\n      ? identifierCandidates(normalized)\n      : []),
+    ...structuredIdentifiers,
     ...phraseCandidates.slice(1)
   ];
   const queries: string[] = [];
