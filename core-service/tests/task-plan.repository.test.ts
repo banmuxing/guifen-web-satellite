@@ -68,6 +68,9 @@ describe("durable task planning repository", () => {
     assert.equal(verified.steps[0]?.status, "completed");
     assert.equal(verified.steps[0]?.verificationStatus, "human_confirmed");
     assert.equal(verified.steps[1]?.status, "ready");
+    assert.equal((state.database.prepare(
+      "SELECT COUNT(*) AS count FROM growth_events WHERE principal_id = ? AND origin = 'automatic'"
+    ).get("principal-a") as { count: number }).count, 0);
 
     const next = state.repository.startStep("principal-a", plan.id, accepted.steps[1]!.id, "lan-admin");
     assert.equal(next.steps[1]?.status, "in_progress");
@@ -81,6 +84,31 @@ describe("durable task planning repository", () => {
       confirmation: "VERIFY STEP " + accepted.steps[1]!.id + " AS PASSED"
     });
     assert.equal(completed.status, "completed");
+    const growth = state.database.prepare(`
+      SELECT event_type, evidence_kind, evidence_ref, verification_status,
+             verified_by, actor_type, actor_id, summary, details_json
+      FROM growth_events WHERE principal_id = ? AND origin = 'automatic'
+    `).get("principal-a") as {
+      event_type: string; evidence_kind: string; evidence_ref: string;
+      verification_status: string; verified_by: string; actor_type: string;
+      actor_id: string; summary: string; details_json: string;
+    };
+    assert.equal(growth.event_type, "activity_completed");
+    assert.equal(growth.evidence_kind, "user_confirmation");
+    assert.equal(growth.evidence_ref, "task_plan:" + plan.id);
+    assert.equal(growth.verification_status, "user_confirmed");
+    assert.equal(growth.verified_by, "lan-admin");
+    assert.equal(growth.actor_type, "user");
+    assert.equal(growth.actor_id, "lan-admin");
+    assert.match(growth.summary, /2 个步骤均有用户确认/);
+    const details = JSON.parse(growth.details_json) as Record<string, unknown>;
+    assert.equal(details.planId, plan.id);
+    assert.equal(details.planSha256, plan.planSha256);
+    assert.equal(details.totalSteps, 2);
+    assert.equal(details.userVerifiedSteps, 2);
+    assert.equal(JSON.stringify(details).includes("完成项目方案"), false);
+    assert.equal(JSON.stringify(details).includes("现状核对完成"), false);
+    assert.equal(JSON.stringify(details).includes("方案验证完成"), false);
     assert.equal(state.repository.listEvents("principal-a", plan.id).length, 9);
     assert.equal(state.repository.getPlan("principal-b", plan.id), null);
     state.database.close();
