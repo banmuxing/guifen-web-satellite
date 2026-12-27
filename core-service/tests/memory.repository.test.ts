@@ -356,4 +356,37 @@ describe("MemoryRepository", () => {
     assert.equal((database.prepare("SELECT COUNT(*) AS count FROM growth_event_audits WHERE action = 'created' AND growth_event_id = (SELECT id FROM growth_events WHERE evidence_kind = 'memory_event')").get() as {count:number}).count, 1);
   });
 
+  it("keeps Growth-derived memory proposed until user confirmation and tracks retraction", () => {
+    const { database, repository } = createRepository();
+    const now = new Date().toISOString();
+    database.prepare("INSERT INTO growth_events (id, principal_id, event_type, subject, summary, evidence_kind, evidence_ref, verification_status, verified_by, verified_at, actor_type, actor_id, occurred_at, recorded_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run("growth-event-memory", "principal-a", "experience_recorded", "工具失败复盘", "一次已核验的只读工具失败经历。", "model_invocation", "invocation-memory", "system_verified", "core-growth-verifier-v1", now, "system", "guifen-core", now, now, "automatic");
+    const proposed = repository.createProposedMemory({
+      principalId: "principal-a", memoryType: "project", sensitivity: "ordinary",
+      content: "遇到该类失败时先核对错误码和执行状态。",
+      confidence: 0.7, importance: 70, changeReason: "GROWTH_EVENT_REVIEWED_PROPOSAL",
+      sources: [{
+        sourceKind: "agent_experience", sourceType: "core_event",
+        sourceRef: "growth-event-memory", sourceOccurredAt: now,
+        sourceCapturedAt: now, extractionMethod: "growth-memory-v1"
+      }]
+    }, { principalId: "principal-a", actorType: "system", actorId: "growth-memory-v1" });
+    assert.equal(proposed.item.status, "proposed");
+    assert.equal(proposed.currentVersion?.confirmationState, "unconfirmed");
+    database.prepare("INSERT INTO growth_event_memory_links (id, principal_id, growth_event_id, memory_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'proposed', ?, ?)")
+      .run("growth-link-memory", "principal-a", "growth-event-memory", proposed.item.id, now, now);
+    const confirmed = repository.confirmMemory("principal-a", proposed.item.id, {
+      principalId: "principal-a", actorType: "user", actorId: "user-a"
+    });
+    assert.equal(confirmed.item.status, "active");
+    assert.equal((database.prepare("SELECT status FROM growth_event_memory_links WHERE memory_id = ?").get(proposed.item.id) as {status:string}).status, "active");
+    repository.retractMemory("principal-a", proposed.item.id, {
+      principalId: "principal-a", actorType: "user", actorId: "user-a"
+    });
+    assert.equal((database.prepare("SELECT status FROM growth_event_memory_links WHERE memory_id = ?").get(proposed.item.id) as {status:string}).status, "retracted");
+    const actions = database.prepare("SELECT action FROM growth_event_audits WHERE growth_event_id = ? ORDER BY recorded_at, id")
+      .all("growth-event-memory") as Array<{action:string}>;
+    assert.deepEqual(actions.map(row => row.action), ["memory_confirmed", "memory_retracted"]);
+  });
+
 });
