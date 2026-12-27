@@ -147,7 +147,8 @@ SQLite + WAL / 外部模型 API
 - **回归测试：** 已新增无词法重合的项目记忆召回测试、最终 wire context manifest 隐私与分类测试、历史用户证据边界断言，以及记忆 ID 匹配/模拟裁剪不匹配测试。
 - **发布记录：** PR #325 合并提交 `6211f2b2755f47179a60153ec41706234377f1a1`；镜像 `ghcr.io/banmuxing/guifen-core:sha-6211f2b2755f47179a60153ec41706234377f1a1`；Digest `sha256:704524f0f5ed17a584e196a72f19f00fc2c23234347f93db3adda15c309a929e`。`edge` 标签也已更新到同一 Digest。
 - **记忆优先级（PR #329 开发中）：** 将已选中的已确认长期记忆从 optional 提升为 required，跨 Context Manager、Ollama 与 DeepSeek 预算裁剪保持一致；连续性摘要和普通历史可裁剪。必需记忆无法放入预算时 fail-closed，不静默丢弃。Context / Memory Policy 版本升至 v2。
-- **尚待完成：** PR #328 镜像发布核验、PR #329 CI/合并/发布、更多召回质量固定用例、迁移副本验证、生产部署与真实对话验收仍未完成。生产容器尚未更新；首次部署该版本时，Core 启动迁移会应用 v32，部署前需备份并在部署后核验。
+- **PR #328 镜像发布：** `ghcr.io/banmuxing/guifen-core:sha-5e70e00964744108496aa54d08be8f1eb1e3f9ae`；Digest `sha256:820f5b647e73a5205f81e88071742e35ca38fb6cb6ffe3fe5f5c00e85a554614`，`edge` 同步更新。
+- **尚待完成：** PR #329 CI/合并/发布、更多召回质量固定用例、迁移副本验证、生产部署与真实对话验收仍未完成。生产容器尚未更新；首次部署该版本时，Core 启动迁移会应用 v32，部署前需备份并在部署后核验。
 - **下一步：** 完成 A1 召回质量评测，以及 A2 在真实 Ollama / DeepSeek 预算裁剪路径上的交付对照；随后建设成长经验提案、验证和效果回退闭环。
 
 专项设计与验收记录见 [Core 成长记忆与上下文可靠性专项 A](docs/core-memory-context-evidence-v1.md)。
