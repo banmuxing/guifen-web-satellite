@@ -81,6 +81,10 @@ export class GrowthReflectionRepository {
             SELECT 1 FROM growth_reflection_run_events AS used
             WHERE used.principal_id = event.principal_id AND used.growth_event_id = event.id
           )
+          AND NOT EXISTS (
+            SELECT 1 FROM growth_event_memory_links AS linked
+            WHERE linked.principal_id = event.principal_id AND linked.growth_event_id = event.id
+          )
         ORDER BY event.occurred_at ASC, event.id ASC
         LIMIT ?
       `).all(principalId, maxEvents) as Array<{
