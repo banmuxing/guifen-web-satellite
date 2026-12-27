@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { openDatabase } from "../src/database.js";
 import { DialogueService } from "../src/dialogue/dialogue.service.js";
+import { MemorySourceResolver } from "../src/memory/memory.source-resolver.js";
 import { TaskPlanRepository } from "../src/planning/task-plan.repository.js";
 
 const directories: string[] = [];
@@ -86,12 +87,12 @@ describe("durable task planning repository", () => {
     assert.equal(completed.status, "completed");
     const growth = state.database.prepare(`
       SELECT event_type, evidence_kind, evidence_ref, verification_status,
-             verified_by, actor_type, actor_id, summary, details_json
+             verified_by, actor_type, actor_id, summary, details_json, occurred_at
       FROM growth_events WHERE principal_id = ? AND origin = 'automatic'
     `).get("principal-a") as {
       event_type: string; evidence_kind: string; evidence_ref: string;
       verification_status: string; verified_by: string; actor_type: string;
-      actor_id: string; summary: string; details_json: string;
+      actor_id: string; summary: string; details_json: string; occurred_at: string;
     };
     assert.equal(growth.event_type, "activity_completed");
     assert.equal(growth.evidence_kind, "user_confirmation");
@@ -109,6 +110,16 @@ describe("durable task planning repository", () => {
     assert.equal(JSON.stringify(details).includes("完成项目方案"), false);
     assert.equal(JSON.stringify(details).includes("现状核对完成"), false);
     assert.equal(JSON.stringify(details).includes("方案验证完成"), false);
+    const resolver = new MemorySourceResolver(state.database);
+    assert.equal(resolver.resolve("principal-a", {
+      sourceKind: "agent_experience",
+      sourceType: "core_event",
+      sourceRef: growth.evidence_ref === "task_plan:" + plan.id
+        ? (state.database.prepare("SELECT id FROM growth_events WHERE evidence_ref = ?").get(growth.evidence_ref) as { id: string }).id
+        : "missing-event",
+      sourceCapturedAt: growth.occurred_at,
+      extractionMethod: "growth-event"
+    }), "verified");
     assert.equal(state.repository.listEvents("principal-a", plan.id).length, 9);
     assert.equal(state.repository.getPlan("principal-b", plan.id), null);
     state.database.close();
