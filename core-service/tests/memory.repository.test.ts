@@ -389,4 +389,29 @@ describe("MemoryRepository", () => {
     assert.deepEqual(actions.map(row => row.action), ["memory_confirmed", "memory_retracted"]);
   });
 
+  it("marks Growth memory provenance deleted when the linked memory is erased", () => {
+    const { database, repository } = createRepository();
+    const now = new Date().toISOString();
+    database.prepare("INSERT INTO growth_events (id, principal_id, event_type, subject, summary, evidence_kind, evidence_ref, verification_status, verified_by, verified_at, actor_type, actor_id, occurred_at, recorded_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run("growth-event-delete", "principal-a", "experience_recorded", "待删除经历", "已核验的经历。", "model_invocation", "invocation-delete", "system_verified", "core-growth-verifier-v1", now, "system", "guifen-core", now, now, "automatic");
+    const proposed = repository.createProposedMemory({
+      principalId: "principal-a", memoryType: "project", sensitivity: "ordinary",
+      content: "这条成长记忆稍后将被删除。",
+      confidence: 0.7, importance: 60, changeReason: "GROWTH_EVENT_REVIEWED_PROPOSAL",
+      sources: [{
+        sourceKind: "agent_experience", sourceType: "core_event",
+        sourceRef: "growth-event-delete", sourceOccurredAt: now,
+        sourceCapturedAt: now, extractionMethod: "growth-memory-v1"
+      }]
+    }, { principalId: "principal-a", actorType: "system", actorId: "growth-memory-v1" });
+    database.prepare("INSERT INTO growth_event_memory_links (id, principal_id, growth_event_id, memory_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'proposed', ?, ?)")
+      .run("growth-link-delete", "principal-a", "growth-event-delete", proposed.item.id, now, now);
+    const deleted = repository.deleteMemory("principal-a", proposed.item.id, "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "user-a"
+    });
+    assert.equal(deleted.deleted, true);
+    assert.equal((database.prepare("SELECT status FROM growth_event_memory_links WHERE memory_id = ?").get(proposed.item.id) as {status:string}).status, "deleted");
+    assert.equal((database.prepare("SELECT COUNT(*) AS count FROM growth_event_audits WHERE growth_event_id = ? AND action = 'memory_deleted'").get("growth-event-delete") as {count:number}).count, 1);
+  });
+
 });
