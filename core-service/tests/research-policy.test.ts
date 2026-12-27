@@ -125,7 +125,8 @@ test("treats explicit instructions not to call web tools as a hard search prohib
       required: false,
       allowSearch: false,
       requiredPageUrls: [],
-      requiredGitHubApiUrls: []
+      requiredGitHubApiUrls: [],
+      requirePageRead: false
     });
   }
 });
@@ -134,7 +135,8 @@ test("keeps explicit source and GitHub Release distinctions in a compact researc
   const prompt = buildResearchTaskContext("请读取网页并核实 GitHub Releases API", {
     required: true, allowSearch: false,
     requiredPageUrls: ["https://github.com/docker/compose/releases"],
-    requiredGitHubApiUrls: ["https://api.github.com/repos/docker/compose/releases?per_page=10"]
+    requiredGitHubApiUrls: ["https://api.github.com/repos/docker/compose/releases?per_page=10"],
+    requirePageRead: false
   });
   assert.ok(prompt);
   assert.match(prompt, /entries/);
@@ -150,7 +152,8 @@ test("adds claim-to-evidence discipline to general web research tasks", () => {
     required: true,
     allowSearch: true,
     requiredPageUrls: [],
-    requiredGitHubApiUrls: []
+    requiredGitHubApiUrls: [],
+    requirePageRead: false
   });
   assert.ok(prompt);
   assert.match(prompt, /证据矩阵/);
@@ -171,7 +174,8 @@ test("does not mistake research-task design for a request to perform live resear
       required: false,
       allowSearch: false,
       requiredPageUrls: [],
-      requiredGitHubApiUrls: []
+      requiredGitHubApiUrls: [],
+      requirePageRead: false
     });
   }
 });
