@@ -33,22 +33,35 @@ test("preserves tool call and result messages after the current user request", (
   assert.deepEqual(result.messages, messages);
 });
 
-test("drops optional continuity and memory before rejecting required policy and current request", () => {
+test("preserves required long-term memory while dropping optional continuity under Ollama budget pressure", () => {
+  const memory = "confirmed memory ".repeat(200);
   const messages: ModelMessage[] = [
     { role: "system", content: "safety", contextPriority: "required" },
     { role: "system", content: "identity", contextPriority: "required" },
-    { role: "system", content: "old continuity ".repeat(1_000), contextPriority: "optional" },
-    { role: "system", content: "old memory ".repeat(1_000), contextPriority: "optional" },
-    { role: "system", content: "current research policy", contextPriority: "required" },
+    { role: "system", content: memory, contextPriority: "required" },
+    { role: "system", content: "optional continuity ".repeat(2_000), contextPriority: "optional" },
     { role: "user", content: "current request", contextPriority: "required" }
   ];
-  const result = fitOllamaContext({ messages, maxOutputTokens: 512 });
+  const result = fitOllamaContext({
+    messages, maxOutputTokens: 512, maxInputTokens: 1_100
+  });
   assert.equal(result.ok, true);
-  assert.deepEqual(result.messages.map(message => message.content), [
-    "safety", "identity", "current research policy", "current request"
-  ]);
-  assert.equal(result.droppedHistoryMessages, 2);
+  assert.ok(result.messages.some(message => message.content === memory));
+  assert.equal(result.messages.some(message => message.content.includes("optional continuity")), false);
   assert.ok(result.estimatedInputTokens <= result.maxInputTokens);
+});
+
+test("fails closed rather than silently dropping required memory when provider budget is too small", () => {
+  const memory = "已确认的长期项目记忆。".repeat(2_000);
+  const messages: ModelMessage[] = [
+    { role: "system", content: "safety", contextPriority: "required" },
+    { role: "system", content: "identity", contextPriority: "required" },
+    { role: "system", content: memory, contextPriority: "required" },
+    { role: "user", content: "current request", contextPriority: "required" }
+  ];
+  const result = fitModelContext({ messages, maxInputTokens: 512 });
+  assert.equal(result.ok, false);
+  assert.ok(result.messages.some(message => message.content === memory));
 });
 
 test("drops optional system context after the current user while retaining required tool protocol", () => {
