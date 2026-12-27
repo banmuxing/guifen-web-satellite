@@ -17,7 +17,7 @@ v1 不自动生成“桂芬儿人格结论”，不自动覆盖 Identity，不�
 
 ## 2. 自动采集的事件
 
-当前自动记录三类有确定性来源的经历：
+当前自动记录四类有确定性来源的经历：
 
 - **模型调用失败或不确定**：`failed` / `indeterminate` invocation；Core 重启恢复的 pending invocation 也会记录为 indeterminate。
 - **只读研究工具失败或不确定**：`failed` / `indeterminate` research execution；重启恢复的 pending execution 也会记录为 indeterminate。
