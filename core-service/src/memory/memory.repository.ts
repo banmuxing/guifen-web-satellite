@@ -403,13 +403,15 @@ export class MemoryRepository {
       this.syncSearchIndex(principalId, memoryId, current.content);
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'confirmed', ?, ?, 'USER_CONFIRMED_MEMORY', '{}', ?)")
         .run(randomUUID(), principalId, memoryId, actor.actorType, actor.actorId, now);
-      const growthLink = this.database.prepare("SELECT growth_event_id FROM growth_event_memory_links WHERE principal_id = ? AND memory_id = ? AND status = 'proposed'")
-        .get(principalId, memoryId) as { growth_event_id: string } | undefined;
-      if (growthLink) {
+      const growthLinks = this.database.prepare("SELECT growth_event_id FROM growth_event_memory_links WHERE principal_id = ? AND memory_id = ? AND status = 'proposed'")
+        .all(principalId, memoryId) as Array<{ growth_event_id: string }>;
+      if (growthLinks.length > 0) {
         this.database.prepare("UPDATE growth_event_memory_links SET status = 'active', updated_at = ? WHERE principal_id = ? AND memory_id = ? AND status = 'proposed'")
           .run(now, principalId, memoryId);
-        this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'memory_confirmed', 'user', ?, ?, ?)")
-          .run(randomUUID(), growthLink.growth_event_id, principalId, actor.actorId, "用户确认成长记忆提案；记忆进入 active，但仍遵循原有有效期、来源和删除抑制规则。", now);
+        for (const link of growthLinks) {
+          this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'memory_confirmed', 'user', ?, ?, ?)")
+            .run(randomUUID(), link.growth_event_id, principalId, actor.actorId, "用户确认由该经历参与形成的成长记忆；记忆进入 active。", now);
+        }
       }
     });
     confirm();
@@ -477,13 +479,15 @@ export class MemoryRepository {
       this.removeSearchIndex(principalId, memoryId);
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'retracted', ?, ?, 'USER_RETRACTED_MEMORY', '{}', ?)")
         .run(randomUUID(), principalId, memoryId, actor.actorType, actor.actorId, now);
-      const growthLink = this.database.prepare("SELECT growth_event_id FROM growth_event_memory_links WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active')")
-        .get(principalId, memoryId) as { growth_event_id: string } | undefined;
-      if (growthLink) {
-        this.database.prepare("UPDATE growth_event_memory_links SET status = 'retracted', updated_at = ? WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active', 'retracted')")
+      const growthLinks = this.database.prepare("SELECT growth_event_id FROM growth_event_memory_links WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active')")
+        .all(principalId, memoryId) as Array<{ growth_event_id: string }>;
+      if (growthLinks.length > 0) {
+        this.database.prepare("UPDATE growth_event_memory_links SET status = 'retracted', updated_at = ? WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active')")
           .run(now, principalId, memoryId);
-        this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'memory_retracted', 'user', ?, ?, ?)")
-          .run(randomUUID(), growthLink.growth_event_id, principalId, actor.actorId, "用户撤回了由该成长事件产生的记忆；不再用于召回。", now);
+        for (const link of growthLinks) {
+          this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'memory_retracted', 'user', ?, ?, ?)")
+            .run(randomUUID(), link.growth_event_id, principalId, actor.actorId, "用户撤回了由该经历参与形成的成长记忆；不再用于召回。", now);
+        }
       }
     });
     retract();
