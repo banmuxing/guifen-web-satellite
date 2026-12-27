@@ -2839,4 +2839,60 @@ describe("CognitionService", () => {
 
 
 
+
+
+  it("blocks fabricated research claims when an explicit read-only research test produces no execution evidence", async () => {
+    const captured: ModelRequest[] = [];
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "web_search", description: "Search public web sources", permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", required: ["query"], properties: { query: { type: "string" } } },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => ({ results: [] })
+    });
+    tools.register({
+      id: "read_public_page", description: "Read a public page", permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", required: ["url"], properties: { url: { type: "string" } } },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value &&
+        typeof value.url === "string" && value.url.startsWith("https://"),
+      execute: async input => ({ url: input.url, text: "README body", sourceType: "markdown" })
+    });
+    const state = setup(async request => {
+      captured.push(request);
+      return response(request, "我已经搜索并读取了 README，项目采用微服务架构。");
+    }, tools);
+    const prompt = [
+      "现在进行一次真实的只读研究测试。",
+      "研究问题：桂芬儿 Core 项目采用了什么架构？Core、Satellite、记忆系统和研究工具分别承担什么职责？它们之间如何协作？",
+      "要求：",
+      "1. 必须实际调用你当前可用的只读研究工具，不允许只凭已有上下文回答。",
+      "2. 至少检索项目公开仓库的 README；如果可以访问代码，再核对相关目录或实现。",
+      "3. 每一项重要结论都要给出对应的原始来源 URL。",
+      "4. 明确区分 README 文档描述、实际代码实现、推断；工具失败应如实报告。"
+    ].join("\n");
+    const result = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "explicit-research-no-execution-evidence", content: prompt
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(captured.length, 1);
+    assert.ok(captured[0]!.tools?.some(tool => tool.function.name === "web_search"));
+    assert.ok(captured[0]!.tools?.some(tool => tool.function.name === "read_public_page"));
+    assert.match(result.assistantMessage?.content ?? "", /研究证据未达到用户要求/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /我已经搜索并读取了 README/);
+    const executionCount = state.database.prepare(
+      "SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?"
+    ).get(result.invocation!.id) as { count: number };
+    assert.equal(executionCount.count, 0);
+    const audit = state.database.prepare(
+      "SELECT offered_tool_names_json FROM model_request_audits WHERE request_id = ? ORDER BY attempt_no LIMIT 1"
+    ).get(result.invocation!.id) as { offered_tool_names_json: string };
+    assert.deepEqual(JSON.parse(audit.offered_tool_names_json), ["web_search", "read_public_page"]);
+    state.database.close();
+  });
+
 });
