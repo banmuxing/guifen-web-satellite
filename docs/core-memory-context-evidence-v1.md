@@ -123,4 +123,4 @@ Memory context 投影包含对应的 memory ID，以便最终请求审计能把 
 
 ## 6. 状态边界
 
-本文件记录的首个实现切片（PR #325）已合并并发布；最终交付记忆 ID 对照（PR #328）已合并。记忆 required 优先级（PR #329）正在开发和 CI 验收。镜像：`ghcr.io/banmuxing/guifen-core:sha-6211f2b2755f47179a60153ec41706234377f1a1`；Digest：`sha256:704524f0f5ed17a584e196a72f19f00fc2c23234347f93db3adda15c309a929e`。生产容器尚未更新；首次部署该版本时，Core 启动迁移会应用 v32，部署前必须备份整个 Core 数据目录及 Memory deletion ledger，并在部署后核验 schema、完整性与真实对话。CI 和镜像发布不代表生产已迁移或真实对话已验收。
+本文件记录的首个实现切片（PR #325）已合并并发布；最终交付记忆 ID 对照（PR #328）已合并并发布镜像 `ghcr.io/banmuxing/guifen-core:sha-5e70e00964744108496aa54d08be8f1eb1e3f9ae`（Digest `sha256:820f5b647e73a5205f81e88071742e35ca38fb6cb6ffe3fe5f5c00e85a554614`）。记忆 required 优先级（PR #329）正在开发和 CI 验收。镜像：`ghcr.io/banmuxing/guifen-core:sha-6211f2b2755f47179a60153ec41706234377f1a1`；Digest：`sha256:704524f0f5ed17a584e196a72f19f00fc2c23234347f93db3adda15c309a929e`。生产容器尚未更新；首次部署该版本时，Core 启动迁移会应用 v32，部署前必须备份整个 Core 数据目录及 Memory deletion ledger，并在部署后核验 schema、完整性与真实对话。CI 和镜像发布不代表生产已迁移或真实对话已验收。
