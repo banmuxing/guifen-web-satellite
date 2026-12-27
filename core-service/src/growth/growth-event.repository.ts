@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 
+export function normalizeGrowthCode(value: unknown): string {
+  return typeof value === "string" && /^[A-Za-z0-9_.:-]{1,120}$/.test(value)
+    ? value
+    : "UNCLASSIFIED";
+}
+
 type AutomaticExperienceInput = {
   principalId: string;
   eventType?: "experience_recorded";
