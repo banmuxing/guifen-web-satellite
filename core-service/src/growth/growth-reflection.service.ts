@@ -48,6 +48,7 @@ function candidateKey(content: string): string {
 }
 
 function parseCandidates(text: string): unknown[] {
+  if (text.length > 12_000) throw new Error("GROWTH_REFLECTION_RESPONSE_TOO_LARGE");
   const normalized = text.trim()
     .replace(/^\uFEFF/u, "")
     .replace(/^\s*\`\`\`(?:json)?\s*/iu, "")
