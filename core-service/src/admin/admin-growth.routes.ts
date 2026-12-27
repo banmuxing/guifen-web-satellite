@@ -461,7 +461,7 @@ export function registerAdminGrowthRoutes(
       verificationStatus = "system_verified";
       auditSummary = "已核验只读工具执行属于该 Principal，工具=" + evidence.tool_id + "，状态=" + evidence.status + "。";
     } else if (event.evidence_kind === "memory_event") {
-      const evidence = database.prepare("SELECT event_type, actor_type FROM memory_events WHERE id = ? AND principal_id = ?")
+      const evidence = database.prepare("SELECT event_type, actor_type FROM memory_events WHERE id = ? AND principal_id = ? AND memory_id IS NOT NULL")
         .get(event.evidence_ref, event.principal_id) as { event_type: string; actor_type: string } | undefined;
       if (!evidence) return reply.code(409).send({ error: "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED" });
       if (event.event_type !== "experience_recorded" || evidence.event_type !== "corrected" || evidence.actor_type !== "user") {
