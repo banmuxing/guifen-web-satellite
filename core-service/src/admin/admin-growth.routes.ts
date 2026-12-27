@@ -5,6 +5,7 @@ import type { IdentityService } from "../identity/identity.service.js";
 import type { MemoryRepository } from "../memory/memory.repository.js";
 import { MEMORY_TYPES, type MemoryType } from "../memory/memory.types.js";
 import type { MemoryDeletionLedger } from "../memory/memory.deletion-ledger.js";
+import { normalizeGrowthCode } from "../growth/growth-event.repository.js";
 
 const ADMIN_ACTOR = "lan-admin";
 const GROWTH_AGENT_ID = "guifen";
@@ -445,7 +446,7 @@ export function registerAdminGrowthRoutes(
         return reply.code(409).send({ error: "GROWTH_MODEL_EVIDENCE_OUTCOME_MISMATCH" });
       }
       verificationStatus = "system_verified";
-      auditSummary = "已核验模型调用属于该 Principal，且数据库状态为 " + evidence.status + "；错误码=" + (evidence.error_code ?? "unknown") + "。";
+      auditSummary = "已核验模型调用属于该 Principal，且数据库状态为 " + evidence.status + "；错误码=" + normalizeGrowthCode(evidence.error_code ?? "unknown") + "。";
     } else if (event.evidence_kind === "research_tool_execution") {
       const evidence = database.prepare(`
         SELECT execution.status, execution.tool_id, execution.error_code
