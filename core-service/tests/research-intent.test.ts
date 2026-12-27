@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildResearchTaskContext, classifyResearchIntent } from "../src/model/research-policy.js";
+import { extractExplicitSearchQuery } from "../src/research/research-query.js";
 
 test("does not classify a plain no-tools/no-search instruction as a research request", () => {
   const prompt = [
@@ -140,6 +141,7 @@ test("treats an explicit real read-only research test as live research, not capa
   assert.equal(intent.allowSearch, true);
   assert.equal(intent.requirePageRead, true);
   assert.equal(intent.requireReadme, true);
+  assert.match(extractExplicitSearchQuery(prompt) ?? "", /桂芬儿 Core 项目采用了什么架构 README/u);
   assert.deepEqual(intent.requiredPageUrls, []);
   assert.match(buildResearchTaskContext(prompt, intent) ?? "", /至少需要一项成功的实际网页正文读取/);
 });
