@@ -138,6 +138,7 @@ test("treats an explicit real read-only research test as live research, not capa
   assert.equal(intent.required, true);
   assert.equal(intent.allowSearch, true);
   assert.equal(intent.requirePageRead, true);
+  assert.equal(intent.requireReadme, true);
   assert.deepEqual(intent.requiredPageUrls, []);
   assert.match(buildResearchTaskContext(prompt, intent) ?? "", /至少需要一项成功的实际网页正文读取/);
 });
@@ -148,4 +149,5 @@ test("keeps a research-tool capability discussion from triggering external resea
   assert.equal(intent.required, false);
   assert.equal(intent.allowSearch, false);
   assert.equal(intent.requirePageRead, false);
+  assert.equal(intent.requireReadme, false);
 });
