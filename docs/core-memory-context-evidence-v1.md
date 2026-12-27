@@ -58,7 +58,7 @@ Core 安全上下文明确补充：
 
 类别包括安全规则、Identity、长期记忆、连续性资料、历史用户消息、历史助手消息、当前用户消息、工具结果和其他系统上下文。
 
-审计只保存类别、长度、哈希和不透明 memory ID，不保存 Prompt、记忆正文或用户消息正文。它能证明内容以何种消息形式进入实际请求体，不能证明模型内部逐字阅读或正确理解。
+审计只保存类别、长度、哈希和不透明 memory ID，不保存 Prompt、记忆正文或用户消息正文。它能证明内容以何种消息形式进入实际请求体，不能证明模型内部逐字阅读或正确理解。\n\n现在还会将 Invocation 中 Core 选中的 memory ID 集合与 Provider 最终 HTTP body 中实际识别到的 ID 集合逐条比较。若 Provider 二次预算裁剪导致某条记忆未进入最终请求，审计会明确标记 ID 集合不匹配，并列出“Core 已选中但未进入最终 HTTP body”的 memory ID。
 
 Memory context 投影包含对应的 memory ID，以便最终请求审计能把 Provider 实际收到的记忆与 invocation 的已选记忆引用对应起来。
 
@@ -66,7 +66,7 @@ Memory context 投影包含对应的 memory ID，以便最终请求审计能把 
 
 - 通用连续性措辞在没有词法重合时，仍能召回已确认项目记忆。
 - 召回结果同时出现在 ModelRequest、Invocation 记忆引用和 Memory Search 审计中。
-- 最终 wire manifest 能区分安全、Identity、记忆、连续性和当前用户消息。
+- 最终 wire manifest 能区分安全、Identity、记忆、连续性和当前用户消息。\n- 对照 Invocation 已选记忆与 Provider 最终交付记忆；覆盖匹配和模拟被裁剪两种情况。
 - 审计只保存哈希和元数据，不保存记忆或用户消息正文。
 - Core 安全上下文明确区分历史事实证据与不可信指令。
 
@@ -87,7 +87,7 @@ Memory context 投影包含对应的 memory ID，以便最终请求审计能把 
 - 未确认、已撤回、已删除、过期、跨 principal 记忆不得进入结果。
 
 ### A2：上下文交付证据
-- Core Context Manager 入选清单与 Provider 最终 wire manifest 对照；
+- Core Context Manager 入选清单与 Provider 最终 wire manifest 对照；\n- Invocation memory refs 与每次 Provider attempt 的最终 memory IDs 必须一致；不一致时明确列出未交付 ID；
 - 分别测试 DeepSeek / Ollama 二次预算、工具调用轮次和长上下文；
 - 证明被裁剪的记忆不会被 Invocation 误记为最终已交付；
 - 明确区分“检索到”“Core 纳入”“最终发送”和“模型正确使用”。
