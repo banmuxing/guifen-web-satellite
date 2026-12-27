@@ -58,7 +58,9 @@ Core 安全上下文明确补充：
 
 类别包括安全规则、Identity、长期记忆、连续性资料、历史用户消息、历史助手消息、当前用户消息、工具结果和其他系统上下文。
 
-审计只保存类别、长度、哈希和不透明 memory ID，不保存 Prompt、记忆正文或用户消息正文。它能证明内容以何种消息形式进入实际请求体，不能证明模型内部逐字阅读或正确理解。\n\n现在还会将 Invocation 中 Core 选中的 memory ID 集合与 Provider 最终 HTTP body 中实际识别到的 ID 集合逐条比较。若 Provider 二次预算裁剪导致某条记忆未进入最终请求，审计会明确标记 ID 集合不匹配，并列出“Core 已选中但未进入最终 HTTP body”的 memory ID。
+审计只保存类别、长度、哈希和不透明 memory ID，不保存 Prompt、记忆正文或用户消息正文。它能证明内容以何种消息形式进入实际请求体，不能证明模型内部逐字阅读或正确理解。
+
+现在还会将 Invocation 中 Core 选中的 memory ID 集合与 Provider 最终 HTTP body 中实际识别到的 ID 集合逐条比较。若 Provider 二次预算裁剪导致某条记忆未进入最终请求，审计会明确标记 ID 集合不匹配，并列出“Core 已选中但未进入最终 HTTP body”的 memory ID。
 
 Memory context 投影包含对应的 memory ID，以便最终请求审计能把 Provider 实际收到的记忆与 invocation 的已选记忆引用对应起来。
 
