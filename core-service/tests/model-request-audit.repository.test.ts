@@ -344,7 +344,7 @@ test("audits the final wire context categories and memory IDs without storing pr
   assert.equal(stored.includes("之前决定了什么"), false);
   const report = repository.formatForRequest(request.requestId);
   assert.match(report, /最终 HTTP body 上下文清单/);
-  assert.match(report, /长期记忆 1 条/);
+  assert.match(report, /最终 HTTP body 中长期记忆：1 条/);
   assert.match(report, new RegExp(memoryId));
   assert.equal(report.includes(privateMemoryText), false);
   database.close();
