@@ -559,7 +559,7 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - **生产边界：** 本阶段不修改生产数据库 schema、Provider 凭据、设备权限、Compose、网络或 Satellite。PR 合并与 GHCR 发布不代表生产部署；生产验收需在 Unraid 更新镜像后进行。
 
 
-### Growth Memory v1：经历证据与审核式记忆形成（开发中）
+### Growth Memory v1：经历证据与审核式记忆形成（已合并并发布）
 
 - 新增 migration v33：扩展成长事件证据类型，区分 manual/automatic 来源，并建立成长事件到记忆的生命周期关联。
 - Core 自动采集模型调用失败/不确定、只读研究工具失败/不确定，以及用户纠正已保存记忆等确定性经历；只保存状态、摘要和来源引用，不复制 Prompt、用户消息、工具参数或网页正文。
@@ -572,7 +572,7 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - **生产边界：** 未部署 Unraid，未执行生产数据库 v33 迁移；生产当前 schema 未经本轮核实。
 
 
-### Growth Reflection v1：多经历复盘（开发中）
+### Growth Reflection v1：多经历复盘（已合并并发布）
 
 - 新增 schema v34：持久化 reflection run、来源事件预留、事件 hash 与候选审计。
 - 新增管理员显式触发的模型复盘 API；只分析同 Principal 下 automatic 且已验证、未被使用或关联记忆的经历。
