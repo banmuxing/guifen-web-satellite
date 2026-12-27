@@ -16,6 +16,19 @@ describe("Memory recall policy", () => {
     assert.deepEqual(plan.priorityMemoryTypes, []);
   });
 
+  it("prioritizes confirmed preference memories for explicit preference questions", () => {
+    const plan = buildMemoryRecallPlan("我平时的偏好是什么？");
+    assert.equal(plan.continuityIntent, false);
+    assert.deepEqual(plan.priorityMemoryTypes, ["preference"]);
+  });
+
+  it("extracts structured identifiers from natural-language recall queries", () => {
+    const plan = buildMemoryRecallPlan("我之前说的 PR #322 是负责什么的？");
+    assert.equal(plan.continuityIntent, true);
+    assert.ok(plan.queries.includes("#322"));
+    assert.ok(plan.queries.includes("322"));
+  });
+
   it("splits multi-part requests into a bounded set of distinct queries", () => {
     const plan = buildMemoryRecallPlan("项目进度？之前决定了什么？还有哪些待办？");
     assert.equal(plan.queries.length, 4);
