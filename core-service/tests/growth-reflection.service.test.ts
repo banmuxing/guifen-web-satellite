@@ -130,7 +130,8 @@ test("Growth Reflection never auto-retries failed or interrupted runs", async ()
     } as unknown as ModelService;
     const service = new GrowthReflectionService(state.database, state.repository, failedModel, state.memories);
     await assert.rejects(() => service.runManual("growth-reflection-principal", "lan-admin"), /timeout/);
-    assert.equal(state.repository.listRuns("growth-reflection-principal")[0]?.status, "failed");
+    const failedRun = state.repository.listRuns("growth-reflection-principal").find(run => run.status === "failed");
+    assert.ok(failedRun);
     assert.throws(
       () => state.repository.reserveRun("growth-reflection-principal", "lan-admin"),
       /GROWTH_REFLECTION_NOT_ENOUGH_NEW_EXPERIENCES/
@@ -150,7 +151,7 @@ test("Growth Reflection never auto-retries failed or interrupted runs", async ()
     assert.equal(reserved.events.length, 2);
     assert.ok(next.every(id => reserved.events.some(event => event.id === id)));
     assert.equal(state.repository.recoverInterruptedRuns(), 1);
-    assert.equal(state.repository.listRuns("growth-reflection-principal")[0]?.status, "indeterminate");
+    assert.equal(state.repository.getRunDetails("growth-reflection-principal", reserved.run.id)?.run.status, "indeterminate");
   } finally {
     state.database.close();
     rmSync(state.directory, { recursive: true, force: true });
