@@ -619,7 +619,7 @@ export class MemoryRepository {
         tombstones
       });
       if (growthLink) {
-        this.database.prepare("UPDATE growth_event_memory_links SET status = 'deleted', updated_at = ? WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active')")
+        this.database.prepare("UPDATE growth_event_memory_links SET status = 'deleted', updated_at = ? WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active', 'retracted')")
           .run(now, principalId, memoryId);
         this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'memory_deleted', ?, ?, ?, ?)")
           .run(randomUUID(), growthLink.growth_event_id, principalId, actor.actorType, actor.actorId,
