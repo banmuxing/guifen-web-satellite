@@ -1367,7 +1367,7 @@ export class CognitionService {
       const data = record.result.data as Record<string, unknown>;
       const sourceUrl = typeof data.url === "string" ? data.url : record.requestedUrl ?? "";
       try {
-        return /(?:^|\\/)README(?:\\.[^/]*)?$/iu.test(new URL(sourceUrl).pathname);
+        return /(?:^|\/)README(?:\\.[^/]*)?$/iu.test(new URL(sourceUrl).pathname);
       } catch {
         return false;
       }
