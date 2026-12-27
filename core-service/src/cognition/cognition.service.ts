@@ -1646,9 +1646,23 @@ export class CognitionService {
           const projectEntries = results.map(toProjectSnapshotEntry)
             .filter((entry): entry is ProjectStateSnapshotEntry => entry !== null);
           if (projectEntries.length > 0) {
-            this.continuityRepository.saveProjectStateSnapshot(
+            const saved = this.continuityRepository.saveProjectStateSnapshot(
               input.principalId, input.conversationId, projectEntries
             );
+            if (saved) {
+              const now = Date.now();
+              const valid = saved.entries.every(entry =>
+                projectSnapshotEntryIsCurrent(
+                  entry, this.memory!.getMemory(input.principalId, entry.memoryId), now
+                )
+              );
+              if (valid) {
+                projectStateSnapshotId = saved.id;
+                projectStateSnapshotText = renderProjectSnapshot(saved.entries);
+              } else {
+                this.continuityRepository.markProjectStateSnapshotStale(input.principalId, saved.id);
+              }
+            }
           } else {
             const saved = this.continuityRepository.getProjectStateSnapshot(
               input.principalId, input.conversationId
