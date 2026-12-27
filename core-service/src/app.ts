@@ -164,7 +164,6 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate("modelService", modelService);
   app.decorate("memoryService", memoryService);
   app.decorate("memoryReflectionService", memoryReflectionService);
-  app.decorate("growthReflectionService", growthReflectionService);
   app.decorate("memoryRepository", memoryRepository);
   app.decorate("memoryDeletionLedger", deletionLedger);
   app.decorate("deviceService", deviceService);
