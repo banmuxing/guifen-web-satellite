@@ -2895,4 +2895,56 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+
+
+  it("does not accept an unrelated successful page read as the requested README evidence", async () => {
+    const tools = new ExternalToolRegistry();
+    tools.register({
+      id: "read_public_page", description: "Read a public page", permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", required: ["url"], properties: { url: { type: "string" } } },
+      inputSchema: (value): value is { url: string } =>
+        typeof value === "object" && value !== null && "url" in value &&
+        typeof value.url === "string" && value.url.startsWith("https://"),
+      execute: async input => ({
+        url: input.url, title: "Project overview", sourceType: "html",
+        contentCharacters: 40, text: "Unrelated project overview page.",
+        sourceEvidence: [{
+          url: input.url, extractedCharacters: 40, extractedSha256: "a".repeat(64)
+        }]
+      })
+    });
+    let modelCalls = 0;
+    const state = setup(async request => {
+      modelCalls += 1;
+      if (modelCalls === 1) {
+        return {
+          ...response(request, ""),
+          toolCalls: [{
+            id: "unrelated-page-read",
+            name: "read_public_page",
+            arguments: JSON.stringify({ url: "https://example.com/project/overview" })
+          }]
+        };
+      }
+      return response(request, "我已经读取 README，项目架构如下。");
+    }, tools);
+    const result = await state.cognition.respond({
+      principalId: "principal-a", conversationId: state.conversation.id,
+      requestId: "explicit-readme-requires-readme-url",
+      content: "请进行真实研究，至少检索并读取项目公开仓库 README，再说明项目架构。"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(modelCalls, 2);
+    assert.match(result.assistantMessage?.content ?? "", /研究证据未达到用户要求/);
+    assert.doesNotMatch(result.assistantMessage?.content ?? "", /我已经读取 README/);
+    const rows = state.database.prepare(
+      "SELECT tool_id, status, target_url FROM research_tool_executions WHERE invocation_id = ?"
+    ).all(result.invocation!.id) as Array<{ tool_id: string; status: string; target_url: string }>;
+    assert.deepEqual(rows, [{
+      tool_id: "read_public_page", status: "succeeded", target_url: "https://example.com/project/overview"
+    }]);
+    state.database.close();
+  });
+
 });
