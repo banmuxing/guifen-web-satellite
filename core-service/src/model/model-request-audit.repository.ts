@@ -17,6 +17,8 @@ type AuditRow = {
   wire_public_page_count: number | null; wire_public_page_delivered_characters: number | null;
   wire_public_page_delivered_utf8_bytes: number | null; wire_public_page_delivered_sha256: string | null;
   wire_public_page_source_hashes_json: string;
+  wire_context_manifest_json: string; wire_context_manifest_sha256: string | null;
+  wire_context_memory_refs_json: string; wire_context_manifest_version: number;
   delivery_integrity_match: number | null; dispatch_status: string;
   http_status: number | null; provider_response_id: string | null; input_tokens: number | null;
   output_tokens: number | null; total_tokens: number | null; error_kind: string | null; error_code: string | null;
@@ -52,6 +54,77 @@ function estimatePromptTokens(body: string): number {
     }
   } catch { /* Fall through to a bounded diagnostic estimate of the body. */ }
   return estimateOllamaSerializedTokens(body);
+}
+
+
+type WireContextManifestEntry = {
+  index: number;
+  role: string;
+  kind: string;
+  characters: number;
+  utf8Bytes: number;
+  sha256: string;
+};
+
+function classifyWireContextMessage(message: Record<string, unknown>, index: number, latestUserIndex: number): string {
+  const role = typeof message.role === "string" ? message.role : "unknown";
+  const content = typeof message.content === "string" ? message.content : "";
+  if (role === "system") {
+    if (index === 0) return "safety";
+    if (index === 1) return "identity";
+    if (content.includes("以下是 Core 从用户已确认的长期记忆中检索到的资料")) return "memory";
+    if (content.includes("以下是历史对话的提取式摘要") ||
+        content.includes("以下是从用户已确认的项目与承诺记忆生成的状态快照")) return "continuity";
+    return "system_other";
+  }
+  if (role === "user") return index === latestUserIndex ? "current_user" : "history_user";
+  if (role === "assistant") return Array.isArray(message.tool_calls) ? "assistant_tool_calls" : "history_assistant";
+  if (role === "tool") return "tool_result";
+  return "other";
+}
+
+function parseMemoryRefsFromWireContent(content: string): string[] {
+  const marker = content.indexOf("\\n[");
+  if (marker < 0) return [];
+  try {
+    const entries: unknown = JSON.parse(content.slice(marker + 1));
+    if (!Array.isArray(entries)) return [];
+    return entries.slice(0, 5).flatMap(entry =>
+      isRecord(entry) && typeof entry.memoryId === "string" && entry.memoryId.length <= 80
+        ? [entry.memoryId] : []
+    );
+  } catch {
+    return [];
+  }
+}
+
+function buildWireContextManifest(messages: unknown[]): {
+  manifest: WireContextManifestEntry[];
+  memoryRefs: string[];
+} {
+  const latestUserIndex = messages.reduce((latest, value, index) =>
+    isRecord(value) && value.role === "user" ? index : latest, -1);
+  const manifest: WireContextManifestEntry[] = [];
+  const memoryRefs = new Set<string>();
+  for (const [index, value] of messages.entries()) {
+    if (!isRecord(value)) continue;
+    const role = typeof value.role === "string" ? value.role : "unknown";
+    const serializedContent = typeof value.content === "string"
+      ? value.content
+      : value.content === null || value.content === undefined ? "" : JSON.stringify(value.content);
+    manifest.push({
+      index,
+      role,
+      kind: classifyWireContextMessage(value, index, latestUserIndex),
+      characters: Array.from(serializedContent).length,
+      utf8Bytes: Buffer.byteLength(serializedContent, "utf8"),
+      sha256: sha256(serializedContent)
+    });
+    if (role === "system" && manifest.at(-1)?.kind === "memory") {
+      for (const memoryId of parseMemoryRefsFromWireContent(serializedContent)) memoryRefs.add(memoryId);
+    }
+  }
+  return { manifest, memoryRefs: [...memoryRefs].slice(0, 5) };
 }
 
 export class ModelRequestAuditRepository {
@@ -172,6 +245,9 @@ export class ModelRequestAuditRepository {
         let wirePageSha256: string | null = null;
         const wireSourceHashRecords: Array<Record<string, unknown>> = [];
         let deliveryIntegrityMatch = false;
+        let wireContextManifest: WireContextManifestEntry[] = [];
+        let wireContextMemoryRefs: string[] = [];
+        let wireContextManifestSha256: string | null = null;
         try {
           const parsedBody = JSON.parse(body) as unknown;
           if (isRecord(parsedBody)) {
@@ -192,6 +268,10 @@ export class ModelRequestAuditRepository {
           const wireMessages = isRecord(parsedBody) && Array.isArray(parsedBody.messages) ? parsedBody.messages : null;
           if (wireMessages) {
             wireMessageCount = wireMessages.length;
+            const contextManifest = buildWireContextManifest(wireMessages);
+            wireContextManifest = contextManifest.manifest;
+            wireContextMemoryRefs = contextManifest.memoryRefs;
+            wireContextManifestSha256 = sha256(JSON.stringify(wireContextManifest));
             wireToolMessageCount = 0;
             wireToolMessageCharacters = 0;
             wireToolMessageBytes = 0;
@@ -255,6 +335,7 @@ export class ModelRequestAuditRepository {
               wire_public_page_count = ?, wire_public_page_delivered_characters = ?,
               wire_public_page_delivered_utf8_bytes = ?, wire_public_page_delivered_sha256 = ?,
               wire_public_page_source_hashes_json = ?, delivery_integrity_match = ?,
+              wire_context_manifest_json = ?, wire_context_manifest_sha256 = ?, wire_context_memory_refs_json = ?,
               wire_tool_names_json = ?, wire_native_web_search_enabled = ?, wire_tool_choice = ?, dispatched_at = ?
           WHERE id = ? AND dispatch_status = 'prepared'
         `).run(
@@ -264,6 +345,7 @@ export class ModelRequestAuditRepository {
           wireMessageCount, wireToolMessageCount,
           wireToolMessageCharacters, wireToolMessageBytes, wirePageCount, wirePageCharacters,
           wirePageBytes, wirePageSha256, JSON.stringify(wireSourceHashRecords), deliveryIntegrityMatch ? 1 : 0,
+          JSON.stringify(wireContextManifest), wireContextManifestSha256, JSON.stringify(wireContextMemoryRefs),
           JSON.stringify(wireToolNames), wireNativeWebSearchEnabled, wireToolChoice, new Date().toISOString(), id
         );
       },
