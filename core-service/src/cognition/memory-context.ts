@@ -1,6 +1,6 @@
 import type { MemorySearchResult } from "../memory/memory.types.js";
 
-export const MEMORY_CONTEXT_POLICY_VERSION = 1;
+export const MEMORY_CONTEXT_POLICY_VERSION = 2;
 export const MEMORY_CONTEXT_MAX_ENTRIES = 5;
 export const MEMORY_CONTEXT_MAX_CODE_POINTS = 3000;
 
