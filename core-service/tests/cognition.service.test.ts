@@ -2884,10 +2884,10 @@ describe("CognitionService", () => {
     assert.ok(captured[0]!.tools?.some(tool => tool.function.name === "read_public_page"));
     assert.match(result.assistantMessage?.content ?? "", /研究证据未达到用户要求/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /我已经搜索并读取了 README/);
-    const executionCount = state.database.prepare(
-      "SELECT COUNT(*) AS count FROM research_tool_executions WHERE invocation_id = ?"
-    ).get(result.invocation!.id) as { count: number };
-    assert.equal(executionCount.count, 0);
+    const executions = state.database.prepare(
+      "SELECT tool_id, status FROM research_tool_executions WHERE invocation_id = ? ORDER BY sequence_no"
+    ).all(result.invocation!.id) as Array<{ tool_id: string; status: string }>;
+    assert.deepEqual(executions, [{ tool_id: "web_search", status: "succeeded" }]);
     const audit = state.database.prepare(
       "SELECT offered_tool_names_json FROM model_request_audits WHERE request_id = ? ORDER BY attempt_no LIMIT 1"
     ).get(result.invocation!.id) as { offered_tool_names_json: string };
