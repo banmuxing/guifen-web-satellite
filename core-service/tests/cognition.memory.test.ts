@@ -126,7 +126,7 @@ describe("Cognition Memory integration", () => {
     const refs = first.invocation?.memoryContextRefs ?? [];
     assert.equal(refs.length, 1);
     assert.equal(refs[0]?.memoryId, state.remembered.item.id);
-    assert.equal(first.invocation?.memoryContextPolicyVersion, 1);
+    assert.equal(first.invocation?.memoryContextPolicyVersion, 2);
 
     const audit = state.database.prepare("SELECT memory_context_refs_json FROM model_invocations WHERE request_id = ?")
       .get("memory-context-1") as { memory_context_refs_json: string };
