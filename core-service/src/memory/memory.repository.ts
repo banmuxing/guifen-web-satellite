@@ -480,7 +480,7 @@ export class MemoryRepository {
       const growthLink = this.database.prepare("SELECT growth_event_id FROM growth_event_memory_links WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active')")
         .get(principalId, memoryId) as { growth_event_id: string } | undefined;
       if (growthLink) {
-        this.database.prepare("UPDATE growth_event_memory_links SET status = 'retracted', updated_at = ? WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active')")
+        this.database.prepare("UPDATE growth_event_memory_links SET status = 'retracted', updated_at = ? WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active', 'retracted')")
           .run(now, principalId, memoryId);
         this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'memory_retracted', 'user', ?, ?, ?)")
           .run(randomUUID(), growthLink.growth_event_id, principalId, actor.actorId, "用户撤回了由该成长事件产生的记忆；不再用于召回。", now);
@@ -608,7 +608,7 @@ export class MemoryRepository {
         sourceLocator: source.source_locator,
         deletedAt: now
       }));
-      const growthLink = this.database.prepare("SELECT growth_event_id FROM growth_event_memory_links WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active')")
+      const growthLink = this.database.prepare("SELECT growth_event_id FROM growth_event_memory_links WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active', 'retracted')")
         .get(principalId, memoryId) as { growth_event_id: string } | undefined;
       this.deletionLedger.deleteMemory({
         principalId,
