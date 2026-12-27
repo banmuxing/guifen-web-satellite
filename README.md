@@ -599,7 +599,7 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 P0 修复采用最小方案：
 
 - 明确实际调用/执行/检索/读取 README、仓库、源码和官方文档的请求，优先于泛化的研究能力测试分类。
-- 增加 requirePageRead，明确要求页面正文时至少要有一项成功的实际页面读取；搜索摘要不能冒充 README 正文。
+- 增加 requirePageRead / requireReadme，明确要求页面正文时至少要有一项成功的实际页面读取；点名 README 时必须读取 URL 路径指向 README 文件的页面，任意其他页面和搜索摘要都不能冒充 README 正文。
 - 复用现有研究执行账本和模型请求交付审计；本轮不增加数据库迁移、不引入 LangGraph/OpenHands/Graphiti Runtime。
 - 在 core-service/docs/core-agent-architecture-benchmark-2026-12-18.md 中补充行为证据、知识证据和 Claim-Evidence Contract 架构原则。
 
