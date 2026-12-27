@@ -456,7 +456,7 @@ describe("MemoryRepository", () => {
     assert.equal((database.prepare("SELECT status FROM memory_items WHERE id = ?").get(derived.item.id) as {status:string}).status, "retracted");
     assert.equal((database.prepare("SELECT status FROM growth_event_memory_links WHERE memory_id = ?").get(derived.item.id) as {status:string}).status, "retracted");
     const actions = database.prepare("SELECT action FROM growth_event_audits WHERE growth_event_id = ?").all(growthEvent.id) as Array<{action:string}>;
-    assert.deepEqual(actions.map(row => row.action).sort(), ["evidence_invalidated", "memory_confirmed", "memory_retracted"]);
+    assert.deepEqual(actions.map(row => row.action).sort(), ["created", "evidence_invalidated", "memory_confirmed", "memory_retracted"]);
     assert.deepEqual(repository.searchMemories("principal-a", "由用户纠正反馈形成的经验提案"), []);
   });
 
