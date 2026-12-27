@@ -235,3 +235,57 @@ Ollama 研究调用会对网页工具结果执行 Provider 专用压缩，以适
 Core 最终研究执行附录会从执行记录确定性补充网页提取状态、Ollama 模型上下文交付长度/上限/策略，以及 GitHub Releases API 的实际响应条目数、交付模型条目数和条目摘要截断状态。模型生成的描述不能覆盖这些确定性记录。
 
 本次变更仅澄清并暴露已有压缩阶段的事实，不改变网页读取上限、Ollama 模型上下文预算、Provider 路由、生产配置或外部工具权限。
+
+## 2026-12-27：研究工具意图误分类与真实性 P0
+
+### 生产故障证据
+
+对生产请求 65271346-451d-43cb-b040-335314363111 的审计显示：
+
+- 本轮 offered_tool_names_json=[]、wire_tool_names_json=[]；
+- response_tool_call_count=0、response_tool_names_json=[]；
+- research_tool_executions 没有对应执行记录；
+- public_page_count=0、wire_public_page_count=0、wire_tool_message_count=0；
+- 模型仍生成了声称已执行搜索/研究的报告。
+
+delivery_integrity_match=1 只表示该模型请求按审计口径完整交付；本轮没有网页正文或工具消息，因此它不能证明研究发生过。该请求没有任务计划记录，不能归因于计划未被接受。
+
+### 源码根因定位
+
+生产 Revision 2bbedc8ab561ed16af7f325c1ec56ef326360256 与当前 core/main 的相关实现均存在同一分类风险：
+
+- research-policy.ts 将“研究能力/研究工具”与“测试/检查/评估/验收”等词组合识别为能力评估。
+- 原有 explicitExternalLookup 关键词没有覆盖“必须实际调用只读研究工具”“至少检索项目公开仓库 README”等操作性表达。
+- 能力评估分支提前返回 required=false，使 cognition.service.ts 过滤掉研究工具定义。
+- cognition.service.ts 已有 researchEvidenceMissing / evidenceGateBlocksAnswer 交付门；但错误分类使该门没有被激活。
+
+这是本次故障的代码路径解释，生产审计记录证明了工具未提供/未执行；完整唯一根因仍以新回归和 CI 结果为准。
+
+### P0 修复方向
+
+- 将明确的实际调用、执行、搜索、检索、页面读取、README/仓库/源码/官方文档核对表达识别为操作性研究请求，优先于泛化的能力评估分类。
+- 新增 requirePageRead 意图字段：用户明确要求读取 README、仓库、源码或官方文档时，搜索摘要不满足要求，至少需要一项成功的实际页面正文读取。
+- 将 requirePageRead 纳入 Core 研究证据交付门；没有成功页面读取时，不接受模型的“已经搜索/读取/核实”报告。
+- 保留明确的历史审计、纯设计讨论和“不要联网”请求的本地/无搜索路径。
+- 不新增 schema；复用 v18、v20、v22、v26 现有账本与请求审计。
+
+### 数据库结构核对
+
+| 结构 | 已有职责 | P0 处理 |
+|---|---|---|
+| model_invocations | 一轮模型调用的身份、状态、Provider、模型和用量 | 复用 |
+| research_tool_executions（v18） | 工具调用顺序、输入/结果哈希、目标 URL、状态、耗时、错误和受限摘要 | 复用 |
+| model_request_audits（v20） | 实际请求消息、工具结果交付、HTTP body 哈希和完整性交付检查 | 复用 |
+| v22 审计扩展 | offered/wire 工具名称、模型返回工具调用、供应商原生工具调用 | 复用 |
+| v26 任务步骤关联 | 工具执行与持久化任务计划步骤关联 | 复用 |
+
+P0 不增加迁移，不保存完整 Prompt、搜索词、网页正文或模型推理。后续可单独评估 invocation 外键和 Claim-Evidence 关联的数据库完整性强化；本次不为此重建生产表。
+
+### 验收边界
+
+- 完整原始请求必须被分类为实际研究，并暴露 web_search 与 read_public_page。
+- 明确要求 README/源码页面时，至少有一项成功页面读取才允许给出“已读取/已核实”结论。
+- 模型不调用工具却声称已经搜索/读取时，最终回答必须由 Core 证据门替换为未完成说明。
+- 纯能力讨论、研究方案设计、历史证据审计和明确禁止联网的请求不得误触发外部搜索。
+- CI 通过不等于生产部署；生产 Unraid 仍须由用户更新镜像后进行真实请求验收。
+
