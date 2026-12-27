@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { MEMORY_TYPES, type MemoryType } from "../memory/memory.types.js";
+import { createHash, randomUUID } from "node:crypto";
 import type { MemoryRepository } from "../memory/memory.repository.js";
 import type { CoreDatabase } from "../database.js";
 import type { ModelService } from "../model/model.service.js";
@@ -15,7 +14,6 @@ const MAX_EVENTS = 20;
 const MAX_INPUT_CHARS = 8_000;
 const MAX_CANDIDATES = 3;
 const MAX_SOURCE_EVENTS = 5;
-const OUTPUT_TOKENS = 2_048;
 const SENSITIVE_PATTERNS = [
   /(?:password|passphrase|api[_ -]?key|access[_ -]?token|private[_ -]?key|secret|验证码|密码|口令|私钥|令牌)/iu,
   /(?:诊断|病历|疾病|治疗|药物|处方|精神健康|心理治疗|health condition|diagnosis|medication|therapy)/iu,
@@ -124,44 +122,7 @@ export class GrowthReflectionService {
     this.repository.recoverInterruptedRuns();
   }
 
-  runManual(principalId: string, actorId: string): {
-    run: GrowthReflectionRun; items: GrowthReflectionRunDetails["items"];
-  } {
-    const reserved = this.repository.reserveRun(principalId, actorId, MAX_EVENTS);
-    const { run } = reserved;
-    try {
-      const events = this.repository.getRunEvents(principalId, run.id);
-      if (events.length < 2) throw new Error("GROWTH_REFLECTION_SOURCE_SET_CHANGED");
-      const sourceHash = createHash("sha256").update(JSON.stringify(events), "utf8").digest("hex");
-      if (sourceHash !== run.sourceHash) throw new Error("GROWTH_REFLECTION_SOURCE_SET_CHANGED");
-      const messages = buildPrompt(events);
-      const promptChars = messages.reduce((sum, message) => sum + message.content.length, 0);
-      if (promptChars > MAX_INPUT_CHARS) throw new Error("GROWTH_REFLECTION_INPUT_BUDGET_EXCEEDED");
-
-      const responsePromise = this.model.generatePlanning({
-        requestId: run.id + "-growth-reflection",
-        messages,
-        taskType: "reflection"
-      });
-      return this.runResponse(principalId, run, events, responsePromise);
-    } catch (error) {
-      this.repository.failRun(principalId, run.id, error instanceof Error ? error.message : "GROWTH_REFLECTION_FAILED");
-      throw error;
-    }
-  }
-
-  private runResponse(
-    principalId: string,
-    run: GrowthReflectionRun,
-    events: GrowthReflectionEvent[],
-    responsePromise: Promise<Awaited<ReturnType<ModelService["generatePlanning"]>>>
-  ): never {
-    // runManual is intentionally async at the model boundary; this method is replaced by runManualAsync below.
-    void principalId; void run; void events; void responsePromise;
-    throw new Error("GROWTH_REFLECTION_ASYNC_ENTRY_REQUIRED");
-  }
-
-  async runManualAsync(principalId: string, actorId: string): Promise<{
+  async runManual(principalId: string, actorId: string): Promise<{
     run: GrowthReflectionRun; items: GrowthReflectionRunDetails["items"];
   }> {
     const reserved = this.repository.reserveRun(principalId, actorId, MAX_EVENTS);
@@ -261,7 +222,7 @@ export class GrowthReflectionService {
               INSERT INTO growth_event_memory_links
                 (id, principal_id, growth_event_id, memory_id, status, created_at, updated_at)
               VALUES (?, ?, ?, ?, 'proposed', ?, ?)
-            `).run(cryptoRandomId(), principalId, event.id, memory.item.id, now, now);
+            `).run(randomUUID(), principalId, event.id, memory.item.id, now, now);
             this.database.prepare(`
               INSERT INTO growth_event_audits
                 (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at)
@@ -302,6 +263,3 @@ export class GrowthReflectionService {
   }
 }
 
-function cryptoRandomId(): string {
-  return createHash("sha256").update(Math.random().toString() + Date.now().toString(), "utf8").digest("hex").slice(0, 32);
-}
