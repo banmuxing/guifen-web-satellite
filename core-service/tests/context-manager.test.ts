@@ -112,7 +112,7 @@ describe("Core Context Manager v1", () => {
     });
     assert.deepEqual(result, {
       ok: false,
-      policyVersion: 1,
+      policyVersion: 2,
       errorCode: "CONTEXT_REQUIRED_SECTIONS_EXCEED_BUDGET"
     });
   });
