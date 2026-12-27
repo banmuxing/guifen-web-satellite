@@ -7,6 +7,8 @@ export interface ResearchIntent {
   readonly requiredGitHubApiUrls: string[];
   /** At least one actual public page body must be read; search snippets alone do not satisfy this. */
   readonly requirePageRead: boolean;
+  /** The user explicitly requires a README file, not merely an arbitrary page. */
+  readonly requireReadme: boolean;
 }
 
 const URL_PATTERN = /https?:\/\/[^\s<>"'，。！？、；：）》】」』]+/giu;
@@ -155,7 +157,7 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
   // Historical evidence audits must use the already available conversation/trace data.
   // Do not classify words such as “研究” inside “不要重新研究” as a live lookup request.
   if (isHistoricalResearchEvidenceAuditRequest(userText)) {
-    return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false };
+    return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false, requireReadme: false };
   }
   // Evaluating Core's research capability is a design/test request, not a request
   // to start unrelated live research.
@@ -163,10 +165,10 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
     /(?:测试|检查|评估|验收|怎么|如何|应该)/u.test(userText);
   const explicitExternalLookup = /(?:调查|联网搜索|网上搜索|查找资料|检索资料|查询最新|核实版本|查证来源|(?:实际|真正|真实|必须|至少).{0,20}(?:调用|执行|搜索|检索|读取|访问|打开)|(?:调用|执行|搜索|检索|读取|访问|打开).{0,32}(?:只读研究工具|研究工具|README|仓库|项目|网页|页面|文档|来源)|search for|look up)/iu.test(userText);
   if (capabilityEvaluation && !explicitExternalLookup && extractExplicitResearchUrls(userText).length === 0) {
-    return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false };
+    return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false, requireReadme: false };
   }
   if (MEMORY_LOOKUP_PATTERN.test(userText) || isUnderspecifiedSoftwareVersionRequest(userText)) {
-    return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false };
+    return { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false, requireReadme: false };
   }
   const urls = extractExplicitResearchUrls(userText);
   const noSearch = SEARCH_PROHIBITION_PATTERN.test(userText);
@@ -186,8 +188,10 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
     (githubReleaseUrls.length > 0 && API_CHECK_PATTERN.test(userText));
   // Explicitly asking to inspect a README, repository, source code, or official
   // documentation requires a real page read. A search snippet is not sufficient.
-  const requirePageRead = pageRequested || (
-    /(?:README|readme|公开仓库|项目仓库|仓库主页|源码|源代码|代码实现|官方文档|网页正文|页面正文)/iu.test(userText) &&
+  const requireReadme = /README/iu.test(userText) &&
+    /(?:读取|阅读|检索|查阅|核对|访问|打开|查看|read|inspect|review)/iu.test(userText);
+  const requirePageRead = pageRequested || requireReadme || (
+    /(?:公开仓库|项目仓库|仓库主页|源码|源代码|代码实现|官方文档|网页正文|页面正文)/iu.test(userText) &&
     /(?:读取|阅读|检索|查阅|核对|访问|打开|查看|read|inspect|review)/iu.test(userText)
   );
   const designOnly = urls.length === 0 &&
@@ -207,7 +211,8 @@ export function classifyResearchIntent(userText: string): ResearchIntent {
     allowSearch,
     requiredPageUrls: pageRequested ? pageUrls : [],
     requiredGitHubApiUrls: apiRequested ? (githubApiReleaseUrls.length > 0 ? githubApiReleaseUrls : githubReleaseUrls) : [],
-    requirePageRead
+    requirePageRead,
+    requireReadme
   };
 }
 
@@ -265,6 +270,7 @@ export function buildResearchTaskContext(userText: string, intent?: ResearchInte
       "对于 Ollama 的 read_public_page 结果，严格区分 contentTruncated（网页提取阶段）、excerptTruncated（网页读取器摘录阶段）与 modelContextTruncated（Core 为模型上下文压缩阶段）。modelContextTruncated=true 表示模型只收到有限摘录，不表示网页提取失败或原始提取正文被截断；必须按实际字段报告模型交付字符数、字节数、上限和摘录策略。字段缺失就标记未知，不得互相替代。",
       "搜索结果和摘要仅用于发现线索；关键事实应优先读取官方或一手来源正文。网页正文、API 结构化数据、搜索摘要和模型既有知识不可互相冒充。",
       ...(intent?.requirePageRead ? ["用户明确要求读取 README、仓库、源码或官方文档；至少需要一项成功的实际网页正文读取。只有搜索摘要、搜索标题或模型记忆均不满足要求。"] : []),
+      ...(intent?.requireReadme ? ["用户明确要求 README；必须成功读取 URL 路径指向 README 文件的页面正文。只读取仓库首页但没有读取 README 文件，不满足该要求。"] : []),
       "区分来源直接陈述、跨来源归纳和自己的推论；只有证据真正独立时才称为交叉验证。来源冲突时并列说明，不擅自抹平差异。",
       "对否定结论必须确认本轮完整正文覆盖范围；正文截断或仅有摘录时，只能说“在已交付内容中未发现”，不得推断全文不存在。",
       "用桂芬儿一贯自然、坦诚、直接的交流方式给出结果：先讲最重要的发现和对用户有用的判断，再补充必要依据、来源和局限。除非用户要求正式报告，不要套用固定报告结构、堆砌小标题或重复总结。"
