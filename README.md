@@ -603,6 +603,6 @@ P0 修复采用最小方案：
 - 复用现有研究执行账本和模型请求交付审计；本轮不增加数据库迁移、不引入 LangGraph/OpenHands/Graphiti Runtime。
 - 在 core-service/docs/core-agent-architecture-benchmark-2026-12-18.md 中补充行为证据、知识证据和 Claim-Evidence Contract 架构原则。
 
-**当前状态：** P0 代码与回归正在独立分支实施；CI、PR 合并、镜像发布和生产部署须分别核实。生产 Core 尚未因本分支代码自动更新。  
+**当前状态（2026-12-27）：** P0 已通过 PR #344 合并到 core/main，Revision 为 a996108df7399014fd616b63853fd8e081f49901；Core Service CI 全量测试、Docker 构建及持久化数据卷冒烟测试通过，GHCR 镜像已成功发布为 ghcr.io/banmuxing/guifen-core:sha-a996108df7399014fd616b63853fd8e081f49901（digest：sha256:b9a1e671e25ae50f3269913c658f664229773605c2bf77d3ea96c8fcec978f1b）。生产 Unraid 尚未更新，真实研究请求和数据库审计验收待部署后进行。  
 **设计文档：** [Core Agent 架构调研与升级方案](core-service/docs/core-agent-architecture-benchmark-2026-12-18.md)；[Core 独立联网研究模块](core-service/docs/independent-web-research.md)。
 
