@@ -111,7 +111,7 @@ function buildWireContextManifest(messages: unknown[]): {
     const role = typeof value.role === "string" ? value.role : "unknown";
     const serializedContent = typeof value.content === "string"
       ? value.content
-      : value.content === null || value.content === undefined ? "" : JSON.stringify(value.content);
+      : value.content === null || value.content === undefined ? "" : JSON.stringify(value.content) ?? "";
     manifest.push({
       index,
       role,
