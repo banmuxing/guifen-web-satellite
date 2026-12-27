@@ -51,8 +51,8 @@ function parseCandidates(text: string): unknown[] {
   if (text.length > 12_000) throw new Error("GROWTH_REFLECTION_RESPONSE_TOO_LARGE");
   const normalized = text.trim()
     .replace(/^\uFEFF/u, "")
-    .replace(/^\s*\`\`\`(?:json)?\s*/iu, "")
-    .replace(/\s*\`\`\`\s*$/u, "");
+    .replace(/^\s*```(?:json)?\s*/iu, "")
+    .replace(/\s*```\s*$/u, "");
   const parsed: unknown = JSON.parse(normalized);
   if (!isRecord(parsed) || !Array.isArray(parsed.candidates)) {
     throw new Error("GROWTH_REFLECTION_RESPONSE_INVALID");
