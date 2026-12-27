@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
+import { recordAutomaticGrowthExperience } from "../growth/growth-event.repository.js";
 import { validateCorrectMemoryInput, validateCreateMemoryInput } from "./memory.validation.js";
 import { MemorySourceResolver } from "./memory.source-resolver.js";
 import { MemoryDeletionLedger } from "./memory.deletion-ledger.js";
@@ -402,6 +403,14 @@ export class MemoryRepository {
       this.syncSearchIndex(principalId, memoryId, current.content);
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'confirmed', ?, ?, 'USER_CONFIRMED_MEMORY', '{}', ?)")
         .run(randomUUID(), principalId, memoryId, actor.actorType, actor.actorId, now);
+      const growthLink = this.database.prepare("SELECT growth_event_id FROM growth_event_memory_links WHERE principal_id = ? AND memory_id = ? AND status = 'proposed'")
+        .get(principalId, memoryId) as { growth_event_id: string } | undefined;
+      if (growthLink) {
+        this.database.prepare("UPDATE growth_event_memory_links SET status = 'active', updated_at = ? WHERE principal_id = ? AND memory_id = ? AND status = 'proposed'")
+          .run(now, principalId, memoryId);
+        this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'memory_confirmed', 'user', ?, ?, ?)")
+          .run(randomUUID(), growthLink.growth_event_id, principalId, actor.actorId, "用户确认成长记忆提案；记忆进入 active，但仍遵循原有有效期、来源和删除抑制规则。", now);
+      }
     });
     confirm();
     const result = this.getMemory(principalId, memoryId);
@@ -433,8 +442,19 @@ export class MemoryRepository {
       this.database.prepare("UPDATE memory_items SET current_version_id = ?, updated_at = ?, last_verified_at = ? WHERE principal_id = ? AND id = ?")
         .run(versionId, now, now, input.principalId, input.memoryId);
       this.syncSearchIndex(input.principalId, input.memoryId, input.content);
+      const correctionEventId = randomUUID();
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'corrected', ?, ?, 'USER_CORRECTED_MEMORY', '{}', ?)")
-        .run(randomUUID(), input.principalId, input.memoryId, actor.actorType, actor.actorId, now);
+        .run(correctionEventId, input.principalId, input.memoryId, actor.actorType, actor.actorId, now);
+      recordAutomaticGrowthExperience(this.database, {
+        principalId: input.principalId,
+        subject: "用户纠正反馈",
+        summary: "用户纠正了一条已保存记忆；本事件仅记录纠正行为，不复制记忆正文或用户输入。",
+        evidenceKind: "memory_event", evidenceRef: correctionEventId,
+        evidenceLocator: "memory:" + input.memoryId,
+        actorType: "user", actorId: actor.actorId,
+        verificationStatus: "user_confirmed", verifiedBy: actor.actorId!,
+        occurredAt: now
+      });
     });
     correct();
     const result = this.getMemory(input.principalId, input.memoryId);
@@ -457,6 +477,14 @@ export class MemoryRepository {
       this.removeSearchIndex(principalId, memoryId);
       this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'retracted', ?, ?, 'USER_RETRACTED_MEMORY', '{}', ?)")
         .run(randomUUID(), principalId, memoryId, actor.actorType, actor.actorId, now);
+      const growthLink = this.database.prepare("SELECT growth_event_id FROM growth_event_memory_links WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active')")
+        .get(principalId, memoryId) as { growth_event_id: string } | undefined;
+      if (growthLink) {
+        this.database.prepare("UPDATE growth_event_memory_links SET status = 'retracted', updated_at = ? WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active', 'retracted')")
+          .run(now, principalId, memoryId);
+        this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'memory_retracted', 'user', ?, ?, ?)")
+          .run(randomUUID(), growthLink.growth_event_id, principalId, actor.actorId, "用户撤回了由该成长事件产生的记忆；不再用于召回。", now);
+      }
     });
     retract();
     const row = this.database.prepare("SELECT * FROM memory_items WHERE principal_id = ? AND id = ?")
@@ -580,6 +608,45 @@ export class MemoryRepository {
         sourceLocator: source.source_locator,
         deletedAt: now
       }));
+      const growthLink = this.database.prepare("SELECT growth_event_id FROM growth_event_memory_links WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active', 'retracted')")
+        .get(principalId, memoryId) as { growth_event_id: string } | undefined;
+      const invalidatedEvents = this.database.prepare(`
+        SELECT event.id, link.memory_id AS linked_memory_id, link.status AS link_status
+        FROM growth_events AS event
+        LEFT JOIN growth_event_memory_links AS link
+          ON link.principal_id = event.principal_id AND link.growth_event_id = event.id
+        WHERE event.principal_id = ? AND event.evidence_kind = 'memory_event'
+          AND event.evidence_ref IN (
+            SELECT id FROM memory_events
+            WHERE principal_id = ? AND memory_id = ? AND event_type = 'corrected'
+          )
+          AND event.verification_status IN ('user_confirmed', 'system_verified')
+      `).all(principalId, principalId, memoryId) as Array<{
+        id: string; linked_memory_id: string | null; link_status: string | null;
+      }>;
+      for (const growthEvent of invalidatedEvents) {
+        this.database.prepare("UPDATE growth_events SET verification_status = 'unverified', verified_by = NULL, verified_at = NULL WHERE id = ? AND principal_id = ?")
+          .run(growthEvent.id, principalId);
+        this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'evidence_invalidated', ?, ?, ?, ?)")
+          .run(randomUUID(), growthEvent.id, principalId, actor.actorType, actor.actorId,
+            "原始记忆被删除，关联的纠正证据已解除；该成长事件不再可用于生成新记忆。", now);
+        if (growthEvent.linked_memory_id && ["proposed", "active"].includes(growthEvent.link_status ?? "") &&
+            growthEvent.linked_memory_id !== memoryId) {
+          const linkedMemory = this.database.prepare("SELECT status FROM memory_items WHERE principal_id = ? AND id = ?")
+            .get(principalId, growthEvent.linked_memory_id) as { status: string } | undefined;
+          if (linkedMemory && (linkedMemory.status === "proposed" || linkedMemory.status === "active")) {
+            this.database.prepare("UPDATE memory_items SET status = 'retracted', updated_at = ? WHERE principal_id = ? AND id = ?")
+              .run(now, principalId, growthEvent.linked_memory_id);
+            this.removeSearchIndex(principalId, growthEvent.linked_memory_id);
+            this.database.prepare("INSERT INTO memory_events (id, principal_id, memory_id, event_type, actor_type, actor_id, reason_code, metadata_json, recorded_at) VALUES (?, ?, ?, 'retracted', 'system', 'growth-source-invalidation', 'GROWTH_SOURCE_EVIDENCE_INVALIDATED', ?, ?)")
+              .run(randomUUID(), principalId, growthEvent.linked_memory_id, JSON.stringify({ growthEventId: growthEvent.id }), now);
+          }
+          this.database.prepare("UPDATE growth_event_memory_links SET status = 'retracted', updated_at = ? WHERE principal_id = ? AND growth_event_id = ? AND status IN ('proposed', 'active')")
+            .run(now, principalId, growthEvent.id);
+          this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'memory_retracted', 'system', 'growth-source-invalidation', ?, ?)")
+            .run(randomUUID(), growthEvent.id, principalId, "原始证据失效，系统撤回由该事件派生的成长记忆。", now);
+        }
+      }
       this.deletionLedger.deleteMemory({
         principalId,
         memoryId,
@@ -588,6 +655,13 @@ export class MemoryRepository {
         actorId: actor.actorId,
         tombstones
       });
+      if (growthLink) {
+        this.database.prepare("UPDATE growth_event_memory_links SET status = 'deleted', updated_at = ? WHERE principal_id = ? AND memory_id = ? AND status IN ('proposed', 'active', 'retracted')")
+          .run(now, principalId, memoryId);
+        this.database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'memory_deleted', ?, ?, ?, ?)")
+          .run(randomUUID(), growthLink.growth_event_id, principalId, actor.actorType, actor.actorId,
+            "由该成长事件产生的记忆已删除；删除抑制账本继续作为权威约束。", now);
+      }
       ledgerApplied = true;
       return { deleted: true, tombstoneCount: tombstones.length };
         })();

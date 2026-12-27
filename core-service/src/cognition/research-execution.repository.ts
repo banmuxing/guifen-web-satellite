@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 import type { ExternalToolResult } from "../external-tools/external-tool.types.js";
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
+import { normalizeGrowthCode, recordAutomaticGrowthExperience } from "../growth/growth-event.repository.js";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
@@ -207,14 +208,31 @@ export class ResearchExecutionRepository {
   constructor(private readonly database: CoreDatabase) {}
 
   recoverPending(): number {
-    const result = this.database.prepare(`
-      UPDATE research_tool_executions
-      SET status = 'indeterminate',
-          error_code = 'CORE_RESTART_DURING_TOOL_EXECUTION',
-          completed_at = ?
-      WHERE status = 'pending'
-    `).run(new Date().toISOString());
-    return result.changes;
+    const now = new Date().toISOString();
+    const recover = this.database.transaction(() => {
+      const pending = this.database.prepare(`
+        SELECT execution.id, execution.tool_id, invocation.principal_id
+        FROM research_tool_executions AS execution
+        INNER JOIN model_invocations AS invocation ON invocation.id = execution.invocation_id
+        WHERE execution.status = 'pending'
+      `).all() as Array<{ id: string; tool_id: string; principal_id: string }>;
+      const result = this.database.prepare(`
+        UPDATE research_tool_executions
+        SET status = 'indeterminate',
+            error_code = 'CORE_RESTART_DURING_TOOL_EXECUTION',
+            completed_at = ?
+        WHERE status = 'pending'
+      `).run(now);
+      for (const row of pending) recordAutomaticGrowthExperience(this.database, {
+        principalId: row.principal_id, subject: "只读工具执行中断",
+        summary: "Core 重启时 " + row.tool_id + " 仍处于 pending，执行结果被标记为 indeterminate；系统不会自动重试。",
+        evidenceKind: "research_tool_execution", evidenceRef: row.id,
+        details: { status: "indeterminate", toolId: row.tool_id, errorCode: "CORE_RESTART_DURING_TOOL_EXECUTION" },
+        occurredAt: now
+      });
+      return result.changes;
+    });
+    return recover.immediate();
   }
 
   begin(invocationId: string, sequenceNo: number, toolId: string, input: unknown, taskPlanStepId?: string): string {
@@ -233,21 +251,40 @@ export class ResearchExecutionRepository {
 
   complete(id: string, result: ExternalToolResult, reused: boolean): void {
     const serialized = JSON.stringify(result);
-    this.database.prepare(`
-      UPDATE research_tool_executions
-      SET status = ?, reused = ?, completed_at = ?, duration_ms = ?,
-          error_code = ?, result_sha256 = ?, result_summary_json = ?
-      WHERE id = ? AND status = 'pending'
-    `).run(
-      result.ok ? "succeeded" : "failed",
-      reused ? 1 : 0,
-      new Date().toISOString(),
-      Math.max(0, Math.floor(result.durationMs)),
-      result.ok ? null : (result.error ?? "TOOL_EXECUTION_FAILED").slice(0, 120),
-      sha256(serialized),
-      summarize(result),
-      id
-    );
+    const now = new Date().toISOString();
+    const complete = this.database.transaction(() => {
+      const updated = this.database.prepare(`
+        UPDATE research_tool_executions
+        SET status = ?, reused = ?, completed_at = ?, duration_ms = ?,
+            error_code = ?, result_sha256 = ?, result_summary_json = ?
+        WHERE id = ? AND status = 'pending'
+      `).run(
+        result.ok ? "succeeded" : "failed",
+        reused ? 1 : 0,
+        now,
+        Math.max(0, Math.floor(result.durationMs)),
+        result.ok ? null : (result.error ?? "TOOL_EXECUTION_FAILED").slice(0, 120),
+        sha256(serialized),
+        summarize(result),
+        id
+      );
+      if (updated.changes !== 1 || result.ok) return;
+      const execution = this.database.prepare(`
+        SELECT execution.tool_id, execution.status, execution.error_code, invocation.principal_id
+        FROM research_tool_executions AS execution
+        INNER JOIN model_invocations AS invocation ON invocation.id = execution.invocation_id
+        WHERE execution.id = ?
+      `).get(id) as { tool_id: string; status: string; error_code: string | null; principal_id: string } | undefined;
+      if (!execution) return;
+      recordAutomaticGrowthExperience(this.database, {
+        principalId: execution.principal_id, subject: "只读工具执行失败",
+        summary: execution.tool_id + " 执行失败（" + normalizeGrowthCode(execution.error_code ?? "TOOL_EXECUTION_FAILED") + "）。",
+        evidenceKind: "research_tool_execution", evidenceRef: id,
+        details: { status: execution.status, toolId: execution.tool_id, errorCode: normalizeGrowthCode(execution.error_code ?? "TOOL_EXECUTION_FAILED") },
+        occurredAt: now
+      });
+    });
+    complete.immediate();
   }
   /** Minimal, principal-scoped audit evidence; raw tool inputs and result bodies are never returned. */
   listEvaluationEvidence(invocationId: string): Array<{

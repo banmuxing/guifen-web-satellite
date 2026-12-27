@@ -3,6 +3,7 @@ import type { CoreDatabase } from "../database.js";
 import type { ModelResponse, ModelUsage } from "../model/model.types.js";
 import type { DialogueMessageRecord, DialogueTurnRecord } from "../dialogue/dialogue.types.js";
 import type { MemoryContextReference, MemoryContextSnapshot } from "./memory-context.js";
+import { normalizeGrowthCode, recordAutomaticGrowthExperience } from "../growth/growth-event.repository.js";
 
 export type InvocationStatus = "pending" | "completed" | "failed" | "indeterminate";
 
@@ -122,8 +123,8 @@ export class CognitionRepository {
     const recover = this.database.transaction(() => {
       const now = new Date().toISOString();
       const pending = this.database.prepare(
-        "SELECT turn_id FROM model_invocations WHERE status = 'pending'"
-      ).all() as Array<{ turn_id: string }>;
+        "SELECT id, principal_id, provider, model, turn_id FROM model_invocations WHERE status = 'pending'"
+      ).all() as Array<{ id: string; principal_id: string; provider: string | null; model: string | null; turn_id: string }>;
       this.database.prepare(`
         UPDATE model_invocations
         SET status = 'indeterminate', error_kind = 'unknown',
@@ -138,6 +139,16 @@ export class CognitionRepository {
           AND id IN (SELECT turn_id FROM model_invocations WHERE status = 'indeterminate'
             AND error_code = 'CORE_RESTART_DURING_MODEL_CALL')
       `).run(now, now);
+      for (const row of pending) {
+        recordAutomaticGrowthExperience(this.database, {
+          principalId: row.principal_id,
+          subject: "模型调用中断",
+          summary: "Core 重启时模型调用仍处于 pending，结果被标记为 indeterminate；系统不会自动重试。",
+          evidenceKind: "model_invocation", evidenceRef: row.id,
+          details: { status: "indeterminate", errorCode: "CORE_RESTART_DURING_MODEL_CALL", provider: row.provider, model: row.model },
+          occurredAt: now
+        });
+      }
       return pending.length;
     });
     return recover.immediate();
@@ -346,6 +357,15 @@ export class CognitionRepository {
       this.database.prepare(
         "UPDATE dialogue_turns SET status = ?, error_code = ?, updated_at = ?, completed_at = ? WHERE id = ? AND principal_id = ? AND status = 'processing'"
       ).run(status, errorCode, now, now, turnId, principalId);
+      const safeErrorKind = normalizeGrowthCode(errorKind);
+      const safeErrorCode = normalizeGrowthCode(errorCode);
+      recordAutomaticGrowthExperience(this.database, {
+        principalId, subject: "模型调用异常",
+        summary: "模型调用以 " + status + " 结束（" + safeErrorKind + " / " + safeErrorCode + "）。",
+        evidenceKind: "model_invocation", evidenceRef: invocation.id,
+        details: { status, errorKind: safeErrorKind, errorCode: safeErrorCode },
+        occurredAt: now
+      });
       const updatedInvocation = this.database.prepare(
         "SELECT * FROM model_invocations WHERE id = ?"
       ).get(invocation.id) as InvocationRow;

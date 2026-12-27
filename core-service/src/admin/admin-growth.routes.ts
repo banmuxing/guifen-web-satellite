@@ -3,7 +3,9 @@ import type { FastifyInstance } from "fastify";
 import type { CoreDatabase } from "../database.js";
 import type { IdentityService } from "../identity/identity.service.js";
 import type { MemoryRepository } from "../memory/memory.repository.js";
+import { MEMORY_TYPES, type MemoryType } from "../memory/memory.types.js";
 import type { MemoryDeletionLedger } from "../memory/memory.deletion-ledger.js";
+import { normalizeGrowthCode } from "../growth/growth-event.repository.js";
 
 const ADMIN_ACTOR = "lan-admin";
 const GROWTH_AGENT_ID = "guifen";
@@ -13,7 +15,7 @@ const GROWTH_EVENT_TYPES = [
 ] as const;
 const EVIDENCE_KINDS = [
   "dialogue_message", "model_invocation", "device_event",
-  "external_record", "user_confirmation"
+  "external_record", "user_confirmation", "research_tool_execution", "memory_event"
 ] as const;
 
 function integerParam(value: string): number | null {
@@ -366,8 +368,8 @@ export function registerAdminGrowthRoutes(
       add(turnRows, "dialogue", row => ({ eventId: row.id, sourceRecordId: row.id, principalId: row.principal_id, eventType: "dialogue.turn_" + row.status, actorType: "system", actorId: null, summary: row.error_code ? String(row.error_code) : "对话轮次状态：" + String(row.status), occurredAt: String(row.completed_at || row.updated_at || row.created_at), recordedAt: row.updated_at }));
       const modelRows = database.prepare("SELECT id, principal_id, status, provider, model, total_tokens, duration_ms, error_code, created_at, completed_at FROM model_invocations" + scoped + " ORDER BY created_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
       add(modelRows, "model", row => ({ eventId: row.id, sourceRecordId: row.id, principalId: row.principal_id, eventType: "model.invocation_" + row.status, actorType: "system", actorId: null, summary: [row.provider, row.model, row.error_code].filter(Boolean).join(" · ") || "模型调用", metrics: { totalTokens: row.total_tokens, durationMs: row.duration_ms }, occurredAt: String(row.completed_at || row.created_at), recordedAt: row.created_at }));
-      const growthRows = database.prepare("SELECT id, principal_id, event_type, subject, summary, evidence_kind, evidence_ref, evidence_locator, verification_status, actor_type, actor_id, occurred_at, recorded_at FROM growth_events" + scoped + " ORDER BY occurred_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
-      add(growthRows, "growth", row => ({ eventId: row.id, sourceRecordId: row.id, principalId: row.principal_id, eventType: "growth." + row.event_type, actorType: row.actor_type, actorId: row.actor_id, subject: row.subject, summary: row.summary, evidenceRefs: [{ kind: row.evidence_kind, ref: row.evidence_ref, locator: row.evidence_locator }], verificationStatus: row.verification_status, occurredAt: String(row.occurred_at), recordedAt: row.recorded_at }));
+      const growthRows = database.prepare("SELECT id, principal_id, event_type, subject, summary, evidence_kind, evidence_ref, evidence_locator, verification_status, actor_type, actor_id, occurred_at, recorded_at, origin FROM growth_events" + scoped + " ORDER BY occurred_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
+      add(growthRows, "growth", row => ({ eventId: row.id, sourceRecordId: row.id, principalId: row.principal_id, eventType: "growth." + row.event_type, actorType: row.actor_type, actorId: row.actor_id, subject: row.subject, summary: row.summary, evidenceRefs: [{ kind: row.evidence_kind, ref: row.evidence_ref, locator: row.evidence_locator }], verificationStatus: row.verification_status, origin: row.origin, occurredAt: String(row.occurred_at), recordedAt: row.recorded_at }));
       const growthAuditRows = database.prepare("SELECT id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at FROM growth_event_audits" + scoped + " ORDER BY recorded_at DESC, id DESC LIMIT 200").all(...args) as Array<Record<string, unknown>>;
       add(growthAuditRows, "growth_audit", row => ({ eventId: row.id, sourceRecordId: row.growth_event_id, principalId: row.principal_id, eventType: "growth_event." + row.action, actorType: row.actor_type, actorId: row.actor_id, summary: row.summary, occurredAt: String(row.recorded_at), recordedAt: row.recorded_at }));
       events.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || String(b.eventId).localeCompare(String(a.eventId)));
@@ -423,38 +425,77 @@ export function registerAdminGrowthRoutes(
     if (request.query.verificationStatus) { clauses.push("verification_status = ?"); args.push(request.query.verificationStatus); }
     if (request.query.eventType) { clauses.push("event_type = ?"); args.push(request.query.eventType); }
     const where = clauses.length ? " WHERE " + clauses.join(" AND ") : "";
-    const rows = database.prepare("SELECT id, principal_id AS principalId, event_type AS eventType, subject, summary, details_json AS detailsJson, evidence_kind AS evidenceKind, evidence_ref AS evidenceRef, evidence_locator AS evidenceLocator, verification_status AS verificationStatus, verified_by AS verifiedBy, verified_at AS verifiedAt, actor_type AS actorType, actor_id AS actorId, occurred_at AS occurredAt, recorded_at AS recordedAt FROM growth_events" + where + " ORDER BY occurred_at DESC, id DESC LIMIT ?").all(...args, limit);
+    const rows = database.prepare("SELECT id, principal_id AS principalId, event_type AS eventType, subject, summary, details_json AS detailsJson, evidence_kind AS evidenceKind, evidence_ref AS evidenceRef, evidence_locator AS evidenceLocator, verification_status AS verificationStatus, verified_by AS verifiedBy, verified_at AS verifiedAt, actor_type AS actorType, actor_id AS actorId, occurred_at AS occurredAt, recorded_at AS recordedAt, origin FROM growth_events" + where + " ORDER BY occurred_at DESC, id DESC LIMIT ?").all(...args, limit);
     return { events: rows, count: rows.length };
   });
 
   app.post<{ Params: { eventId: string }; Body: { confirmation?: string } }>("/admin/api/growth-events/:eventId/verify", {
     schema: { body: { type: "object", additionalProperties: false, required: ["confirmation"], properties: { confirmation: { type: "string", minLength: 1, maxLength: 160 } } } }
   }, async (request, reply) => {
-    const event = database.prepare("SELECT id, principal_id, evidence_kind, evidence_ref, evidence_locator FROM growth_events WHERE id = ? AND verification_status = 'unverified'").get(request.params.eventId) as { id: string; principal_id: string; evidence_kind: string; evidence_ref: string; evidence_locator: string | null } | undefined;
+    const event = database.prepare("SELECT id, principal_id, event_type, evidence_kind, evidence_ref, evidence_locator FROM growth_events WHERE id = ? AND verification_status = 'unverified'").get(request.params.eventId) as { id: string; principal_id: string; event_type: string; evidence_kind: string; evidence_ref: string; evidence_locator: string | null } | undefined;
     if (!event) return reply.code(404).send({ error: "GROWTH_EVENT_NOT_FOUND_OR_ALREADY_VERIFIED" });
     let verificationStatus: "system_verified" | "user_confirmed";
     let auditSummary: string;
-    if (event.evidence_kind === "dialogue_message") {
-      const evidence = database.prepare("SELECT m.id FROM dialogue_messages m INNER JOIN conversations c ON c.id = m.conversation_id WHERE m.id = ? AND c.principal_id = ?").get(event.evidence_ref, event.principal_id);
+    const expected = "CONFIRM EVIDENCE FOR GROWTH EVENT " + request.params.eventId;
+    const requireConfirmation = () => request.body.confirmation === expected;
+    if (event.evidence_kind === "model_invocation") {
+      const evidence = database.prepare("SELECT status, error_code FROM model_invocations WHERE id = ? AND principal_id = ?")
+        .get(event.evidence_ref, event.principal_id) as { status: string; error_code: string | null } | undefined;
       if (!evidence) return reply.code(409).send({ error: "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED" });
-      verificationStatus = "system_verified"; auditSummary = "已核验 Core 对话消息证据及 Principal 归属。";
-    } else if (event.evidence_kind === "model_invocation") {
-      const evidence = database.prepare("SELECT id FROM model_invocations WHERE id = ? AND principal_id = ?").get(event.evidence_ref, event.principal_id);
+      if (event.event_type !== "experience_recorded" || !["failed", "indeterminate"].includes(evidence.status)) {
+        return reply.code(409).send({ error: "GROWTH_MODEL_EVIDENCE_OUTCOME_MISMATCH" });
+      }
+      verificationStatus = "system_verified";
+      auditSummary = "已核验模型调用属于该 Principal，且数据库状态为 " + evidence.status + "；错误码=" + normalizeGrowthCode(evidence.error_code ?? "unknown") + "。";
+    } else if (event.evidence_kind === "research_tool_execution") {
+      const evidence = database.prepare(`
+        SELECT execution.status, execution.tool_id, execution.error_code
+        FROM research_tool_executions AS execution
+        INNER JOIN model_invocations AS invocation ON invocation.id = execution.invocation_id
+        WHERE execution.id = ? AND invocation.principal_id = ?
+      `).get(event.evidence_ref, event.principal_id) as { status: string; tool_id: string; error_code: string | null } | undefined;
       if (!evidence) return reply.code(409).send({ error: "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED" });
-      verificationStatus = "system_verified"; auditSummary = "已核验 Core 模型调用记录及 Principal 归属。";
+      if (event.event_type !== "experience_recorded" || !["failed", "indeterminate"].includes(evidence.status)) {
+        return reply.code(409).send({ error: "GROWTH_TOOL_EVIDENCE_OUTCOME_MISMATCH" });
+      }
+      verificationStatus = "system_verified";
+      auditSummary = "已核验只读工具执行属于该 Principal，工具=" + evidence.tool_id + "，状态=" + evidence.status + "。";
+    } else if (event.evidence_kind === "memory_event") {
+      const evidence = database.prepare("SELECT event_type, actor_type FROM memory_events WHERE id = ? AND principal_id = ? AND memory_id IS NOT NULL")
+        .get(event.evidence_ref, event.principal_id) as { event_type: string; actor_type: string } | undefined;
+      if (!evidence) return reply.code(409).send({ error: "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED" });
+      if (event.event_type !== "experience_recorded" || evidence.event_type !== "corrected" || evidence.actor_type !== "user") {
+        return reply.code(409).send({ error: "GROWTH_MEMORY_EVIDENCE_OUTCOME_MISMATCH" });
+      }
+      verificationStatus = "user_confirmed";
+      auditSummary = "已核验该 Principal 的用户记忆纠正事件；不读取或复制记忆正文。";
+    } else if (event.evidence_kind === "dialogue_message") {
+      const evidence = database.prepare(`
+        SELECT m.id FROM dialogue_messages AS m
+        INNER JOIN conversations AS c ON c.id = m.conversation_id
+        INNER JOIN dialogue_turns AS t ON t.id = m.turn_id AND t.principal_id = c.principal_id
+        WHERE m.id = ? AND c.principal_id = ? AND m.role = 'user' AND t.status = 'completed'
+      `).get(event.evidence_ref, event.principal_id);
+      if (!evidence) return reply.code(409).send({ error: "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED_OR_NOT_COMPLETED_USER_MESSAGE" });
+      if (!requireConfirmation()) return reply.code(400).send({ error: "GROWTH_EVIDENCE_USER_CONFIRMATION_REQUIRED", requiredConfirmation: expected });
+      verificationStatus = "user_confirmed";
+      auditSummary = "用户确认该已完成对话中的原始用户消息支持成长事件；Core 未声称自动理解其语义。";
     } else if (event.evidence_kind === "device_event") {
       const evidence = database.prepare("SELECT id FROM device_events WHERE id = ? AND principal_id = ?").get(event.evidence_ref, event.principal_id);
       if (!evidence) return reply.code(409).send({ error: "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED" });
-      verificationStatus = "system_verified"; auditSummary = "已核验 Core 设备事件记录及 Principal 归属。";
+      if (!requireConfirmation()) return reply.code(400).send({ error: "GROWTH_EVIDENCE_USER_CONFIRMATION_REQUIRED", requiredConfirmation: expected });
+      verificationStatus = "user_confirmed";
+      auditSummary = "用户确认设备事件与成长事件的语义关系；Core 仅核验记录归属。";
     } else {
-      const expected = "CONFIRM EVIDENCE FOR GROWTH EVENT " + request.params.eventId;
-      if (request.body.confirmation !== expected) return reply.code(400).send({ error: "GROWTH_EVIDENCE_USER_CONFIRMATION_REQUIRED", requiredConfirmation: expected });
+      if (!requireConfirmation()) return reply.code(400).send({ error: "GROWTH_EVIDENCE_USER_CONFIRMATION_REQUIRED", requiredConfirmation: expected });
       if (event.evidence_kind === "external_record" && (!event.evidence_locator || !/^https:\/\//i.test(event.evidence_locator))) return reply.code(400).send({ error: "GROWTH_EXTERNAL_EVIDENCE_LOCATOR_REQUIRED" });
-      verificationStatus = "user_confirmed"; auditSummary = "用户明确确认外部或人工证据；Core 未声称独立验证外部内容。";
+      verificationStatus = "user_confirmed";
+      auditSummary = "用户明确确认外部或人工证据；Core 未声称独立验证外部内容。";
     }
     const now = new Date().toISOString();
     const result = database.transaction(() => {
-      const changed = database.prepare("UPDATE growth_events SET verification_status = ?, verified_by = ?, verified_at = ? WHERE id = ? AND verification_status = 'unverified'").run(verificationStatus, ADMIN_ACTOR, now, request.params.eventId);
+      const verifier = verificationStatus === "system_verified" ? "core-growth-verifier-v1" : ADMIN_ACTOR;
+      const changed = database.prepare("UPDATE growth_events SET verification_status = ?, verified_by = ?, verified_at = ? WHERE id = ? AND verification_status = 'unverified'").run(verificationStatus, verifier, now, request.params.eventId);
       if (changed.changes !== 1) return false;
       database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'verified', 'user', ?, ?, ?)").run(randomUUID(), request.params.eventId, event.principal_id, ADMIN_ACTOR, auditSummary, now);
       return true;
@@ -462,4 +503,83 @@ export function registerAdminGrowthRoutes(
     if (!result) return reply.code(409).send({ error: "GROWTH_EVENT_CONCURRENTLY_VERIFIED" });
     return { verified: true, verificationStatus, verifiedAt: now, auditSummary };
   });
+
+  app.post<{ Params: { eventId: string }; Body: {
+    principalId?: string; memoryType?: string; content?: string; importance?: number; confirmation?: string;
+  } }>("/admin/api/growth-events/:eventId/propose-memory", {
+    bodyLimit: 12 * 1024,
+    schema: { body: { type: "object", additionalProperties: false,
+      required: ["principalId", "memoryType", "content", "importance", "confirmation"],
+      properties: {
+        principalId: { type: "string", minLength: 1, maxLength: 80 },
+        memoryType: { type: "string", enum: [...MEMORY_TYPES] },
+        content: { type: "string", minLength: 1, maxLength: 8000 },
+        importance: { type: "integer", minimum: 0, maximum: 100 },
+        confirmation: { type: "string", minLength: 1, maxLength: 160 }
+      }
+    } }
+  }, async (request, reply) => {
+    const { principalId, memoryType, content, importance, confirmation } = request.body;
+    if (typeof principalId !== "string" || typeof memoryType !== "string" ||
+        typeof content !== "string" || typeof importance !== "number") {
+      return reply.code(400).send({ error: "GROWTH_MEMORY_PROPOSAL_INVALID" });
+    }
+    const event = database.prepare(`
+      SELECT id, principal_id, event_type, occurred_at, verification_status
+      FROM growth_events WHERE id = ? AND principal_id = ?
+    `).get(request.params.eventId, principalId) as {
+      id: string; principal_id: string; event_type: string; occurred_at: string; verification_status: string;
+    } | undefined;
+    if (!event) return reply.code(404).send({ error: "GROWTH_EVENT_NOT_FOUND_OR_NOT_OWNED" });
+    if (!["user_confirmed", "system_verified"].includes(event.verification_status)) {
+      return reply.code(409).send({ error: "GROWTH_EVENT_MUST_BE_VERIFIED_BEFORE_MEMORY_PROPOSAL" });
+    }
+    const expected = "PROPOSE GROWTH MEMORY " + event.id;
+    if (confirmation !== expected) return reply.code(400).send({ error: "GROWTH_MEMORY_PROPOSAL_CONFIRMATION_REQUIRED", requiredConfirmation: expected });
+    if (!(MEMORY_TYPES as readonly string[]).includes(String(memoryType)) || !content?.trim()) {
+      return reply.code(400).send({ error: "GROWTH_MEMORY_PROPOSAL_INVALID" });
+    }
+    const sourceKind = event.event_type === "preference_formed" || event.event_type === "preference_changed"
+      ? "agent_preference" as const
+      : event.event_type === "viewpoint_changed"
+        ? "agent_viewpoint" as const
+        : "agent_experience" as const;
+    try {
+      const result = database.transaction(() => {
+        const existing = database.prepare("SELECT memory_id FROM growth_event_memory_links WHERE principal_id = ? AND growth_event_id = ?")
+          .get(principalId, event.id) as { memory_id: string } | undefined;
+        if (existing) throw new Error("GROWTH_EVENT_MEMORY_ALREADY_LINKED");
+        const now = new Date().toISOString();
+        const memory = memories.createProposedMemory({
+          principalId, memoryType: memoryType as MemoryType, sensitivity: "ordinary",
+          content: content!.trim(), confidence: 0.7, importance: importance!,
+          changeReason: "GROWTH_EVENT_REVIEWED_PROPOSAL",
+          sources: [{
+            sourceKind, sourceType: "core_event", sourceRef: event.id,
+            sourceOccurredAt: event.occurred_at, sourceCapturedAt: now,
+            extractionMethod: "growth-memory-v1"
+          }]
+        }, { principalId, actorType: "system", actorId: "growth-memory-v1" });
+        database.prepare(`
+          INSERT INTO growth_event_memory_links
+            (id, principal_id, growth_event_id, memory_id, status, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 'proposed', ?, ?)
+        `).run(randomUUID(), principalId, event.id, memory.item.id, now, now);
+        database.prepare(`
+          INSERT INTO growth_event_audits
+            (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at)
+          VALUES (?, ?, ?, 'memory_proposed', 'user', ?, ?, ?)
+        `).run(randomUUID(), event.id, principalId, ADMIN_ACTOR,
+          "用户基于已核验成长事件提交记忆提案；提案仍为 proposed/unconfirmed，尚未进入记忆召回。", now);
+        return memory;
+      })();
+      return reply.code(201).send({ memory: result, status: "proposed_unconfirmed" });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "GROWTH_MEMORY_PROPOSAL_FAILED";
+      if (code === "GROWTH_EVENT_MEMORY_ALREADY_LINKED") return reply.code(409).send({ error: code });
+      if (code.startsWith("MEMORY_") || code.startsWith("GROWTH_")) return reply.code(409).send({ error: code });
+      throw error;
+    }
+  });
+
 }

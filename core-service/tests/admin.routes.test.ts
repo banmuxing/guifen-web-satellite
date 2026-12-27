@@ -127,7 +127,7 @@ describe("Core LAN administration", () => {
       headers: localHeaders({ cookie }), remoteAddress: "127.0.0.1"
     });
     assert.equal(overview.statusCode, 200);
-    assert.equal(overview.json().schemaVersion, 32);
+    assert.equal(overview.json().schemaVersion, 33);
     assert.equal(overview.json().health.status, "ready");
 
     const principals = await state.app.inject({
@@ -298,7 +298,7 @@ describe("Core LAN administration", () => {
       payload: { confirmation: "VERIFY GROWTH EVENT " + created.json().event.id }
     });
     assert.equal(verify.statusCode, 409);
-    assert.equal(verify.json().error, "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED");
+    assert.equal(verify.json().error, "GROWTH_EVIDENCE_NOT_FOUND_OR_NOT_OWNED_OR_NOT_COMPLETED_USER_MESSAGE");
 
     const events = await state.app.inject({
       method: "GET", url: "/admin/api/growth-events?principalId=" + state.principalId,

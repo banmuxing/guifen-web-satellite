@@ -172,6 +172,12 @@ describe("CognitionRepository", () => {
     assert.equal(failed.turn.status, "failed");
     assert.equal(failed.invocation.status, "failed");
     assert.equal(failed.invocation.errorKind, "authentication_error");
+    const growthEvent = database.prepare("SELECT event_type, evidence_kind, evidence_ref, verification_status, origin FROM growth_events WHERE evidence_kind = 'model_invocation' AND evidence_ref = ?")
+      .get(failed.invocation.id) as { event_type: string; evidence_kind: string; evidence_ref: string; verification_status: string; origin: string };
+    assert.deepEqual(growthEvent, {
+      event_type: "experience_recorded", evidence_kind: "model_invocation",
+      evidence_ref: failed.invocation.id, verification_status: "system_verified", origin: "automatic"
+    });
     database.close();
   });
 
@@ -191,6 +197,11 @@ describe("CognitionRepository", () => {
     assert.equal(repository.getInvocationByTurn("principal-a", accepted.turn.id)?.status, "indeterminate");
     assert.equal(repository.recoverPendingInvocations(), 0);
     assert.equal((reopened.prepare("SELECT status FROM dialogue_turns WHERE id = ?").get(accepted.turn.id) as {status:string}).status, "indeterminate");
+    const invocation = repository.getInvocationByTurn("principal-a", accepted.turn.id)!;
+    const event = reopened.prepare("SELECT verification_status, origin FROM growth_events WHERE evidence_kind = 'model_invocation' AND evidence_ref = ?")
+      .get(invocation.id) as { verification_status: string; origin: string };
+    assert.equal(event.verification_status, "system_verified");
+    assert.equal(event.origin, "automatic");
     reopened.close();
   });
 });

@@ -557,3 +557,14 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - **模型适配：** DeepSeek 与 OpenAI-compatible 适配器继续共享同一消息序列化器，并增加结构化来源字段保真回归测试。
 - **测试与文档：** PR [#248](https://github.com/banmuxing/guifen-web-satellite/pull/248) 增加正常重定向、缺失跳转链、读取失败、确定性回答与序列化测试，并同步 Core Service README 和独立研究设计文档。
 - **生产边界：** 本阶段不修改生产数据库 schema、Provider 凭据、设备权限、Compose、网络或 Satellite。PR 合并与 GHCR 发布不代表生产部署；生产验收需在 Unraid 更新镜像后进行。
+
+
+### Growth Memory v1：经历证据与审核式记忆形成（开发中）
+
+- 新增 migration v33：扩展成长事件证据类型，区分 manual/automatic 来源，并建立成长事件到记忆的生命周期关联。
+- Core 自动采集模型调用失败/不确定、只读研究工具失败/不确定，以及用户纠正已保存记忆等确定性经历；只保存状态、摘要和来源引用，不复制 Prompt、用户消息、工具参数或网页正文。
+- 证据核验修复：对话来源必须是已完成 turn 的原始 user 消息；模型/研究工具失败经验必须与真实失败或 indeterminate 状态匹配；设备和外部来源不把“记录存在”夸大为“语义已验证”。
+- 已验证成长事件可以通过 Admin API 显式生成 `proposed/unconfirmed` Memory；用户仍须通过现有确认接口激活。确认、撤回、删除会更新 Growth 关联状态；删除纠正证据来源时，会使关联成长事件失效并撤回其派生记忆。
+- 详细边界与验收清单见 [Growth Memory v1](docs/core-growth-memory-v1.md)。
+- **重要边界：** 这是自动经历采集 + 人工审核式记忆提案的首个纵向切片，不是自动自我反思、自动偏好更新或完整成长闭环；模型生成经验提案、成功经验归纳和效果评估仍是后续阶段。
+- **状态：** PR/CI/镜像发布和生产部署分别记录；本分支尚待 CI 与合并，生产数据库不应因本 PR 自动迁移。
