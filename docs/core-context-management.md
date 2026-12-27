@@ -1,7 +1,7 @@
 # 桂芬儿 Core 1.0 上下文管理与 Token 预算设计
 
-> 状态：部分实现。M3 已提供确定性 Memory 检索，M4 已将有限、已确认的记忆投影接入内部 Cognition；完整 Context Manager、精确 Token 预算、历史摘要和自动记忆写入仍未实现。
-> 分支：feature/core-1.0
+> 状态（2026-12-27 校准）：Context Manager、确定性 Memory 检索、已确认记忆投影、连续性摘要、Provider 预算裁剪和最终请求审计均已有首版实现。Token 预算仍采用保守启发式估算；自动反思/成长提案另见 Core Growth 设计。历史设计约束与当前实现差异以文末实施状态补充为准。
+> 分支：core/main
 > 范围：模型请求上下文的组装、最小必要披露、Token 预算、历史压缩、记忆检索、调用成本审计与安全边界。
 > 本文不授权激活人格、调用真实模型、修改 Unraid 部署或引入新的 Agent 框架。
 
@@ -356,3 +356,17 @@ DeepSeek API 当前提供自动上下文缓存：默认启用，无需 Core 自�
 - invocation 只保存 memory references 与 policy version，不复制记忆正文；检索失败时不调用模型。
 - 当前仍使用 D3 的字符数上限，不代表精确 Token 预算；历史摘要、Tokenizer、预算分配和完整 Context Package 尚未实现。
 - 具体验收与边界见 [Core Memory M4 设计与实施记录](core-memory-m4-cognition-integration.md)。
+
+
+## 2026-12-27 实施状态补充：成长记忆优先
+
+当前 Core 实现与本文早期设计阶段存在以下校准：
+
+1. 原始 Dialogue 与 SQLite Memory 仍是权威来源；摘要、项目快照和模型上下文均为派生投影。
+2. Context Manager v2 将安全规则、Identity、已选中的已确认长期记忆和当前用户消息设为必需上下文；连续性摘要和普通历史消息可裁剪。
+3. Provider 二次预算（Ollama / DeepSeek）沿用同一必需上下文标记。必需记忆无法容纳时拒绝模型请求，而不是保留近期聊天、静默丢弃长期记忆。
+4. Memory Context Policy v2 仍限制最多 5 条、最多 3,000 code point；它不意味着将全部长期记忆发送给模型。
+5. 最终请求审计记录每条消息的类别、长度和 SHA-256，并比较 Invocation 已选 memory ID 与 Provider 实际 HTTP body 中的 memory ID；不保存记忆正文。
+6. “已进入 HTTP 请求体”只证明交付，不证明模型已正确理解或采用。历史事实仍需来源、确认状态和有效期核验。
+
+这项优先级调整不改变 Memory 的来源校验、Principal 隔离、删除抑制、用户确认或 Identity 权限边界。若必需上下文超过预算，失败优先于无声丢失成长记忆。
