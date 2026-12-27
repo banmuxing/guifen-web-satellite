@@ -413,3 +413,12 @@ ROS 2、LeRobot、OpenVLA、MoveIt 2、Gazebo、Reachy 2、VRM、Inochi2D、Medi
 - CI 只使用 fake executor；当前没有内置的真实 Provider 执行适配器，也没有运行真实 100 题基线。P5.4 自动反馈/回归门禁必须等待真实人工复核数据。
 
 源码审查边界：已阅读上述列出的源码和测试文件，核对 GitHub 仓库许可证元数据；未在本地构建或运行 Promptfoo/Langfuse 全量测试，未进行安全渗透或性能认证，也未复制其代码。
+
+## 18. Growth Memory 与自主学习专项研究（2026-12-27）
+
+- 专项报告：[Growth Memory 与自主学习参考项目专项研究](docs/research/growth-learning-reference-review-2026-12-27.md)。
+- 新增/核验候选：MemoryPalace、Kin Mind、Persisto Mate、Synthetic Heart、Morrow；Animon 暂无法唯一确认身份。
+- 横向参考：Hermes Agent 的程序性 Skills 与写入审批、Letta 的 Git-backed memory/dreaming、Graphiti 的双时态来源图。
+- 初步判断：MemoryPalace 最适合借鉴来源与事件治理；Kin Mind 最适合借鉴预测—结果核验和自我行为评估；Hermes Agent 最适合借鉴可复用程序性经验与审核门。
+- 采用边界：优先借鉴设计，不引入新的记忆权威；Synthetic Heart 的附加许可需专项审查，Kin Mind 为 AGPL-3.0，Persisto Mate 明确是无权限/无沙箱的个人研究 fork；Morrow 仍属早期项目。
+- 桂芬儿下一阶段：从用户逐项验收的完整任务计划采集正向证据，再补结果随访、事前预测、反例保留和 lesson 复用验证；不得把计划完成夸大为现实目标达成。
