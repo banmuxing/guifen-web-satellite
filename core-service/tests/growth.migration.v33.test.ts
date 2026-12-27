@@ -15,7 +15,7 @@ test("v33 preserves existing Growth events and audits while adding automatic pro
     );
   `);
   try {
-    runMigrations(database, coreMigrations.slice(0, -1));
+    runMigrations(database, coreMigrations.slice(0, -2));
     const now = new Date().toISOString();
     database.prepare("INSERT INTO principals (id, created_at) VALUES (?, ?)").run("growth-v32-principal", now);
     database.prepare("INSERT INTO growth_events (id, principal_id, event_type, subject, summary, evidence_kind, evidence_ref, verification_status, actor_type, actor_id, occurred_at, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
@@ -23,7 +23,7 @@ test("v33 preserves existing Growth events and audits while adding automatic pro
     database.prepare("INSERT INTO growth_event_audits (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at) VALUES (?, ?, ?, 'created', 'user', ?, ?, ?)")
       .run("legacy-growth-audit", "legacy-growth-event", "growth-v32-principal", "lan-admin", "迁移前审计记录。", now);
 
-    runMigrations(database, coreMigrations);
+    runMigrations(database, coreMigrations.slice(0, -1));
 
     const event = database.prepare("SELECT principal_id, subject, summary, evidence_kind, evidence_ref, verification_status, origin FROM growth_events WHERE id = ?")
       .get("legacy-growth-event") as {
