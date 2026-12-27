@@ -136,3 +136,13 @@ Memory context 投影包含对应的 memory ID，以便最终请求审计能把 
 ## 6. 状态边界
 
 本文件记录的首个实现切片（PR #325）已合并并发布；最终交付记忆 ID 对照（PR #328）已合并并发布镜像 `ghcr.io/banmuxing/guifen-core:sha-5e70e00964744108496aa54d08be8f1eb1e3f9ae`（Digest `sha256:820f5b647e73a5205f81e88071742e35ca38fb6cb6ffe3fe5f5c00e85a554614`）。记忆 required 优先级（PR #329）已合并并发布镜像 `ghcr.io/banmuxing/guifen-core:sha-2453ce3eea435930d9407134760ea7e013b3246e`（Digest `sha256:96c0f27736102d30003ef7f3ea6446310b454c2e60f5ae15cf7863a4efc1ac70`）。偏好与结构化编号召回（PR #330）已合并并发布镜像 `ghcr.io/banmuxing/guifen-core:sha-f6a12edf2a46ecc92119b77481b2ef2d8157811a`（Digest `sha256:eddf54d9291db6861d3c3bfc9607cb9c33156f2a40fc0560f7f03ba4348227bd`）。镜像：`ghcr.io/banmuxing/guifen-core:sha-6211f2b2755f47179a60153ec41706234377f1a1`；Digest：`sha256:704524f0f5ed17a584e196a72f19f00fc2c23234347f93db3adda15c309a929e`。生产容器尚未更新；首次部署该版本时，Core 启动迁移会应用 v32，部署前必须备份整个 Core 数据目录及 Memory deletion ledger，并在部署后核验 schema、完整性与真实对话。CI 和镜像发布不代表生产已迁移或真实对话已验收。
+
+
+## 7. Growth Memory / Reflection 后续实现状态（2026-12-27）
+
+原 A4 计划现已有两个独立纵向切片：
+
+- **Growth Memory v1 / PR #332：** schema v33；自动采集模型调用失败/不确定、只读研究工具失败/不确定、用户纠正记忆；证据核验区分系统可验证的执行状态与必须由用户确认的语义关系；已验证事件可生成 proposed/unconfirmed Memory，确认/撤回/删除和来源失效均有审计。
+- **Growth Reflection v1 / PR #333：** schema v34；管理员显式触发模型分析至少两条已核验自动经历，最多提出 3 条 project/proposed/unconfirmed 候选；候选必须引用真实事件 ID，运行中断不自动重试。
+- **仍未完成：** 自动采集成功任务经验、持续后台反思、agent preference/viewpoint 自动提案、跨对话目标、成长效果归因与固定评测集。当前能力不是持续自主学习。
+- **发布边界：** PR #332 镜像 `sha-5918c6561ee02fc761a4681cc4f24907be92a051`，Digest `sha256:a2f73bea107560c869f1450e2910dd8d019382789fa729622d0ef985e34725de`；PR #333 镜像 `sha-1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`，Digest `sha256:1abfffa52ef32723475e78c80545ca2e7a8e1932762521fc75a2a69cb83c81f4`。生产部署与生产 schema 迁移尚未核实/执行。
