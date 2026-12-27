@@ -127,6 +127,20 @@ function buildWireContextManifest(messages: unknown[]): {
   return { manifest, memoryRefs: [...memoryRefs].slice(0, 5) };
 }
 
+
+function parseInvocationMemoryRefs(value: string): string[] | null {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return null;
+    return [...new Set(parsed.flatMap(item =>
+      isRecord(item) && typeof item.memoryId === "string" && item.memoryId.length <= 80
+        ? [item.memoryId] : []
+    ))].sort();
+  } catch {
+    return null;
+  }
+}
+
 export class ModelRequestAuditRepository {
   constructor(private readonly database: CoreDatabase) {}
 
@@ -429,6 +443,12 @@ export class ModelRequestAuditRepository {
       "SELECT * FROM model_request_audits WHERE request_id = ? ORDER BY attempt_no"
     ).all(requestId) as AuditRow[];
     if (rows.length === 0) return "";
+    const invocationRow = this.database.prepare(
+      "SELECT memory_context_refs_json FROM model_invocations WHERE id = ?"
+    ).get(requestId) as { memory_context_refs_json: string } | undefined;
+    const invocationMemoryRefs = invocationRow
+      ? parseInvocationMemoryRefs(invocationRow.memory_context_refs_json)
+      : null;
     const lines = [
       "",
       "",
@@ -540,6 +560,16 @@ export class ModelRequestAuditRepository {
           const memoryRefs = JSON.parse(row.wire_context_memory_refs_json) as string[];
           lines.push("  - 最终 HTTP body 中长期记忆：" + memoryRefs.length +
             " 条；memory ID：" + (memoryRefs.length ? memoryRefs.join(", ") : "无或未能识别") + "。");
+          if (invocationMemoryRefs !== null) {
+            const matches = JSON.stringify(invocationMemoryRefs) === JSON.stringify([...memoryRefs].sort());
+            lines.push("  - Invocation 记忆选择与 Provider 最终交付对照：Core 选中 " +
+              invocationMemoryRefs.length + " 条；最终 HTTP body 交付 " + memoryRefs.length +
+              " 条；ID 集合" + (matches ? "匹配" : "不匹配") + "。");
+            const notDelivered = invocationMemoryRefs.filter(id => !memoryRefs.includes(id));
+            const unexpected = memoryRefs.filter(id => !invocationMemoryRefs.includes(id));
+            if (notDelivered.length) lines.push("    - Core 已选中但未进入最终 HTTP body：" + notDelivered.join(", ") + "。");
+            if (unexpected.length) lines.push("    - 最终 HTTP body 中未出现在 Invocation 记忆引用里的 ID：" + unexpected.join(", ") + "。");
+          }
           lines.push("  - 上下文清单 SHA-256：" + (row.wire_context_manifest_sha256 ?? "未生成") + "。");
         } catch {
           lines.push("  - 最终上下文清单：记录无法解析，不能确认各类上下文的最终交付情况。");
