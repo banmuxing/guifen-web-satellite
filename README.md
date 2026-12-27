@@ -921,3 +921,29 @@ Core 阶段2已合并至 `core/main`：PR [#229](https://github.com/banmuxing/gu
 
 
 阶段2验收补充：PR CI 和合并后 Core Service CI 均通过（[PR CI](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50976861586)、[合并后 CI](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50977043900)）；Core 镜像发布成功（[发布记录](https://github.com/banmuxing/guifen-web-satellite/actions/runs/50977043936)）。镜像 `ghcr.io/banmuxing/guifen-core:sha-30d7efca380821847ad60bf1b7e10aee1fcf0e64`，Digest `sha256:e7dce473984bb4296d4c4b9f63bcd5cb8992456cd05976af21a23f06390c7c35`。未执行 Unraid 生产部署或生产 Identity 状态变更。
+
+
+---
+
+## 2026-12-27：Growth Memory 与 Growth Reflection 首个纵向闭环
+
+本轮优先夯实桂芬儿的成长记忆，而不是继续堆叠终端感官或工具数量。
+
+### 已合并实现
+
+- **Growth Memory v1：** PR [#332](https://github.com/banmuxing/guifen-web-satellite/pull/332)，合并提交 `5918c6561ee02fc761a4681cc4f24907be92a051`。Core 自动采集模型调用失败/不确定、只读研究工具失败/不确定、用户纠正记忆等有确定来源的经历；严格核验证据；已验证事件可形成待审核记忆提案。
+- **Growth Reflection v1：** PR [#333](https://github.com/banmuxing/guifen-web-satellite/pull/333)，合并提交 `1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`。管理员手动触发模型复盘多条已核验经历；候选必须引用真实事件；只生成 `project / proposed / unconfirmed` 记忆，用户确认后才激活。
+- 当前 Core 仓库最新数据库 schema 为 v34；v33 建立经历证据与记忆关联，v34 建立反思运行、事件预留和候选审计。
+
+### 安全边界与未完成事项
+
+- 模型不能自行确认成长记忆，不能修改 Identity、权限或工具授权。
+- 反思仅分析 Core 自动采集的已验证经历，不读取原始用户消息、Prompt、工具参数或网页正文。
+- 当前为管理员手动触发，不是持续后台自主学习；成功任务经验、自动效果评估、长期目标与成长质量固定评测仍待实现。
+- 用户删除作为纠正证据的原始记忆时，相关成长事件失效，派生记忆会被撤回。
+
+### 发布与生产边界
+
+- Growth Memory v1 镜像：`ghcr.io/banmuxing/guifen-core:sha-5918c6561ee02fc761a4681cc4f24907be92a051`，Digest `sha256:a2f73bea107560c869f1450e2910dd8d019382789fa729622d0ef985e34725de`。
+- Growth Reflection v1 镜像：`ghcr.io/banmuxing/guifen-core:sha-1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`，Digest `sha256:1abfffa52ef32723475e78c80545ca2e7a8e1932762521fc75a2a69cb83c81f4`。
+- **生产 Core 尚未部署这些镜像，生产数据库当前 schema 未经本轮核实。** 不得将 CI、镜像发布或仓库 schema v34 误认为 Unraid 已完成迁移。生产部署前必须备份完整 Core 数据目录与 Memory deletion ledger，并在独立副本演练 v33、v34 和恢复流程。
