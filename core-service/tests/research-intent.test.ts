@@ -149,4 +149,3 @@ test("keeps a research-tool capability discussion from triggering external resea
   assert.equal(intent.allowSearch, false);
   assert.equal(intent.requirePageRead, false);
 });
-\n
