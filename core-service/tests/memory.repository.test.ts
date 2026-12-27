@@ -414,4 +414,50 @@ describe("MemoryRepository", () => {
     assert.equal((database.prepare("SELECT COUNT(*) AS count FROM growth_event_audits WHERE growth_event_id = ? AND action = 'memory_deleted'").get("growth-event-delete") as {count:number}).count, 1);
   });
 
+  it("invalidates and retracts Growth memory derived from a correction when its source memory is deleted", () => {
+    const { database, repository } = createRepository();
+    const remembered = repository.createRememberedMemory(memoryInput(), {
+      principalId: "principal-a", actorType: "user", actorId: "user-a"
+    });
+    repository.correctMemory({
+      principalId: "principal-a", memoryId: remembered.item.id,
+      content: "用户修正后的内容。",
+      changeReason: "用户明确纠正",
+      sources: [{
+        sourceKind: "user_correction", sourceType: "core_event",
+        sourceRef: "source-correction-1", sourceCapturedAt: new Date().toISOString(),
+        extractionMethod: "user-correction"
+      }]
+    }, { principalId: "principal-a", actorType: "user", actorId: "user-a" });
+    const growthEvent = database.prepare("SELECT id FROM growth_events WHERE evidence_kind = 'memory_event'")
+      .get() as { id: string };
+    const now = new Date().toISOString();
+    const derived = repository.createProposedMemory({
+      principalId: "principal-a", memoryType: "project", sensitivity: "ordinary",
+      content: "由用户纠正反馈形成的经验提案。",
+      confidence: 0.7, importance: 70, changeReason: "GROWTH_EVENT_REVIEWED_PROPOSAL",
+      sources: [{
+        sourceKind: "agent_experience", sourceType: "core_event",
+        sourceRef: growthEvent.id, sourceOccurredAt: now,
+        sourceCapturedAt: now, extractionMethod: "growth-memory-v1"
+      }]
+    }, { principalId: "principal-a", actorType: "system", actorId: "growth-memory-v1" });
+    database.prepare("INSERT INTO growth_event_memory_links (id, principal_id, growth_event_id, memory_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'proposed', ?, ?)")
+      .run("growth-link-cascade", "principal-a", growthEvent.id, derived.item.id, now, now);
+    repository.confirmMemory("principal-a", derived.item.id, {
+      principalId: "principal-a", actorType: "user", actorId: "user-a"
+    });
+
+    const deleted = repository.deleteMemory("principal-a", remembered.item.id, "USER_REQUESTED_DELETE", {
+      principalId: "principal-a", actorType: "user", actorId: "user-a"
+    });
+    assert.equal(deleted.deleted, true);
+    assert.equal((database.prepare("SELECT verification_status FROM growth_events WHERE id = ?").get(growthEvent.id) as {verification_status:string}).verification_status, "unverified");
+    assert.equal((database.prepare("SELECT status FROM memory_items WHERE id = ?").get(derived.item.id) as {status:string}).status, "retracted");
+    assert.equal((database.prepare("SELECT status FROM growth_event_memory_links WHERE memory_id = ?").get(derived.item.id) as {status:string}).status, "retracted");
+    const actions = database.prepare("SELECT action FROM growth_event_audits WHERE growth_event_id = ?").all(growthEvent.id) as Array<{action:string}>;
+    assert.deepEqual(actions.map(row => row.action).sort(), ["evidence_invalidated", "memory_confirmed", "memory_retracted"]);
+    assert.deepEqual(repository.searchMemories("principal-a", "由用户纠正反馈形成的经验提案"), []);
+  });
+
 });
