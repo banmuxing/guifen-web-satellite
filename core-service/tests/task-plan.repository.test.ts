@@ -86,11 +86,11 @@ describe("durable task planning repository", () => {
     });
     assert.equal(completed.status, "completed");
     const growth = state.database.prepare(`
-      SELECT event_type, evidence_kind, evidence_ref, verification_status,
+      SELECT id, event_type, evidence_kind, evidence_ref, verification_status,
              verified_by, actor_type, actor_id, summary, details_json, occurred_at
       FROM growth_events WHERE principal_id = ? AND origin = 'automatic'
     `).get("principal-a") as {
-      event_type: string; evidence_kind: string; evidence_ref: string;
+      id: string; event_type: string; evidence_kind: string; evidence_ref: string;
       verification_status: string; verified_by: string; actor_type: string;
       actor_id: string; summary: string; details_json: string; occurred_at: string;
     };
@@ -114,9 +114,7 @@ describe("durable task planning repository", () => {
     assert.equal(resolver.resolve("principal-a", {
       sourceKind: "agent_experience",
       sourceType: "core_event",
-      sourceRef: growth.evidence_ref === "task_plan:" + plan.id
-        ? (state.database.prepare("SELECT id FROM growth_events WHERE evidence_ref = ?").get(growth.evidence_ref) as { id: string }).id
-        : "missing-event",
+      sourceRef: growth.id,
       sourceCapturedAt: growth.occurred_at,
       extractionMethod: "growth-event"
     }), "verified");
