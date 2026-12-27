@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
 import type { ExternalToolResult } from "../external-tools/external-tool.types.js";
 import { validatePublicHttpsUrl } from "../external-tools/public-url-policy.js";
-import { recordAutomaticGrowthExperience } from "../growth/growth-event.repository.js";
+import { normalizeGrowthCode, recordAutomaticGrowthExperience } from "../growth/growth-event.repository.js";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
@@ -278,9 +278,9 @@ export class ResearchExecutionRepository {
       if (!execution) return;
       recordAutomaticGrowthExperience(this.database, {
         principalId: execution.principal_id, subject: "只读工具执行失败",
-        summary: execution.tool_id + " 执行失败（" + (execution.error_code ?? "TOOL_EXECUTION_FAILED") + "）。",
+        summary: execution.tool_id + " 执行失败（" + normalizeGrowthCode(execution.error_code ?? "TOOL_EXECUTION_FAILED") + "）。",
         evidenceKind: "research_tool_execution", evidenceRef: id,
-        details: { status: execution.status, toolId: execution.tool_id, errorCode: execution.error_code },
+        details: { status: execution.status, toolId: execution.tool_id, errorCode: normalizeGrowthCode(execution.error_code ?? "TOOL_EXECUTION_FAILED") },
         occurredAt: now
       });
     });
