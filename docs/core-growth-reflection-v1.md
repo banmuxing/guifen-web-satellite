@@ -1,6 +1,6 @@
 # Growth Reflection v1：多经历复盘与候选经验提案
 
-> **状态更新（2026-12-27）：** PR [#333](https://github.com/banmuxing/guifen-web-satellite/pull/333) 已合并并发布；用户已在 Unraid 部署 v34，生产数据库 v34 迁移与 SQLite 完整性检查均通过。Reflection API 已部署，但尚未运行：当前没有至少两条部署后可用的新经历，因此没有触发模型调用或生成候选。
+> **状态更新（2026-12-27）：** PR [#333](https://github.com/banmuxing/guifen-web-satellite/pull/333) 已合并并发布；用户已在 Unraid 部署 v34，生产数据库 v34 迁移与 SQLite 完整性检查均通过。Reflection API 已部署，但尚未运行：当前没有至少两条部署后可用的新经历，因此没有触发模型调用或生成候选。 用户逐项验收任务计划的正向经历采集仍在 PR #337 中，尚未进入生产 v34。
 
 ## 1. 目标
 
