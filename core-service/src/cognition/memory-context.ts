@@ -32,6 +32,7 @@ function codePointLength(value: string): number {
 
 export function buildMemoryContext(results: MemorySearchResult[]): MemoryContextSnapshot {
   const entries: Array<{
+    memoryId: string;
     memoryType: string;
     content: string;
     confirmationState: string;
@@ -50,6 +51,7 @@ export function buildMemoryContext(results: MemorySearchResult[]): MemoryContext
     seen.add(memory.item.id);
     const sourceTypes = [...new Set(memory.sources.map(source => source.sourceType))].sort();
     const entry = {
+      memoryId: memory.item.id,
       memoryType: memory.item.memoryType,
       content: version.content,
       confirmationState: version.confirmationState,
