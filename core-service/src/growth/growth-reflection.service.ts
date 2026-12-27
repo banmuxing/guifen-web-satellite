@@ -205,7 +205,7 @@ export class GrowthReflectionService {
         });
         const now = new Date().toISOString();
         const outcome = related.length > 0 ? "potential_conflict" as const : "proposed" as const;
-        const proposed = this.database.transaction(() => {
+        this.database.transaction(() => {
           const memory = this.memories.createProposedMemory({
             principalId, memoryType: candidate.memoryType, sensitivity: "ordinary",
             content: candidate.content, confidence: candidate.confidence,
@@ -227,7 +227,7 @@ export class GrowthReflectionService {
               INSERT INTO growth_event_audits
                 (id, growth_event_id, principal_id, action, actor_type, actor_id, summary, recorded_at)
               VALUES (?, ?, ?, 'memory_proposed', 'system', 'growth-reflection-v1', ?, ?)
-            `).run(cryptoRandomId(), event.id, principalId,
+            `).run(randomUUID(), event.id, principalId,
               "Growth Reflection 根据多条已核验经历生成 proposed/unconfirmed 记忆；等待用户审核。", now);
           }
           this.repository.recordItem({
@@ -240,7 +240,6 @@ export class GrowthReflectionService {
         }).immediate();
         for (const event of sourceEvents) usedEvents.add(event.id);
         itemCount += 1;
-        void proposed;
       }
       this.repository.completeRun(principalId, run.id, {
         inputTokens: response.usage.inputTokens, outputTokens: response.usage.outputTokens,
