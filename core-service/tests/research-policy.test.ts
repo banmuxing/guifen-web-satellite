@@ -56,7 +56,7 @@ test("routes explicit long-term-memory lookup to local Memory, not Research", as
   const { classifyResearchIntent, buildResearchTaskContext } = await import("../src/model/research-policy.js");
   for (const prompt of ["请检索一下我们之前讨论过的紫色星云-8526", "请查看已保存的长期记忆，告诉我以前说过什么", "不要联网，只从长期记忆里查找我之前提到的项目"]) {
     const intent = classifyResearchIntent(prompt);
-    assert.deepEqual(intent, { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [] });
+    assert.deepEqual(intent, { required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false });
     assert.equal(buildResearchTaskContext(prompt, intent), null);
   }
 });
@@ -68,7 +68,7 @@ test("does not invoke web research when the user is only evaluating Core researc
     "请评估桂芬儿的研究工具是否正常，给我一套测试方法。"
   ]) {
     assert.deepEqual(classifyResearchIntent(prompt), {
-      required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: []
+      required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false
     });
   }
 });
@@ -83,7 +83,7 @@ test("routes historical research evidence audits to existing context without sta
   for (const prompt of prompts) {
     const intent = classifyResearchIntent(prompt);
     assert.deepEqual(intent, {
-      required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: []
+      required: false, allowSearch: false, requiredPageUrls: [], requiredGitHubApiUrls: [], requirePageRead: false
     });
     assert.equal(buildResearchTaskContext(prompt, intent), null);
   }
