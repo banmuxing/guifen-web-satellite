@@ -567,7 +567,9 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - 已验证成长事件可以通过 Admin API 显式生成 `proposed/unconfirmed` Memory；用户仍须通过现有确认接口激活。确认、撤回、删除会更新 Growth 关联状态；删除纠正证据来源时，会使关联成长事件失效并撤回其派生记忆。
 - 详细边界与验收清单见 [Growth Memory v1](docs/core-growth-memory-v1.md)。
 - **重要边界：** 这是自动经历采集 + 人工审核式记忆提案的首个纵向切片，不是自动自我反思、自动偏好更新或完整成长闭环；模型生成经验提案、成功经验归纳和效果评估仍是后续阶段。
-- **状态：** PR/CI/镜像发布和生产部署分别记录；本分支尚待 CI 与合并，生产数据库不应因本 PR 自动迁移。
+- **代码与验收：** PR [#332](https://github.com/banmuxing/guifen-web-satellite/pull/332) 已合并，merge commit `5918c6561ee02fc761a4681cc4f24907be92a051`；PR CI #52056954384 与合并后 Core CI #52057127578 均通过；镜像发布 #52057127666 成功。
+- **镜像：** `ghcr.io/banmuxing/guifen-core:sha-5918c6561ee02fc761a4681cc4f24907be92a051`；Digest `sha256:a2f73bea107560c869f1450e2910dd8d019382789fa729622d0ef985e34725de`。
+- **生产边界：** 未部署 Unraid，未执行生产数据库 v33 迁移；生产当前 schema 未经本轮核实。
 
 
 ### Growth Reflection v1：多经历复盘（开发中）
@@ -580,4 +582,6 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - 多事件来源的 Memory 在确认、撤回、删除和证据失效时同步更新全部来源链接。
 - 详细边界见 [Growth Reflection v1](docs/core-growth-reflection-v1.md)。
 - **边界：** 当前为管理员手动触发，不是持续后台自主学习；尚未采集成功任务经验，也没有自动效果归因或长期评测。
-- **状态：** PR/CI/镜像发布与生产部署分别记录；本分支等待 CI 和合并。
+- **代码与验收：** PR [#333](https://github.com/banmuxing/guifen-web-satellite/pull/333) 已合并，merge commit `1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`；PR CI #52058015576 与合并后 Core CI #52058171715 均通过；镜像发布 #52058171809 成功。
+- **镜像：** `ghcr.io/banmuxing/guifen-core:sha-1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`；Digest `sha256:1abfffa52ef32723475e78c80545ca2e7a8e1932762521fc75a2a69cb83c81f4`。
+- **生产边界：** 未部署 Unraid，未执行生产数据库 v34 迁移；生产当前 schema 未经本轮核实。从旧版本升级时需按顺序执行 v33 与 v34，必须先备份完整 Core 数据目录及 Memory deletion ledger，并先在独立副本演练。
