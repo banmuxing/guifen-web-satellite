@@ -92,7 +92,7 @@
 
 - PR [#337](https://github.com/banmuxing/guifen-web-satellite/pull/337) 已合并，merge commit `2bbedc8ab561ed16af7f325c1ec56ef326360256`：仅当 Core 任务计划所有步骤都有证据引用且均被用户明确验收时，记录 `activity_completed`。
 - 不记录普通成功模型调用/工具调用，不复制目标文本、步骤正文或结果摘要；跳过步骤、部分完成或仅到终态均不计为成功经历。测试同时验证了事件可被现有 MemorySourceResolver 作为已核验 `agent_experience` 来源使用。
-- PR CI #1586 已完整通过（依赖审计、构建/测试、Dockerfile/Compose 健康检查一致性、镜像构建与容器持久化 smoke test）；合并后的 CI #1589 与 GHCR 发布 #461 正在运行。生产 v34 仍不包含该改动，必须等新镜像发布并由用户更新 Core 后才进入生产。
+- PR CI #1586 与合并后 Core CI #1589 均完整通过（依赖审计、构建/测试、Dockerfile/Compose 健康检查一致性、镜像构建与容器持久化 smoke test）；GHCR 发布 #461 成功。镜像 `ghcr.io/banmuxing/guifen-core:sha-2bbedc8ab561ed16af7f325c1ec56ef326360256` 已发布，Digest `sha256:7acba311efb7559bab9122f8893482821586b6faf368012bcca466e2939588e7`。生产 v34 仍不包含该改动，须用户更新 Core 后才进入生产。
 
 ### C. 后续阶段建议（不在本 PR 一次性扩张）
 
