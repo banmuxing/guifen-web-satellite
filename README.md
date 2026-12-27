@@ -568,3 +568,16 @@ Core 持有会话历史、消息身份、requestId 与执行状态的唯一权�
 - 详细边界与验收清单见 [Growth Memory v1](docs/core-growth-memory-v1.md)。
 - **重要边界：** 这是自动经历采集 + 人工审核式记忆提案的首个纵向切片，不是自动自我反思、自动偏好更新或完整成长闭环；模型生成经验提案、成功经验归纳和效果评估仍是后续阶段。
 - **状态：** PR/CI/镜像发布和生产部署分别记录；本分支尚待 CI 与合并，生产数据库不应因本 PR 自动迁移。
+
+
+### Growth Reflection v1：多经历复盘（开发中）
+
+- 新增 schema v34：持久化 reflection run、来源事件预留、事件 hash 与候选审计。
+- 新增管理员显式触发的模型复盘 API；只分析同 Principal 下 automatic 且已验证、未被使用或关联记忆的经历。
+- 每次最多 20 条经历、6,000 字符来源预算、8,000 字符 Prompt 上限、最多 3 条候选；候选必须引用至少 2 条真实事件。
+- 模型仅能创建 `project / proposed / unconfirmed` 经验记忆，不具备自动确认、Identity 修改或工具授权能力。
+- run 在模型调用前持久化；Core 重启将 running 标记为 indeterminate，不自动重跑。
+- 多事件来源的 Memory 在确认、撤回、删除和证据失效时同步更新全部来源链接。
+- 详细边界见 [Growth Reflection v1](docs/core-growth-reflection-v1.md)。
+- **边界：** 当前为管理员手动触发，不是持续后台自主学习；尚未采集成功任务经验，也没有自动效果归因或长期评测。
+- **状态：** PR/CI/镜像发布与生产部署分别记录；本分支等待 CI 和合并。
