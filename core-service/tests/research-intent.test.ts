@@ -16,7 +16,8 @@ test("does not classify a plain no-tools/no-search instruction as a research req
     allowSearch: false,
     requiredPageUrls: [],
     requiredGitHubApiUrls: [],
-    requirePageRead: false
+    requirePageRead: false,
+    requireReadme: false
   });
   assert.equal(buildResearchTaskContext(prompt), null);
 });
