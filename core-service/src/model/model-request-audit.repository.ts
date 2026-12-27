@@ -520,6 +520,31 @@ export class ModelRequestAuditRepository {
           " 字符 / " + row.wire_tool_message_utf8_bytes + " UTF-8 字节）。"
         );
       }
+      if (row.dispatched_at === null) {
+        lines.push("  - 最终上下文清单：尚未完成 dispatch，无法确认 Provider 实际收到哪些上下文。");
+      } else {
+        try {
+          const manifest = JSON.parse(row.wire_context_manifest_json) as Array<{ kind?: string; role?: string; characters?: number; sha256?: string }>;
+          const counts = new Map<string, number>();
+          for (const item of manifest) counts.set(String(item.kind ?? "other"), (counts.get(String(item.kind ?? "other")) ?? 0) + 1);
+          const labels: Array<[string, string]> = [
+            ["safety", "安全规则"], ["identity", "身份投影"], ["memory", "长期记忆"],
+            ["continuity", "连续性资料"], ["history_user", "历史用户消息"],
+            ["history_assistant", "历史助手消息"], ["current_user", "当前用户消息"],
+            ["tool_result", "工具结果"], ["system_other", "其他系统上下文"]
+          ];
+          lines.push("  - 最终 HTTP body 上下文清单（只记录类别、长度与哈希，不保存正文）：" +
+            labels.filter(([key]) => (counts.get(key) ?? 0) > 0)
+              .map(([key, label]) => label + " " + counts.get(key)).join("；") +
+            "；消息总数 " + manifest.length + "。");
+          const memoryRefs = JSON.parse(row.wire_context_memory_refs_json) as string[];
+          lines.push("  - 最终 HTTP body 中长期记忆：" + memoryRefs.length +
+            " 条；memory ID：" + (memoryRefs.length ? memoryRefs.join(", ") : "无或未能识别") + "。");
+          lines.push("  - 上下文清单 SHA-256：" + (row.wire_context_manifest_sha256 ?? "未生成") + "。");
+        } catch {
+          lines.push("  - 最终上下文清单：记录无法解析，不能确认各类上下文的最终交付情况。");
+        }
+      }
       if (row.wire_public_page_count !== null && row.wire_public_page_count > 0) {
         lines.push(
           "  - HTTP body 中的网页正文：" + row.wire_public_page_count + " 个；" +
