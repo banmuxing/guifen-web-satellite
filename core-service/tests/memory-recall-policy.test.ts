@@ -29,6 +29,13 @@ describe("Memory recall policy", () => {
     assert.ok(plan.queries.includes("322"));
   });
 
+  it("does not turn ordinary dates into broad memory search terms", () => {
+    const plan = buildMemoryRecallPlan("2026年12月27日天气如何？");
+    assert.equal(plan.queries.includes("2026"), false);
+    assert.equal(plan.queries.includes("12"), false);
+    assert.equal(plan.queries.includes("27"), false);
+  });
+
   it("splits multi-part requests into a bounded set of distinct queries", () => {
     const plan = buildMemoryRecallPlan("项目进度？之前决定了什么？还有哪些待办？");
     assert.equal(plan.queries.length, 4);
