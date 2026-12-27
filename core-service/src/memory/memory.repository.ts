@@ -452,7 +452,7 @@ export class MemoryRepository {
         evidenceKind: "memory_event", evidenceRef: correctionEventId,
         evidenceLocator: "memory:" + input.memoryId,
         actorType: "user", actorId: actor.actorId,
-        verificationStatus: "user_confirmed", verifiedBy: actor.actorId,
+        verificationStatus: "user_confirmed", verifiedBy: actor.actorId!,
         occurredAt: now
       });
     });
