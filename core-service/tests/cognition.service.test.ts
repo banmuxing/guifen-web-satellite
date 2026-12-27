@@ -192,6 +192,56 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("recalls confirmed preference memories when the question has no lexical overlap", async () => {
+    const captured: ModelRequest[] = [];
+    let memoryRepository: MemoryRepository | null = null;
+    const state = setup(async request => {
+      captured.push(request);
+      return response(request);
+    }, undefined, false, undefined, undefined, {}, database => {
+      memoryRepository = new MemoryRepository(database, new MemoryDeletionLedger(database, ":memory:"));
+      return new MemoryService(memoryRepository, new CoreInternalMemoryReadAuthorization());
+    });
+    const now = "2026-12-26T00:00:00.000Z";
+    const source = state.dialogue.acceptUserMessage(
+      "principal-a", state.conversation.id, "preference-memory-source",
+      "用户明确表示希望使用简体中文，并且解释要简洁。"
+    );
+    state.dialogue.completeAssistantMessage("principal-a", source.turn.id, "已记录。");
+    const proposed = memoryRepository!.createProposedMemory({
+      principalId: "principal-a",
+      memoryType: "preference",
+      sensitivity: "ordinary",
+      content: "用户偏好简体中文回复，并喜欢简洁清楚的说明。",
+      confidence: 1,
+      importance: 85,
+      changeReason: "测试已确认偏好记忆召回",
+      sources: [{
+        sourceKind: "assistant_inference",
+        sourceType: "dialogue_message",
+        sourceRef: source.userMessage.id,
+        sourceCapturedAt: now,
+        extractionMethod: "explicit-command"
+      }]
+    }, { principalId: "principal-a", actorType: "system", actorId: null });
+    memoryRepository!.confirmMemory("principal-a", proposed.item.id, {
+      principalId: "principal-a", actorType: "user", actorId: "user-a"
+    });
+    const result = await state.cognition.respond({
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "preference-memory-recall",
+      content: "我平时的偏好是什么？"
+    });
+    assert.equal(result.status, "completed");
+    assert.equal(captured.length, 1);
+    assert.ok(captured[0]!.messages.some(message =>
+      message.role === "system" && message.content.includes("用户偏好简体中文回复")
+    ));
+    assert.ok(result.invocation?.memoryContextRefs.some(reference => reference.memoryId === proposed.item.id));
+    state.database.close();
+  });
+
   it("reports page extraction and Ollama delivery coverage separately in the final audit", () => {
     const pageText = "compose release note ".repeat(100);
     const apiText = JSON.stringify({
