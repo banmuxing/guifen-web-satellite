@@ -157,6 +157,28 @@ describe("CognitionService", () => {
     assert.equal(searchAudit.status, "executed");
     assert.ok(searchAudit.result_count >= 1);
     assert.ok((JSON.parse(searchAudit.memory_refs_json) as string[]).includes(proposed.item.id));
+
+    const auditRepository = new ModelRequestAuditRepository(state.database);
+    const matchedReport = auditRepository.formatForRequest(result.invocation!.id);
+    assert.match(matchedReport, /Core 选中 1 条；最终 HTTP body 交付 1 条；ID 集合匹配/u);
+
+    const withoutMemory = captured[0]!.messages.filter(message =>
+      !(message.role === "system" && message.content.includes("用户已确认的长期记忆"))
+    );
+    const simulatedProviderRequest: ModelRequest = {
+      ...captured[0]!,
+      requestId: result.invocation!.id,
+      messages: withoutMemory
+    };
+    const simulatedAttempt = auditRepository.begin(simulatedProviderRequest, "ollama");
+    simulatedAttempt.onDispatch(JSON.stringify({
+      model: simulatedProviderRequest.model,
+      messages: withoutMemory
+    }));
+    simulatedAttempt.onHttpResponse(200);
+    const mismatchReport = auditRepository.formatForRequest(result.invocation!.id);
+    assert.match(mismatchReport, /Core 选中 1 条；最终 HTTP body 交付 0 条；ID 集合不匹配/u);
+    assert.match(mismatchReport, /Core 已选中但未进入最终 HTTP body/u);
     state.database.close();
   });
 
