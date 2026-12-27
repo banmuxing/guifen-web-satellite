@@ -159,6 +159,16 @@ describe("CognitionService", () => {
     assert.ok((JSON.parse(searchAudit.memory_refs_json) as string[]).includes(proposed.item.id));
 
     const auditRepository = new ModelRequestAuditRepository(state.database);
+    const withMemoryRequest: ModelRequest = {
+      ...captured[0]!,
+      requestId: result.invocation!.id
+    };
+    const matchedAttempt = auditRepository.begin(withMemoryRequest, "ollama");
+    matchedAttempt.onDispatch(JSON.stringify({
+      model: withMemoryRequest.model,
+      messages: withMemoryRequest.messages
+    }));
+    matchedAttempt.onHttpResponse(200);
     const matchedReport = auditRepository.formatForRequest(result.invocation!.id);
     assert.match(matchedReport, /Core 选中 1 条；最终 HTTP body 交付 1 条；ID 集合匹配/u);
 
