@@ -72,7 +72,7 @@ Growth 路由仍受现有 Core Admin LAN、Origin、登录会话和 no-store 边
 - 自动将记忆提案确认为 active；
 - 记忆质量的自动回滚决策。
 
-下一阶段需要单独设计 Growth Reflection：对经过筛选的经历进行分组、证据对照和模型分析，生成可解释的候选提案；候选仍须人工确认。还要建立固定评测集，测量错误复发率、用户纠正后的改善率、错误经验误采纳率和提案准确率。
+Growth Reflection v1 已在独立设计文档 [core-growth-reflection-v1.md](core-growth-reflection-v1.md) 进入实现：管理员手动触发模型分析至少两条已核验经历，生成 project/proposed/unconfirmed 候选。它仍不是持续后台自主学习；成功经验采集、自动效果归因和固定评测集仍属后续工作。
 
 ## 7. 验收清单
 

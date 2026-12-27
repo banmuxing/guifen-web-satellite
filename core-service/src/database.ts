@@ -30,6 +30,7 @@ import { modelOllamaProviderMigrationV30 } from "./model/model-ollama-provider.m
 import { modelTokenBudgetAuditMigrationV31 } from "./model/model-token-budget-audit.migrations.js";
 import { modelRequestContextManifestMigrationV32 } from "./model/model-request-context-manifest.migrations.js";
 import { growthExperienceLedgerMigrationV33 } from "./growth/growth-experience.migrations.js";
+import { growthReflectionMigrationV34 } from "./growth/growth-reflection.migrations.js";
 
 export const coreMigrations: CoreMigration[] = [
   identityMigrationV1, dialogueMigrationV2, cognitionMigrationV3, memoryMigrationV4,
@@ -48,7 +49,8 @@ export const coreMigrations: CoreMigration[] = [
   modelOllamaProviderMigrationV30,
   modelTokenBudgetAuditMigrationV31,
   modelRequestContextManifestMigrationV32,
-  growthExperienceLedgerMigrationV33
+  growthExperienceLedgerMigrationV33,
+  growthReflectionMigrationV34
 ];
 
 export type CoreDatabase = InstanceType<typeof Database>;

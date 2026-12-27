@@ -38,6 +38,9 @@ import { createWeatherTool } from "./external-tools/weather.tool.js";
 import { SearXNGSearchProvider } from "./research/searxng.provider.js";
 import { createResearchTools } from "./research/research.tools.js";
 import { TaskPlanRepository } from "./planning/task-plan.repository.js";
+import { GrowthReflectionRepository } from "./growth/growth-reflection.repository.js";
+import { GrowthReflectionService } from "./growth/growth-reflection.service.js";
+import { registerAdminGrowthReflectionRoutes } from "./admin/admin-growth-reflection.routes.js";
 
 export interface BuildAppOptions {
   databasePath?: string;
@@ -133,6 +136,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const memoryReflectionService = new MemoryReflectionService(
     new MemoryReflectionRepository(database), modelService, reflectionMemoryService
   );
+  const growthReflectionRepository = new GrowthReflectionRepository(database);
+  const growthReflectionService = new GrowthReflectionService(
+    database, growthReflectionRepository, modelService, memoryRepository
+  );
   const externalTools = new ExternalToolRegistry();
   externalTools.register(createWeatherTool());
   const searxngBaseUrl = process.env.CORE_SEARXNG_BASE_URL?.trim();
@@ -191,8 +198,10 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     allowedOrigin
   });
   registerAdminRoutes(app, { database, devices: deviceService, deletionLedger, identity: identityService, memories: memoryRepository, modelCredentials: modelCredentialRepository, modelRuntimeSettings, modelService, modelConfig, modelFetch: options.modelFetch, modelBudgets, modelBudgetGuard, modelRouting: modelRoutingRepository, taskPlans: taskPlanRepository, memoryReflection: memoryReflectionService });
+  registerAdminGrowthReflectionRoutes(app, growthReflectionService);
 
   memoryReflectionService.start();
+  growthReflectionService.start();
 
   app.get("/health/live", async () => ({
     status: "alive",
