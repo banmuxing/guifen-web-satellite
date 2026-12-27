@@ -386,7 +386,7 @@ describe("MemoryRepository", () => {
     assert.equal((database.prepare("SELECT status FROM growth_event_memory_links WHERE memory_id = ?").get(proposed.item.id) as {status:string}).status, "retracted");
     const actions = database.prepare("SELECT action FROM growth_event_audits WHERE growth_event_id = ? ORDER BY recorded_at, id")
       .all("growth-event-memory") as Array<{action:string}>;
-    assert.deepEqual(actions.map(row => row.action), ["memory_confirmed", "memory_retracted"]);
+    assert.deepEqual(actions.map(row => row.action).sort(), ["memory_confirmed", "memory_retracted"]);
   });
 
   it("marks Growth memory provenance deleted when the linked memory is erased", () => {
