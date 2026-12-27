@@ -512,3 +512,28 @@ CognitionService 负责将 active Identity、Dialogue turn、受授权 Memory �
 ## Core 模型上下文预算（2026-12-26）
 
 上下文窗口、任务输出预留与输入预算由 Core 分层控制。生产 Ollama 16K 对齐要求及 DeepSeek 8K/32K 任务预算见 [Core 模型上下文预算策略](../docs/core-model-context-budget-policy.md)。默认环境值保持兼容旧 4K 部署；生产配置必须显式与 Windows Ollama 桌面 Context Length 对齐。
+
+## 2026-12-27：研究工具真实性 P0（开发中）
+
+本轮生产审计发现一次明确研究请求被 research-policy.ts 误分类为能力测试，导致 Cognition 没有向模型提供研究工具；该轮没有模型工具调用、没有 Core 研究执行记录、没有网页读取记录，但模型生成了声称已研究的报告。
+
+P0 以当前 core/main 为基线修复，不引入第二套 Agent Runtime：
+
+- 明确的“实际调用/执行/检索/读取 README、仓库、源码或官方文档”优先识别为真实研究请求。
+- requirePageRead 要求至少一项成功的实际页面正文读取；搜索摘要不能代替 README/网页正文。
+- 复用现有 Core 证据门：没有实际执行或必要页面证据时，不交付模型声称已完成的研究结论。
+- 保留纯能力讨论、研究设计、历史证据审计和禁止联网场景的原有边界。
+
+### 现有数据库结构复核
+
+P0 不新增 schema。现有迁移已具备：
+
+- v18 research_tool_executions：工具执行状态、顺序、输入/结果哈希、目标 URL、缓存复用、耗时、错误码和受限摘要。
+- v20 model_request_audits：模型请求消息与工具结果交付统计、HTTP body 哈希、delivery_integrity_match。
+- v22：工具是否提供给模型、是否进入实际 wire request、模型返回工具调用及供应商原生调用审计。
+- v26：研究工具执行与任务计划步骤关联。
+
+完整设计与借鉴依据见 [Core Agent 架构调研与升级方案](docs/core-agent-architecture-benchmark-2026-12-18.md) 和 [Core 独立联网研究模块](docs/independent-web-research.md)。
+
+**状态边界：** 当前为 P0 修复分支；CI、合并、镜像发布和生产部署尚未由本节声明完成。不得把代码提交或 CI 通过说成生产已修复。
+
