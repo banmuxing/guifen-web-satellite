@@ -102,7 +102,7 @@ function buildWireContextManifest(messages: unknown[]): {
   manifest: WireContextManifestEntry[];
   memoryRefs: string[];
 } {
-  const latestUserIndex = messages.reduce((latest, value, index) =>
+  const latestUserIndex = messages.reduce<number>((latest, value, index) =>
     isRecord(value) && value.role === "user" ? index : latest, -1);
   const manifest: WireContextManifestEntry[] = [];
   const memoryRefs = new Set<string>();
