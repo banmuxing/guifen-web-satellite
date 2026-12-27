@@ -55,7 +55,7 @@ Core 会：
 - 写入一条 `proposed/unconfirmed` 记忆；
 - 建立 `growth_event_memory_links` 关联，并写入 `memory_proposed` 审计。
 
-这一步是审核式提案，不是自动记忆写入。现有 `POST /admin/api/memories/:memoryId/confirm` 仍是独立确认门槛。确认后链接变为 active；撤回变为 retracted；删除变为 deleted。删除仍受独立 Memory deletion ledger 保护。
+这一步是审核式提案，不是自动记忆写入。现有 `POST /admin/api/memories/:memoryId/confirm` 仍是独立确认门槛。确认后链接变为 active；撤回变为 retracted；删除变为 deleted。若用户删除了某条作为纠正证据来源的原始记忆，Core 会解除该纠正事件的验证状态，并撤回依赖它的 Growth 派生记忆，防止被删除来源继续支撑已激活记忆。删除仍受独立 Memory deletion ledger 保护。
 
 ## 5. 隐私与权限
 
@@ -84,5 +84,6 @@ Growth 路由仍受现有 Core Admin LAN、Origin、登录会话和 no-store 边
 - [ ] completed model invocation 不能作为失败经验核验通过。
 - [ ] 已验证事件可生成 proposed/unconfirmed Memory。
 - [ ] 用户确认、撤回、删除同步更新 Growth link 状态。
+- [ ] 删除作为纠正证据来源的原始记忆时，相关 Growth 事件失效，派生记忆被撤回且不再召回。
 - [ ] Core CI、依赖审计、Docker build 和持久化 smoke test 通过。
 - [ ] 镜像发布后，仍需独立备份与生产迁移验收；不得把 CI/发布等同于生产部署。
