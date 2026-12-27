@@ -4,7 +4,18 @@ export interface MemoryRecallPlan {
   readonly continuityIntent: boolean;
 }
 
-const CONTINUITY_INTENT = /(?:继续|接着|上次|之前|我们(?:的)?项目|项目(?:进度|状态|计划|决定)|做到哪|进展|待办|阻塞|遗留|已经决定|之前讨论|历史决定)/u;\nconst PREFERENCE_INTENT = /(?:我的偏好|我喜欢什么|我更喜欢什么|我平时的习惯|我的习惯|我有什么习惯|我希望你(?:以后|今后|始终)|我不喜欢什么)/u;\n\nfunction identifierCandidates(value: string): string[] {\n  const matches = value.match(/(?:#\\s*)?\\d{2,}|[A-Za-z][A-Za-z0-9._/-]{2,}/gu) ?? [];\n  const candidates: string[] = [];\n  for (const match of matches) {\n    candidates.push(match);\n    if (match.startsWith("#")) candidates.push(match.replace(/^#\\s*/u, ""));\n  }\n  return [...new Set(candidates)];\n}
+const CONTINUITY_INTENT = /(?:继续|接着|上次|之前|我们(?:的)?项目|项目(?:进度|状态|计划|决定)|做到哪|进展|待办|阻塞|遗留|已经决定|之前讨论|历史决定)/u;
+const PREFERENCE_INTENT = /(?:我的偏好|我喜欢什么|我更喜欢什么|我平时的习惯|我的习惯|我有什么习惯|我希望你(?:以后|今后|始终)|我不喜欢什么)/u;
+
+function identifierCandidates(value: string): string[] {
+  const matches = value.match(/(?:#\s*)?\d{2,}|[A-Za-z][A-Za-z0-9._/-]{2,}/gu) ?? [];
+  const candidates: string[] = [];
+  for (const match of matches) {
+    candidates.push(match);
+    if (match.startsWith("#")) candidates.push(match.replace(/^#\s*/u, ""));
+  }
+  return [...new Set(candidates)];
+}
 
 /**
  * Build a bounded, deterministic recall plan. This is deliberately lexical:
@@ -40,7 +51,10 @@ export function buildMemoryRecallPlan(rawQuery: string): MemoryRecallPlan {
 
   return {
     queries,
-    priorityMemoryTypes: [\n      ...(continuityIntent ? ["project" as const, "commitment" as const] : []),\n      ...(preferenceIntent ? ["preference" as const] : [])\n    ],
+    priorityMemoryTypes: [
+      ...(continuityIntent ? ["project" as const, "commitment" as const] : []),
+      ...(preferenceIntent ? ["preference" as const] : [])
+    ],
     continuityIntent
   };
 }
