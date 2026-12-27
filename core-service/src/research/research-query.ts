@@ -13,9 +13,7 @@ export function isSafeSearchQuery(value: string): boolean {
 
 export function extractExplicitSearchQuery(userText: string): string | null {
   const text = userText.trim();
-  if (!isSafeSearchQuery(text)) {
-    return null;
-  }
+  if (!text) return null;
   // Natural Chinese requests commonly begin with "我想研究一下如何……".
   // Recognize these explicit first-person research intents so Core can perform
   // its deterministic search path instead of relying on the model to volunteer
