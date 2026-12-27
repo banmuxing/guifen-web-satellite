@@ -189,7 +189,8 @@ export class GrowthReflectionService {
           itemCount += 1;
           continue;
         }
-        const exact = this.memories.searchMemories(principalId, candidate.content, {
+        const searchQuery = Array.from(candidate.content).slice(0, 200).join("");
+        const exact = this.memories.searchMemories(principalId, searchQuery, {
           memoryTypes: [candidate.memoryType], limit: 5
         }).find(result => normalizeContent(result.memory.currentVersion?.content ?? "") === normalizeContent(candidate.content));
         if (exact) {
@@ -201,7 +202,7 @@ export class GrowthReflectionService {
           itemCount += 1;
           continue;
         }
-        const related = this.memories.searchMemories(principalId, candidate.content, {
+        const related = this.memories.searchMemories(principalId, searchQuery, {
           memoryTypes: [candidate.memoryType], limit: 5
         });
         const now = new Date().toISOString();
