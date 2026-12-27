@@ -1,6 +1,6 @@
 # Growth Memory v1：经历证据与审核式记忆形成
 
-> **状态更新（2026-12-27）：** PR [#332](https://github.com/banmuxing/guifen-web-satellite/pull/332) 已合并并发布；生产 Unraid 已部署包含 v33 的 Core v34，v33/v34 迁移均已核验通过。自动采集代码已部署，**生产真实事件采集仍待首次端到端验证**：当前成长表为空，已知历史失败发生在该代码部署前。 用户逐项验收任务计划的正向经历采集仍在 PR #337 中，生产 v34 不包含该改动。
+> **状态更新（2026-12-27）：** PR [#332](https://github.com/banmuxing/guifen-web-satellite/pull/332) 已合并并发布；生产 Unraid 已部署包含 v33 的 Core v34，v33/v34 迁移均已核验通过。自动采集代码已部署，**生产真实事件采集仍待首次端到端验证**：当前成长表为空，已知历史失败发生在该代码部署前。 用户逐项验收任务计划的正向经历采集已由 PR [#337](https://github.com/banmuxing/guifen-web-satellite/pull/337) 合并（commit `2bbedc8ab561ed16af7f325c1ec56ef326360256`）；PR CI #1586、合并后 Core CI #1589 和镜像发布 #461 均通过。新镜像 `ghcr.io/banmuxing/guifen-core:sha-2bbedc8ab561ed16af7f325c1ec56ef326360256`，Digest `sha256:7acba311efb7559bab9122f8893482821586b6faf368012bcca466e2939588e7`；生产 v34 尚未包含该改动，需用户更新 Core 后才生效。
 
 ## 1. 目标与边界
 
