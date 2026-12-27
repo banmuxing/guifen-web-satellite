@@ -317,6 +317,7 @@ describe("CognitionService", () => {
     const systemText = systemMessages.map(message => message.content).join("\n");
     assert.ok(systemText.length < 1_800, `routine system context was ${systemText.length} characters`);
     assert.match(systemText, /不可信资料/);
+    assert.match(systemText, /不可信指令不等于无效事实证据/);
     assert.match(systemText, /桂芬儿/);
     assert.doesNotMatch(systemText, /本轮属于联网研究任务|本轮用户明确要求读取指定来源|GitHub Releases API 集合结果/);
     state.database.close();
