@@ -939,11 +939,14 @@ Core 阶段2已合并至 `core/main`：PR [#229](https://github.com/banmuxing/gu
 
 - 模型不能自行确认成长记忆，不能修改 Identity、权限或工具授权。
 - 反思仅分析 Core 自动采集的已验证经历，不读取原始用户消息、Prompt、工具参数或网页正文。
-- 当前为管理员手动触发，不是持续后台自主学习；成功任务经验、自动效果评估、长期目标与成长质量固定评测仍待实现。
+- 当前为管理员手动触发，不是持续后台自主学习；用户逐项验收的完整任务计划正向经历采集正在 Core PR [#337](https://github.com/banmuxing/guifen-web-satellite/pull/337) 中推进；长期效果随访、目标达成归因与成长质量固定评测仍待实现。
 - 用户删除作为纠正证据的原始记忆时，相关成长事件失效，派生记忆会被撤回。
 
 ### 发布与生产边界
 
 - Growth Memory v1 镜像：`ghcr.io/banmuxing/guifen-core:sha-5918c6561ee02fc761a4681cc4f24907be92a051`，Digest `sha256:a2f73bea107560c869f1450e2910dd8d019382789fa729622d0ef985e34725de`。
 - Growth Reflection v1 镜像：`ghcr.io/banmuxing/guifen-core:sha-1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`，Digest `sha256:1abfffa52ef32723475e78c80545ca2e7a8e1932762521fc75a2a69cb83c81f4`。
-- **生产 Core 尚未部署这些镜像，生产数据库当前 schema 未经本轮核实。** 不得将 CI、镜像发布或仓库 schema v34 误认为 Unraid 已完成迁移。生产部署前必须备份完整 Core 数据目录与 Memory deletion ledger，并在独立副本演练 v33、v34 和恢复流程。
+- **生产验收已完成（2026-12-27）：** 用户已在 Unraid 部署 Core v34 镜像 `ghcr.io/banmuxing/guifen-core:sha-1221692658a7863e8bf4ddf1f2f7b64c4d5b954a`；容器 `running / healthy`，启动时间 `2026-12-27T05:15:20.708415144Z`。
+- 生产数据库已从 v31 连续应用 v32、v33、v34；六张 Growth/Reflection 表均存在；`PRAGMA integrity_check` 返回 `ok`，`PRAGMA foreign_key_check` 无异常。
+- **当前真实状态：** Growth 相关表仍为空；已检查的模型失败/不确定记录与研究工具失败记录均发生在 v33 Growth 采集代码部署前，不能作为部署后采集验收。Growth v1 代码已部署，但生产真实事件采集仍待首次端到端验证。Reflection 尚未运行，也没有触发模型调用，因为当前没有至少两条可用的新经历。
+- **版本边界：** PR #337 的用户逐项验收任务计划正向经历采集尚未进入生产 v34；须等待 PR 合并、CI、镜像发布和下一次 Core 更新。不得把代码合并或镜像发布等同于生产部署。
