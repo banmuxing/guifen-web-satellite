@@ -21,7 +21,7 @@ describe("Core Context Manager v1", () => {
     assert.deepEqual(result.messages.map(message => message.content), [
       system, identity, "之前的问题", "之前的回答", "当前问题"
     ]);
-    assert.equal(result.policyVersion, 1);
+    assert.equal(result.policyVersion, 2);
   });
 
   it("prioritizes confirmed memory before continuity and history when it fits", () => {
@@ -81,7 +81,7 @@ describe("Core Context Manager v1", () => {
     });
     assert.deepEqual(result, {
       ok: false,
-      policyVersion: 1,
+      policyVersion: 2,
       errorCode: "CONTEXT_REQUIRED_SECTIONS_EXCEED_BUDGET"
     });
   });
