@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { CoreDatabase } from "../database.js";
+import { recordAutomaticGrowthExperience } from "../growth/growth-event.repository.js";
 
 export type TaskPlanStatus = "proposed" | "active" | "blocked" | "completed" | "cancelled";
 export type TaskStepStatus = "pending" | "ready" | "in_progress" | "awaiting_verification" | "blocked" | "completed" | "failed" | "skipped";
@@ -412,6 +413,39 @@ export class TaskPlanRepository {
             .run(now, now, input.planId, input.principalId);
           this.appendEvent({ planId: input.planId, principalId: input.principalId,
             eventType: "plan_completed", actorType: "system", now });
+          const completion = this.database.prepare(`
+            SELECT COUNT(*) AS total,
+              SUM(CASE WHEN status = 'completed' AND verification_status = 'human_confirmed'
+                AND json_array_length(evidence_refs_json) > 0 THEN 1 ELSE 0 END) AS verified
+            FROM task_plan_steps WHERE plan_id = ? AND principal_id = ?
+          `).get(input.planId, input.principalId) as { total: number; verified: number };
+          // Only a fully completed plan whose every step has explicit human verification
+          // becomes a positive Growth experience. Skipped or merely terminal plans do not.
+          if (completion.total >= 2 && completion.verified === completion.total) {
+            const planEvidence = this.database.prepare(
+              "SELECT plan_sha256 FROM task_plans WHERE id = ? AND principal_id = ? AND status = 'completed'"
+            ).get(input.planId, input.principalId) as { plan_sha256: string } | undefined;
+            if (!planEvidence) throw new Error("TASK_PLAN_COMPLETION_EVIDENCE_MISSING");
+            recordAutomaticGrowthExperience(this.database, {
+              principalId: input.principalId,
+              eventType: "activity_completed",
+              subject: "用户验收完成的任务计划",
+              summary: "任务计划已完成；" + completion.verified + " 个步骤均有用户确认和证据引用。",
+              evidenceKind: "user_confirmation",
+              evidenceRef: "task_plan:" + input.planId,
+              details: {
+                planId: input.planId,
+                planSha256: planEvidence.plan_sha256,
+                totalSteps: completion.total,
+                userVerifiedSteps: completion.verified
+              },
+              actorType: "user",
+              actorId: input.actorId,
+              verificationStatus: "user_confirmed",
+              verifiedBy: input.actorId,
+              occurredAt: now
+            });
+          }
         }
       }
       this.appendEvent({ planId: input.planId, principalId: input.principalId, stepId: input.stepId,
