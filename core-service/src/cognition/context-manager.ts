@@ -1,6 +1,6 @@
 import type { ModelMessage } from "../model/model.types.js";
 
-export const CONTEXT_POLICY_VERSION = 1;
+export const CONTEXT_POLICY_VERSION = 2;
 export const CONTEXT_MAX_CHARACTERS = 16_000;
 
 export interface ContextAssemblyInput {
