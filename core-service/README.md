@@ -520,7 +520,7 @@ CognitionService 负责将 active Identity、Dialogue turn、受授权 Memory �
 P0 以当前 core/main 为基线修复，不引入第二套 Agent Runtime：
 
 - 明确的“实际调用/执行/检索/读取 README、仓库、源码或官方文档”优先识别为真实研究请求。
-- requirePageRead 要求至少一项成功的实际页面正文读取；搜索摘要不能代替 README/网页正文。
+- requirePageRead 要求至少一项成功的实际页面正文读取；点名 README 时，requireReadme 进一步要求成功读取 URL 路径指向 README 文件的页面，任意其他页面不能替代。搜索摘要不能代替 README/网页正文。
 - 复用现有 Core 证据门：没有实际执行或必要页面证据时，不交付模型声称已完成的研究结论。
 - 保留纯能力讨论、研究设计、历史证据审计和禁止联网场景的原有边界。
 
