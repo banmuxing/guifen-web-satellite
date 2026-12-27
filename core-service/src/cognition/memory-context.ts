@@ -15,7 +15,7 @@ export interface MemoryContextReference {
 export interface MemoryContextSnapshot {
   policyVersion: number;
   references: MemoryContextReference[];
-  message: { role: "system"; content: string } | null;
+  message: { role: "system"; content: string; contextPriority: "required" } | null;
   characterCount: number;
 }
 
@@ -85,7 +85,7 @@ export function buildMemoryContext(results: MemorySearchResult[]): MemoryContext
   return {
     policyVersion: MEMORY_CONTEXT_POLICY_VERSION,
     references,
-    message: { role: "system", content },
+    message: { role: "system", content, contextPriority: "required" },
     characterCount: codePointLength(content)
   };
 }
