@@ -65,7 +65,7 @@ stat -c '%A %U:%G %n' "$ROOT" "$ROOT/data" "$ROOT/secrets" "$ROOT/runner" "$ROOT
 使用已发布并经过 CI 的 `core/main` 镜像，固定完整 tag 与 digest；不要使用 `edge` 或其他浮动 tag：
 
 ```bash
-export GUIFEN_EVAL_CORE_IMAGE='ghcr.io/banmuxing/guifen-core:sha-6fccbdd5d6e6379f2a81f36b43a50d7a79b122f1@sha256:6fb70a75ec8bf3eb700fa464e60fe9865d36d228858c38eab3bcb7c4edfbe8ae'
+export GUIFEN_EVAL_CORE_IMAGE='ghcr.io/banmuxing/guifen-core:sha-8e57332dc8a2306ae29c3422623d3dc3d62234c8@sha256:2eefbd63fac22a6c164463602256db4a1121a693f0f61a29b1714c21d71bf094'
 docker compose -p guifen-p55-eval -f compose.yaml config
 ```
 
