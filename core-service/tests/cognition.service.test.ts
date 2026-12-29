@@ -15,6 +15,8 @@ import { CoreInternalMemoryReadAuthorization } from "../src/memory/internal-read
 import { ExternalToolRegistry } from "../src/external-tools/external-tool.registry.js";
 import { ModelProviderError } from "../src/model/model.error.js";
 import { ModelService } from "../src/model/model.service.js";
+import { OllamaAdapter } from "../src/model/ollama.adapter.js";
+import type { FetchLike } from "../src/model/deepseek.adapter.js";
 import { ModelRequestAuditRepository } from "../src/model/model-request-audit.repository.js";
 import { TaskPlanRepository } from "../src/planning/task-plan.repository.js";
 import { ResearchExecutionRepository } from "../src/cognition/research-execution.repository.js";
@@ -75,7 +77,7 @@ function createReadOnlyTools(onExecute: () => void = () => undefined) {
   return tools;
 }
 
-function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false, memoryReflection?: MemoryReflectionService, providerIdOverride?: string, runtimeOverrides: Partial<Pick<ModelRuntimeConfig, "ollamaContextWindowTokens" | "ollamaContextSafetyMarginTokens" | "ollamaMaxInputTokens">> = {}, memoryFactory?: (database: ReturnType<typeof openDatabase>) => MemoryService) {
+function setup(generate: (request: ModelRequest) => Promise<ModelResponse>, tools?: ExternalToolRegistry, supportsNativeWebSearch = false, memoryReflection?: MemoryReflectionService, providerIdOverride?: string, runtimeOverrides: Partial<Pick<ModelRuntimeConfig, "ollamaContextWindowTokens" | "ollamaContextSafetyMarginTokens" | "ollamaMaxInputTokens" | "researchTimeoutMs">> = {}, memoryFactory?: (database: ReturnType<typeof openDatabase>) => MemoryService) {
   const { databasePath } = openTestDatabase();
   const database = openDatabase(databasePath);
   const identity = new IdentityService(database);
@@ -2994,6 +2996,107 @@ describe("CognitionService", () => {
     assert.equal(readUrls[0], "https://github.com/banmuxing/guifen-web-satellite/blob/core/main/README.md");
     assert.match(result.assistantMessage?.content ?? "", /已读取公开仓库 README/);
     assert.doesNotMatch(result.assistantMessage?.content ?? "", /用户要求的 README 文件未成功读取/);
+    state.database.close();
+  });
+
+  it("preserves successful Core research evidence when Ollama dispatch times out and replay does not repeat the search", async () => {
+    const tools = new ExternalToolRegistry();
+    let searchExecutions = 0;
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => {
+        searchExecutions += 1;
+        return {
+          results: [{ title: "Example official release index", snippet: "A bounded public search result." }]
+        };
+      }
+    });
+
+    let fetchCalls = 0;
+    let dispatchedBody = "";
+    const fetchImpl: FetchLike = async (_input, init) => {
+      fetchCalls += 1;
+      dispatchedBody = String(init?.body ?? "");
+      const signal = init?.signal;
+      if (!signal) throw new Error("Ollama adapter did not provide its timeout signal");
+      return await new Promise<Response>((_resolve, reject) => {
+        const abort = () => reject(new Error("simulated socket abort after Ollama timeout"));
+        if (signal.aborted) abort();
+        else signal.addEventListener("abort", abort, { once: true });
+      });
+    };
+    const state = setup(
+      async request => response(request),
+      tools,
+      false,
+      undefined,
+      undefined,
+      {
+        ollamaContextWindowTokens: 16_384,
+        ollamaContextSafetyMarginTokens: 384,
+        ollamaMaxInputTokens: 12_288,
+        researchTimeoutMs: 5
+      }
+    );
+    state.model.setProvider(new OllamaAdapter({ modelId: "qwen3.5:9b-q4_K_M" }, fetchImpl));
+    state.model.setSelectedModelId("qwen3.5:9b-q4_K_M");
+
+    const input = {
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-success-model-timeout",
+      content: "请联网搜索 Example 项目的最新正式版本"
+    };
+
+    const first = await state.cognition.respond(input);
+    const replay = await state.cognition.respond(input);
+
+    assert.equal(first.status, "indeterminate");
+    assert.equal(first.invocation?.errorKind, "timeout");
+    assert.equal(first.invocation?.errorCode, "MODEL_TIMEOUT");
+    assert.equal(replay.status, "indeterminate");
+    assert.equal(replay.duplicate, true);
+    assert.equal(fetchCalls, 1, "replay must not dispatch Ollama again");
+    assert.equal(searchExecutions, 1, "replay must not execute the successful Core search again");
+
+    const invocationId = first.invocation?.id;
+    assert.ok(invocationId);
+    const executions = state.database.prepare(
+      "SELECT tool_id, status, reused FROM research_tool_executions WHERE invocation_id = ? ORDER BY sequence_no"
+    ).all(invocationId) as Array<{ tool_id: string; status: string; reused: number }>;
+    assert.deepEqual(executions, [{ tool_id: "web_search", status: "succeeded", reused: 0 }]);
+
+    const wire = JSON.parse(dispatchedBody) as {
+      messages: Array<{ role: string; content?: string }>;
+    };
+    const toolMessage = wire.messages.find(message => message.role === "tool");
+    assert.ok(toolMessage?.content, "the actual Ollama HTTP body must contain the Core search result");
+    const delivered = JSON.parse(toolMessage.content) as {
+      toolId: string; ok: boolean; data: { results: Array<{ title: string }> };
+    };
+    assert.equal(delivered.toolId, "web_search");
+    assert.equal(delivered.ok, true);
+    assert.equal(delivered.data.results[0]?.title, "Example official release index");
+
+    const audits = state.database.prepare(
+      "SELECT attempt_no, dispatch_status, http_status, tool_message_count, wire_tool_message_count, error_kind, error_code FROM model_request_audits WHERE request_id = ?"
+    ).all(invocationId) as Array<Record<string, unknown>>;
+    assert.equal(audits.length, 1, "replay must not create a second model-request audit attempt");
+    assert.deepEqual(audits[0], {
+      attempt_no: 0,
+      dispatch_status: "indeterminate",
+      http_status: null,
+      tool_message_count: 1,
+      wire_tool_message_count: 1,
+      error_kind: "timeout",
+      error_code: null
+    });
     state.database.close();
   });
 
