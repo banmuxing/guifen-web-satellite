@@ -2,11 +2,17 @@
 
 状态：P5.5 代码已合并至 `core/main`，隔离部署模板与零费用 Runner/聚合账单结算 CLI 已发布；**尚未在 Unraid 部署验收，也未执行真实模型评测**。本环境只允许独立隔离部署，严禁连接生产 Core。
 
-发布依据：PR [#275](https://github.com/banmuxing/guifen-web-satellite/pull/275) 已合并，合并提交 `a8d83cd3fca93ae0e556c08ef0227cdfdc2ae949`，CI 与 GHCR 发布成功。后续 `core/main` 提交 `6fccbdd5d6e6379f2a81f36b43a50d7a79b122f1` 继续包含 P5.5 能力，并修复了明确禁止联网工具的意图识别；其不可变镜像为：
+发布依据：PR [#275](https://github.com/banmuxing/guifen-web-satellite/pull/275) 已合并，合并提交 `a8d83cd3fca93ae0e556c08ef0227cdfdc2ae949`，CI 与 GHCR 发布成功。后续 `core/main` 的 P0 研究真实性测试已由 PR #346 合并（运行逻辑测试提交 `0aab69f68047e871ef322a7f55c222415bc920aa`）。随后 README 与架构文档提交 `8f398f52efc2971eae3b85f071b7c712801cf34b`、`8e57332dc8a2306ae29c3422623d3dc3d62234c8` 通过 CI，并触发了文档版本镜像发布。当前 `core/main` 对应的不可变镜像为：
 
-`ghcr.io/banmuxing/guifen-core:sha-6fccbdd5d6e6379f2a81f36b43a50d7a79b122f1@sha256:6fb70a75ec8bf3eb700fa464e60fe9865d36d228858c38eab3bcb7c4edfbe8ae`
+`ghcr.io/banmuxing/guifen-core:sha-8e57332dc8a2306ae29c3422623d3dc3d62234c8@sha256:2eefbd63fac22a6c164463602256db4a1121a693f0f61a29b1714c21d71bf094`
+
+**镜像说明：** `8e57332...` 是文档提交；该镜像包含此前已合并的 P0 代码，但这次构建本身没有新增运行逻辑。镜像发布与隔离部署验收是两个独立状态。
 
 本目录只定义独立评测 Core 的容器边界，不会自动运行基准题或调用模型。镜像已发布不代表隔离环境已部署，更不代表已获准运行真实模型评测。
+
+## 与 P0 三层验证的关系
+
+本目录的 P5.5 Runner 是后续可选的模型能力评测设施，不是 P0 研究工具真实性验收的前置条件。P0 的前两层应先通过 Core 内部自动化测试与隔离 API 集成测试完成；这两层不需要 Provider Key，也不需要 Runner `execute`。生产 Core + Satellite 的第三层仅在前两层通过后走正常业务流程，且只读核验生产账本，不做故障注入。不要为了接入隔离 Core 而修改 Caddy、生产 TLS 或生产配对配置。
 
 ## 安全边界
 
