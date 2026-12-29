@@ -2997,4 +2997,83 @@ describe("CognitionService", () => {
     state.database.close();
   });
 
+  it("preserves successful Core research evidence when model dispatch times out and replay does not repeat the search", async () => {
+    const tools = new ExternalToolRegistry();
+    let searchExecutions = 0;
+    tools.register({
+      id: "web_search",
+      description: "Search public sources",
+      permission: "public_read",
+      trust: "untrusted_public_data",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      inputSchema: (value): value is { query: string } =>
+        typeof value === "object" && value !== null && "query" in value && typeof value.query === "string",
+      execute: async () => {
+        searchExecutions += 1;
+        return {
+          results: [{ title: "Example official release index", snippet: "A bounded public search result." }]
+        };
+      }
+    });
+
+    let dispatchedBody = "";
+    const state = setup(async request => {
+      dispatchedBody = JSON.stringify({ model: request.model, messages: request.messages });
+      request.audit?.onDispatch(dispatchedBody);
+      throw new ModelProviderError("timeout", "simulated timeout after dispatch");
+    }, tools);
+    const input = {
+      principalId: "principal-a",
+      conversationId: state.conversation.id,
+      requestId: "research-success-model-timeout",
+      content: "请联网搜索 Example 项目的最新正式版本"
+    };
+
+    const first = await state.cognition.respond(input);
+    const replay = await state.cognition.respond(input);
+
+    assert.equal(first.status, "indeterminate");
+    assert.equal(first.invocation?.errorKind, "timeout");
+    assert.equal(first.invocation?.errorCode, "MODEL_TIMEOUT");
+    assert.equal(replay.status, "indeterminate");
+    assert.equal(replay.duplicate, true);
+    assert.equal(state.getCalls(), 1, "replay must not dispatch the model again");
+    assert.equal(searchExecutions, 1, "replay must not execute the successful search again");
+
+    const invocationId = first.invocation?.id;
+    assert.ok(invocationId);
+    const executions = state.database.prepare(
+      "SELECT tool_id, status, reused FROM research_tool_executions WHERE invocation_id = ? ORDER BY sequence_no"
+    ).all(invocationId) as Array<{ tool_id: string; status: string; reused: number }>;
+    assert.deepEqual(executions, [{ tool_id: "web_search", status: "succeeded", reused: 0 }]);
+
+    const wire = JSON.parse(dispatchedBody) as {
+      messages: Array<{ role: string; content?: string }>;
+    };
+    const toolMessage = wire.messages.find(message => message.role === "tool");
+    assert.ok(toolMessage?.content, "the dispatched model body must contain the Core search result");
+    const delivered = JSON.parse(toolMessage.content) as {
+      toolId: string; ok: boolean; data: { results: Array<{ title: string }> };
+    };
+    assert.equal(delivered.toolId, "web_search");
+    assert.equal(delivered.ok, true);
+    assert.equal(delivered.data.results[0]?.title, "Example official release index");
+
+    const audits = state.database.prepare(
+      "SELECT attempt_no, dispatch_status, http_status, tool_message_count, wire_tool_message_count, delivery_integrity_match, error_kind, error_code FROM model_request_audits WHERE request_id = ?"
+    ).all(invocationId) as Array<Record<string, unknown>>;
+    assert.equal(audits.length, 1, "replay must not create a second model-request audit attempt");
+    assert.deepEqual(audits[0], {
+      attempt_no: 0,
+      dispatch_status: "indeterminate",
+      http_status: null,
+      tool_message_count: 1,
+      wire_tool_message_count: 1,
+      delivery_integrity_match: 1,
+      error_kind: "timeout",
+      error_code: "MODEL_TIMEOUT"
+    });
+    state.database.close();
+  });
+
 });
