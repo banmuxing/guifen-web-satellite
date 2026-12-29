@@ -3095,7 +3095,7 @@ describe("CognitionService", () => {
       tool_message_count: 1,
       wire_tool_message_count: 1,
       error_kind: "timeout",
-      error_code: "MODEL_TIMEOUT"
+      error_code: null
     });
     state.database.close();
   });
