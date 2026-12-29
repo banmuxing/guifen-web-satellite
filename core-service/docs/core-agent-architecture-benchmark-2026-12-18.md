@@ -426,3 +426,41 @@ P0 只处理：
 - Mem0：https://github.com/mem0ai/mem0
 - Letta：https://github.com/letta-ai/letta
 
+
+
+## 10.9 研究工具真实性 P0：三层验证边界（2026-12-29）
+
+三层测试用于解决一个现实约束：隔离 Core 不应为了接入生产 Satellite 而改动 Caddy、TLS 或生产配对配置。测试分层，而不是把生产系统复制成一套高风险的“测试环境”。
+
+1. **隔离 Core 内部层**：使用独立 SQLite、独立 Master Key、独立 Docker 网络和非生产端口。验证 migration、Repository、Research Tool Registry、搜索/读取执行、模型请求组装、超时/失败/截断、幂等与重放。禁止挂载生产数据库、删除账本、密钥、Compose 或 SearXNG。
+2. **隔离 API 集成层**：不需要真实 Satellite。通过 HTTP/API 测试验证配对码、Principal/Device 身份、Origin 与 Cookie、安全 Scope、请求幂等、消息状态、后台终态和异常恢复。它证明应用层 API 契约，不证明生产域名证书、反向代理或真实浏览器 TLS 握手。
+3. **生产 Core + Satellite 层**：仅在前两层通过后，使用现有生产实例做正常路径联调：HTTPS 访问、配对、建立会话、发送消息、按 requestId 查询终态、前端显示与刷新恢复。生产检查只读，不做故障注入，不改 Caddy host network、TLS、生产密钥或配对状态来迁就隔离测试。
+
+每层必须记录代码 SHA、镜像 tag/digest（若有）、测试命令/CI run、数据库副本或生产只读证据、实际通过项与未覆盖项。CI、镜像发布、隔离部署、生产部署和真实设备验收是不同状态，不得互相代替。
+
+## 10.10 数据库证据模型：行为账本与模型交付审计分层
+
+研究工具真实性不能由单一表或模型回答证明。Core 至少需要将下列事实分别取证：
+
+| 事实问题 | 权威证据 | 能证明什么 | 不能证明什么 |
+|---|---|---|---|
+| Core 是否执行研究工具 | `research_tool_executions` | 工具 ID、执行状态、顺序、耗时、错误与结果摘要/哈希 | 模型是否收到或理解结果 |
+| 模型调用是否完成 | `model_invocations` | Invocation 的 completed/failed/indeterminate 状态与错误分类 | 工具是否真实执行 |
+| 工具结果是否进入模型请求 | `model_request_audits` | 工具消息计数、实际 wire message 计数、HTTP body 哈希与交付完整性 | 模型内部注意力、理解或语义采纳 |
+| 最终结论是否有来源支持 | 来源正文/Provenance 与 claim-evidence 检查 | 可核验来源及其范围、截断和归属 | 仅凭字节交付就证明语义正确 |
+
+当前数据库关联约定：`model_request_audits.request_id = model_invocations.id`。不要假设 `model_invocations.request_id` 是该关联键。查询必须在同一 invocation 维度关联执行账本和请求审计，避免将同一会话中其他轮次的工具记录拼接到本轮。
+
+### P0 回归测试的有限结论（PR #346）
+
+PR #346 在 `core-service/tests/cognition.service.test.ts` 增加真实 `OllamaAdapter` + fake FetchLike 的 Cognition 集成测试。它观察真实 Adapter 生成的请求体，但不连接真实 Ollama 网络服务：
+
+- Core `web_search` 只执行一次并记录 succeeded；
+- 模拟 Ollama HTTP dispatch，实际请求体包含该 Core 工具结果；
+- 模拟请求超时后，Invocation 为 `indeterminate / MODEL_TIMEOUT`；
+- Request Audit 的派发状态为 indeterminate，HTTP status 和 audit error_code 在该超时场景下为 NULL；
+- `tool_message_count=1`、`wire_tool_message_count=1`，交付完整性匹配；
+- 相同 requestId 重放返回已有不确定状态，不增加第二次搜索或模型 dispatch。
+
+因此它证明的是 Core 的执行、请求构造、审计与幂等边界，不证明真实模型语义理解，也不证明生产网络下 Ollama 的真实运行质量。测试与 CI 通过后，仍须在部署后的生产只读账本中单独核验真实调用；不允许用测试记录冒充生产证据。
+
