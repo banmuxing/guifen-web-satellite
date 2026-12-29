@@ -498,7 +498,6 @@ Core 已具备 Dialogue 经历来源层、SQLite 长期语义记忆层和 Cognit
 
 **范围边界：** 阶段5基础软件能力及自动化测试已完成复审；生产迁移版本、设备 Memory scopes 和真实设备端到端 CRUD/恢复仍需单独核验。本阶段未执行生产数据库迁移、未扩大设备权限、未写入或删除生产记忆。sensitive 当前拒绝保存，secret 永不保存；自动冲突裁决和自动确认不开放。
 
-
 ---
 
 ## 阶段6：Cognition 认知编排系统（2026-12-22）
@@ -606,3 +605,37 @@ P0 修复采用最小方案：
 **当前状态（2026-12-27）：** P0 已通过 PR #344 合并到 core/main，Revision 为 a996108df7399014fd616b63853fd8e081f49901；Core Service CI 全量测试、Docker 构建及持久化数据卷冒烟测试通过，GHCR 镜像已成功发布为 ghcr.io/banmuxing/guifen-core:sha-a996108df7399014fd616b63853fd8e081f49901（digest：sha256:b9a1e671e25ae50f3269913c658f664229773605c2bf77d3ea96c8fcec978f1b）。生产 Unraid 尚未更新，真实研究请求和数据库审计验收待部署后进行。  
 **设计文档：** [Core Agent 架构调研与升级方案](core-service/docs/core-agent-architecture-benchmark-2026-12-18.md)；[Core 独立联网研究模块](core-service/docs/independent-web-research.md)。
 
+
+## 2026-12-29：研究工具成功与模型超时的事实边界（PR #346）
+
+PR [#346](https://github.com/banmuxing/guifen-web-satellite/pull/346) 已合并到 `core/main`。合并提交：`0aab69f68047e871ef322a7f55c222415bc920aa`。
+
+- 新增 CognitionService 集成回归：Core `web_search` 成功执行后，模型请求已派发但发生超时；研究执行记录保留 `succeeded`，模型调用保留 `indeterminate`。
+- 测试使用真实 `OllamaAdapter` 和 fake FetchLike：验证 Adapter 序列化出的 HTTP 请求体确实包含 Core 搜索结果，并以模拟 Abort 验证超时路径。**这不是连接真实 Ollama 服务的端到端测试，也不证明模型语义上理解了搜索结果。**
+- 使用同一 requestId 重放时，断言搜索执行次数与模型 HTTP dispatch 次数均不增加；避免把不确定请求自动重发为第二次外部操作。
+- 本测试只改动 `core-service/tests/cognition.service.test.ts`（104 行新增、1 行删除）；没有改生产运行逻辑、数据库迁移、Compose 或 Satellite。
+
+### 合并后验证与镜像发布
+
+- PR #346 CI 通过；合并提交 `0aab69f68047e871ef322a7f55c222415bc920aa` 的 Core Service CI 与镜像发布工作流均完成且成功。
+- Core Service CI：依赖安装、安全审计、构建与测试、Dockerfile/Compose healthcheck parity、镜像构建、容器启动与持久化卷 smoke test 全部通过。
+- GHCR 镜像：`ghcr.io/banmuxing/guifen-core:sha-0aab69f68047e871ef322a7f55c222415bc920aa`；`edge` 同步推送。
+- 镜像 digest：`sha256:5d12b39aae92f378e8d741ea94d001f36977ff4b4cdd9df76aa6edc71871f337`。
+- OCI revision：`0aab69f68047e871ef322a7f55c222415bc920aa`。
+
+### 三层测试与生产边界
+
+1. **隔离 Core 内部测试**：验证数据库迁移/完整性、研究工具执行、结果进入模型请求、超时/失败/截断与 requestId 重放；使用独立数据库、密钥和网络，不触碰生产数据。
+2. **隔离 Core API 集成测试**：不依赖真实 Satellite，验证配对 API、身份认证、Origin/Cookie、安全边界、会话消息交付、requestId 幂等与不确定状态恢复。API 单测通过不等于真实 TLS 证书握手已通过。
+3. **生产 Core + Satellite 联调**：只在前两层通过后，使用现有生产 Core 与 Satellite 的正常流程验收真实 HTTPS、配对、会话、消息交付、requestId 终态与前端状态。生产只读核验；不做故障注入，不改 Caddy 网络或生产密钥。
+
+### 数据库证据判读规则
+
+- `research_tool_executions` 证明 Core 侧工具是否实际执行及其结果状态；模型文字、tool_call 或搜索结果文本不能替代该记录。
+- `model_invocations` 证明模型调用最终状态；工具执行成功不能把模型超时的 invocation 改写为 completed。
+- `model_request_audits` 证明请求派发与工具结果交付统计。当前关联方式为 `model_request_audits.request_id = model_invocations.id`。
+- `tool_message_count=1` 且 `wire_tool_message_count=1`、`delivery_integrity_match=1` 可支持“一个工具结果消息进入实际序列化的模型 HTTP 请求且交付完整”这一有限主张；**不能证明模型理解、采纳或正确使用了该结果**。
+- 超时发生在 HTTP 响应之前时，审计中的 HTTP status / audit error_code 可能为 NULL；Invocation 的 `MODEL_TIMEOUT` 与 Request Audit 的 `error_code` 是不同层级字段，不得混为一谈。
+- 同一 requestId 的重放必须核对没有新增研究执行记录、没有第二次模型派发。indeterminate 代表结果未知，不是成功，也不是可安全重试的失败。
+
+**当前状态：** GitHub 合并、CI 与 GHCR 发布已完成；生产 Unraid 尚未更新。本节不构成生产部署或真实 Satellite 联调验收。
